@@ -31,6 +31,7 @@ void sekka_context_select_candidate(SekkaContextFfi *ctx, int index);
 void sekka_context_confirm_candidate(SekkaContextFfi *ctx);
 int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
+int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 void sekka_free_candidate_list(char **candidates, int count);
 void sekka_free_string(char *str);
 const char *sekka_get_version(void);

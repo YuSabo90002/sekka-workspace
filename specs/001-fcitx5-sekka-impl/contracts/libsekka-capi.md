@@ -34,7 +34,20 @@ int sekka_context_process_key_event(
     uint32_t modifiers,
     int is_release
 );
+
+// 呼び出し側が確定出力とプリエディット更新の後に、直前のキーイベントの
+// 生のキーをアプリへ転送すべきかを取り出す（D-03/D-09）
+// 戻り値: 1=転送すべき、0=不要。取り出すと内部値は0に戻る。NULLなら0
+int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 ```
+
+`modifiers`のビット定義（fcitx5の`KeyState`と同じ値。Shiftはkeysymの大文字で表すのでビットは使わない）:
+
+| ビット | 意味 |
+|---|---|
+| `0x4` | Ctrl |
+| `0x8` | Alt |
+| `0x40` | Super |
 
 Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っている）の意味は状態によって変わる（D-04/D-06/D-08）:
 
@@ -42,6 +55,34 @@ Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っ�
 - ローマ字バッファが空で、直前に確定した内容がある（確定直後、他のキーを挟んでいない）なら、その確定を取り消して選び直しモードに入る
 - 選び直しモード（Selecting状態）中なら、次の候補へ進む
 - それ以外（バッファが空で直前確定もない）は消費しない（戻り値0）
+
+状態別のキー解釈（D-03/D-09）:
+
+**入力中（Input状態）:**
+
+| キー | 動作 |
+|---|---|
+| 文字キー（`a`-`z`、`A`-`Z`、`-`） | ローマ字バッファへ追加（大文字小文字を保持） |
+| BackSpace | ローマ字バッファ末尾を1文字削除（バッファが空なら未消費） |
+| Ctrl-J（バッファ非空） | 第1候補を即確定する |
+| Ctrl-J（バッファ空・確定直後） | 選び直しモードに入る |
+| 修飾キー単独（Shift/Control/Alt/Super/Caps_Lock/ISO_Level3_Shiftなど） | 未消費。状態・バッファ・直前確定を変えない |
+| それ以外の非文字キー（Enter、Space、記号、数字、矢印、Escなど） | ローマ字バッファの内容をそのまま確定し、そのキーもアプリへ転送する（バッファが空なら未消費） |
+
+**選び直し中（Selecting状態）:**
+
+| キー | 動作 |
+|---|---|
+| 次の候補 | Ctrl-J / Ctrl-N / Space |
+| 前の候補 | Ctrl-P |
+| 確定 | Enter / KP_Enter / Ctrl-M |
+| 取消（元の確定語に戻す） | Ctrl-G / `q`（小文字のみ） / Esc |
+| 漢字の第1候補へ | Ctrl-A |
+| ひらがな候補へ | Ctrl-U |
+| カタカナ候補へ | Ctrl-I / Ctrl-K |
+| 半角英数候補へ | Ctrl-L |
+| 全角英数候補へ | Ctrl-E |
+| その他のキー（Alt/Super付きのキーを含む） | 選択中の候補で確定し、そのキーから入力を続ける（非文字キーなら転送） |
 
 ## プリエディット取得
 
@@ -175,5 +216,6 @@ const char *sekka_get_version(void);
 1. `sekka_context_take_pending_delete`が返した文字数だけ、確定済みテキストをアプリから削除する（`InputContext::deleteSurroundingText`が使えればそれを、使えなければ`BackSpace`のforwardKeyをベストエフォートで代用する）
 2. `sekka_context_poll_output`が返した文字列があれば確定出力する
 3. プリエディットを更新し、`sekka_context_get_candidate_count`が0より大きいときだけ候補ウィンドウを表示する
+4. `sekka_context_take_forward_key`が1ならキーを転送する
 
 候補数が0より大きいのは選び直し中（Selecting状態）だけである。通常の変換フロー（Ctrl-Jによる即確定）では候補ウィンドウは一切表示されない。

@@ -16,6 +16,7 @@ char *sekka_context_poll_output(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
 int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
+int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 void sekka_free_string(char *str);
 const char *sekka_get_version(void);
 }
@@ -43,6 +44,7 @@ TEST(SekkaBasicTest, NullPointerSafety) {
     EXPECT_EQ(sekka_context_poll_output(nullptr), nullptr);
     EXPECT_EQ(sekka_context_take_pending_delete(nullptr), 0);
     EXPECT_EQ(sekka_context_get_candidate_index(nullptr), -1);
+    EXPECT_EQ(sekka_context_take_forward_key(nullptr), 0);
     sekka_free_string(nullptr);
 }
 
@@ -187,6 +189,122 @@ TEST(SekkaOperationTest, EscapeInReselectRecommitsOriginal) {
     ASSERT_NE(output, nullptr);
     EXPECT_STREQ(output, "か");
     sekka_free_string(output);
+
+    sekka_context_free(ctx);
+}
+
+// 入力中の非文字キーはローマ字のまま確定して転送される（D-03）
+TEST(SekkaOperationTest, NonCharKeyCommitsRomajiAndForwards) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'h', 0, 0);
+    sekka_context_process_key_event(ctx, 'i', 0, 0);
+    int consumed = sekka_context_process_key_event(ctx, 0x20, 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "hi");
+    sekka_free_string(output);
+
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 1);
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 0);
+
+    sekka_context_free(ctx);
+}
+
+// 修飾キー単独は消費されず、プリエディットも変わらない
+TEST(SekkaOperationTest, ModifierOnlyKeyIsIgnored) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'k', 0, 0);
+    int consumed = sekka_context_process_key_event(ctx, 0xFFE1, 0, 0);
+    EXPECT_EQ(consumed, 0);
+
+    char *preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "k");
+    sekka_free_string(preedit);
+
+    sekka_context_free(ctx);
+}
+
+// 選び直し中のその他の文字キーは選択中の候補で確定し、入力を続ける（D-09）
+TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    char *committed = sekka_context_poll_output(ctx);
+    ASSERT_NE(committed, nullptr);
+    sekka_free_string(committed);
+
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+
+    int consumed = sekka_context_process_key_event(ctx, 'k', 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "か");
+    sekka_free_string(output);
+
+    char *preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "k");
+    sekka_free_string(preedit);
+
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 0);
+
+    sekka_context_free(ctx);
+}
+
+// 選び直し中の非文字キーは選択中の候補で確定してから転送される（D-09）
+TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    char *committed = sekka_context_poll_output(ctx);
+    ASSERT_NE(committed, nullptr);
+    sekka_free_string(committed);
+
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+
+    int consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "か");
+    sekka_free_string(output);
+
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 1);
+
+    sekka_context_free(ctx);
+}
+
+// Alt付きのキーは非文字キーとして扱われる
+TEST(SekkaOperationTest, AltKeyIsNonCharKey) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'k', 0, 0);
+    int consumed = sekka_context_process_key_event(ctx, 'f', 0x8, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "k");
+    sekka_free_string(output);
+
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 1);
 
     sekka_context_free(ctx);
 }

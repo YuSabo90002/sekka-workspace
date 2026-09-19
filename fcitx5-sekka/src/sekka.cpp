@@ -47,12 +47,25 @@ void SekkaState::keyEvent(KeyEvent &event) {
     }
 
     auto key = event.key();
+
+    // 修飾キー単独の押下はlibsekkaにも渡さない（libsekkaも0を返すが、
+    // そもそも渡さない。D-03）
+    if (key.isModifier()) {
+        return;
+    }
+
     uint32_t keysym = key.sym();
     uint32_t modifiers = 0;
 
-    // Ctrlモディファイヤの変換
+    // Ctrl/Alt/Superモディファイヤの変換（fcitx5のKeyStateと同じビット値）
     if (key.states().test(KeyState::Ctrl)) {
         modifiers |= 0x4; // Ctrl ビット
+    }
+    if (key.states().test(KeyState::Alt)) {
+        modifiers |= 0x8; // Alt ビット
+    }
+    if (key.states().test(KeyState::Super)) {
+        modifiers |= 0x40; // Super ビット
     }
 
     int consumed =
@@ -66,6 +79,13 @@ void SekkaState::keyEvent(KeyEvent &event) {
         applyPendingDelete();
         checkAndCommit();
         updatePreedit();
+        // ローマ字のまま確定した非文字キー・選び直し中のその他のキーは、
+        // 確定出力とプリエディット更新の後で同じキーをアプリへ転送する
+        // （D-03/D-09。RESEARCH Pattern 2: 確定文字列は転送するキーより
+        //  先にクライアントへ届くことがfcitx5で保証されている）
+        if (sekka_context_take_forward_key(ctx_)) {
+            ic_.forwardKey(event.rawKey(), false);
+        }
     }
 }
 
