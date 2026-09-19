@@ -123,9 +123,9 @@ mod tests {
     #[test]
     fn test_results_sorted_by_score_descending() {
         let keys = vec![
-            "nihongo".to_string(),  // 完全一致
-            "nihongi".to_string(),  // 高い類似度
-            "nihonxa".to_string(),  // やや低い類似度
+            "nihongo".to_string(), // 完全一致
+            "nihongi".to_string(), // 高い類似度
+            "nihonxa".to_string(), // やや低い類似度
         ];
         let config = FuzzySearchConfig {
             threshold: 0.7, // 低めの閾値で全てマッチさせる

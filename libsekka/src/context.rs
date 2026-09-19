@@ -350,9 +350,7 @@ impl SekkaContext {
 
     /// 現在選択中の候補でプリエディットを更新する
     fn update_preedit_from_candidate(&mut self) {
-        if self.candidate_index >= 0
-            && (self.candidate_index as usize) < self.candidates.len()
-        {
+        if self.candidate_index >= 0 && (self.candidate_index as usize) < self.candidates.len() {
             self.preedit = self.candidates[self.candidate_index as usize]
                 .display
                 .clone();
@@ -417,10 +415,7 @@ mod tests {
                 .unwrap_or_default())
         }
 
-        fn prefix_search(
-            &self,
-            prefix: &str,
-        ) -> Result<Vec<(String, Vec<DictEntry>)>, DictError> {
+        fn prefix_search(&self, prefix: &str) -> Result<Vec<(String, Vec<DictEntry>)>, DictError> {
             Ok(self
                 .entries
                 .iter()

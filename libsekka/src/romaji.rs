@@ -150,9 +150,10 @@ impl RomajiConverter {
             }
 
             // まだマッチする可能性があるかチェック（前方一致）
-            let has_prefix_match = self.rules.iter().any(|rule| {
-                rule.input.starts_with(&self.buffer)
-            });
+            let has_prefix_match = self
+                .rules
+                .iter()
+                .any(|rule| rule.input.starts_with(&self.buffer));
 
             if has_prefix_match {
                 // まだ完全一致する可能性があるので待機

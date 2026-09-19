@@ -146,8 +146,7 @@ mod tests {
         };
 
         let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
-        let restored: DictEntry =
-            serde_json::from_str(&json).expect("デシリアライズに失敗");
+        let restored: DictEntry = serde_json::from_str(&json).expect("デシリアライズに失敗");
 
         assert_eq!(entry, restored);
     }
@@ -157,8 +156,7 @@ mod tests {
         let entry = DictEntry::new("試験");
 
         let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
-        let restored: DictEntry =
-            serde_json::from_str(&json).expect("デシリアライズに失敗");
+        let restored: DictEntry = serde_json::from_str(&json).expect("デシリアライズに失敗");
 
         assert_eq!(restored.word, "試験");
         assert_eq!(restored.annotation, None);
@@ -192,8 +190,7 @@ mod tests {
     #[test]
     fn jsonからの復元() {
         let json = r#"{"word":"東京","annotation":"地名","frequency":100}"#;
-        let entry: DictEntry =
-            serde_json::from_str(json).expect("デシリアライズに失敗");
+        let entry: DictEntry = serde_json::from_str(json).expect("デシリアライズに失敗");
 
         assert_eq!(entry.word, "東京");
         assert_eq!(entry.annotation, Some("地名".to_string()));

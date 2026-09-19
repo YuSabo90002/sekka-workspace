@@ -14,9 +14,9 @@ use std::ptr;
 use std::slice;
 
 use crate::context::SekkaContext;
-use crate::dictionary::Dictionary;
 use crate::dictionary::file_dict::FileDict;
 use crate::dictionary::user_dict::UserDict;
+use crate::dictionary::Dictionary;
 
 // ---------------------------------------------------------------------------
 // 不透明ポインタ型
@@ -77,10 +77,8 @@ pub unsafe extern "C" fn sekka_context_free(ctx: *mut SekkaContextFfi) {
     if ctx.is_null() {
         return;
     }
-    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
-        unsafe {
-            drop(Box::from_raw(ctx));
-        }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+        drop(Box::from_raw(ctx));
     }));
 }
 
@@ -116,10 +114,8 @@ pub unsafe extern "C" fn sekka_free_string(str_ptr: *mut c_char) {
     if str_ptr.is_null() {
         return;
     }
-    let _ = catch_unwind(|| {
-        unsafe {
-            drop(CString::from_raw(str_ptr));
-        }
+    let _ = catch_unwind(|| unsafe {
+        drop(CString::from_raw(str_ptr));
     });
 }
 
@@ -404,10 +400,8 @@ pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
     if dict.is_null() {
         return;
     }
-    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
-        unsafe {
-            drop(Box::from_raw(dict));
-        }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+        drop(Box::from_raw(dict));
     }));
 }
 
@@ -469,11 +463,14 @@ pub unsafe extern "C" fn sekka_context_set_dictionaries(
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContextFfi) -> c_int {
-    if ctx.is_null() { return 0; }
+    if ctx.is_null() {
+        return 0;
+    }
     catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &*ctx };
         ctx.ctx.get_candidates().len() as c_int
-    })).unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 /// 候補リストを取得する
@@ -483,10 +480,14 @@ pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContex
 /// `candidates` はNULLか、`max_count` 個以上の書き込み可能な要素を持つ配列を指していなければならない。
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_candidates(
-    ctx: *mut SekkaContextFfi, candidates: *mut *mut c_char,
-    max_count: c_int, offset: c_int,
+    ctx: *mut SekkaContextFfi,
+    candidates: *mut *mut c_char,
+    max_count: c_int,
+    offset: c_int,
 ) -> c_int {
-    if ctx.is_null() || candidates.is_null() || max_count <= 0 || offset < 0 { return 0; }
+    if ctx.is_null() || candidates.is_null() || max_count <= 0 || offset < 0 {
+        return 0;
+    }
     catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &*ctx };
         let cands = ctx.ctx.get_candidates();
@@ -495,13 +496,19 @@ pub unsafe extern "C" fn sekka_context_get_candidates(
         let out = unsafe { slice::from_raw_parts_mut(candidates, max_count) };
         let mut count = 0;
         for i in 0..max_count {
-            if offset + i >= cands.len() { break; }
+            if offset + i >= cands.len() {
+                break;
+            }
             if let Ok(cstr) = CString::new(cands[offset + i].display.clone()) {
-                out[i] = cstr.into_raw(); count += 1;
-            } else { out[i] = ptr::null_mut(); }
+                out[i] = cstr.into_raw();
+                count += 1;
+            } else {
+                out[i] = ptr::null_mut();
+            }
         }
         count as c_int
-    })).unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 /// 指定インデックスの候補を選択する
@@ -510,14 +517,19 @@ pub unsafe extern "C" fn sekka_context_get_candidates(
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFfi, index: c_int) {
-    if ctx.is_null() || index < 0 { return; }
+    if ctx.is_null() || index < 0 {
+        return;
+    }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
         let count = ctx.ctx.get_candidates().len() as i32;
         if index < count {
             while ctx.ctx.get_candidate_index() != index {
-                if ctx.ctx.get_candidate_index() < index { ctx.ctx.next_candidate(); }
-                else { ctx.ctx.prev_candidate(); }
+                if ctx.ctx.get_candidate_index() < index {
+                    ctx.ctx.next_candidate();
+                } else {
+                    ctx.ctx.prev_candidate();
+                }
             }
         }
     }));
@@ -529,7 +541,9 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextFfi) {
-    if ctx.is_null() { return; }
+    if ctx.is_null() {
+        return;
+    }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
         ctx.ctx.confirm();
@@ -543,16 +557,26 @@ pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextF
 /// 各要素はNULLか、未解放の文字列でなければならない。
 #[no_mangle]
 pub unsafe extern "C" fn sekka_free_candidate_list(candidates: *mut *mut c_char, count: c_int) {
-    if candidates.is_null() || count <= 0 { return; }
+    if candidates.is_null() || count <= 0 {
+        return;
+    }
     let _ = catch_unwind(|| {
         let ptrs = unsafe { slice::from_raw_parts(candidates, count as usize) };
-        for &p in ptrs { if !p.is_null() { unsafe { drop(CString::from_raw(p)); } } }
+        for &p in ptrs {
+            if !p.is_null() {
+                unsafe {
+                    drop(CString::from_raw(p));
+                }
+            }
+        }
     });
 }
 
 /// ユーザー辞書をディスクに保存する
 #[no_mangle]
-pub extern "C" fn sekka_context_save_dictionaries(_ctx: *mut SekkaContextFfi) -> c_int { 0 }
+pub extern "C" fn sekka_context_save_dictionaries(_ctx: *mut SekkaContextFfi) -> c_int {
+    0
+}
 
 // ---------------------------------------------------------------------------
 // 設定API（US3）
@@ -561,12 +585,15 @@ pub extern "C" fn sekka_context_save_dictionaries(_ctx: *mut SekkaContextFfi) ->
 /// 変換トリガーキーを設定する
 #[no_mangle]
 pub extern "C" fn sekka_context_set_trigger_key(
-    _ctx: *mut SekkaContextFfi, _keysym: u32, _modifiers: u32) {}
+    _ctx: *mut SekkaContextFfi,
+    _keysym: u32,
+    _modifiers: u32,
+) {
+}
 
 /// あいまい検索の閾値を設定する
 #[no_mangle]
-pub extern "C" fn sekka_context_set_fuzzy_threshold(
-    _ctx: *mut SekkaContextFfi, _threshold: f64) {}
+pub extern "C" fn sekka_context_set_fuzzy_threshold(_ctx: *mut SekkaContextFfi, _threshold: f64) {}
 
 // ---------------------------------------------------------------------------
 // テスト
@@ -599,10 +626,7 @@ mod tests {
     fn nullコンテキストへの操作は安全() {
         unsafe {
             sekka_context_reset(ptr::null_mut());
-            assert_eq!(
-                sekka_context_process_key_event(ptr::null_mut(), 0, 0, 0),
-                0
-            );
+            assert_eq!(sekka_context_process_key_event(ptr::null_mut(), 0, 0, 0), 0);
             assert!(sekka_context_get_preedit(ptr::null_mut()).is_null());
             assert_eq!(sekka_context_get_preedit_cursor_pos(ptr::null_mut()), 0);
             assert!(sekka_context_poll_output(ptr::null_mut()).is_null());
@@ -742,8 +766,7 @@ mod tests {
         unsafe {
             let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
             let dict_path = tmp.path().join("test_user_dict");
-            let path_cstr =
-                CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
 
             let dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
             assert!(!dict.is_null());

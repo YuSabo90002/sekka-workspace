@@ -34,9 +34,8 @@ impl FileDict {
 
     /// 生のバイト列をDictEntryのベクタにデシリアライズする
     fn deserialize_entries(bytes: &[u8]) -> Result<Vec<DictEntry>, DictError> {
-        let json_str = std::str::from_utf8(bytes).map_err(|e| {
-            DictError::SerializationError(format!("UTF-8デコードに失敗: {}", e))
-        })?;
+        let json_str = std::str::from_utf8(bytes)
+            .map_err(|e| DictError::SerializationError(format!("UTF-8デコードに失敗: {}", e)))?;
         let entries: Vec<DictEntry> = serde_json::from_str(json_str)?;
         Ok(entries)
     }
@@ -88,10 +87,7 @@ mod tests {
     use std::path::PathBuf;
 
     /// テスト用の一時sledデータベースを作成し、指定されたエントリを書き込む
-    fn create_test_db(
-        dir: &std::path::Path,
-        entries: &[(&str, Vec<DictEntry>)],
-    ) -> PathBuf {
+    fn create_test_db(dir: &std::path::Path, entries: &[(&str, Vec<DictEntry>)]) -> PathBuf {
         let db_path = dir.join("test_dict");
         let db = sled::open(&db_path).expect("テスト用DBの作成に失敗");
         for (reading, dict_entries) in entries {
@@ -134,7 +130,10 @@ mod tests {
         let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
         let entries_data = vec![
             ("かん", vec![DictEntry::new("缶")]),
-            ("かんじ", vec![DictEntry::new("漢字"), DictEntry::new("感じ")]),
+            (
+                "かんじ",
+                vec![DictEntry::new("漢字"), DictEntry::new("感じ")],
+            ),
             ("かんぜん", vec![DictEntry::new("完全")]),
             ("きょう", vec![DictEntry::new("今日")]),
         ];
@@ -154,10 +153,7 @@ mod tests {
     #[test]
     fn 前方一致検索でプレフィクスに一致するものがなければ空を返す() {
         let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
-        let db_path = create_test_db(
-            tmp.path(),
-            &[("あいう", vec![DictEntry::new("合言葉")])],
-        );
+        let db_path = create_test_db(tmp.path(), &[("あいう", vec![DictEntry::new("合言葉")])]);
 
         let dict = FileDict::open(&db_path).expect("辞書のオープンに失敗");
         let results = dict.prefix_search("か").expect("前方一致検索に失敗");

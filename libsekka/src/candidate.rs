@@ -78,11 +78,7 @@ pub fn sort_candidates(candidates: &mut [Candidate]) {
 ///
 /// 指定された読みと類似度スコアを使って、辞書エントリ群を
 /// 変換候補に変換する。候補の種類は表示文字列の文字種から自動判定する。
-pub fn build_candidates(
-    reading: &str,
-    entries: &[DictEntry],
-    score: f64,
-) -> Vec<Candidate> {
+pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec<Candidate> {
     entries
         .iter()
         .map(|entry| {

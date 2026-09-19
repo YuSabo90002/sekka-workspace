@@ -122,7 +122,10 @@ fn convert(input_path: &str, output_path: &str) -> Result<(), String> {
     // 出力先が既に存在する場合は警告して削除する
     let output = Path::new(output_path);
     if output.exists() {
-        eprintln!("警告: 出力先 {} は既に存在します。上書きします。", output_path);
+        eprintln!(
+            "警告: 出力先 {} は既に存在します。上書きします。",
+            output_path
+        );
         if output.is_dir() {
             std::fs::remove_dir_all(output)
                 .map_err(|e| format!("既存の出力先の削除に失敗しました: {}", e))?;
@@ -164,10 +167,7 @@ fn convert(input_path: &str, output_path: &str) -> Result<(), String> {
 
         match parse_skk_line(&line) {
             Some((reading, entries)) => {
-                dict_map
-                    .entry(reading)
-                    .or_default()
-                    .extend(entries);
+                dict_map.entry(reading).or_default().extend(entries);
             }
             None => {
                 // パースに失敗した行（不正なフォーマット）
