@@ -11,7 +11,7 @@
     {
       "number": "1.1",
       "name": "操作モデルを本家Sekka準拠に変更 (INSERTED)",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "2",
@@ -39,5 +39,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 01.1 of 6 · 17% · executing"
   },
-  "updated_at": "2026-09-19T22:19:18.741Z"
+  "updated_at": "2026-09-19T22:28:09.850Z"
 }
