@@ -138,8 +138,14 @@ impl SekkaContext {
     /// # 戻り値
     /// 確定した場合はtrue、バッファが空で何もしなかった場合はfalse
     pub fn commit_raw_romaji(&mut self) -> bool {
-        // RED: 実装未完了（GREENフェーズで置き換える）
-        false
+        self.last_commit = None;
+        if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
+            return false;
+        }
+        let text = std::mem::take(&mut self.romaji_buffer);
+        self.committed_output = Some(text);
+        self.preedit.clear();
+        true
     }
 
     /// プリエディットのローマ字バッファ末尾を1文字削除する（BackSpace）
@@ -151,8 +157,13 @@ impl SekkaContext {
     /// # 戻り値
     /// 削除した場合はtrue、バッファが空で何もしなかった場合はfalse
     pub fn backspace(&mut self) -> bool {
-        // RED: 実装未完了（GREENフェーズで置き換える）
-        false
+        self.last_commit = None;
+        if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
+            return false;
+        }
+        self.romaji_buffer.pop();
+        self.preedit = self.romaji_buffer.clone();
+        true
     }
 
     /// プリエディット文字列の参照を返す

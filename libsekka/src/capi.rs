@@ -112,7 +112,11 @@ fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_i
     let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
 
     if ctrl && !other && ctrl_letter(keysym, b'j') {
-        return if ctx.ctx.process_key('\0', true) { 1 } else { 0 };
+        return if ctx.ctx.process_key('\0', true) {
+            1
+        } else {
+            0
+        };
     }
 
     if !ctrl && !other && keysym == 0xFF08 {
