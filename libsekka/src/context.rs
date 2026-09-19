@@ -7,7 +7,7 @@ use crate::candidate::{
     alphabet_hankaku_candidate, alphabet_zenkaku_candidate, build_candidates, hiragana_candidate,
     katakana_candidate, sort_candidates, Candidate, CandidateKind,
 };
-use crate::conversion::{analyze_input, split_okuri, ConversionMode};
+use crate::conversion::{analyze_input, split_okuri};
 use std::sync::Arc;
 
 use crate::dictionary::Dictionary;
@@ -291,23 +291,9 @@ impl SekkaContext {
         // 状態をConvertingに遷移
         self.state = ConversionState::Converting;
 
-        // 入力解析: 大文字パターンから変換モードを決定
-        let request = analyze_input(&self.romaji_buffer);
-
-        match request.mode {
-            ConversionMode::HiraganaOnly => {
-                self.convert_hiragana_only(&request.kana_reading);
-            }
-            ConversionMode::KanjiConvert
-            | ConversionMode::KanjiWithOkuri
-            | ConversionMode::OkuriMarker => {
-                self.convert_kanji(
-                    &self.romaji_buffer.clone(),
-                    request.okuri_position,
-                    request.mode,
-                );
-            }
-        }
+        // 全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
+        // 本家どおりの並び（D-07）で構築する
+        self.candidates = self.build_candidate_list();
 
         if self.candidates.is_empty() {
             // 候補が空だった場合（D-05により通常は起きない想定の防御）:
@@ -355,10 +341,6 @@ impl SekkaContext {
 
     /// 全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
     /// 本家の並び（D-07）で候補リストを構築する
-    ///
-    /// TODO(RED): まだ`convert_and_commit`から呼ばれていない（現状は
-    /// `convert_hiragana_only`/`convert_kanji`が使われる）。GREENで配線する。
-    #[allow(dead_code)]
     fn build_candidate_list(&self) -> Vec<Candidate> {
         let request = analyze_input(&self.romaji_buffer);
         let (stem_romaji, okuri_romaji) = split_okuri(&self.romaji_buffer, request.okuri_position);
@@ -384,7 +366,6 @@ impl SekkaContext {
     /// 語幹の読み（と送り仮名があれば付加して）で辞書検索・あいまい検索を行う
     ///
     /// 全小文字モードでも送りなしで辞書を引く（D-07「小文字の読みで送りなし検索した結果」）。
-    #[allow(dead_code)]
     fn lookup_dictionary(&self, stem_kana: &str, okuri_kana: &str) -> Vec<Candidate> {
         let mut all_candidates: Vec<Candidate> = Vec::new();
 
@@ -446,109 +427,6 @@ impl SekkaContext {
         }
 
         all_candidates
-    }
-
-    /// ひらがなのみモードの変換処理
-    ///
-    /// ローマ字をかなに変換し、単一のひらがな候補として設定する。
-    fn convert_hiragana_only(&mut self, romaji_input: &str) {
-        let kana = self.romaji_to_kana(romaji_input);
-        self.candidates = vec![hiragana_candidate(&kana)];
-    }
-
-    /// 漢字変換モードの変換処理
-    ///
-    /// 語幹と送り仮名を分離し、辞書検索・あいまい検索を行い、
-    /// 候補リストを構築する。
-    fn convert_kanji(
-        &mut self,
-        raw_input: &str,
-        okuri_position: Option<usize>,
-        mode: ConversionMode,
-    ) {
-        // 語幹と送り仮名を分離
-        let (stem_romaji, okuri_romaji) = split_okuri(raw_input, okuri_position);
-
-        // ローマ字をかなに変換
-        let stem_kana = self.romaji_to_kana(&stem_romaji);
-        let okuri_kana = if okuri_romaji.is_empty() {
-            String::new()
-        } else {
-            self.romaji_to_kana(&okuri_romaji)
-        };
-
-        let mut all_candidates: Vec<Candidate> = Vec::new();
-
-        // 辞書検索（完全一致）
-        for dict in &self.dictionaries {
-            if let Ok(entries) = dict.lookup(&stem_kana) {
-                if !entries.is_empty() {
-                    let mut candidates = build_candidates(&stem_kana, &entries, 1.0);
-                    // 送り仮名がある場合は表示文字列に付加
-                    if !okuri_kana.is_empty() {
-                        for c in &mut candidates {
-                            c.display = format!("{}{}", c.display, okuri_kana);
-                        }
-                    }
-                    all_candidates.extend(candidates);
-                }
-            }
-        }
-
-        // あいまい検索: 辞書キーを前方一致で取得し、Jaro-Winkler類似度で検索
-        let mut dict_keys: Vec<String> = Vec::new();
-        for dict in &self.dictionaries {
-            // 語幹読みの先頭1文字をプレフィクスとして使用
-            let prefix = stem_kana
-                .chars()
-                .next()
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-            if let Ok(results) = dict.prefix_search(&prefix) {
-                for (key, _) in &results {
-                    if !dict_keys.contains(key) {
-                        dict_keys.push(key.clone());
-                    }
-                }
-            }
-        }
-
-        let config = FuzzySearchConfig::default();
-        let fuzzy_matches = fuzzy_search(&stem_kana, &dict_keys, &config);
-
-        for fm in &fuzzy_matches {
-            // 完全一致はすでに処理済みなのでスキップ
-            if fm.key == stem_kana {
-                continue;
-            }
-            for dict in &self.dictionaries {
-                if let Ok(entries) = dict.lookup(&fm.key) {
-                    if !entries.is_empty() {
-                        let mut candidates = build_candidates(&fm.key, &entries, fm.score);
-                        if !okuri_kana.is_empty() {
-                            for c in &mut candidates {
-                                c.display = format!("{}{}", c.display, okuri_kana);
-                            }
-                        }
-                        all_candidates.extend(candidates);
-                    }
-                }
-            }
-        }
-
-        // ひらがな・カタカナフォールバック候補を追加
-        let full_kana = if okuri_kana.is_empty() {
-            stem_kana.clone()
-        } else {
-            format!("{}{}", stem_kana, okuri_kana)
-        };
-        all_candidates.push(hiragana_candidate(&full_kana));
-        all_candidates.push(katakana_candidate(&full_kana));
-
-        // 候補をソート
-        sort_candidates(&mut all_candidates, mode);
-
-        self.candidates = all_candidates;
     }
 
     /// ローマ字文字列をかなに変換するヘルパー
@@ -1167,7 +1045,10 @@ mod tests {
             .iter()
             .map(|c| c.display.as_str())
             .collect();
-        assert_eq!(displays, vec!["かんじ", "カンジ", "ｋａｎｊｉ", "kanji", "漢字"]);
+        assert_eq!(
+            displays,
+            vec!["かんじ", "カンジ", "ｋａｎｊｉ", "kanji", "漢字"]
+        );
     }
 
     #[test]
