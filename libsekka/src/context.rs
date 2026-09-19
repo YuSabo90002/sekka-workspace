@@ -281,10 +281,16 @@ impl SekkaContext {
     ///
     /// Selecting状態以外、または該当する種類の候補がなければ何もせずfalseを返す
     /// （本家sekka-select-by-typeと同じく、選択は変えない）。
-    ///
-    /// TODO(RED): 現在は常にfalseを返す暫定実装。GREENで実装する。
-    fn select_first_of(&mut self, _kinds: &[CandidateKind]) -> bool {
-        false
+    fn select_first_of(&mut self, kinds: &[CandidateKind]) -> bool {
+        if self.state != ConversionState::Selecting {
+            return false;
+        }
+        let Some(index) = self.candidates.iter().position(|c| kinds.contains(&c.kind)) else {
+            return false;
+        };
+        self.candidate_index = index as i32;
+        self.update_preedit_from_candidate();
+        true
     }
 
     /// 選び直し中に漢字（送りあり/なし）の先頭候補へ直接移る（Ctrl-A、D-09）
