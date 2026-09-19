@@ -28,6 +28,111 @@ fn ctrl_letter(keysym: u32, lower: u8) -> bool {
     keysym == lower as u32 || keysym == upper as u32
 }
 
+/// Ctrl修飾ビット（fcitx5の`KeyState::Ctrl`と同じ値）
+const MOD_CTRL: u32 = 0x4;
+/// Alt修飾ビット（fcitx5の`KeyState::Alt`と同じ値）
+const MOD_ALT: u32 = 0x8;
+/// Super修飾ビット（fcitx5の`KeyState::Super`と同じ値）
+const MOD_SUPER: u32 = 0x40;
+
+/// 修飾キー単独の押下かどうかを判定する（D-03）
+///
+/// Shift_L〜Hyper_R（0xFFE1-0xFFEE）、ISO_Lock〜ISO_Level5_Lock
+/// （0xFE01-0xFE13、ISO_Level3_Shift 0xFE03を含む）、Mode_switch
+/// （0xFF7E）、Num_Lock（0xFF7F）が対象。これらは状態・バッファ・
+/// 直前確定を一切変えず、未消費として扱う。
+fn is_modifier_keysym(keysym: u32) -> bool {
+    (0xFFE1..=0xFFEE).contains(&keysym)
+        || (0xFE01..=0xFE13).contains(&keysym)
+        || keysym == 0xFF7E
+        || keysym == 0xFF7F
+}
+
+/// ローマ字バッファに溜める対象の文字キーかどうかを判定する（D-03）
+///
+/// ASCIIの`a`-`z`、`A`-`Z`と長音記号`-`（romaji.rsの規則により`ー`になる）
+/// だけがローマ字文字。数字・その他の記号・空白はすべて非文字キー。
+fn is_romaji_char(keysym: u32) -> bool {
+    matches!(keysym, 0x41..=0x5A | 0x61..=0x7A) || keysym == b'-' as u32
+}
+
+/// 選び直し中（Selecting状態）のキー分岐（D-09の一部。既存のCtrl-J/Enter/
+/// Escape/Ctrl-A/U/I/K/L/Eの挙動をそのまま関数に切り出したもの。
+/// D-09の残り（Ctrl-N/P/M/G、Space、KP_Enter、q、その他のキー）は
+/// Task 2で追加する）。
+fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> bool {
+    let ctrl = (modifiers & MOD_CTRL) != 0;
+
+    if ctrl {
+        if ctrl_letter(keysym, b'j') {
+            ctx.ctx.next_candidate();
+            return true;
+        }
+        if ctrl_letter(keysym, b'a') {
+            ctx.ctx.select_kanji();
+            return true;
+        }
+        if ctrl_letter(keysym, b'u') {
+            ctx.ctx.select_hiragana();
+            return true;
+        }
+        if ctrl_letter(keysym, b'i') || ctrl_letter(keysym, b'k') {
+            ctx.ctx.select_katakana();
+            return true;
+        }
+        if ctrl_letter(keysym, b'l') {
+            ctx.ctx.select_hankaku();
+            return true;
+        }
+        if ctrl_letter(keysym, b'e') {
+            ctx.ctx.select_zenkaku();
+            return true;
+        }
+    }
+
+    if keysym == 0xFF0D {
+        ctx.ctx.confirm();
+        return true;
+    }
+    if keysym == 0xFF1B {
+        ctx.ctx.cancel();
+        return true;
+    }
+
+    false
+}
+
+/// 入力中（Input状態）のキー分岐（D-03）
+///
+/// Ctrl-Jは即確定/選び直し、BackSpaceはプリエディット編集、ローマ字文字
+/// キーはバッファへ蓄積、それ以外の非文字キーはローマ字のまま確定して
+/// 転送する。
+fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int {
+    let ctrl = (modifiers & MOD_CTRL) != 0;
+    let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
+
+    if ctrl && !other && ctrl_letter(keysym, b'j') {
+        return if ctx.ctx.process_key('\0', true) { 1 } else { 0 };
+    }
+
+    if !ctrl && !other && keysym == 0xFF08 {
+        return if ctx.ctx.backspace() { 1 } else { 0 };
+    }
+
+    if !ctrl && !other && is_romaji_char(keysym) {
+        ctx.ctx.process_key(keysym as u8 as char, false);
+        return 1;
+    }
+
+    // それ以外（Ctrl/Alt/Super付きのキーを含む非文字キー）:
+    // ローマ字のまま確定してキーも転送する（D-03）
+    if ctx.ctx.commit_raw_romaji() {
+        ctx.forward_key = true;
+        return 1;
+    }
+    0
+}
+
 // ---------------------------------------------------------------------------
 // 不透明ポインタ型
 // ---------------------------------------------------------------------------
@@ -38,6 +143,9 @@ fn ctrl_letter(keysym: u32, lower: u8) -> bool {
 /// 内部に `SekkaContext` を保持する。
 pub struct SekkaContextFfi {
     ctx: SekkaContext,
+    /// 直前のキーイベントの生のキーをアプリへ転送すべきかのフラグ（D-03）。
+    /// `sekka_context_take_forward_key`で取り出すとfalseに戻る。
+    forward_key: bool,
 }
 
 /// FFI用の辞書ハンドル（不透明ポインタ）
@@ -68,6 +176,7 @@ pub extern "C" fn sekka_context_new() -> *mut SekkaContextFfi {
     catch_unwind(|| {
         let ffi = Box::new(SekkaContextFfi {
             ctx: SekkaContext::new(),
+            forward_key: false,
         });
         Box::into_raw(ffi)
     })
@@ -173,102 +282,51 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
             return 0;
         }
 
+        // このイベントの転送フラグを初期化する（前のイベントの値を持ち越さない）
+        ctx.forward_key = false;
         // 前のキーイベントの削除要求が次のイベントに漏れないようにする
         let _ = ctx.ctx.take_pending_delete();
 
-        // Ctrl修飾キーの検出（ビット2 = 0x4）
-        let ctrl = (modifiers & 0x4) != 0;
+        // 修飾キー単独の押下は未消費とし、状態・バッファ・直前確定を変えない
+        // （Shiftを押しながら大文字を打つ、Ctrlを押してからJを押す、等のため）
+        if is_modifier_keysym(keysym) {
+            return 0;
+        }
 
-        // Ctrl-J で変換パイプラインを起動
-        if ctrl && ctrl_letter(keysym, b'j') {
-            if ctx.ctx.process_key('\0', true) {
+        use crate::context::ConversionState;
+        if ctx.ctx.state() == ConversionState::Selecting {
+            if handle_selecting_key(ctx, keysym, modifiers) {
                 return 1;
             }
             return 0;
         }
 
-        // 選び直し中のCtrl-A/U/I/K/L/E: 種類の先頭候補へ直接移る（D-09）。
-        // 該当する候補がなくてもキーは消費する（選択は変えない）。
-        if ctrl {
-            use crate::context::ConversionState;
-            if ctx.ctx.state() == ConversionState::Selecting {
-                if ctrl_letter(keysym, b'a') {
-                    ctx.ctx.select_kanji();
-                    return 1;
-                }
-                if ctrl_letter(keysym, b'u') {
-                    ctx.ctx.select_hiragana();
-                    return 1;
-                }
-                if ctrl_letter(keysym, b'i') || ctrl_letter(keysym, b'k') {
-                    ctx.ctx.select_katakana();
-                    return 1;
-                }
-                if ctrl_letter(keysym, b'l') {
-                    ctx.ctx.select_hankaku();
-                    return 1;
-                }
-                if ctrl_letter(keysym, b'e') {
-                    ctx.ctx.select_zenkaku();
-                    return 1;
-                }
-            }
-        }
+        dispatch_input(ctx, keysym, modifiers)
+    }))
+    .unwrap_or(0)
+}
 
-        // Enterで確定処理
-        if keysym == 0xFF0D {
-            use crate::context::ConversionState;
-            match ctx.ctx.state() {
-                ConversionState::Selecting => {
-                    ctx.ctx.confirm();
-                    return 1;
-                }
-                ConversionState::Input => {
-                    // Input状態でEnterはプリエディットがあれば変換して確定
-                    if !ctx.ctx.get_preedit().is_empty() && ctx.ctx.process_key('\0', true) {
-                        ctx.ctx.confirm();
-                        return 1;
-                    }
-                    return 0;
-                }
-                _ => return 0,
-            }
+/// 直前のキーイベントの生のキーをアプリへ転送すべきかを取り出す（D-03）
+///
+/// 呼び出し側（fcitx5-sekka）は確定出力とプリエディット更新の後に、
+/// これが1を返したときだけそのキーイベントの生のキーをアプリへ転送する。
+/// 取り出すと内部値は0に戻る。NULLポインタやパニック時は0を返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_take_forward_key(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return 0;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        if ctx.forward_key {
+            ctx.forward_key = false;
+            1
+        } else {
+            0
         }
-
-        // Escapeでキャンセル
-        if keysym == 0xFF1B {
-            use crate::context::ConversionState;
-            if ctx.ctx.state() == ConversionState::Selecting {
-                ctx.ctx.cancel();
-                return 1;
-            }
-            if !ctx.ctx.get_preedit().is_empty() {
-                ctx.ctx.reset();
-                return 1;
-            }
-            return 0;
-        }
-
-        // Backspaceキー
-        if keysym == 0xFF08 {
-            // スタブ: 現在は未実装
-            return 0;
-        }
-
-        // Ctrl修飾がある場合はここで未処理として返す
-        if ctrl {
-            return 0;
-        }
-
-        // 印字可能ASCII文字（0x20-0x7E）をprocess_keyに渡す
-        if (0x20..=0x7E).contains(&keysym) {
-            let ch = keysym as u8 as char;
-            if ctx.ctx.process_key(ch, false) {
-                return 1;
-            }
-        }
-
-        0
     }))
     .unwrap_or(0)
 }
@@ -711,6 +769,7 @@ mod tests {
             assert!(sekka_context_poll_output(ptr::null_mut()).is_null());
             assert_eq!(sekka_context_take_pending_delete(ptr::null_mut()), 0);
             assert_eq!(sekka_context_get_candidate_index(ptr::null_mut()), -1);
+            assert_eq!(sekka_context_take_forward_key(ptr::null_mut()), 0);
         }
     }
 
@@ -758,15 +817,15 @@ mod tests {
     }
 
     #[test]
-    fn エンターで確定して出力をポーリングできる() {
+    fn 入力中のエンターはローマ字のまま確定して転送する() {
         unsafe {
             let ctx = sekka_context_new();
 
-            // "ka" を入力（ローマ字がバッファに蓄積される）
-            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
-            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            // "ls" を入力（ローマ字がバッファに蓄積される）
+            sekka_context_process_key_event(ctx, b'l' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b's' as u32, 0, 0);
 
-            // Enterで変換＋確定（ひらがなのみモード: "ka" → "か"）
+            // Enterはローマ字のまま確定し、キーも転送される（D-03）
             let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             assert_eq!(consumed, 1);
 
@@ -776,16 +835,281 @@ mod tests {
             assert_eq!(preedit_str.to_str().unwrap(), "");
             sekka_free_string(preedit);
 
-            // 出力をポーリング
+            // 出力をポーリング（ローマ字のまま"ls"）
             let output = sekka_context_poll_output(ctx);
             assert!(!output.is_null());
             let output_str = CStr::from_ptr(output);
-            assert_eq!(output_str.to_str().unwrap(), "か");
+            assert_eq!(output_str.to_str().unwrap(), "ls");
             sekka_free_string(output);
 
             // キューが空になっていることを確認
             let output2 = sekka_context_poll_output(ctx);
             assert!(output2.is_null());
+
+            // 同じキー（Enter）が転送される
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 入力中の非文字キーはローマ字のまま確定して転送する() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'h' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'i' as u32, 0, 0);
+
+            let consumed = sekka_context_process_key_event(ctx, 0x20, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "hi");
+            sekka_free_string(output);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 入力中のエスケープはローマ字のまま確定して転送する() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            for ch in "abc".bytes() {
+                sekka_context_process_key_event(ctx, ch as u32, 0, 0);
+            }
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFF1B, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "abc");
+            sekka_free_string(output);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 大文字小文字を保ったまま確定する() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            for ch in "Hello".bytes() {
+                sekka_context_process_key_event(ctx, ch as u32, 0, 0);
+            }
+
+            let consumed = sekka_context_process_key_event(ctx, 0x20, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "Hello");
+            sekka_free_string(output);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 入力中の記号と数字は非文字キーとして扱う() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "ka");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'1' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "ka");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 長音記号はローマ字として溜まる() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'o' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'-' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "ko-");
+            sekka_free_string(preedit);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn バッファが空の非文字キーは消費しない() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            let consumed = sekka_context_process_key_event(ctx, 0x20, 0, 0);
+            assert_eq!(consumed, 0);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 修飾キー単独ではローマ字を確定しない() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+
+            for keysym in [0xFFE1u32, 0xFFE3, 0xFFE9, 0xFFEB, 0xFE03] {
+                let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
+                assert_eq!(consumed, 0);
+                let preedit = sekka_context_get_preedit(ctx);
+                assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "k");
+                sekka_free_string(preedit);
+            }
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 修飾キー単独では直前確定が無効にならない() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let output = sekka_context_poll_output(ctx);
+            sekka_free_string(output);
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFFE3, 0, 0);
+            assert_eq!(consumed, 0);
+
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_take_pending_delete(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 他のキーで直前確定が無効になる() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let output = sekka_context_poll_output(ctx);
+            sekka_free_string(output);
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
+            assert_eq!(consumed, 0);
+
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn バックスペースでローマ字を1文字消す() {
+        unsafe {
+            let ctx = sekka_context_new();
+            for ch in "kan".bytes() {
+                sekka_context_process_key_event(ctx, ch as u32, 0, 0);
+            }
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
+            assert_eq!(consumed, 1);
+            let preedit = sekka_context_get_preedit(ctx);
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "ka");
+            sekka_free_string(preedit);
+
+            sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
+            sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
+            let preedit = sekka_context_get_preedit(ctx);
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "");
+            sekka_free_string(preedit);
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
+            assert_eq!(consumed, 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn alt付きやsuper付きのキーは非文字キー() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'f' as u32, 0x8, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "k");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'f' as u32, 0x40, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "k");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn ctrl付きの他のキーは非文字キー() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b's' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "k");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
 
             sekka_context_free(ctx);
         }

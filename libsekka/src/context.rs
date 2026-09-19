@@ -129,6 +129,32 @@ impl SekkaContext {
         true
     }
 
+    /// ローマ字バッファの内容をそのまま（大文字小文字を保持して）確定する（D-03）
+    ///
+    /// Input状態でローマ字バッファが非空なら、その内容をそのまま確定出力し、
+    /// バッファとプリエディットをクリアする。バッファが空なら何もしない。
+    /// いずれの場合も直前確定は無効になる（D-06: Ctrl-J以外のキーでの無効化）。
+    ///
+    /// # 戻り値
+    /// 確定した場合はtrue、バッファが空で何もしなかった場合はfalse
+    pub fn commit_raw_romaji(&mut self) -> bool {
+        // RED: 実装未完了（GREENフェーズで置き換える）
+        false
+    }
+
+    /// プリエディットのローマ字バッファ末尾を1文字削除する（BackSpace）
+    ///
+    /// Input状態でバッファが非空なら末尾の1文字を削除し、プリエディットを
+    /// バッファの内容に更新する。バッファが空なら何もしない（そのキーは
+    /// アプリへ渡る）。いずれの場合も直前確定は無効になる（D-06）。
+    ///
+    /// # 戻り値
+    /// 削除した場合はtrue、バッファが空で何もしなかった場合はfalse
+    pub fn backspace(&mut self) -> bool {
+        // RED: 実装未完了（GREENフェーズで置き換える）
+        false
+    }
+
     /// プリエディット文字列の参照を返す
     pub fn get_preedit(&self) -> &str {
         &self.preedit
@@ -1257,5 +1283,38 @@ mod tests {
         assert!(!ctx.select_katakana());
         assert!(!ctx.select_hankaku());
         assert!(!ctx.select_zenkaku());
+    }
+
+    // === ローマ字のまま確定・BackSpace（D-03） ===
+
+    #[test]
+    fn ローマ字のまま確定すると直前確定が消える() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        ctx.poll_output();
+        assert!(ctx.last_commit.is_some());
+
+        ctx.process_key('k', false);
+        let committed = ctx.commit_raw_romaji();
+        assert!(committed);
+        assert_eq!(ctx.poll_output(), Some("k".to_string()));
+        assert_eq!(ctx.get_preedit(), "");
+        assert!(ctx.last_commit.is_none());
+    }
+
+    #[test]
+    fn バックスペースは空バッファで偽を返す() {
+        let mut ctx = SekkaContext::new();
+        assert!(!ctx.backspace());
+
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        ctx.poll_output();
+        assert!(ctx.last_commit.is_some());
+
+        // バッファが空のBackSpaceは何もしないが、直前確定は無効化する（D-06）
+        assert!(!ctx.backspace());
+        assert!(ctx.last_commit.is_none());
     }
 }
