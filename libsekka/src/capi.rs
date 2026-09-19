@@ -1428,4 +1428,203 @@ mod tests {
             sekka_context_free(ctx);
         }
     }
+
+    // === 選び直し中の残りのキー割り当て（D-09） ===
+
+    #[test]
+    fn 選択モードの次候補キー() {
+        unsafe {
+            for (keysym, modifiers) in [
+                (b'n' as u32, 0x4u32),
+                (b'N' as u32, 0x4u32),
+                (0x20u32, 0u32),
+                (b'j' as u32, 0x4u32),
+                (b'J' as u32, 0x4u32),
+            ] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
+                assert_eq!(consumed, 1);
+                assert_eq!(sekka_context_get_candidate_index(ctx), 1);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 選択モードの前候補キー() {
+        unsafe {
+            for (keysym, modifiers) in [(b'p' as u32, 0x4u32), (b'P' as u32, 0x4u32)] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                let count = sekka_context_get_candidate_count(ctx);
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
+                assert_eq!(consumed, 1);
+                assert_eq!(sekka_context_get_candidate_index(ctx), count - 1);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 選択モードの確定キー() {
+        unsafe {
+            for (keysym, modifiers) in [
+                (0xFF0Du32, 0u32),
+                (0xFF8Du32, 0u32),
+                (b'm' as u32, 0x4u32),
+                (b'M' as u32, 0x4u32),
+            ] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                // 次候補へ進めてから確定する（か→カ）
+                sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
+                assert_eq!(consumed, 1);
+
+                let output = sekka_context_poll_output(ctx);
+                assert!(!output.is_null());
+                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
+                sekka_free_string(output);
+
+                assert_eq!(sekka_context_take_forward_key(ctx), 0);
+                assert_eq!(sekka_context_get_candidate_count(ctx), 0);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 選択モードの取消キー() {
+        unsafe {
+            for (keysym, modifiers) in [
+                (b'g' as u32, 0x4u32),
+                (b'G' as u32, 0x4u32),
+                (0x71u32, 0u32),
+                (0xFF1Bu32, 0u32),
+            ] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                // 次候補へ進めてから取消しても元の確定語（か）に戻る
+                sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
+                assert_eq!(consumed, 1);
+
+                let output = sekka_context_poll_output(ctx);
+                assert!(!output.is_null());
+                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+                sekka_free_string(output);
+
+                assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 選択モードの大文字qはその他のキー() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+
+            // 大文字Qは取消キーではなく「その他のキー」: 選択中の候補(か)で
+            // 確定してから、同じキーが新しいローマ字入力として続く
+            let consumed = sekka_context_process_key_event(ctx, b'Q' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "Q");
+            sekka_free_string(preedit);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 選択モードのその他の文字キーは確定して入力を続ける() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+            // 次候補へ進めてから'k'を押す（カで確定し、kで新しい入力が始まる）
+            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+
+            let consumed = sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
+            sekka_free_string(output);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "k");
+            sekka_free_string(preedit);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 選択モードのその他の非文字キーは確定して転送する() {
+        unsafe {
+            for keysym in [0xFF53u32, 0xFF09, b'1' as u32, 0xFF08] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                // 次候補へ進めてから非文字キーを押す（カで確定し転送される）
+                sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
+                assert_eq!(consumed, 1);
+
+                let output = sekka_context_poll_output(ctx);
+                assert!(!output.is_null());
+                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
+                sekka_free_string(output);
+
+                assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 選択モードのalt付きキーはその他のキー() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+
+            let consumed = sekka_context_process_key_event(ctx, b'n' as u32, 0x8, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
 }
