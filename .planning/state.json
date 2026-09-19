@@ -9,6 +9,11 @@
       "status": "complete"
     },
     {
+      "number": "1.1",
+      "name": "操作モデルを本家Sekka準拠に変更 (INSERTED)",
+      "status": "pending"
+    },
+    {
       "number": "2",
       "name": "コア変換フロー検証",
       "status": "pending"
@@ -31,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd:progress --next",
-    "label": "Advance to the next step (plan phase 2)",
-    "reason": "Phase 2 of 5 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 01.1 of 6 · 0% · executing"
   },
-  "updated_at": "2026-09-19T14:54:32.395Z"
+  "updated_at": "2026-09-19T15:48:10.890Z"
 }
