@@ -11,8 +11,8 @@ Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` F
 
 - [x] **FR-001**: ローマ字入力をlibsekka内のローカル辞書（Sekka KVS形式）で変換し、候補をfcitx5候補ウィンドウに表示する
 - [x] **FR-002**: Sekkaの大文字規則（先頭大文字→漢字変換、全小文字→ひらがな、途中大文字→送り仮名付き）を正しく解釈する
-- [ ] **FR-003**: キー操作（Space/n: 次候補、x/p: 前候補、Enter: 確定、Esc: キャンセル）で候補選択できる
-- [ ] **FR-014**: Sekkaオリジナルのローマ字かな変換規則を実装し、既存Sekkaユーザーとの互換性を維持する
+- [x] **FR-003**: キー操作（Space/n: 次候補、x/p: 前候補、Enter: 確定、Esc: キャンセル）で候補選択できる
+- [x] **FR-014**: Sekkaオリジナルのローマ字かな変換規則を実装し、既存Sekkaユーザーとの互換性を維持する
 
 ### 辞書・あいまい検索 (Dictionary & Fuzzy Search)
 
@@ -62,8 +62,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 |-------------|-------|--------|
 | FR-001 | Phase 2 | Complete |
 | FR-002 | Phase 2 | Complete |
-| FR-003 | Phase 2 | Pending |
-| FR-014 | Phase 2 | Pending |
+| FR-003 | Phase 2 | Complete |
+| FR-014 | Phase 2 | Complete |
 | FR-005 | Phase 3 | Pending |
 | FR-009 | Phase 3 | Pending |
 | FR-010 | Phase 3 | Pending |

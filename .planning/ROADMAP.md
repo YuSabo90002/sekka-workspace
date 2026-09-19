@@ -46,7 +46,7 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
   4. プリエディットにローマ字がある状態でCtrl-J以外の非文字キー（Enter/Space/記号/Esc等）を押すと、ローマ字のまま確定しキーもアプリに渡る
   5. spec.md（FR-003、受け入れシナリオ、エッジケース）が新しい操作モデルに合わせて更新され、cargo test / ctest がパスする
 
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -60,7 +60,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 01.1-03-PLAN.md — 選び直しの残りのキーとその他のキー（D-09）、入力中の非文字キーでローマ字確定＋キー転送（D-03）、修飾キー・BackSpace
+- [x] 01.1-03-PLAN.md — 選び直しの残りのキーとその他のキー（D-09）、入力中の非文字キーでローマ字確定＋キー転送（D-03）、修飾キー・BackSpace
 
 ### Phase 2: コア変換フロー検証
 
@@ -130,7 +130,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
-| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 3/4 | In Progress|  |
+| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/4 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |

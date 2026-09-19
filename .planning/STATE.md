@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "01.1"
 current_phase_name: 操作モデルを本家Sekka準拠に変更 (INSERTED)
-status: executing
-stopped_at: Completed 01.1-02-PLAN.md
-last_updated: "2026-09-19T22:45:45.292Z"
+status: verifying
+stopped_at: Completed 01.1-03-PLAN.md
+last_updated: "2026-09-19T23:04:02.687Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.1 execution started
-state_head: ee0cfdfc1d076015a021b8cb356eb1271042df8b
+state_head: d82ae41f00f53e384e2907c5339ac4a94d821eef
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 17
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 Phase: 01.1 (操作モデルを本家Sekka準拠に変更 (INSERTED)) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-20 — Phase 01.1 execution started
 
 Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以降のplan数は未確定)
@@ -61,6 +61,7 @@ Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以�
 | Phase 01.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 | Phase 01.1 P04 | 6 min | 2 tasks | 2 files |
 | Phase 01.1 P02 | 15min | 3 tasks | 3 files |
+| Phase 01.1 P03 | 5min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,8 @@ Recent decisions affecting current work:
 - [Phase 01.1]: REQUIREMENTS.mdはshared-idゲートに従い、両方の宣言元プラン（01.1-01/01.1-04）が完了したFR-001のみをこのプランでcomplete化した。FR-002/003/014は01.1-02・01.1-03の完了待ち
 - [Phase 01.1]: 候補の並びはモード別group_rankを最優先キーにし、頻度・スコアはグループ内でのみ比較する（学習頻度がグループを越えて候補を繰り上げない、D-07）
 - [Phase 01.1]: TDDのRED-evidenceチェッカーがNode/TAP形式専用のため、cargo test出力をTAP互換形式へ変換するスクリプトで検証した（分類ロジック自体はランタイム非依存）
+- [Phase 01.1]: [Phase 01.1-03]: commit_raw_romaji/backspaceはどちらも、確定・削除が成立しない場合でも先にlast_commitをNoneにしてからfalseを返す設計にした — バッファが空の非文字キー（右矢印など）でもD-06どおり直前確定が無効化されるようにするため
+- [Phase 01.1]: [Phase 01.1-03]: 選び直し中の「その他のキー」処理はhandle_selecting_keyの外（process_key_event側）に置き、confirm()してから同じキーをdispatch_inputへ再ディスパッチする単一ロジックにした — RESEARCH.md Open Question 1 / A2の推奨に沿い、handle_selecting_keyはD-09の明示的キー表の判定だけに専念させるため
 
 ### Pending Todos
 
@@ -100,6 +103,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-19T22:45:45.281Z
-Stopped at: Completed 01.1-02-PLAN.md
+Last session: 2026-09-19T23:04:02.674Z
+Stopped at: Completed 01.1-03-PLAN.md
 Resume file: None
