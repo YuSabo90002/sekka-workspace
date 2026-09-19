@@ -1,6 +1,8 @@
 {
   "workflow": {
-    "_auto_chain_active": false
+    "_auto_chain_active": false,
+    "build_command": "cd libsekka && cargo build && cargo cinstall --release --prefix=\"$PWD/.sekka-prefix\" --libdir=lib && cd .. && PKG_CONFIG_PATH=\"$PWD/libsekka/.sekka-prefix/lib/pkgconfig:$PKG_CONFIG_PATH\" cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON && cmake --build fcitx5-sekka/build",
+    "test_command": "cd libsekka && cargo test && cd .. && ctest --test-dir fcitx5-sekka/build --output-on-failure"
   },
   "git": {
     "branching_strategy": "phase"
