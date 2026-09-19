@@ -164,6 +164,9 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
             return 0;
         }
 
+        // 前のキーイベントの削除要求が次のイベントに漏れないようにする
+        let _ = ctx.ctx.take_pending_delete();
+
         // Ctrl修飾キーの検出（ビット2 = 0x4）
         let ctrl = (modifiers & 0x4) != 0;
 
@@ -552,6 +555,44 @@ pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextF
     }));
 }
 
+/// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）を取り出す
+///
+/// 取り出すと内部値は0に戻る。選び直しに入ったキーイベントでだけ非0を返す。
+/// 呼び出し側（fcitx5-sekka）はこの文字数だけ確定済みテキストをアプリから削除する。
+/// NULLポインタやパニック時は0を返す（削除しない側に倒す）。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_take_pending_delete(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return 0;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        c_int::try_from(ctx.ctx.take_pending_delete()).unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+/// 選択中の候補インデックスを取得する
+///
+/// 選択なし・NULLポインタ・パニック時は-1を返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_get_candidate_index(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return -1;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &*ctx };
+        ctx.ctx.get_candidate_index()
+    }))
+    .unwrap_or(-1)
+}
+
 /// 候補リストのメモリを解放する
 ///
 /// # Safety
@@ -632,6 +673,8 @@ mod tests {
             assert!(sekka_context_get_preedit(ptr::null_mut()).is_null());
             assert_eq!(sekka_context_get_preedit_cursor_pos(ptr::null_mut()), 0);
             assert!(sekka_context_poll_output(ptr::null_mut()).is_null());
+            assert_eq!(sekka_context_take_pending_delete(ptr::null_mut()), 0);
+            assert_eq!(sekka_context_get_candidate_index(ptr::null_mut()), -1);
         }
     }
 
@@ -823,27 +866,83 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jで変換パイプラインが起動される() {
+    fn ctrl_jで第1候補が即確定される() {
         unsafe {
             let ctx = sekka_context_new();
 
             // "a" を入力（ローマ字バッファに蓄積）
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
 
-            // Ctrl-J で変換パイプラインを起動（Selecting状態に遷移）
+            // Ctrl-J で第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
 
-            // プリエディットは変換候補（ひらがなのみモードなので "あ"）
+            // プリエディットは空になる
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
             let preedit_str = CStr::from_ptr(preedit);
-            assert_eq!(preedit_str.to_str().unwrap(), "あ");
+            assert_eq!(preedit_str.to_str().unwrap(), "");
             sekka_free_string(preedit);
 
-            // まだ確定していないので出力はない
+            // 確定済み出力をポーリングできる（ひらがなのみモードなので "あ"）
             let output = sekka_context_poll_output(ctx);
-            assert!(output.is_null());
+            assert!(!output.is_null());
+            let output_str = CStr::from_ptr(output);
+            assert_eq!(output_str.to_str().unwrap(), "あ");
+            sekka_free_string(output);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定直後のctrl_jで選び直しと削除数が得られる() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            let output_str = CStr::from_ptr(output);
+            assert_eq!(output_str.to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            // 確定直後の再Ctrl-Jで選び直しに入る
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_take_pending_delete(ctx), 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "か");
+            sekka_free_string(preedit);
+
+            // 次候補へ（大文字keysymのCtrl-J、fcitx5はCtrl+英字を大文字に正規化する）
+            let consumed = sekka_context_process_key_event(ctx, b'J' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 1);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "カ");
+            sekka_free_string(preedit);
+
+            // Enterで確定
+            let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            let output_str = CStr::from_ptr(output);
+            assert_eq!(output_str.to_str().unwrap(), "カ");
+            sekka_free_string(output);
 
             sekka_context_free(ctx);
         }

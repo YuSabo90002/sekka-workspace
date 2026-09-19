@@ -13,6 +13,9 @@ int sekka_context_process_key_event(SekkaContextFfi *ctx, uint32_t keysym,
                                      uint32_t modifiers, int is_release);
 char *sekka_context_get_preedit(SekkaContextFfi *ctx);
 char *sekka_context_poll_output(SekkaContextFfi *ctx);
+int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
+int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
+int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
 void sekka_free_string(char *str);
 const char *sekka_get_version(void);
 }
@@ -38,6 +41,8 @@ TEST(SekkaBasicTest, NullPointerSafety) {
     EXPECT_EQ(sekka_context_process_key_event(nullptr, 0, 0, 0), 0);
     EXPECT_EQ(sekka_context_get_preedit(nullptr), nullptr);
     EXPECT_EQ(sekka_context_poll_output(nullptr), nullptr);
+    EXPECT_EQ(sekka_context_take_pending_delete(nullptr), 0);
+    EXPECT_EQ(sekka_context_get_candidate_index(nullptr), -1);
     sekka_free_string(nullptr);
 }
 
@@ -78,6 +83,110 @@ TEST(SekkaBasicTest, ResetClearsPreedit) {
     ASSERT_NE(preedit, nullptr);
     EXPECT_STREQ(preedit, "");
     sekka_free_string(preedit);
+
+    sekka_context_free(ctx);
+}
+
+// Ctrl-Jで第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
+TEST(SekkaOperationTest, CtrlJCommitsFirstCandidateImmediately) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "か");
+    sekka_free_string(output);
+
+    char *preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "");
+    sekka_free_string(preedit);
+
+    EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
+    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 0);
+
+    sekka_context_free(ctx);
+}
+
+// 確定直後の再Ctrl-Jで選び直しモードに入り、削除文字数・選択インデックス・
+// プリエディットがlibsekkaの状態と一致する（D-06/D-08）
+TEST(SekkaOperationTest, CtrlJRightAfterCommitEntersReselect) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    char *committed = sekka_context_poll_output(ctx);
+    ASSERT_NE(committed, nullptr);
+    EXPECT_STREQ(committed, "か");
+    sekka_free_string(committed);
+
+    int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    EXPECT_EQ(consumed, 1);
+    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 1);
+    EXPECT_GE(sekka_context_get_candidate_count(ctx), 2);
+    EXPECT_EQ(sekka_context_get_candidate_index(ctx), 0);
+
+    char *preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "か");
+    sekka_free_string(preedit);
+
+    char *noOutput = sekka_context_poll_output(ctx);
+    EXPECT_EQ(noOutput, nullptr);
+
+    // 次候補へ（fcitx5はCtrl+英字を大文字keysymに正規化する）
+    consumed = sekka_context_process_key_event(ctx, 'J', 0x4, 0);
+    EXPECT_EQ(consumed, 1);
+    EXPECT_EQ(sekka_context_get_candidate_index(ctx), 1);
+
+    preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "カ");
+    sekka_free_string(preedit);
+
+    // Enterで確定
+    consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "カ");
+    sekka_free_string(output);
+    EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
+
+    sekka_context_free(ctx);
+}
+
+// 選び直し中のEscapeで元の確定語がもう一度確定出力される（D-08）
+TEST(SekkaOperationTest, EscapeInReselectRecommitsOriginal) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    char *committed = sekka_context_poll_output(ctx);
+    ASSERT_NE(committed, nullptr);
+    EXPECT_STREQ(committed, "か");
+    sekka_free_string(committed);
+
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 次候補へ
+
+    int consumed = sekka_context_process_key_event(ctx, 0xFF1B, 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
+    ASSERT_NE(output, nullptr);
+    EXPECT_STREQ(output, "か");
+    sekka_free_string(output);
 
     sekka_context_free(ctx);
 }

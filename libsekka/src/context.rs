@@ -18,10 +18,24 @@ use crate::romaji::RomajiConverter;
 pub enum ConversionState {
     /// 入力中 — ローマ字バッファにキー入力を蓄積している状態
     Input,
-    /// 変換中 — 変換処理を実行中の一時的な状態
+    /// 変換中 — 変換処理を実行中の一時的な状態（即確定の内部処理のみで観測されない）
     Converting,
-    /// 候補選択中 — 変換候補リストから選択する状態
+    /// 選び直し中 — 確定直後の再Ctrl-Jで、直前に確定した候補群から選び直している状態（D-06/D-08）。
+    /// 候補ウィンドウはこの状態のときだけ表示される。
     Selecting,
+}
+
+/// 直前に確定した内容のキャッシュ（選び直し用）
+///
+/// Ctrl-Jによる即確定（`convert_and_commit`）または選び直し中の確定（`confirm`）の
+/// たびに更新される。他のキー入力・リセットで無効化される（D-06）。
+struct LastCommit {
+    /// 確定した文字列
+    text: String,
+    /// 確定時点の候補リスト（選び直しで復元する）
+    candidates: Vec<Candidate>,
+    /// 確定時に選ばれていたインデックス
+    index: usize,
 }
 
 /// 日本語入力コンテキスト
@@ -43,6 +57,11 @@ pub struct SekkaContext {
     dictionaries: Vec<Arc<dyn Dictionary>>,
     /// 確定済みの出力テキスト（poll_outputで取り出す）
     committed_output: Option<String>,
+    /// 直前に確定した内容のキャッシュ（選び直し用。D-06により他キー入力・リセットで無効化）
+    last_commit: Option<LastCommit>,
+    /// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）。
+    /// `take_pending_delete`で取り出すと0に戻る
+    pending_delete: usize,
 }
 
 impl Default for SekkaContext {
@@ -62,19 +81,37 @@ impl SekkaContext {
             candidate_index: -1,
             dictionaries: Vec::new(),
             committed_output: None,
+            last_commit: None,
+            pending_delete: 0,
         }
     }
 
     /// キー入力を処理する
     ///
-    /// 通常の文字入力はローマ字バッファに追加し、プリエディットを更新する。
-    /// `is_ctrl_j`がtrueの場合は変換パイプラインを起動する。
+    /// `is_ctrl_j`がtrueの場合:
+    /// - Selecting状態なら次の候補へ進む（本家の「次の候補」キー）
+    /// - Input状態でローマ字バッファが非空なら、変換して第1候補を即座に確定する（D-04）
+    /// - Input状態でローマ字バッファが空、かつ直前確定があれば選び直しモードに入る（D-06）
+    /// - それ以外は消費しない
+    ///
+    /// `is_ctrl_j`がfalseの場合はInput状態でのみ文字をローマ字バッファに追加し、
+    /// 直前確定を無効化する（D-06: 他のキー入力で無効化）。
     ///
     /// # 戻り値
     /// 入力を消費した場合はtrue、処理しなかった場合はfalse
     pub fn process_key(&mut self, ch: char, is_ctrl_j: bool) -> bool {
         if is_ctrl_j {
-            return self.trigger_conversion();
+            return match self.state {
+                ConversionState::Selecting => {
+                    self.next_candidate();
+                    true
+                }
+                ConversionState::Input if !self.romaji_buffer.is_empty() => {
+                    self.convert_and_commit()
+                }
+                ConversionState::Input if self.last_commit.is_some() => self.begin_reselect(),
+                _ => false,
+            };
         }
 
         // Input状態でのみ文字入力を受け付ける
@@ -86,6 +123,8 @@ impl SekkaContext {
         self.romaji_buffer.push(ch);
         // プリエディットをローマ字バッファの内容で更新
         self.preedit = self.romaji_buffer.clone();
+        // 他のキー入力で直前確定は無効になる（D-06）
+        self.last_commit = None;
         true
     }
 
@@ -112,6 +151,14 @@ impl SekkaContext {
         self.committed_output.take()
     }
 
+    /// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）を取り出す
+    ///
+    /// 取り出すと内部値は0に戻る。選び直しに入ったキーイベントでだけ非0を返す。
+    /// 呼び出し側（fcitx5-sekka）はこの文字数だけ確定済みテキストをアプリから削除する。
+    pub fn take_pending_delete(&mut self) -> usize {
+        std::mem::take(&mut self.pending_delete)
+    }
+
     /// 入力コンテキストを初期状態にリセットする
     pub fn reset(&mut self) {
         self.romaji_buffer.clear();
@@ -120,6 +167,9 @@ impl SekkaContext {
         self.candidates.clear();
         self.candidate_index = -1;
         self.committed_output = None;
+        // D-06: フォーカス移動・入力メソッド切替・リセットで直前確定を無効化する
+        self.last_commit = None;
+        self.pending_delete = 0;
     }
 
     /// 現在の変換状態を返す
@@ -139,7 +189,7 @@ impl SekkaContext {
         self.dictionaries = dicts;
     }
 
-    /// 次の候補を選択する（Space/n）
+    /// 次の候補を選択する（選び直し中のCtrl-J等）
     pub fn next_candidate(&mut self) {
         if self.state != ConversionState::Selecting || self.candidates.is_empty() {
             return;
@@ -154,7 +204,7 @@ impl SekkaContext {
         self.update_preedit_from_candidate();
     }
 
-    /// 前の候補を選択する（x/p）
+    /// 前の候補を選択する（選び直し中のCtrl-P）
     pub fn prev_candidate(&mut self) {
         if self.state != ConversionState::Selecting || self.candidates.is_empty() {
             return;
@@ -168,26 +218,37 @@ impl SekkaContext {
         self.update_preedit_from_candidate();
     }
 
-    /// 現在の候補を確定する（Enter）
+    /// 選び直し中の候補を確定する（Enter）
+    ///
+    /// 確定した文字列と候補一式を`last_commit`に更新するので、確定直後の再Ctrl-Jで
+    /// この選択から選び直せる（D-06）。
     pub fn confirm(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
         }
 
-        let output = if self.candidate_index >= 0
+        let index = if self.candidate_index >= 0
             && (self.candidate_index as usize) < self.candidates.len()
         {
-            self.candidates[self.candidate_index as usize]
-                .display
-                .clone()
-        } else if !self.candidates.is_empty() {
+            self.candidate_index as usize
+        } else {
             // 未選択の場合は先頭候補を確定
-            self.candidates[0].display.clone()
+            0
+        };
+
+        let output = if !self.candidates.is_empty() {
+            self.candidates[index].display.clone()
         } else {
             String::new()
         };
 
-        self.committed_output = Some(output);
+        self.committed_output = Some(output.clone());
+        self.last_commit = Some(LastCommit {
+            text: output,
+            candidates: std::mem::take(&mut self.candidates),
+            index,
+        });
+
         self.romaji_buffer.clear();
         self.preedit.clear();
         self.state = ConversionState::Input;
@@ -195,24 +256,33 @@ impl SekkaContext {
         self.candidate_index = -1;
     }
 
-    /// 変換をキャンセルしてInput状態に戻す（Esc）
+    /// 選び直しを取り消し、元の確定語をもう一度確定出力する（Esc、D-08）
+    ///
+    /// 選び直しに入った時点でアプリから確定語を削除済みなので、取消時は
+    /// `last_commit`の元の文字列を再コミットする。`last_commit`自体は
+    /// 変更しないので、取消直後の再Ctrl-Jでもう一度選び直せる。
     pub fn cancel(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
         }
 
-        // ローマ字バッファは保持し、プリエディットを復元
-        self.preedit = self.romaji_buffer.clone();
+        if let Some(last) = &self.last_commit {
+            self.committed_output = Some(last.text.clone());
+        }
+
+        self.preedit.clear();
         self.state = ConversionState::Input;
         self.candidates.clear();
         self.candidate_index = -1;
     }
 
-    /// 変換パイプラインを起動する（Ctrl-J）
+    /// 変換して第1候補を即座に確定する（Ctrl-J、ローマ字バッファが非空のとき、D-04）
     ///
-    /// ローマ字バッファの内容を解析し、変換モードに応じた処理を行い、
-    /// 候補リストを構築してSelecting状態に遷移する。
-    fn trigger_conversion(&mut self) -> bool {
+    /// ローマ字バッファの内容を解析し、変換モードに応じた処理を行い候補リストを
+    /// 構築したあと、第1候補をそのまま確定出力する。候補ウィンドウは出さない。
+    /// 確定した文字列と候補一式は`last_commit`にキャッシュし、確定直後の再Ctrl-Jで
+    /// 選び直せるようにする（D-06）。
+    fn convert_and_commit(&mut self) -> bool {
         if self.romaji_buffer.is_empty() {
             return false;
         }
@@ -234,12 +304,46 @@ impl SekkaContext {
             }
         }
 
-        // Selecting状態に遷移
-        self.state = ConversionState::Selecting;
-        if !self.candidates.is_empty() {
-            self.candidate_index = 0;
-            self.update_preedit_from_candidate();
+        if self.candidates.is_empty() {
+            // 候補が空だった場合（D-05により通常は起きない想定の防御）:
+            // ローマ字バッファの内容をそのまま確定し、選び直しはできない
+            self.committed_output = Some(self.romaji_buffer.clone());
+            self.last_commit = None;
+        } else {
+            let text = self.candidates[0].display.clone();
+            self.committed_output = Some(text.clone());
+            self.last_commit = Some(LastCommit {
+                text,
+                candidates: std::mem::take(&mut self.candidates),
+                index: 0,
+            });
         }
+
+        self.romaji_buffer.clear();
+        self.preedit.clear();
+        self.candidates.clear();
+        self.candidate_index = -1;
+        self.state = ConversionState::Input;
+
+        true
+    }
+
+    /// 直前の確定を取り消し、選び直しモードに入る（Ctrl-J、バッファ空・直前確定あり、D-06）
+    ///
+    /// 直前確定時の候補一式を復元してSelecting状態に遷移し、確定時に選ばれていた
+    /// インデックスをそのまま選択状態にする（本家sekka-rK-transと同じく、選び直しに
+    /// 入った時点で自動的に次候補へは進めない）。アプリから削除すべき文字数を
+    /// `pending_delete`に記録する（D-08）。
+    fn begin_reselect(&mut self) -> bool {
+        let Some(last) = self.last_commit.as_ref() else {
+            return false;
+        };
+
+        self.candidates = last.candidates.clone();
+        self.candidate_index = last.index as i32;
+        self.pending_delete = last.text.chars().count();
+        self.state = ConversionState::Selecting;
+        self.update_preedit_from_candidate();
 
         true
     }
@@ -442,6 +546,19 @@ mod tests {
         }
     }
 
+    /// ローマ字入力→Ctrl-J（即確定）→poll_output→Ctrl-J（選び直し）を行い、
+    /// 確定した文字列を返す。呼び出し側で戻り値・状態をさらにassertできる。
+    fn 確定して選び直す(ctx: &mut SekkaContext, input: &str) -> String {
+        for ch in input.chars() {
+            ctx.process_key(ch, false);
+        }
+        ctx.process_key('\0', true);
+        let committed = ctx.poll_output().expect("即確定で出力があるはず");
+        let entered = ctx.process_key('\0', true);
+        assert!(entered, "確定直後のCtrl-Jは選び直しに入るはず");
+        committed
+    }
+
     // === 状態遷移テスト ===
 
     #[test]
@@ -454,24 +571,28 @@ mod tests {
     }
 
     #[test]
-    fn 変換でInputからSelectingに遷移する() {
+    fn ctrl_jで第1候補が即確定されInputのまま() {
         let mut ctx = SekkaContext::new();
         // ローマ字入力
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // Ctrl-Jで変換（ひらがなのみモード）
-        ctx.process_key('\0', true);
-        assert_eq!(ctx.state(), ConversionState::Selecting);
+        // Ctrl-Jで第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
+        let consumed = ctx.process_key('\0', true);
+        assert!(consumed);
+        assert_eq!(ctx.state(), ConversionState::Input);
+        assert!(ctx.get_candidates().is_empty());
+        assert_eq!(ctx.get_preedit(), "");
+
+        let output = ctx.poll_output();
+        assert_eq!(output, Some("か".to_string()));
     }
 
     #[test]
     fn 確定でSelectingからInputに遷移する() {
         let mut ctx = SekkaContext::new();
-        ctx.process_key('k', false);
-        ctx.process_key('a', false);
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.confirm();
@@ -481,31 +602,35 @@ mod tests {
     #[test]
     fn キャンセルでSelectingからInputに遷移する() {
         let mut ctx = SekkaContext::new();
-        ctx.process_key('k', false);
-        ctx.process_key('a', false);
-        ctx.process_key('\0', true);
+        let committed = 確定して選び直す(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
-        // キャンセル後はローマ字バッファが保持されプリエディットに復元
-        assert_eq!(ctx.get_preedit(), "ka");
+        // 取消時はプリエディットではなく、元の確定語をもう一度確定出力する（D-08）
+        assert_eq!(ctx.get_preedit(), "");
+        assert_eq!(ctx.poll_output(), Some(committed));
     }
 
     #[test]
     fn 状態遷移の完全サイクル() {
-        // Input → Converting → Selecting → Input（確定）
+        // Input →（即確定）→ Input → 選び直し（Selecting）→ 確定 → Input
         let mut ctx = SekkaContext::new();
         assert_eq!(ctx.state(), ConversionState::Input);
 
         ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert_eq!(ctx.state(), ConversionState::Input);
+
+        let first_output = ctx.poll_output();
+        assert_eq!(first_output, Some("あ".to_string()));
+
         ctx.process_key('\0', true);
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.confirm();
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // 確定テキストを取得
         let output = ctx.poll_output();
         assert!(output.is_some());
         assert_eq!(output.unwrap(), "あ");
@@ -560,17 +685,17 @@ mod tests {
     // === ひらがなのみモード変換テスト ===
 
     #[test]
-    fn 全小文字入力はひらがな候補のみ生成する() {
+    fn 全小文字入力はひらがなが第1候補として確定される() {
         let mut ctx = SekkaContext::new();
         for ch in "kanji".chars() {
             ctx.process_key(ch, false);
         }
-        ctx.process_key('\0', true);
+        let consumed = ctx.process_key('\0', true);
+        assert!(consumed);
+        assert_eq!(ctx.state(), ConversionState::Input);
 
-        assert_eq!(ctx.state(), ConversionState::Selecting);
-        let candidates = ctx.get_candidates();
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].display, "かんじ");
+        let output = ctx.poll_output();
+        assert_eq!(output, Some("かんじ".to_string()));
     }
 
     // === 大文字パターン変換テスト ===
@@ -584,12 +709,10 @@ mod tests {
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "Kanji".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
-
+        確定して選び直す(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        // 選び直しで入ったSelectingの候補一覧を確認する
         let candidates = ctx.get_candidates();
         // 辞書からの候補 + ひらがな + カタカナ
         assert!(candidates.len() >= 3);
@@ -609,12 +732,9 @@ mod tests {
         dict.add_entry("かん", "感");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "kanJi".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
-
+        確定して選び直す(&mut ctx, "kanJi");
         assert_eq!(ctx.state(), ConversionState::Selecting);
+
         let candidates = ctx.get_candidates();
         // 辞書候補が送り仮名付きで表示されること
         assert!(candidates.iter().any(|c| c.display == "感じ"));
@@ -628,12 +748,9 @@ mod tests {
         dict.add_entry("おこな", "行");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "OkonaU".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
-
+        確定して選び直す(&mut ctx, "OkonaU");
         assert_eq!(ctx.state(), ConversionState::Selecting);
+
         let candidates = ctx.get_candidates();
         // 辞書候補が送り仮名付きで表示されること
         assert!(candidates.iter().any(|c| c.display == "行う"));
@@ -643,12 +760,9 @@ mod tests {
     fn 辞書なしの漢字変換モードではフォールバック候補のみ() {
         // "Kanji" だが辞書が空
         let mut ctx = SekkaContext::new();
-        for ch in "Kanji".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
-
+        確定して選び直す(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
+
         let candidates = ctx.get_candidates();
         // ひらがな・カタカナフォールバック候補のみ
         assert!(candidates.len() >= 2);
@@ -666,12 +780,10 @@ mod tests {
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "Kanji".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 初期選択は0
+        // 選び直しの初期選択は直前に確定した候補（先頭）
         assert_eq!(ctx.get_candidate_index(), 0);
 
         // 次候補
@@ -690,10 +802,8 @@ mod tests {
         dict.add_entry("か", "蚊");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "Ka".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "Ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let count = ctx.get_candidates().len() as i32;
         // 末尾まで進める
@@ -720,12 +830,10 @@ mod tests {
         dict.add_entry_with_frequency("かんじ", "漢字", 10);
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "Kanji".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 先頭候補を確定
+        // 選び直し中の候補を確定する
         ctx.confirm();
 
         let output = ctx.poll_output();
@@ -742,7 +850,6 @@ mod tests {
         }
         ctx.process_key('\0', true);
 
-        ctx.confirm();
         let output = ctx.poll_output();
         assert_eq!(output, Some("かんじ".to_string()));
     }
@@ -752,8 +859,7 @@ mod tests {
     #[test]
     fn selecting状態では文字入力を受け付けない() {
         let mut ctx = SekkaContext::new();
-        ctx.process_key('a', false);
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "a");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         // Selecting状態で文字入力は処理されない
@@ -770,14 +876,12 @@ mod tests {
         // 第1サイクル
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
-        ctx.confirm();
         let out1 = ctx.poll_output();
         assert_eq!(out1, Some("あ".to_string()));
 
         // 第2サイクル
         ctx.process_key('i', false);
         ctx.process_key('\0', true);
-        ctx.confirm();
         let out2 = ctx.poll_output();
         assert_eq!(out2, Some("い".to_string()));
     }
@@ -785,18 +889,18 @@ mod tests {
     #[test]
     fn キャンセル後に再変換できる() {
         let mut ctx = SekkaContext::new();
-        ctx.process_key('k', false);
-        ctx.process_key('a', false);
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
-        assert_eq!(ctx.get_preedit(), "ka");
 
-        // 再変換
-        ctx.process_key('\0', true);
-        assert_eq!(ctx.state(), ConversionState::Selecting);
+        // 取消後に新しく入力すると直前確定が無効化され、通常どおり変換できる
+        ctx.process_key('i', false);
+        let consumed = ctx.process_key('\0', true);
+        assert!(consumed);
+        let output = ctx.poll_output();
+        assert_eq!(output, Some("い".to_string()));
     }
 
     // === プリエディット更新テスト ===
@@ -809,10 +913,8 @@ mod tests {
         dict.add_entry("か", "火");
         ctx.add_dictionary(Arc::new(dict));
 
-        for ch in "Ka".chars() {
-            ctx.process_key(ch, false);
-        }
-        ctx.process_key('\0', true);
+        確定して選び直す(&mut ctx, "Ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
 
         // 初期プリエディットは先頭候補
         let initial_preedit = ctx.get_preedit().to_string();
@@ -824,5 +926,122 @@ mod tests {
         // 候補が複数ある場合、プリエディットが変わるはず
         // (ソート順により先頭が何になるかは辞書依存)
         assert!(!next_preedit.is_empty());
+    }
+
+    // === 即確定・選び直し・取消テスト（D-04/D-06/D-08） ===
+
+    #[test]
+    fn 確定直後の再ctrl_jで選び直しモードに入る() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('K', false);
+        ctx.process_key('a', false);
+        let consumed = ctx.process_key('\0', true);
+        assert!(consumed);
+        let committed = ctx.poll_output();
+        assert_eq!(committed, Some("か".to_string()));
+
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        assert_eq!(ctx.get_candidate_index(), 0);
+        assert_eq!(ctx.get_preedit(), "か");
+        assert_eq!(ctx.take_pending_delete(), 1);
+        assert_eq!(ctx.take_pending_delete(), 0);
+    }
+
+    #[test]
+    fn 選び直しの削除数は文字数で数える() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "漢字");
+        ctx.add_dictionary(Arc::new(dict));
+
+        for ch in "Kanji".chars() {
+            ctx.process_key(ch, false);
+        }
+        ctx.process_key('\0', true);
+        let committed = ctx.poll_output();
+        assert_eq!(committed, Some("漢字".to_string()));
+
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        // "漢字" はUnicode文字数で2文字（バイト数の6ではない）
+        assert_eq!(ctx.take_pending_delete(), 2);
+    }
+
+    #[test]
+    fn 選び直し中のctrl_jは次候補に進む() {
+        let mut ctx = SekkaContext::new();
+        確定して選び直す(&mut ctx, "Ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        assert_eq!(ctx.get_candidate_index(), 0);
+
+        let consumed = ctx.process_key('\0', true);
+        assert!(consumed);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        assert_eq!(ctx.get_candidate_index(), 1);
+    }
+
+    #[test]
+    fn 取消で元の確定語が再コミットされる() {
+        let mut ctx = SekkaContext::new();
+        let committed = 確定して選び直す(&mut ctx, "Ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        // 次候補に進めてから取消しても、元の確定語に戻る
+        ctx.next_candidate();
+        ctx.cancel();
+        assert_eq!(ctx.state(), ConversionState::Input);
+        assert_eq!(ctx.poll_output(), Some(committed));
+
+        // 取消直後のCtrl-Jで再び選び直せる
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+    }
+
+    #[test]
+    fn 確定すると直前確定が選んだ候補に更新される() {
+        let mut ctx = SekkaContext::new();
+        確定して選び直す(&mut ctx, "Ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.next_candidate();
+        ctx.confirm();
+        let output = ctx.poll_output();
+        assert_eq!(output, Some("カ".to_string()));
+
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        assert_eq!(ctx.get_candidate_index(), 1);
+        assert_eq!(ctx.take_pending_delete(), 1);
+    }
+
+    #[test]
+    fn 文字入力で直前確定が無効になる() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        ctx.poll_output();
+        assert!(ctx.last_commit.is_some());
+
+        ctx.process_key('i', false);
+        assert!(ctx.last_commit.is_none());
+    }
+
+    #[test]
+    fn リセットで直前確定が無効になる() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        ctx.poll_output();
+        assert!(ctx.last_commit.is_some());
+
+        ctx.reset();
+        // ローマ字バッファも空なので、直前確定が無効なCtrl-Jは消費されない
+        let consumed = ctx.process_key('\0', true);
+        assert!(!consumed);
     }
 }

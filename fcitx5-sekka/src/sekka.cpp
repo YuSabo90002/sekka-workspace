@@ -1,7 +1,10 @@
 // sekka.cpp — Sekkaエンジン・コンテキスト実装
 #include "sekka.h"
 
+#include "sekkacandidatelist.h"
+
 #include <fcitx-config/iniparser.h>
+#include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/utf8.h>
 #include <fcitx/inputcontext.h>
@@ -11,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -56,8 +60,12 @@ void SekkaState::keyEvent(KeyEvent &event) {
 
     if (consumed) {
         event.filterAndAccept();
-        updatePreedit();
+        // 確定文字列のコミットより前に削除を行う必要がある
+        // （選び直しに入った直前確定語をアプリから消してから、新しい確定・
+        //  プリエディット・候補ウィンドウを組み立てる。D-08）
+        applyPendingDelete();
         checkAndCommit();
+        updatePreedit();
     }
 }
 
@@ -94,6 +102,12 @@ void SekkaState::updatePreedit() {
             }
         }
 
+        // 候補ウィンドウは選び直し中（候補数 > 0）のときだけ表示する（D-04/D-08）
+        if (sekka_context_get_candidate_count(ctx_) > 0) {
+            ic_.inputPanel().setCandidateList(
+                std::make_unique<SekkaCandidateList>(ctx_));
+        }
+
         ic_.updatePreedit();
         ic_.updateUserInterface(UserInterfaceComponent::InputPanel);
     }
@@ -112,11 +126,30 @@ void SekkaState::checkAndCommit() {
         if (!commitStr.empty()) {
             ic_.commitString(commitStr);
         }
+        // パネルのリセットとプリエディット更新は行わない。
+        // 直後に呼ばれるupdatePreedit()が常にパネルを作り直す。
+    }
+}
 
-        // コミット後にプリエディットをクリアする
-        ic_.inputPanel().reset();
-        ic_.updatePreedit();
-        ic_.updateUserInterface(UserInterfaceComponent::InputPanel);
+void SekkaState::applyPendingDelete() {
+    if (!ctx_) {
+        return;
+    }
+
+    int n = sekka_context_take_pending_delete(ctx_);
+    if (n <= 0) {
+        return;
+    }
+
+    if (ic_.capabilityFlags().test(CapabilityFlag::SurroundingText)) {
+        ic_.deleteSurroundingText(-n, static_cast<unsigned int>(n));
+    } else {
+        // SurroundingText非対応アプリ向けのベストエフォートフォールバック
+        // (fcitx5-keyman方式を踏襲。RESEARCH.md Pattern 1)
+        for (int i = 0; i < n; ++i) {
+            ic_.forwardKey(Key(FcitxKey_BackSpace), false);
+            ic_.forwardKey(Key(FcitxKey_BackSpace), true);
+        }
     }
 }
 
