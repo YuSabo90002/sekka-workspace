@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "01.1"
 current_phase_name: 操作モデルを本家Sekka準拠に変更 (INSERTED)
 status: executing
-stopped_at: Completed 01.1-04-PLAN.md
-last_updated: "2026-09-19T22:28:14.905Z"
+stopped_at: Completed 01.1-02-PLAN.md
+last_updated: "2026-09-19T22:45:45.292Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.1 execution started
-state_head: 9ced480bbfd38ba1f99e9665df3f2afcb1a100bb
+state_head: ee0cfdfc1d076015a021b8cb356eb1271042df8b
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 ## Current Position
 
 Phase: 01.1 (操作モデルを本家Sekka準拠に変更 (INSERTED)) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-09-20 — Phase 01.1 execution started
 
@@ -60,6 +60,7 @@ Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以�
 |------|----------|-------|-------|
 | Phase 01.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 | Phase 01.1 P04 | 6 min | 2 tasks | 2 files |
+| Phase 01.1 P02 | 15min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -74,6 +75,8 @@ Recent decisions affecting current work:
 - [Phase 01.1]: reset()はsekka_context_resetの前にsekka_context_confirm_candidateとcheckAndCommitを呼び、選び直し中の選択候補を確定してから状態を消す — 選び直し中は確定語をアプリから削除済みなので、フォーカス移動・IME切替で黙って状態を消すと語が失われる（D-08）
 - [Phase 01.1]: spec.mdの「候補の構成と並び」小節はFR-002直後に新設した（PLAN.mdの指定どおり）
 - [Phase 01.1]: REQUIREMENTS.mdはshared-idゲートに従い、両方の宣言元プラン（01.1-01/01.1-04）が完了したFR-001のみをこのプランでcomplete化した。FR-002/003/014は01.1-02・01.1-03の完了待ち
+- [Phase 01.1]: 候補の並びはモード別group_rankを最優先キーにし、頻度・スコアはグループ内でのみ比較する（学習頻度がグループを越えて候補を繰り上げない、D-07）
+- [Phase 01.1]: TDDのRED-evidenceチェッカーがNode/TAP形式専用のため、cargo test出力をTAP互換形式へ変換するスクリプトで検証した（分類ロジック自体はランタイム非依存）
 
 ### Pending Todos
 
@@ -97,6 +100,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-19T22:28:10.149Z
-Stopped at: Completed 01.1-04-PLAN.md
+Last session: 2026-09-19T22:45:45.281Z
+Stopped at: Completed 01.1-02-PLAN.md
 Resume file: None
