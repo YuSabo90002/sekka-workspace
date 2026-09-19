@@ -1,0 +1,69 @@
+{
+  description = "sekka-fcitx5 — 日本語入力変換システムSekkaのfcitx5実装";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    fenix = {
+      url = "github:nix-community/fenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs = { self, nixpkgs, fenix }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+      fenixPkgs = fenix.packages.${system};
+
+      rustToolchain = fenixPkgs.combine [
+        fenixPkgs.latest.cargo
+        fenixPkgs.latest.rustc
+        fenixPkgs.latest.rust-src
+        fenixPkgs.latest.clippy
+        fenixPkgs.latest.rustfmt
+      ];
+    in
+    {
+      devShells.${system}.default = pkgs.mkShell {
+        name = "sekka-fcitx5-dev";
+
+        nativeBuildInputs = with pkgs; [
+          # Rust (fenix nightly)
+          rustToolchain
+          cargo-c
+          rust-cbindgen
+          pkg-config
+
+          # C++
+          cmake
+          extra-cmake-modules
+          gcc
+
+          # テスト
+          gtest
+
+          # ユーティリティ
+          nkf
+        ];
+
+        buildInputs = with pkgs; [
+          fcitx5
+        ];
+
+        shellHook = ''
+          # libsekka の開発用インストール先（fcitx5-sekka が pkg-config で参照する）
+          export SEKKA_PREFIX="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.sekka-prefix"
+          export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
+          echo "sekka-fcitx5 開発環境"
+          echo "  Rust:   $(rustc --version)"
+          echo "  CMake:  $(cmake --version | head -1)"
+          echo "  fcitx5: $(pkg-config --modversion Fcitx5Core 2>/dev/null || echo '未検出')"
+          echo ""
+          echo "ビルド手順:"
+          echo "  cd libsekka && cargo cinstall --release --prefix=\"\$SEKKA_PREFIX\" --libdir=lib"
+          echo "  cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build"
+        '';
+      };
+    };
+}

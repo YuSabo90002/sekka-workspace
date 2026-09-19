@@ -1,0 +1,39 @@
+[package]
+name = "sekka"
+version = "0.1.0"
+edition = "2021"
+description = "日本語入力変換ライブラリ Sekka（石火）"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "sekka"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "sekka-dict-tool"
+path = "bin/sekka-dict-tool.rs"
+
+[dependencies]
+sled = "0.34"
+strsim = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+tempfile = "3"
+
+[[bench]]
+name = "conversion_bench"
+harness = false
+
+[features]
+default = []
+capi = []
+
+[package.metadata.capi.header]
+name = "sekka"
+generation = true
+
+[package.metadata.capi.library]
+name = "sekka"

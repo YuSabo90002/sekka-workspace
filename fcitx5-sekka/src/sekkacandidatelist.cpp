@@ -1,0 +1,160 @@
+// sekkacandidatelist.cpp — Sekka候補リスト実装
+#include "sekkacandidatelist.h"
+
+#include <algorithm>
+#include <cstring>
+#include <string>
+
+namespace fcitx {
+
+// === SekkaCandidateWord 実装 ===
+
+SekkaCandidateList::SekkaCandidateWord::SekkaCandidateWord(
+    const std::string &text) {
+    setText(Text(text));
+}
+
+void SekkaCandidateList::SekkaCandidateWord::select(
+    InputContext * /*ic*/) const {
+    // 候補選択はSekkaStateのkeyEventで処理する
+}
+
+// === SekkaCandidateList 実装 ===
+
+SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx)
+    : ctx_(ctx), totalSize_(0), cursorIndex_(-1), pageStart_(0) {
+    if (ctx_) {
+        totalSize_ = sekka_context_get_candidate_count(ctx_);
+    }
+    setPageable(this);
+    setCursorMovable(this);
+    loadCandidates();
+}
+
+void SekkaCandidateList::loadCandidates() {
+    labels_.clear();
+    candidates_.clear();
+
+    if (!ctx_ || totalSize_ == 0) {
+        return;
+    }
+
+    int count = std::min(pageSize_, totalSize_ - pageStart_);
+    if (count <= 0) {
+        return;
+    }
+
+    // ラベルを生成する（1-9, 0）
+    for (int i = 0; i < count; ++i) {
+        int labelNum = (i + 1) % 10;
+        labels_.emplace_back(Text(std::to_string(labelNum) + ". "));
+    }
+
+    // libsekkaから候補を取得する
+    std::vector<char *> rawCandidates(count, nullptr);
+    int fetched = sekka_context_get_candidates(ctx_, rawCandidates.data(),
+                                                count, pageStart_);
+
+    for (int i = 0; i < fetched; ++i) {
+        std::string text;
+        if (rawCandidates[i]) {
+            text = rawCandidates[i];
+        }
+        candidates_.emplace_back(
+            std::make_unique<SekkaCandidateWord>(text));
+    }
+
+    // 不足分を空候補で埋める
+    for (int i = fetched; i < count; ++i) {
+        candidates_.emplace_back(
+            std::make_unique<SekkaCandidateWord>(""));
+    }
+
+    // 文字列を解放する
+    sekka_free_candidate_list(rawCandidates.data(), fetched);
+}
+
+const Text &SekkaCandidateList::label(int idx) const {
+    return labels_.at(idx);
+}
+
+const CandidateWord &SekkaCandidateList::candidate(int idx) const {
+    return *candidates_.at(idx);
+}
+
+int SekkaCandidateList::size() const {
+    return static_cast<int>(candidates_.size());
+}
+
+int SekkaCandidateList::cursorIndex() const {
+    if (cursorIndex_ < pageStart_ ||
+        cursorIndex_ >= pageStart_ + size()) {
+        return -1;
+    }
+    return cursorIndex_ - pageStart_;
+}
+
+CandidateLayoutHint SekkaCandidateList::layoutHint() const {
+    return CandidateLayoutHint::Vertical;
+}
+
+void SekkaCandidateList::prevCandidate() {
+    if (cursorIndex_ > 0) {
+        cursorIndex_--;
+        if (cursorIndex_ < pageStart_) {
+            pageStart_ = std::max(0, pageStart_ - pageSize_);
+            loadCandidates();
+        }
+    }
+}
+
+void SekkaCandidateList::nextCandidate() {
+    if (cursorIndex_ < totalSize_ - 1) {
+        cursorIndex_++;
+        if (cursorIndex_ >= pageStart_ + pageSize_) {
+            pageStart_ += pageSize_;
+            loadCandidates();
+        }
+    }
+}
+
+bool SekkaCandidateList::hasPrev() const { return pageStart_ > 0; }
+
+bool SekkaCandidateList::hasNext() const {
+    return pageStart_ + pageSize_ < totalSize_;
+}
+
+void SekkaCandidateList::prev() {
+    if (hasPrev()) {
+        pageStart_ -= pageSize_;
+        loadCandidates();
+    }
+}
+
+void SekkaCandidateList::next() {
+    if (hasNext()) {
+        pageStart_ += pageSize_;
+        loadCandidates();
+    }
+}
+
+int SekkaCandidateList::totalPages() const {
+    if (totalSize_ == 0) {
+        return 0;
+    }
+    return (totalSize_ + pageSize_ - 1) / pageSize_;
+}
+
+int SekkaCandidateList::currentPage() const {
+    return pageStart_ / pageSize_;
+}
+
+void SekkaCandidateList::setPage(int page) {
+    int newStart = page * pageSize_;
+    if (newStart >= 0 && newStart < totalSize_) {
+        pageStart_ = newStart;
+        loadCandidates();
+    }
+}
+
+} // namespace fcitx

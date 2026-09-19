@@ -1,0 +1,218 @@
+//! 変換リクエストとモード判定ロジック
+//!
+//! ローマ字入力中の大文字パターンを解析し、適切な変換モードを決定する。
+
+/// 変換モード — 大文字パターンから決定される
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversionMode {
+    /// 全小文字: "kanji" → "かんじ" (ひらがなのまま確定)
+    HiraganaOnly,
+    /// 先頭大文字のみ: "Kanji" → 漢字変換
+    KanjiConvert,
+    /// 先頭小文字 + 途中に大文字: "kanJi" → 送り仮名付き漢字変換
+    KanjiWithOkuri,
+    /// 先頭大文字 + 末尾/途中に大文字: "OkonaU" → 送り仮名マーカー付き漢字変換
+    OkuriMarker,
+}
+
+/// 変換リクエスト — 入力解析結果を保持する構造体
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversionRequest {
+    /// 生のローマ字入力
+    pub raw_input: String,
+    /// かな変換後の読み (小文字化したローマ字; 将来的にかな変換モジュールと連携)
+    pub kana_reading: String,
+    /// 大文字パターンから決定した変換モード
+    pub mode: ConversionMode,
+    /// 送り仮名の開始位置 (バイト位置)
+    pub okuri_position: Option<usize>,
+}
+
+/// 生のローマ字入力を解析し、大文字パターンから変換モードを決定する。
+///
+/// # 大文字パターンの規則
+///
+/// - 全小文字 → `HiraganaOnly`
+/// - 先頭のみ大文字 → `KanjiConvert`
+/// - 先頭大文字 + 途中/末尾に大文字 → `OkuriMarker`
+/// - 先頭小文字 + 途中に大文字 → `KanjiWithOkuri`
+///
+/// # 引数
+///
+/// * `raw_input` - 生のローマ字入力文字列
+///
+/// # 戻り値
+///
+/// 解析結果を格納した `ConversionRequest`
+pub fn analyze_input(raw_input: &str) -> ConversionRequest {
+    if raw_input.is_empty() {
+        return ConversionRequest {
+            raw_input: String::new(),
+            kana_reading: String::new(),
+            mode: ConversionMode::HiraganaOnly,
+            okuri_position: None,
+        };
+    }
+
+    let first_char = raw_input.chars().next().unwrap();
+    let first_is_upper = first_char.is_ascii_uppercase();
+
+    // 2文字目以降で最初の大文字の位置を探す (バイト位置)
+    let second_upper_pos = find_second_uppercase(raw_input);
+
+    let (mode, okuri_position) = match (first_is_upper, second_upper_pos) {
+        // 先頭小文字 + 大文字なし → ひらがなのみ
+        (false, None) => (ConversionMode::HiraganaOnly, None),
+        // 先頭大文字 + 2文字目以降に大文字なし → 漢字変換
+        (true, None) => (ConversionMode::KanjiConvert, None),
+        // 先頭大文字 + 途中/末尾に大文字 → 送り仮名マーカー
+        (true, Some(pos)) => (ConversionMode::OkuriMarker, Some(pos)),
+        // 先頭小文字 + 途中に大文字 → 送り仮名付き漢字変換
+        (false, Some(pos)) => (ConversionMode::KanjiWithOkuri, Some(pos)),
+    };
+
+    // かな読みは小文字化したローマ字を仮設定
+    // (将来的にはromaji.rsのかな変換器を使用する)
+    let kana_reading = raw_input.to_ascii_lowercase();
+
+    ConversionRequest {
+        raw_input: raw_input.to_string(),
+        kana_reading,
+        mode,
+        okuri_position,
+    }
+}
+
+/// 2文字目以降で最初の大文字のバイト位置を返す。
+///
+/// 見つからなければ `None` を返す。
+fn find_second_uppercase(input: &str) -> Option<usize> {
+    let mut chars = input.char_indices();
+    // 先頭文字を読み飛ばす
+    chars.next();
+    for (byte_pos, ch) in chars {
+        if ch.is_ascii_uppercase() {
+            return Some(byte_pos);
+        }
+    }
+    None
+}
+
+/// 送り仮名の分離 — 入力を語幹部分と送り仮名部分に分割する。
+///
+/// `okuri_position` が `None` の場合は入力全体を語幹として返す。
+///
+/// # 引数
+///
+/// * `raw_input` - 生のローマ字入力
+/// * `okuri_position` - 送り仮名の開始バイト位置
+///
+/// # 戻り値
+///
+/// `(語幹部分, 送り仮名部分)` のタプル。送り仮名がない場合は空文字列。
+/// どちらも小文字化された状態で返す。
+pub fn split_okuri(raw_input: &str, okuri_position: Option<usize>) -> (String, String) {
+    match okuri_position {
+        Some(pos) => {
+            let stem = raw_input[..pos].to_ascii_lowercase();
+            let okuri = raw_input[pos..].to_ascii_lowercase();
+            (stem, okuri)
+        }
+        None => (raw_input.to_ascii_lowercase(), String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /// 全小文字入力はHiraganaOnlyモードになる
+    fn test_hiragana_only_kanji() {
+        let req = analyze_input("kanji");
+        assert_eq!(req.mode, ConversionMode::HiraganaOnly);
+        assert_eq!(req.okuri_position, None);
+        assert_eq!(req.kana_reading, "kanji");
+    }
+
+    #[test]
+    /// 全小文字入力 "nihongo" もHiraganaOnlyモードになる
+    fn test_hiragana_only_nihongo() {
+        let req = analyze_input("nihongo");
+        assert_eq!(req.mode, ConversionMode::HiraganaOnly);
+        assert_eq!(req.okuri_position, None);
+        assert_eq!(req.kana_reading, "nihongo");
+    }
+
+    #[test]
+    /// 先頭大文字のみはKanjiConvertモードになる
+    fn test_kanji_convert() {
+        let req = analyze_input("Kanji");
+        assert_eq!(req.mode, ConversionMode::KanjiConvert);
+        assert_eq!(req.okuri_position, None);
+        assert_eq!(req.kana_reading, "kanji");
+    }
+
+    #[test]
+    /// 先頭大文字のみ "Nihongo" もKanjiConvertモードになる
+    fn test_kanji_convert_nihongo() {
+        let req = analyze_input("Nihongo");
+        assert_eq!(req.mode, ConversionMode::KanjiConvert);
+        assert_eq!(req.okuri_position, None);
+        assert_eq!(req.kana_reading, "nihongo");
+    }
+
+    #[test]
+    /// 先頭小文字 + 途中大文字はKanjiWithOkuriモードになる
+    fn test_kanji_with_okuri() {
+        let req = analyze_input("kanJi");
+        assert_eq!(req.mode, ConversionMode::KanjiWithOkuri);
+        assert_eq!(req.okuri_position, Some(3));
+        assert_eq!(req.raw_input, "kanJi");
+        assert_eq!(req.kana_reading, "kanji");
+    }
+
+    #[test]
+    /// 先頭大文字 + 途中/末尾大文字はOkuriMarkerモードになる
+    fn test_okuri_marker() {
+        let req = analyze_input("OkonaU");
+        assert_eq!(req.mode, ConversionMode::OkuriMarker);
+        assert_eq!(req.okuri_position, Some(5));
+        assert_eq!(req.raw_input, "OkonaU");
+        assert_eq!(req.kana_reading, "okonau");
+    }
+
+    #[test]
+    /// 空入力はHiraganaOnlyモードで空文字列を返す
+    fn test_empty_input() {
+        let req = analyze_input("");
+        assert_eq!(req.mode, ConversionMode::HiraganaOnly);
+        assert_eq!(req.okuri_position, None);
+        assert_eq!(req.raw_input, "");
+        assert_eq!(req.kana_reading, "");
+    }
+
+    #[test]
+    /// 送り仮名の分離テスト — KanjiWithOkuriモード
+    fn test_split_okuri_with_position() {
+        let (stem, okuri) = split_okuri("kanJi", Some(3));
+        assert_eq!(stem, "kan");
+        assert_eq!(okuri, "ji");
+    }
+
+    #[test]
+    /// 送り仮名の分離テスト — OkuriMarkerモード
+    fn test_split_okuri_marker() {
+        let (stem, okuri) = split_okuri("OkonaU", Some(5));
+        assert_eq!(stem, "okona");
+        assert_eq!(okuri, "u");
+    }
+
+    #[test]
+    /// 送り仮名なしの場合は全体が語幹になる
+    fn test_split_okuri_none() {
+        let (stem, okuri) = split_okuri("kanji", None);
+        assert_eq!(stem, "kanji");
+        assert_eq!(okuri, "");
+    }
+}

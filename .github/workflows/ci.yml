@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "0*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  libsekka:
+    name: libsekka (Rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: libsekka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: フォーマットチェック
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy -- -D warnings
+      - name: ビルド
+        run: cargo build --release
+      - name: テスト
+        run: cargo test
+
+  fcitx5-sekka:
+    name: fcitx5-sekka (C++)
+    runs-on: ubuntu-latest
+    needs: libsekka
+    steps:
+      - uses: actions/checkout@v4
+      - name: 依存パッケージのインストール
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            extra-cmake-modules \
+            fcitx5 \
+            libfcitx5core-dev \
+            libfcitx5config-dev \
+            libfcitx5utils-dev \
+            pkg-config
+      - name: libsekkaのビルドとインストール
+        working-directory: libsekka
+        run: |
+          cargo install cargo-c
+          cargo cbuild --release
+          sudo cargo cinstall --release --prefix=/usr
+      - name: fcitx5-sekkaのビルド
+        working-directory: fcitx5-sekka
+        run: |
+          mkdir build && cd build
+          cmake .. -DCMAKE_INSTALL_PREFIX=/usr -DENABLE_TEST=ON
+          cmake --build .
+      - name: テスト
+        working-directory: fcitx5-sekka/build
+        run: ctest --output-on-failure
+
+  commitlint:
+    name: Commit Message Lint
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: コミットメッセージの検証
+        run: |
+          git log --format='%s' origin/main..HEAD | while read -r msg; do
+            if ! echo "$msg" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?: .+'; then
+              echo "ERROR: Conventional Commits形式に準拠していません: $msg"
+              exit 1
+            fi
+          done

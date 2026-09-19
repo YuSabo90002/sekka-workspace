@@ -1,0 +1,202 @@
+//! 辞書アクセス層
+//!
+//! Dictionaryトレイトとファイル辞書・ユーザー辞書の実装を提供する。
+
+pub mod file_dict;
+pub mod user_dict;
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// 辞書エントリ
+///
+/// 変換候補を表す構造体。読みに対応する変換結果・注釈・選択頻度を保持する。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DictEntry {
+    /// 変換結果の文字列
+    pub word: String,
+    /// 注釈（任意）
+    pub annotation: Option<String>,
+    /// 選択頻度（ユーザー辞書のみで使用）
+    pub frequency: u32,
+}
+
+impl DictEntry {
+    /// 新しい辞書エントリを生成する
+    pub fn new(word: impl Into<String>) -> Self {
+        Self {
+            word: word.into(),
+            annotation: None,
+            frequency: 0,
+        }
+    }
+
+    /// 注釈を設定する
+    pub fn with_annotation(mut self, annotation: impl Into<String>) -> Self {
+        self.annotation = Some(annotation.into());
+        self
+    }
+
+    /// 選択頻度を設定する
+    pub fn with_frequency(mut self, frequency: u32) -> Self {
+        self.frequency = frequency;
+        self
+    }
+}
+
+/// 辞書の動作モード
+///
+/// マスター辞書は読み取り専用、ユーザー辞書は読み書き可能。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DictionaryMode {
+    /// 読み取り専用（マスター辞書用）
+    ReadOnly,
+    /// 読み書き可能（ユーザー辞書用）
+    ReadWrite,
+}
+
+/// 辞書操作で発生しうるエラー
+#[derive(Debug)]
+pub enum DictError {
+    /// 辞書ファイルが見つからない
+    NotFound(PathBuf),
+    /// 辞書データの読み書きに失敗した
+    IoError(std::io::Error),
+    /// sled データベース操作に失敗した
+    BackendError(sled::Error),
+    /// エントリのシリアライズ・デシリアライズに失敗した
+    SerializationError(String),
+    /// 読み取り専用辞書への書き込みを試みた
+    ReadOnlyViolation,
+}
+
+impl fmt::Display for DictError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DictError::NotFound(path) => write!(f, "辞書が見つかりません: {}", path.display()),
+            DictError::IoError(e) => write!(f, "入出力エラー: {}", e),
+            DictError::BackendError(e) => write!(f, "データベースエラー: {}", e),
+            DictError::SerializationError(msg) => write!(f, "直列化エラー: {}", msg),
+            DictError::ReadOnlyViolation => write!(f, "読み取り専用辞書への書き込みはできません"),
+        }
+    }
+}
+
+impl std::error::Error for DictError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            DictError::IoError(e) => Some(e),
+            DictError::BackendError(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for DictError {
+    fn from(e: std::io::Error) -> Self {
+        DictError::IoError(e)
+    }
+}
+
+impl From<sled::Error> for DictError {
+    fn from(e: sled::Error) -> Self {
+        DictError::BackendError(e)
+    }
+}
+
+impl From<serde_json::Error> for DictError {
+    fn from(e: serde_json::Error) -> Self {
+        DictError::SerializationError(e.to_string())
+    }
+}
+
+/// 辞書トレイト
+///
+/// マスター辞書・ユーザー辞書に共通する検索インターフェースを定義する。
+pub trait Dictionary {
+    /// 読みによる完全一致検索を行う
+    ///
+    /// 指定された読みに対応する全ての変換候補を返す。
+    fn lookup(&self, reading: &str) -> Result<Vec<DictEntry>, DictError>;
+
+    /// 読みの前方一致検索を行う
+    ///
+    /// 指定されたプレフィクスで始まる全ての読みとその変換候補を返す。
+    /// 曖昧検索やインクリメンタルサーチに使用する。
+    fn prefix_search(&self, prefix: &str) -> Result<Vec<(String, Vec<DictEntry>)>, DictError>;
+
+    /// 辞書ファイルのパスを返す
+    fn path(&self) -> &Path;
+
+    /// 辞書の動作モードを返す
+    fn mode(&self) -> DictionaryMode;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn エントリのシリアライズとデシリアライズ() {
+        let entry = DictEntry {
+            word: "漢字".to_string(),
+            annotation: Some("常用漢字".to_string()),
+            frequency: 42,
+        };
+
+        let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
+        let restored: DictEntry =
+            serde_json::from_str(&json).expect("デシリアライズに失敗");
+
+        assert_eq!(entry, restored);
+    }
+
+    #[test]
+    fn 注釈なしエントリのシリアライズ() {
+        let entry = DictEntry::new("試験");
+
+        let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
+        let restored: DictEntry =
+            serde_json::from_str(&json).expect("デシリアライズに失敗");
+
+        assert_eq!(restored.word, "試験");
+        assert_eq!(restored.annotation, None);
+        assert_eq!(restored.frequency, 0);
+    }
+
+    #[test]
+    fn ビルダーパターンでエントリを生成() {
+        let entry = DictEntry::new("変換")
+            .with_annotation("テスト用")
+            .with_frequency(10);
+
+        assert_eq!(entry.word, "変換");
+        assert_eq!(entry.annotation, Some("テスト用".to_string()));
+        assert_eq!(entry.frequency, 10);
+    }
+
+    #[test]
+    fn 辞書モードの比較() {
+        assert_eq!(DictionaryMode::ReadOnly, DictionaryMode::ReadOnly);
+        assert_ne!(DictionaryMode::ReadOnly, DictionaryMode::ReadWrite);
+    }
+
+    #[test]
+    fn エラー表示の確認() {
+        let err = DictError::ReadOnlyViolation;
+        let msg = format!("{}", err);
+        assert!(msg.contains("読み取り専用"));
+    }
+
+    #[test]
+    fn jsonからの復元() {
+        let json = r#"{"word":"東京","annotation":"地名","frequency":100}"#;
+        let entry: DictEntry =
+            serde_json::from_str(json).expect("デシリアライズに失敗");
+
+        assert_eq!(entry.word, "東京");
+        assert_eq!(entry.annotation, Some("地名".to_string()));
+        assert_eq!(entry.frequency, 100);
+    }
+}

@@ -1,0 +1,8 @@
+[Addon]
+Name=Sekka
+Category=InputMethod
+Version=@PROJECT_VERSION@
+Library=sekka
+Type=SharedLibrary
+OnDemand=True
+Configurable=True

@@ -1,0 +1,787 @@
+//! C ABIバインディング
+//!
+//! libsekkaの機能をC ABIとして公開する。
+//! unsafeブロックはこのモジュールに限定する。
+//!
+//! すべてのFFI関数は `catch_unwind` でパニックを捕捉し、
+//! FFI境界を越えてパニックが伝播しないようにする。
+//! NULLポインタを受け取った場合は安全にno-opで処理する。
+
+use std::ffi::{CStr, CString};
+use std::os::raw::{c_char, c_int};
+use std::panic::catch_unwind;
+use std::ptr;
+use std::slice;
+
+use crate::context::SekkaContext;
+use crate::dictionary::Dictionary;
+use crate::dictionary::file_dict::FileDict;
+use crate::dictionary::user_dict::UserDict;
+
+// ---------------------------------------------------------------------------
+// 不透明ポインタ型
+// ---------------------------------------------------------------------------
+
+/// FFI用の入力コンテキスト（不透明ポインタ）
+///
+/// C側からはポインタとしてのみ扱われる。
+/// 内部に `SekkaContext` を保持する。
+pub struct SekkaContextFfi {
+    ctx: SekkaContext,
+}
+
+/// FFI用の辞書ハンドル（不透明ポインタ）
+///
+/// C側からはポインタとしてのみ扱われる。
+/// 内部に `Box<dyn Dictionary>` を保持する。
+pub struct SekkaDictionaryFfi {
+    dict: Box<dyn Dictionary>,
+}
+
+// ---------------------------------------------------------------------------
+// バージョン文字列
+// ---------------------------------------------------------------------------
+
+/// ライブラリのバージョン文字列（NUL終端）
+static VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
+
+// ---------------------------------------------------------------------------
+// T026a: コンテキスト管理
+// ---------------------------------------------------------------------------
+
+/// 新しい入力コンテキストを生成する
+///
+/// 呼び出し元は使用後に `sekka_context_free` で解放する責務を持つ。
+/// 生成に失敗した場合（パニック発生時）はNULLを返す。
+#[no_mangle]
+pub extern "C" fn sekka_context_new() -> *mut SekkaContextFfi {
+    catch_unwind(|| {
+        let ffi = Box::new(SekkaContextFfi {
+            ctx: SekkaContext::new(),
+        });
+        Box::into_raw(ffi)
+    })
+    .unwrap_or(ptr::null_mut())
+}
+
+/// 入力コンテキストを解放する
+///
+/// NULLポインタを渡した場合は何もしない。
+/// 同一ポインタに対して複数回呼び出してはならない（未定義動作）。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// 呼び出し後 `ctx` は無効になる。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_free(ctx: *mut SekkaContextFfi) {
+    if ctx.is_null() {
+        return;
+    }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        unsafe {
+            drop(Box::from_raw(ctx));
+        }
+    }));
+}
+
+/// 入力コンテキストの状態をリセットする
+///
+/// プリエディット・出力キュー・ローマ字バッファをクリアする。
+/// 辞書リストはリセットされない。
+/// NULLポインタを渡した場合は何もしない。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_reset(ctx: *mut SekkaContextFfi) {
+    if ctx.is_null() {
+        return;
+    }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        ctx.ctx.reset();
+    }));
+}
+
+/// C側で確保された文字列を解放する
+///
+/// `sekka_context_get_preedit` や `sekka_context_poll_output` 等が返した
+/// 文字列ポインタを解放するために使用する。
+/// NULLポインタを渡した場合は何もしない。
+///
+/// # Safety
+/// `str_ptr` はNULLか、本ライブラリが返した未解放の文字列でなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_free_string(str_ptr: *mut c_char) {
+    if str_ptr.is_null() {
+        return;
+    }
+    let _ = catch_unwind(|| {
+        unsafe {
+            drop(CString::from_raw(str_ptr));
+        }
+    });
+}
+
+/// ライブラリのバージョン文字列を返す
+///
+/// 返されるポインタは静的領域を指しており、解放してはならない。
+#[no_mangle]
+pub extern "C" fn sekka_get_version() -> *const c_char {
+    VERSION.as_ptr() as *const c_char
+}
+
+// ---------------------------------------------------------------------------
+// T026b: キーイベント・プリエディット
+// ---------------------------------------------------------------------------
+
+/// キーイベントを処理する
+///
+/// # 引数
+/// * `ctx` - 入力コンテキストのポインタ
+/// * `keysym` - X11キーシンボル値
+/// * `modifiers` - 修飾キーのビットマスク
+/// * `is_release` - キーリリースの場合は非ゼロ
+///
+/// # 戻り値
+/// イベントを消費した場合は1、無視した場合は0を返す。
+/// NULLポインタやパニック時は0を返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_process_key_event(
+    ctx: *mut SekkaContextFfi,
+    keysym: u32,
+    modifiers: u32,
+    is_release: c_int,
+) -> c_int {
+    if ctx.is_null() {
+        return 0;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        let release = is_release != 0;
+        // キーリリースは無視する
+        if release {
+            return 0;
+        }
+
+        // Ctrl修飾キーの検出（ビット2 = 0x4）
+        let ctrl = (modifiers & 0x4) != 0;
+
+        // Ctrl-J で変換パイプラインを起動
+        if ctrl && keysym == b'j' as u32 {
+            if ctx.ctx.process_key('\0', true) {
+                return 1;
+            }
+            return 0;
+        }
+
+        // Enterで確定処理
+        if keysym == 0xFF0D {
+            use crate::context::ConversionState;
+            match ctx.ctx.state() {
+                ConversionState::Selecting => {
+                    ctx.ctx.confirm();
+                    return 1;
+                }
+                ConversionState::Input => {
+                    // Input状態でEnterはプリエディットがあれば変換して確定
+                    if !ctx.ctx.get_preedit().is_empty() && ctx.ctx.process_key('\0', true) {
+                        ctx.ctx.confirm();
+                        return 1;
+                    }
+                    return 0;
+                }
+                _ => return 0,
+            }
+        }
+
+        // Escapeでキャンセル
+        if keysym == 0xFF1B {
+            use crate::context::ConversionState;
+            if ctx.ctx.state() == ConversionState::Selecting {
+                ctx.ctx.cancel();
+                return 1;
+            }
+            if !ctx.ctx.get_preedit().is_empty() {
+                ctx.ctx.reset();
+                return 1;
+            }
+            return 0;
+        }
+
+        // Backspaceキー
+        if keysym == 0xFF08 {
+            // スタブ: 現在は未実装
+            return 0;
+        }
+
+        // Ctrl修飾がある場合はここで未処理として返す
+        if ctrl {
+            return 0;
+        }
+
+        // 印字可能ASCII文字（0x20-0x7E）をprocess_keyに渡す
+        if (0x20..=0x7E).contains(&keysym) {
+            let ch = keysym as u8 as char;
+            if ctx.ctx.process_key(ch, false) {
+                return 1;
+            }
+        }
+
+        0
+    }))
+    .unwrap_or(0)
+}
+
+/// プリエディット文字列を取得する
+///
+/// 呼び出し元は返されたポインタを `sekka_free_string` で解放する責務を持つ。
+/// NULLポインタやパニック時はNULLを返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_get_preedit(ctx: *mut SekkaContextFfi) -> *mut c_char {
+    if ctx.is_null() {
+        return ptr::null_mut();
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        let preedit = ctx.ctx.get_preedit().to_string();
+        match CString::new(preedit) {
+            Ok(cstr) => cstr.into_raw(),
+            Err(_) => ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+/// プリエディットのカーソル位置を取得する
+///
+/// バイト単位のカーソル位置を返す。
+/// NULLポインタやパニック時は0を返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_get_preedit_cursor_pos(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return 0;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        ctx.ctx.get_preedit().len() as c_int
+    }))
+    .unwrap_or(0)
+}
+
+/// 確定済み出力文字列をポーリングする
+///
+/// 出力キューから確定済みの文字列を一つ取り出す。
+/// キューが空の場合はNULLを返す。
+/// 呼び出し元は返されたポインタを `sekka_free_string` で解放する責務を持つ。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_poll_output(ctx: *mut SekkaContextFfi) -> *mut c_char {
+    if ctx.is_null() {
+        return ptr::null_mut();
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        match ctx.ctx.poll_output() {
+            Some(output) => match CString::new(output) {
+                Ok(cstr) => cstr.into_raw(),
+                Err(_) => ptr::null_mut(),
+            },
+            None => ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+// ---------------------------------------------------------------------------
+// T026c: 辞書管理
+// ---------------------------------------------------------------------------
+
+/// ファイル辞書（読み取り専用）を開く
+///
+/// sledバックエンドのマスター辞書を指定パスで開く。
+///
+/// # 引数
+/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
+/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
+///
+/// # 戻り値
+/// 辞書ハンドル。失敗時はNULLを返す。
+/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+///
+/// # Safety
+/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_file_dict_new(
+    path: *const c_char,
+    _encoding: *const c_char,
+) -> *mut SekkaDictionaryFfi {
+    if path.is_null() {
+        return ptr::null_mut();
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let path_str = unsafe { CStr::from_ptr(path) };
+        let path_str = match path_str.to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        };
+        match FileDict::open(path_str) {
+            Ok(dict) => {
+                let ffi = Box::new(SekkaDictionaryFfi {
+                    dict: Box::new(dict),
+                });
+                Box::into_raw(ffi)
+            }
+            Err(_) => ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+/// ユーザー辞書（読み書き可能）を開く
+///
+/// sledバックエンドのユーザー辞書を指定パスで開く。
+/// パスが存在しない場合は新規作成される。
+///
+/// # 引数
+/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
+/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
+///
+/// # 戻り値
+/// 辞書ハンドル。失敗時はNULLを返す。
+/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+///
+/// # Safety
+/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_user_dict_new(
+    path: *const c_char,
+    _encoding: *const c_char,
+) -> *mut SekkaDictionaryFfi {
+    if path.is_null() {
+        return ptr::null_mut();
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let path_str = unsafe { CStr::from_ptr(path) };
+        let path_str = match path_str.to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        };
+        match UserDict::open(path_str) {
+            Ok(dict) => {
+                let ffi = Box::new(SekkaDictionaryFfi {
+                    dict: Box::new(dict),
+                });
+                Box::into_raw(ffi)
+            }
+            Err(_) => ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+/// 辞書ハンドルを解放する
+///
+/// NULLポインタを渡した場合は何もしない。
+/// 同一ポインタに対して複数回呼び出してはならない（未定義動作）。
+///
+/// # Safety
+/// `dict` はNULLか、`sekka_file_dict_new` / `sekka_user_dict_new` が返した未解放のポインタでなければならない。
+/// 呼び出し後 `dict` は無効になる。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
+    if dict.is_null() {
+        return;
+    }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        unsafe {
+            drop(Box::from_raw(dict));
+        }
+    }));
+}
+
+/// コンテキストに辞書リストを設定する
+///
+/// 指定された辞書ハンドルの配列から辞書の所有権をコンテキストに移す。
+/// 以前設定されていた辞書リストは置き換えられる。
+///
+/// # 引数
+/// * `ctx` - 入力コンテキストのポインタ
+/// * `dicts` - 辞書ハンドルのポインタ配列
+/// * `count` - 配列の要素数
+///
+/// # 注意
+/// この関数呼び出し後、渡した辞書ハンドルのポインタは無効になる。
+/// `sekka_free_dictionary` で再度解放してはならない。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `dicts` はNULLか、`count` 個の要素を持つ配列を指していなければならない。
+/// 各要素はNULLか、未解放の辞書ハンドルでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_set_dictionaries(
+    ctx: *mut SekkaContextFfi,
+    dicts: *mut *mut SekkaDictionaryFfi,
+    count: c_int,
+) {
+    if ctx.is_null() || dicts.is_null() || count < 0 {
+        return;
+    }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        let count = count as usize;
+        let dict_ptrs = unsafe { slice::from_raw_parts(dicts, count) };
+
+        let mut dict_list: Vec<Box<dyn Dictionary>> = Vec::with_capacity(count);
+        for &dict_ptr in dict_ptrs {
+            if !dict_ptr.is_null() {
+                let dict_ffi = unsafe { Box::from_raw(dict_ptr) };
+                dict_list.push(dict_ffi.dict);
+            }
+        }
+
+        // 既存の辞書をクリアしてから追加
+        ctx.ctx.reset();
+        for d in dict_list {
+            ctx.ctx.add_dictionary(d);
+        }
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// 候補リスト操作（US2）
+// ---------------------------------------------------------------------------
+
+/// 現在の候補数を返す
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() { return 0; }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &*ctx };
+        ctx.ctx.get_candidates().len() as c_int
+    })).unwrap_or(0)
+}
+
+/// 候補リストを取得する
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `candidates` はNULLか、`max_count` 個以上の書き込み可能な要素を持つ配列を指していなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_get_candidates(
+    ctx: *mut SekkaContextFfi, candidates: *mut *mut c_char,
+    max_count: c_int, offset: c_int,
+) -> c_int {
+    if ctx.is_null() || candidates.is_null() || max_count <= 0 || offset < 0 { return 0; }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &*ctx };
+        let cands = ctx.ctx.get_candidates();
+        let offset = offset as usize;
+        let max_count = max_count as usize;
+        let out = unsafe { slice::from_raw_parts_mut(candidates, max_count) };
+        let mut count = 0;
+        for i in 0..max_count {
+            if offset + i >= cands.len() { break; }
+            if let Ok(cstr) = CString::new(cands[offset + i].display.clone()) {
+                out[i] = cstr.into_raw(); count += 1;
+            } else { out[i] = ptr::null_mut(); }
+        }
+        count as c_int
+    })).unwrap_or(0)
+}
+
+/// 指定インデックスの候補を選択する
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFfi, index: c_int) {
+    if ctx.is_null() || index < 0 { return; }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        let count = ctx.ctx.get_candidates().len() as i32;
+        if index < count {
+            while ctx.ctx.get_candidate_index() != index {
+                if ctx.ctx.get_candidate_index() < index { ctx.ctx.next_candidate(); }
+                else { ctx.ctx.prev_candidate(); }
+            }
+        }
+    }));
+}
+
+/// 選択中の候補を確定する
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextFfi) {
+    if ctx.is_null() { return; }
+    let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        ctx.ctx.confirm();
+    }));
+}
+
+/// 候補リストのメモリを解放する
+///
+/// # Safety
+/// `candidates` はNULLか、`sekka_context_get_candidates` が書き込んだ `count` 個の要素を持つ配列を指していなければならない。
+/// 各要素はNULLか、未解放の文字列でなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_free_candidate_list(candidates: *mut *mut c_char, count: c_int) {
+    if candidates.is_null() || count <= 0 { return; }
+    let _ = catch_unwind(|| {
+        let ptrs = unsafe { slice::from_raw_parts(candidates, count as usize) };
+        for &p in ptrs { if !p.is_null() { unsafe { drop(CString::from_raw(p)); } } }
+    });
+}
+
+/// ユーザー辞書をディスクに保存する
+#[no_mangle]
+pub extern "C" fn sekka_context_save_dictionaries(_ctx: *mut SekkaContextFfi) -> c_int { 0 }
+
+// ---------------------------------------------------------------------------
+// 設定API（US3）
+// ---------------------------------------------------------------------------
+
+/// 変換トリガーキーを設定する
+#[no_mangle]
+pub extern "C" fn sekka_context_set_trigger_key(
+    _ctx: *mut SekkaContextFfi, _keysym: u32, _modifiers: u32) {}
+
+/// あいまい検索の閾値を設定する
+#[no_mangle]
+pub extern "C" fn sekka_context_set_fuzzy_threshold(
+    _ctx: *mut SekkaContextFfi, _threshold: f64) {}
+
+// ---------------------------------------------------------------------------
+// テスト
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+
+    #[test]
+    fn コンテキストの生成と解放() {
+        unsafe {
+            let ctx = sekka_context_new();
+            assert!(!ctx.is_null());
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn nullポインタの解放は安全() {
+        unsafe {
+            sekka_context_free(ptr::null_mut());
+            sekka_free_string(ptr::null_mut());
+            sekka_free_dictionary(ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn nullコンテキストへの操作は安全() {
+        unsafe {
+            sekka_context_reset(ptr::null_mut());
+            assert_eq!(
+                sekka_context_process_key_event(ptr::null_mut(), 0, 0, 0),
+                0
+            );
+            assert!(sekka_context_get_preedit(ptr::null_mut()).is_null());
+            assert_eq!(sekka_context_get_preedit_cursor_pos(ptr::null_mut()), 0);
+            assert!(sekka_context_poll_output(ptr::null_mut()).is_null());
+        }
+    }
+
+    #[test]
+    fn バージョン文字列を取得できる() {
+        unsafe {
+            let ver = sekka_get_version();
+            assert!(!ver.is_null());
+            let ver_str = CStr::from_ptr(ver);
+            let ver_str = ver_str.to_str().expect("バージョン文字列のUTF-8変換に失敗");
+            assert!(!ver_str.is_empty());
+            // Cargo.tomlのバージョンと一致することを確認
+            assert_eq!(ver_str, env!("CARGO_PKG_VERSION"));
+        }
+    }
+
+    #[test]
+    fn キー入力でプリエディットが更新される() {
+        unsafe {
+            let ctx = sekka_context_new();
+            assert!(!ctx.is_null());
+
+            // 'a' を入力 → プリエディットにローマ字"a"が表示される
+            let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "a");
+            sekka_free_string(preedit);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn リリースイベントは無視される() {
+        unsafe {
+            let ctx = sekka_context_new();
+            let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0, 1);
+            assert_eq!(consumed, 0);
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn エンターで確定して出力をポーリングできる() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            // "ka" を入力（ローマ字がバッファに蓄積される）
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+
+            // Enterで変換＋確定（ひらがなのみモード: "ka" → "か"）
+            let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+            assert_eq!(consumed, 1);
+
+            // プリエディットは空になる
+            let preedit = sekka_context_get_preedit(ctx);
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "");
+            sekka_free_string(preedit);
+
+            // 出力をポーリング
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            let output_str = CStr::from_ptr(output);
+            assert_eq!(output_str.to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            // キューが空になっていることを確認
+            let output2 = sekka_context_poll_output(ctx);
+            assert!(output2.is_null());
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn リセットでプリエディットがクリアされる() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+
+            sekka_context_reset(ctx);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "");
+            sekka_free_string(preedit);
+
+            assert_eq!(sekka_context_get_preedit_cursor_pos(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn カーソル位置が正しく返される() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            // 'k' を入力（ローマ字バッファに蓄積）
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            let pos = sekka_context_get_preedit_cursor_pos(ctx);
+            assert_eq!(pos, 1); // "k" = 1バイト
+
+            // 'a' を入力 → プリエディットは"ka"（ローマ字のまま）
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let pos = sekka_context_get_preedit_cursor_pos(ctx);
+            assert_eq!(pos, 2); // "ka" = 2バイト
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn null辞書パスは安全に処理される() {
+        unsafe {
+            let dict = sekka_file_dict_new(ptr::null(), ptr::null());
+            assert!(dict.is_null());
+
+            let dict = sekka_user_dict_new(ptr::null(), ptr::null());
+            assert!(dict.is_null());
+        }
+    }
+
+    #[test]
+    fn ユーザー辞書の生成と解放() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let dict_path = tmp.path().join("test_user_dict");
+            let path_cstr =
+                CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+
+            let dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
+            assert!(!dict.is_null());
+            sekka_free_dictionary(dict);
+        }
+    }
+
+    #[test]
+    fn 辞書設定のnullコンテキストは安全() {
+        unsafe {
+            sekka_context_set_dictionaries(ptr::null_mut(), ptr::null_mut(), 0);
+        }
+    }
+
+    #[test]
+    fn ctrl_jで変換パイプラインが起動される() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            // "a" を入力（ローマ字バッファに蓄積）
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+
+            // Ctrl-J で変換パイプラインを起動（Selecting状態に遷移）
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            // プリエディットは変換候補（ひらがなのみモードなので "あ"）
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            let preedit_str = CStr::from_ptr(preedit);
+            assert_eq!(preedit_str.to_str().unwrap(), "あ");
+            sekka_free_string(preedit);
+
+            // まだ確定していないので出力はない
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
+
+            sekka_context_free(ctx);
+        }
+    }
+}

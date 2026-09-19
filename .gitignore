@@ -1,0 +1,44 @@
+# Rust
+target/
+debug/
+release/
+*.rs.bk
+*.rlib
+*.prof*
+Cargo.lock
+
+# libsekka の開発用インストール先（flake の SEKKA_PREFIX）
+/.sekka-prefix/
+
+# C++
+build/
+/fcitx5-sekka/bin/
+obj/
+out/
+*.o
+*.so
+*.a
+*.exe
+*.dll
+
+# sled database files
+*.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env*
+*.log
+*.tmp
+
+# Nix / direnv
+.direnv/

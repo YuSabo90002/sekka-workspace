@@ -1,0 +1,34 @@
+language = "C"
+cpp_compat = true
+style = "both"
+include_guard = "SEKKA_H"
+autogen_warning = "/* このファイルはcbindgenにより自動生成されています。手動で編集しないでください。 */"
+include_version = true
+sys_includes = ["stdint.h", "stdbool.h"]
+
+[export]
+prefix = "Sekka"
+include = []
+exclude = []
+
+[export.rename]
+
+[enum]
+rename_variants = "QualifiedScreamingSnakeCase"
+
+[fn]
+prefix = "sekka_"
+postfix = ""
+
+[struct]
+rename_fields = "SnakeCase"
+
+[parse]
+parse_deps = false
+include = []
+extra_bindings = []
+
+[parse.expand]
+crates = []
+
+[defines]
