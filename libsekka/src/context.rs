@@ -277,6 +277,41 @@ impl SekkaContext {
         self.candidate_index = -1;
     }
 
+    /// 選び直し中に、指定した種類のうち先頭の候補へ直接移る（D-09）
+    ///
+    /// Selecting状態以外、または該当する種類の候補がなければ何もせずfalseを返す
+    /// （本家sekka-select-by-typeと同じく、選択は変えない）。
+    ///
+    /// TODO(RED): 現在は常にfalseを返す暫定実装。GREENで実装する。
+    fn select_first_of(&mut self, _kinds: &[CandidateKind]) -> bool {
+        false
+    }
+
+    /// 選び直し中に漢字（送りあり/なし）の先頭候補へ直接移る（Ctrl-A、D-09）
+    pub fn select_kanji(&mut self) -> bool {
+        self.select_first_of(&[CandidateKind::Kanji, CandidateKind::KanjiWithOkuri])
+    }
+
+    /// 選び直し中にひらがな候補へ直接移る（Ctrl-U、D-09）
+    pub fn select_hiragana(&mut self) -> bool {
+        self.select_first_of(&[CandidateKind::Hiragana])
+    }
+
+    /// 選び直し中にカタカナ候補へ直接移る（Ctrl-I/Ctrl-K、D-09）
+    pub fn select_katakana(&mut self) -> bool {
+        self.select_first_of(&[CandidateKind::Katakana])
+    }
+
+    /// 選び直し中に半角英字候補へ直接移る（Ctrl-L、D-09）
+    pub fn select_hankaku(&mut self) -> bool {
+        self.select_first_of(&[CandidateKind::AlphabetHankaku])
+    }
+
+    /// 選び直し中に全角英字候補へ直接移る（Ctrl-E、D-09）
+    pub fn select_zenkaku(&mut self) -> bool {
+        self.select_first_of(&[CandidateKind::AlphabetZenkaku])
+    }
+
     /// 変換して第1候補を即座に確定する（Ctrl-J、ローマ字バッファが非空のとき、D-04）
     ///
     /// ローマ字バッファの内容を解析し、変換モードに応じた処理を行い候補リストを
@@ -1142,5 +1177,79 @@ mod tests {
         assert_eq!(candidates[0].kind, CandidateKind::Kanji);
         assert_eq!(candidates[1].display, "かんじ");
         assert_eq!(candidates[1].kind, CandidateKind::Hiragana);
+    }
+
+    // === 選び直し中の直接切替（D-09） ===
+
+    #[test]
+    fn 直接切替で各種類の先頭候補に移る() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "漢字");
+        dict.add_entry("かんじ", "感じ");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(ctx.get_candidate_index(), 0);
+
+        // 候補順: 漢字(0), 感じ(1), かんじ(2), カンジ(3), Ｋａｎｊｉ(4), Kanji(5)
+        assert!(ctx.select_hankaku());
+        assert_eq!(ctx.get_candidate_index(), 5);
+        assert_eq!(ctx.get_preedit(), "Kanji");
+
+        assert!(ctx.select_zenkaku());
+        assert_eq!(ctx.get_candidate_index(), 4);
+        assert_eq!(ctx.get_preedit(), "Ｋａｎｊｉ");
+
+        assert!(ctx.select_katakana());
+        assert_eq!(ctx.get_candidate_index(), 3);
+        assert_eq!(ctx.get_preedit(), "カンジ");
+
+        assert!(ctx.select_hiragana());
+        assert_eq!(ctx.get_candidate_index(), 2);
+        assert_eq!(ctx.get_preedit(), "かんじ");
+
+        assert!(ctx.select_kanji());
+        assert_eq!(ctx.get_candidate_index(), 0);
+        assert_eq!(ctx.get_preedit(), "漢字");
+    }
+
+    #[test]
+    fn 全小文字でselect_kanjiは末尾の漢字候補に移る() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "漢字");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "kanji");
+
+        // 候補順: かんじ(0), カンジ(1), ｋａｎｊｉ(2), kanji(3), 漢字(4)
+        assert!(ctx.select_kanji());
+        assert_eq!(ctx.get_candidate_index(), 4);
+        assert_eq!(ctx.get_preedit(), "漢字");
+    }
+
+    #[test]
+    fn 該当する種類がなければ直接切替は選択を変えない() {
+        let mut ctx = SekkaContext::new();
+        確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(ctx.get_candidate_index(), 0);
+
+        // 辞書なしなのでKanji/KanjiWithOkuriの候補がない
+        let selected = ctx.select_kanji();
+        assert!(!selected);
+        assert_eq!(ctx.get_candidate_index(), 0);
+    }
+
+    #[test]
+    fn Input状態では直接切替は何もしない() {
+        let mut ctx = SekkaContext::new();
+        assert_eq!(ctx.state(), ConversionState::Input);
+
+        assert!(!ctx.select_kanji());
+        assert!(!ctx.select_hiragana());
+        assert!(!ctx.select_katakana());
+        assert!(!ctx.select_hankaku());
+        assert!(!ctx.select_zenkaku());
     }
 }

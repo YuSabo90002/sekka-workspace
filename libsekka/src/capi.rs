@@ -19,6 +19,15 @@ use crate::dictionary::file_dict::FileDict;
 use crate::dictionary::user_dict::UserDict;
 use crate::dictionary::Dictionary;
 
+/// Ctrl+英字キーの判定ヘルパー
+///
+/// fcitx5はCtrl+英字を大文字のkeysymに正規化するため、小文字・大文字の
+/// 両方のkeysymを受け付ける必要がある（D-09、RESEARCH Pitfall 4）。
+fn ctrl_letter(keysym: u32, lower: u8) -> bool {
+    let upper = lower.to_ascii_uppercase();
+    keysym == lower as u32 || keysym == upper as u32
+}
+
 // ---------------------------------------------------------------------------
 // 不透明ポインタ型
 // ---------------------------------------------------------------------------
@@ -171,12 +180,39 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
         let ctrl = (modifiers & 0x4) != 0;
 
         // Ctrl-J で変換パイプラインを起動
-        // fcitx5 は Ctrl+英字を大文字の keysym に正規化するため 'J' も受け付ける
-        if ctrl && (keysym == b'j' as u32 || keysym == b'J' as u32) {
+        if ctrl && ctrl_letter(keysym, b'j') {
             if ctx.ctx.process_key('\0', true) {
                 return 1;
             }
             return 0;
+        }
+
+        // 選び直し中のCtrl-A/U/I/K/L/E: 種類の先頭候補へ直接移る（D-09）。
+        // 該当する候補がなくてもキーは消費する（選択は変えない）。
+        if ctrl {
+            use crate::context::ConversionState;
+            if ctx.ctx.state() == ConversionState::Selecting {
+                if ctrl_letter(keysym, b'a') {
+                    ctx.ctx.select_kanji();
+                    return 1;
+                }
+                if ctrl_letter(keysym, b'u') {
+                    ctx.ctx.select_hiragana();
+                    return 1;
+                }
+                if ctrl_letter(keysym, b'i') || ctrl_letter(keysym, b'k') {
+                    ctx.ctx.select_katakana();
+                    return 1;
+                }
+                if ctrl_letter(keysym, b'l') {
+                    ctx.ctx.select_hankaku();
+                    return 1;
+                }
+                if ctrl_letter(keysym, b'e') {
+                    ctx.ctx.select_zenkaku();
+                    return 1;
+                }
+            }
         }
 
         // Enterで確定処理
@@ -943,6 +979,123 @@ mod tests {
             let output_str = CStr::from_ptr(output);
             assert_eq!(output_str.to_str().unwrap(), "カ");
             sekka_free_string(output);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    /// "K","a" を入力してCtrl-Jで即確定（辞書なしなので"か"）、再Ctrl-Jで選び直しに入る。
+    /// 選び直しの候補は か(0)・カ(1)・Ｋａ(2)・Ka(3) の4件。
+    unsafe fn 辞書なしのkaで選び直しに入る(ctx: *mut SekkaContextFfi) {
+        unsafe {
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let output = sekka_context_poll_output(ctx);
+            if !output.is_null() {
+                sekka_free_string(output);
+            }
+            let entered = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(entered, 1);
+        }
+    }
+
+    /// 選び直し中の候補のプリエディットを取得するヘルパー
+    unsafe fn プリエディットを取得(ctx: *mut SekkaContextFfi) -> String {
+        unsafe {
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            let preedit_str = CStr::from_ptr(preedit).to_str().unwrap().to_string();
+            sekka_free_string(preedit);
+            preedit_str
+        }
+    }
+
+    #[test]
+    fn 選び直し中のctrl_lとctrl_eで英字候補に切り替わる() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+
+            // Ctrl-L（小文字keysym）で半角英字候補へ
+            let consumed = sekka_context_process_key_event(ctx, b'l' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "Ka");
+
+            // Ctrl-L（大文字keysym）でも同じ
+            let consumed = sekka_context_process_key_event(ctx, b'L' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "Ka");
+
+            // Ctrl-E（小文字keysym）で全角英字候補へ
+            let consumed = sekka_context_process_key_event(ctx, b'e' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "Ｋａ");
+
+            // Ctrl-E（大文字keysym）でも同じ
+            let consumed = sekka_context_process_key_event(ctx, b'E' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "Ｋａ");
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 選び直し中のctrl_iとctrl_kとctrl_uでかな候補に切り替わる() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+
+            // Ctrl-I（小文字/大文字）でカタカナ候補へ
+            let consumed = sekka_context_process_key_event(ctx, b'i' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "カ");
+
+            let consumed = sekka_context_process_key_event(ctx, b'I' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "カ");
+
+            // Ctrl-K（小文字/大文字）でも同じくカタカナ候補へ
+            let consumed = sekka_context_process_key_event(ctx, b'k' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "カ");
+
+            let consumed = sekka_context_process_key_event(ctx, b'K' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "カ");
+
+            // Ctrl-U（小文字/大文字）でひらがな候補へ
+            let consumed = sekka_context_process_key_event(ctx, b'u' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "か");
+
+            let consumed = sekka_context_process_key_event(ctx, b'U' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(プリエディットを取得(ctx), "か");
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 漢字候補がなければctrl_aは消費して選択を変えない() {
+        unsafe {
+            let ctx = sekka_context_new();
+            辞書なしのkaで選び直しに入る(ctx);
+
+            // 選び直し直後の選択はindex 0（か）
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+            // 辞書なしなのでKanji/KanjiWithOkuriの候補が存在しない。
+            // キーは消費するが選択は変えない（小文字/大文字とも）。
+            let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+            let consumed = sekka_context_process_key_event(ctx, b'A' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
 
             sekka_context_free(ctx);
         }
