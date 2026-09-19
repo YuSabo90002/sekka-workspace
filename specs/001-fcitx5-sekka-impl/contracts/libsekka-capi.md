@@ -36,6 +36,13 @@ int sekka_context_process_key_event(
 );
 ```
 
+Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っている）の意味は状態によって変わる（D-04/D-06/D-08）:
+
+- ローマ字バッファが非空（Input状態）なら、第1候補をそのまま確定出力する（候補ウィンドウは出さない）
+- ローマ字バッファが空で、直前に確定した内容がある（確定直後、他のキーを挟んでいない）なら、その確定を取り消して選び直しモードに入る
+- 選び直しモード（Selecting状態）中なら、次の候補へ進む
+- それ以外（バッファが空で直前確定もない）は消費しない（戻り値0）
+
 ## プリエディット取得
 
 ```c
@@ -74,6 +81,16 @@ void sekka_context_select_candidate(SekkaContextFfi *ctx, int index);
 
 // 選択中の候補を確定する
 void sekka_context_confirm_candidate(SekkaContextFfi *ctx);
+
+// 直前の確定語をアプリから削除すべき文字数を取り出す
+// 単位はUnicode文字数（fcitx5のdeleteSurroundingTextと同じUCS4文字数で、
+// バイト数ではない）。取り出すと内部値は0に戻る。
+// 選び直しに入ったキーイベントでだけ非0を返す。NULLなら0
+int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
+
+// 選択中の候補インデックスを取得する
+// 戻り値: 選択中のインデックス。選択なし・NULLなら-1
+int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
 
 // 候補リストのメモリを解放する
 void sekka_free_candidate_list(char **candidates, int count);
@@ -150,3 +167,13 @@ const char *sekka_get_version(void);
 - ポインタを返す関数: 失敗時はNULLを返す
 - int戻り値の関数: 0=成功、非0=エラーコード
 - FFI境界でのRustパニックは`catch_unwind`で捕捉し、エラーコードに変換する
+
+## 呼び出し規約
+
+`sekka_context_process_key_event`が1（消費した）を返したら、呼び出し側（fcitx5-sekka）は次の順序で処理すること:
+
+1. `sekka_context_take_pending_delete`が返した文字数だけ、確定済みテキストをアプリから削除する（`InputContext::deleteSurroundingText`が使えればそれを、使えなければ`BackSpace`のforwardKeyをベストエフォートで代用する）
+2. `sekka_context_poll_output`が返した文字列があれば確定出力する
+3. プリエディットを更新し、`sekka_context_get_candidate_count`が0より大きいときだけ候補ウィンドウを表示する
+
+候補数が0より大きいのは選び直し中（Selecting状態）だけである。通常の変換フロー（Ctrl-Jによる即確定）では候補ウィンドウは一切表示されない。

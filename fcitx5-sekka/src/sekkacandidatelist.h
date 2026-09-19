@@ -15,6 +15,7 @@ int sekka_context_get_candidates(SekkaContextFfi *ctx, char **candidates,
                                   int max_count, int offset);
 void sekka_context_select_candidate(SekkaContextFfi *ctx, int index);
 void sekka_context_confirm_candidate(SekkaContextFfi *ctx);
+int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
 void sekka_free_candidate_list(char **candidates, int count);
 }
 

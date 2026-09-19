@@ -71,6 +71,12 @@ void SekkaState::keyEvent(KeyEvent &event) {
 
 void SekkaState::reset() {
     if (ctx_) {
+        // 選び直し中は確定語をアプリから削除済みなので、フォーカス移動・
+        // 入力メソッド切替・リセットで黙って状態を消すと語が失われる。
+        // Selecting以外ではconfirmは何もせずpoll_outputも空なので、
+        // 既存の挙動は変わらない（D-08）。
+        sekka_context_confirm_candidate(ctx_);
+        checkAndCommit();
         sekka_context_reset(ctx_);
     }
     ic_.inputPanel().reset();

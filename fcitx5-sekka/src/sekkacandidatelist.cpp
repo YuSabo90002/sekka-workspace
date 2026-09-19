@@ -25,6 +25,11 @@ SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx)
     : ctx_(ctx), totalSize_(0), cursorIndex_(-1), pageStart_(0) {
     if (ctx_) {
         totalSize_ = sekka_context_get_candidate_count(ctx_);
+        // 選び直し中の選択インデックスにハイライトとページを合わせる（D-08）
+        cursorIndex_ = sekka_context_get_candidate_index(ctx_);
+        if (cursorIndex_ >= 0) {
+            pageStart_ = (cursorIndex_ / pageSize_) * pageSize_;
+        }
     }
     setPageable(this);
     setCursorMovable(this);
