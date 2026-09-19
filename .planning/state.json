@@ -1,0 +1,38 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "実装済みベースライン",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "コア変換フロー検証",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "辞書・あいまい検索検証",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "ユーザー辞書・学習機能検証",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "fcitx5統合・設定検証",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step (plan phase 2)",
+    "reason": "Phase 2 of 5 — needs a plan"
+  },
+  "updated_at": "2026-09-19T14:54:32.395Z"
+}

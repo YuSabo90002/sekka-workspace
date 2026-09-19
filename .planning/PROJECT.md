@@ -32,7 +32,7 @@
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — 本milestoneの目的は既存実装の検証と不具合修正であり、新規機能は範囲外（ユーザー指定）
+- 大規模な新機能追加全般 — 本milestoneの目的は既存実装の検証と不具合修正であり、新規機能は範囲外（ユーザー指定）。唯一の例外は操作モデルの本家Sekka準拠化（Phase 1.1）
 
 ## Context
 
@@ -61,7 +61,8 @@
 | あいまい検索にstrsim（Jaro-Winkler）を採用 | Rustエコシステムで広く使われる文字列類似度ライブラリ、タイプミス検出に有効 | — Pending（Phase 3, SC-007で検証） |
 | C ABI公開にcbindgen + cargo-cを採用 | libcskkと同一ツールチェーン、実績あるFFI設計パターン（不透明ポインタ、`sekka_`プレフィックス、`catch_unwind`） | — Pending |
 | C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | — Pending |
-| 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending |
+| 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending（例外: 操作モデルの本家準拠化、下記） |
+| 例外として操作モデルを本家Sekka（kiyoka/sekka）準拠に変更する（Phase 1.1） | Phase 2の議論（2026-09-19）で、spec.mdの操作仕様（候補ウィンドウ＋Enter確定、Space/n・x/p・Esc）が本家（Ctrl-J即確定・再Ctrl-Jで選び直し）と乖離していると判明。ユーザー判断で本家準拠を採用。spec.mdの改訂もPhase 1.1に含む | — Pending |
 
 ---
 *Last updated: 2026-09-19 after initial ingest (spec-kit `001-fcitx5-sekka-impl` baseline + codebase mapping)*
