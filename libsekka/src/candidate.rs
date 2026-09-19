@@ -2,36 +2,30 @@
 //!
 //! 辞書検索結果から変換候補を生成し、ユーザーへの表示順序を決定する。
 
+use crate::conversion::ConversionMode;
 use crate::dictionary::DictEntry;
 
 /// 候補の種類
 ///
 /// 変換候補がどのような文字種であるかを表す列挙型。
-/// ソート時の優先度判定にも使用する。
+/// ソート時のグループ判定にも使用する。
+///
+/// `Kanji` / `KanjiWithOkuri` は辞書由来の候補（本家の漢字グループ。送りなし / 送りあり）。
+/// `Hiragana` / `Katakana` / `AlphabetZenkaku` / `AlphabetHankaku` は入力から生成した候補。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CandidateKind {
-    /// 漢字
+    /// 漢字（辞書由来・送りなし）
     Kanji,
-    /// ひらがな
+    /// ひらがな（入力から生成）
     Hiragana,
-    /// カタカナ
+    /// カタカナ（入力から生成）
     Katakana,
-    /// 送り仮名付き漢字
+    /// 送り仮名付き漢字（辞書由来・送りあり）
     KanjiWithOkuri,
-}
-
-impl CandidateKind {
-    /// ソート用の優先度を返す（値が小さいほど優先）
-    ///
-    /// 漢字 > 送り仮名付き漢字 > ひらがな > カタカナ の順で優先する。
-    fn priority(&self) -> u8 {
-        match self {
-            CandidateKind::Kanji => 0,
-            CandidateKind::KanjiWithOkuri => 1,
-            CandidateKind::Hiragana => 2,
-            CandidateKind::Katakana => 3,
-        }
-    }
+    /// 全角英字（入力から生成）
+    AlphabetZenkaku,
+    /// 半角英字（入力から生成）
+    AlphabetHankaku,
 }
 
 /// 変換候補
@@ -52,25 +46,29 @@ pub struct Candidate {
     pub frequency: u32,
 }
 
+/// 変換モードごとのグループ順位を返す（値が小さいほど優先。D-07）
+///
+/// TODO(RED): 現在は常に0を返す暫定実装。GREENでモード別の本来の順位に置き換える。
+fn group_rank(_kind: &CandidateKind, _mode: ConversionMode) -> u8 {
+    0
+}
+
 /// 変換候補リストをソートする
 ///
-/// 以下の優先順位でソートを行う:
-/// 1. 選択頻度（降順） - ユーザーの使用頻度が高い候補を優先
-/// 2. 類似度スコア（降順） - マッチ精度が高い候補を優先
-/// 3. 種類の優先度（昇順） - 漢字 > 送り仮名付き漢字 > ひらがな > カタカナ
-pub fn sort_candidates(candidates: &mut [Candidate]) {
+/// 以下の優先順位でソートを行う（D-07）:
+/// 1. グループ順位（昇順） - 変換モードに応じた固定カテゴリ順
+/// 2. 選択頻度（降順） - グループ内でのみ効く
+/// 3. 類似度スコア（降順） - グループ内でのみ効く
+pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
     candidates.sort_by(|a, b| {
-        // 第1キー: 頻度（降順）
-        b.frequency
-            .cmp(&a.frequency)
-            // 第2キー: スコア（降順）
+        group_rank(&a.kind, mode)
+            .cmp(&group_rank(&b.kind, mode))
+            .then_with(|| b.frequency.cmp(&a.frequency))
             .then_with(|| {
                 b.score
                     .partial_cmp(&a.score)
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
-            // 第3キー: 種類の優先度（昇順）
-            .then_with(|| a.kind.priority().cmp(&b.kind.priority()))
     });
 }
 
@@ -82,7 +80,7 @@ pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec
     entries
         .iter()
         .map(|entry| {
-            let kind = classify_kind(&entry.word);
+            let kind = classify_dictionary_kind(&entry.word);
             Candidate {
                 display: entry.word.clone(),
                 reading: reading.to_string(),
@@ -123,6 +121,41 @@ pub fn katakana_candidate(reading: &str) -> Candidate {
     }
 }
 
+/// 全角英字候補を生成する（D-05）
+///
+/// 入力したローマ字バッファそのもの（大文字小文字を保持）を全角に変換して表示する。
+/// スコアは1.0（完全一致）、頻度は0とする。
+pub fn alphabet_zenkaku_candidate(raw: &str) -> Candidate {
+    Candidate {
+        display: ascii_to_fullwidth(raw),
+        reading: raw.to_string(),
+        kind: CandidateKind::AlphabetZenkaku,
+        score: 1.0,
+        frequency: 0,
+    }
+}
+
+/// 半角英字候補を生成する（D-05）
+///
+/// 入力したローマ字バッファそのもの（大文字小文字を保持）をそのまま表示する。
+/// スコアは1.0（完全一致）、頻度は0とする。
+pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
+    Candidate {
+        display: raw.to_string(),
+        reading: raw.to_string(),
+        kind: CandidateKind::AlphabetHankaku,
+        score: 1.0,
+        frequency: 0,
+    }
+}
+
+/// 半角ASCIIを全角（Fullwidth Forms）に変換する
+///
+/// TODO(RED): 現在は無変換（入力をそのまま返す）の暫定実装。GREENで実装する。
+fn ascii_to_fullwidth(input: &str) -> String {
+    input.to_string()
+}
+
 /// ひらがなをカタカナに変換する
 ///
 /// Unicodeコードポイントにおいて、ひらがな（ぁ U+3041 〜 ん U+3093）は
@@ -142,14 +175,15 @@ fn hiragana_to_katakana(input: &str) -> String {
         .collect()
 }
 
-/// 表示文字列の文字種から候補の種類を判定する
+/// 辞書エントリの表示文字列から候補の種類を判定する（D-07）
 ///
-/// 先頭文字を基準に判定する:
-/// - ひらがなのみ → Hiragana
-/// - カタカナのみ → Katakana
-/// - 漢字を含み、ひらがなも含む → KanjiWithOkuri（送り仮名付き）
-/// - 漢字を含む → Kanji
-fn classify_kind(word: &str) -> CandidateKind {
+/// 漢字とひらがなの両方を含めば送り仮名付き（`KanjiWithOkuri`）、
+/// それ以外（漢字のみ・ひらがなのみ・カタカナのみ）は`Kanji`とする。
+/// 辞書由来の語はかな・カタカナ表記でも辞書（漢字）グループに入る。
+///
+/// TODO(RED): 現在は旧仕様のまま（ひらがな/カタカナを別グループとして判定する）暫定実装。
+/// GREENで本来の仕様に置き換える。
+fn classify_dictionary_kind(word: &str) -> CandidateKind {
     let has_kanji = word.chars().any(is_kanji);
     let has_hiragana = word.chars().any(is_hiragana);
     let has_katakana = word.chars().any(is_katakana);
@@ -203,12 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn 候補の種類判定() {
-        assert_eq!(classify_kind("漢字"), CandidateKind::Kanji);
-        assert_eq!(classify_kind("ひらがな"), CandidateKind::Hiragana);
-        assert_eq!(classify_kind("カタカナ"), CandidateKind::Katakana);
-        assert_eq!(classify_kind("感じる"), CandidateKind::KanjiWithOkuri);
-        assert_eq!(classify_kind("行う"), CandidateKind::KanjiWithOkuri);
+    fn 辞書候補の種類判定() {
+        assert_eq!(classify_dictionary_kind("漢字"), CandidateKind::Kanji);
+        assert_eq!(
+            classify_dictionary_kind("感じる"),
+            CandidateKind::KanjiWithOkuri
+        );
+        assert_eq!(classify_dictionary_kind("ひらがな"), CandidateKind::Kanji);
+        assert_eq!(classify_dictionary_kind("カタカナ"), CandidateKind::Kanji);
     }
 
     #[test]
@@ -237,7 +273,7 @@ mod tests {
             },
         ];
 
-        sort_candidates(&mut candidates);
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
 
         assert_eq!(candidates[0].display, "漢字B");
         assert_eq!(candidates[1].display, "漢字C");
@@ -270,7 +306,7 @@ mod tests {
             },
         ];
 
-        sort_candidates(&mut candidates);
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
 
         // 頻度が同じなのでスコア降順
         assert_eq!(candidates[0].display, "漢字");
@@ -279,22 +315,71 @@ mod tests {
     }
 
     #[test]
-    fn 種類の優先度によるソート() {
+    fn 大文字ありモードのグループ順() {
+        // 6種を逆順（AlphabetHankaku → AlphabetZenkaku → Katakana → Hiragana →
+        // KanjiWithOkuri → Kanji）に並べても、大文字ありモードでは
+        // Kanji・KanjiWithOkuri（同一グループ、元の順）→ Hiragana → Katakana →
+        // AlphabetZenkaku → AlphabetHankaku になる（D-07）。
         let mut candidates = vec![
             Candidate {
-                display: "カンジ".to_string(),
-                reading: "かんじ".to_string(),
+                display: "Ka".to_string(),
+                reading: "Ka".to_string(),
+                kind: CandidateKind::AlphabetHankaku,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "Ｋａ".to_string(),
+                reading: "Ka".to_string(),
+                kind: CandidateKind::AlphabetZenkaku,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "カ".to_string(),
+                reading: "か".to_string(),
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 0,
             },
             Candidate {
-                display: "かんじ".to_string(),
-                reading: "かんじ".to_string(),
+                display: "か".to_string(),
+                reading: "か".to_string(),
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
             },
+            Candidate {
+                display: "感じる".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::KanjiWithOkuri,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "漢字".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+        ];
+
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
+
+        assert_eq!(candidates[0].kind, CandidateKind::KanjiWithOkuri);
+        assert_eq!(candidates[1].kind, CandidateKind::Kanji);
+        assert_eq!(candidates[2].kind, CandidateKind::Hiragana);
+        assert_eq!(candidates[3].kind, CandidateKind::Katakana);
+        assert_eq!(candidates[4].kind, CandidateKind::AlphabetZenkaku);
+        assert_eq!(candidates[5].kind, CandidateKind::AlphabetHankaku);
+    }
+
+    #[test]
+    fn 全小文字モードのグループ順() {
+        // 全小文字モードでは Hiragana → Katakana → AlphabetZenkaku →
+        // AlphabetHankaku → Kanji・KanjiWithOkuri（同一グループ、元の順）になる（D-07）。
+        let mut candidates = vec![
             Candidate {
                 display: "漢字".to_string(),
                 reading: "かんじ".to_string(),
@@ -309,15 +394,89 @@ mod tests {
                 score: 1.0,
                 frequency: 0,
             },
+            Candidate {
+                display: "Ka".to_string(),
+                reading: "Ka".to_string(),
+                kind: CandidateKind::AlphabetHankaku,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "Ｋａ".to_string(),
+                reading: "Ka".to_string(),
+                kind: CandidateKind::AlphabetZenkaku,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "カ".to_string(),
+                reading: "か".to_string(),
+                kind: CandidateKind::Katakana,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: "か".to_string(),
+                reading: "か".to_string(),
+                kind: CandidateKind::Hiragana,
+                score: 1.0,
+                frequency: 0,
+            },
         ];
 
-        sort_candidates(&mut candidates);
+        sort_candidates(&mut candidates, ConversionMode::HiraganaOnly);
 
-        // 頻度・スコアが同じなので種類の優先度順
+        assert_eq!(candidates[0].kind, CandidateKind::Hiragana);
+        assert_eq!(candidates[1].kind, CandidateKind::Katakana);
+        assert_eq!(candidates[2].kind, CandidateKind::AlphabetZenkaku);
+        assert_eq!(candidates[3].kind, CandidateKind::AlphabetHankaku);
+        assert_eq!(candidates[4].kind, CandidateKind::Kanji);
+        assert_eq!(candidates[5].kind, CandidateKind::KanjiWithOkuri);
+    }
+
+    #[test]
+    fn 頻度はグループをまたがない() {
+        // 大文字ありで frequency 100 の Katakana は frequency 0 の Kanji より後
+        let mut candidates = vec![
+            Candidate {
+                display: "カンジ".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Katakana,
+                score: 1.0,
+                frequency: 100,
+            },
+            Candidate {
+                display: "漢字".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+        ];
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
         assert_eq!(candidates[0].kind, CandidateKind::Kanji);
-        assert_eq!(candidates[1].kind, CandidateKind::KanjiWithOkuri);
-        assert_eq!(candidates[2].kind, CandidateKind::Hiragana);
-        assert_eq!(candidates[3].kind, CandidateKind::Katakana);
+        assert_eq!(candidates[1].kind, CandidateKind::Katakana);
+
+        // 全小文字で frequency 100 の Kanji は frequency 0 の Hiragana より後
+        let mut candidates2 = vec![
+            Candidate {
+                display: "漢字".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 100,
+            },
+            Candidate {
+                display: "かんじ".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Hiragana,
+                score: 1.0,
+                frequency: 0,
+            },
+        ];
+        sort_candidates(&mut candidates2, ConversionMode::HiraganaOnly);
+        assert_eq!(candidates2[0].kind, CandidateKind::Hiragana);
+        assert_eq!(candidates2[1].kind, CandidateKind::Kanji);
     }
 
     #[test]
@@ -346,7 +505,7 @@ mod tests {
             },
         ];
 
-        sort_candidates(&mut candidates);
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
 
         // 頻度5の候補が先、その中でスコア順
         assert_eq!(candidates[0].display, "漢字");
@@ -395,6 +554,30 @@ mod tests {
         assert_eq!(candidate.kind, CandidateKind::Katakana);
         assert_eq!(candidate.score, 1.0);
         assert_eq!(candidate.frequency, 0);
+    }
+
+    #[test]
+    fn 全角英字への変換() {
+        assert_eq!(ascii_to_fullwidth("Kanji"), "Ｋａｎｊｉ");
+        assert_eq!(ascii_to_fullwidth("ko-hi-"), "ｋｏ－ｈｉ－");
+        assert_eq!(ascii_to_fullwidth("~"), "～");
+        assert_eq!(ascii_to_fullwidth(" "), "\u{3000}");
+        assert_eq!(ascii_to_fullwidth("あ"), "あ");
+    }
+
+    #[test]
+    fn 英字候補の生成() {
+        let hankaku = alphabet_hankaku_candidate("kanJi");
+        assert_eq!(hankaku.display, "kanJi");
+        assert_eq!(hankaku.kind, CandidateKind::AlphabetHankaku);
+        assert_eq!(hankaku.score, 1.0);
+        assert_eq!(hankaku.frequency, 0);
+
+        let zenkaku = alphabet_zenkaku_candidate("kanJi");
+        assert_eq!(zenkaku.display, "ｋａｎＪｉ");
+        assert_eq!(zenkaku.kind, CandidateKind::AlphabetZenkaku);
+        assert_eq!(zenkaku.score, 1.0);
+        assert_eq!(zenkaku.frequency, 0);
     }
 
     #[test]

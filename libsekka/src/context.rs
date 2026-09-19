@@ -300,7 +300,11 @@ impl SekkaContext {
             ConversionMode::KanjiConvert
             | ConversionMode::KanjiWithOkuri
             | ConversionMode::OkuriMarker => {
-                self.convert_kanji(&self.romaji_buffer.clone(), request.okuri_position);
+                self.convert_kanji(
+                    &self.romaji_buffer.clone(),
+                    request.okuri_position,
+                    request.mode,
+                );
             }
         }
 
@@ -360,7 +364,7 @@ impl SekkaContext {
     ///
     /// 語幹と送り仮名を分離し、辞書検索・あいまい検索を行い、
     /// 候補リストを構築する。
-    fn convert_kanji(&mut self, raw_input: &str, okuri_position: Option<usize>) {
+    fn convert_kanji(&mut self, raw_input: &str, okuri_position: Option<usize>, mode: ConversionMode) {
         // 語幹と送り仮名を分離
         let (stem_romaji, okuri_romaji) = split_okuri(raw_input, okuri_position);
 
@@ -441,7 +445,7 @@ impl SekkaContext {
         all_candidates.push(katakana_candidate(&full_kana));
 
         // 候補をソート
-        sort_candidates(&mut all_candidates);
+        sort_candidates(&mut all_candidates, mode);
 
         self.candidates = all_candidates;
     }
