@@ -48,9 +48,29 @@ pub struct Candidate {
 
 /// 変換モードごとのグループ順位を返す（値が小さいほど優先。D-07）
 ///
-/// TODO(RED): 現在は常に0を返す暫定実装。GREENでモード別の本来の順位に置き換える。
-fn group_rank(_kind: &CandidateKind, _mode: ConversionMode) -> u8 {
-    0
+/// - 大文字あり（`KanjiConvert` / `KanjiWithOkuri` / `OkuriMarker`）:
+///   漢字（送りあり/なし、同一グループ）→ ひらがな → カタカナ → 全角英字 → 半角英字
+/// - 全小文字（`HiraganaOnly`）:
+///   ひらがな → カタカナ → 全角英字 → 半角英字 → 漢字（送りあり/なし、同一グループ）
+fn group_rank(kind: &CandidateKind, mode: ConversionMode) -> u8 {
+    match mode {
+        ConversionMode::HiraganaOnly => match kind {
+            CandidateKind::Hiragana => 0,
+            CandidateKind::Katakana => 1,
+            CandidateKind::AlphabetZenkaku => 2,
+            CandidateKind::AlphabetHankaku => 3,
+            CandidateKind::Kanji | CandidateKind::KanjiWithOkuri => 4,
+        },
+        ConversionMode::KanjiConvert
+        | ConversionMode::KanjiWithOkuri
+        | ConversionMode::OkuriMarker => match kind {
+            CandidateKind::Kanji | CandidateKind::KanjiWithOkuri => 0,
+            CandidateKind::Hiragana => 1,
+            CandidateKind::Katakana => 2,
+            CandidateKind::AlphabetZenkaku => 3,
+            CandidateKind::AlphabetHankaku => 4,
+        },
+    }
 }
 
 /// 変換候補リストをソートする
@@ -151,9 +171,18 @@ pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
 
 /// 半角ASCIIを全角（Fullwidth Forms）に変換する
 ///
-/// TODO(RED): 現在は無変換（入力をそのまま返す）の暫定実装。GREENで実装する。
+/// 印字可能ASCII（U+0021〜U+007E）は固定オフセット+0xFEE0でU+FF01〜U+FF5Eに、
+/// 半角スペース（U+0020）はU+3000（全角スペース）に個別対応する。
+/// それ以外の文字（すでに全角の文字等）はそのまま保持する。
 fn ascii_to_fullwidth(input: &str) -> String {
-    input.to_string()
+    input
+        .chars()
+        .map(|c| match c {
+            ' ' => '\u{3000}',
+            '\x21'..='\x7e' => char::from_u32(c as u32 + 0xFEE0).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
 }
 
 /// ひらがなをカタカナに変換する
@@ -179,23 +208,16 @@ fn hiragana_to_katakana(input: &str) -> String {
 ///
 /// 漢字とひらがなの両方を含めば送り仮名付き（`KanjiWithOkuri`）、
 /// それ以外（漢字のみ・ひらがなのみ・カタカナのみ）は`Kanji`とする。
-/// 辞書由来の語はかな・カタカナ表記でも辞書（漢字）グループに入る。
-///
-/// TODO(RED): 現在は旧仕様のまま（ひらがな/カタカナを別グループとして判定する）暫定実装。
-/// GREENで本来の仕様に置き換える。
+/// 辞書由来の語はかな・カタカナ表記でも辞書（漢字）グループに入る
+/// （本家sekka-henkanが辞書結果をそのまま先頭に置くことに合わせた解釈）。
 fn classify_dictionary_kind(word: &str) -> CandidateKind {
     let has_kanji = word.chars().any(is_kanji);
     let has_hiragana = word.chars().any(is_hiragana);
-    let has_katakana = word.chars().any(is_katakana);
 
     if has_kanji && has_hiragana {
         CandidateKind::KanjiWithOkuri
-    } else if has_kanji {
-        CandidateKind::Kanji
-    } else if has_katakana {
-        CandidateKind::Katakana
     } else {
-        CandidateKind::Hiragana
+        CandidateKind::Kanji
     }
 }
 
@@ -209,11 +231,6 @@ fn is_kanji(c: char) -> bool {
 /// 文字がひらがなであるか判定する
 fn is_hiragana(c: char) -> bool {
     ('\u{3041}'..='\u{309F}').contains(&c)
-}
-
-/// 文字がカタカナであるか判定する
-fn is_katakana(c: char) -> bool {
-    ('\u{30A0}'..='\u{30FF}').contains(&c)
 }
 
 #[cfg(test)]

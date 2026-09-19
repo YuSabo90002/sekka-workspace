@@ -364,7 +364,12 @@ impl SekkaContext {
     ///
     /// 語幹と送り仮名を分離し、辞書検索・あいまい検索を行い、
     /// 候補リストを構築する。
-    fn convert_kanji(&mut self, raw_input: &str, okuri_position: Option<usize>, mode: ConversionMode) {
+    fn convert_kanji(
+        &mut self,
+        raw_input: &str,
+        okuri_position: Option<usize>,
+        mode: ConversionMode,
+    ) {
         // 語幹と送り仮名を分離
         let (stem_romaji, okuri_romaji) = split_okuri(raw_input, okuri_position);
 
