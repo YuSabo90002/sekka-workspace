@@ -1,0 +1,221 @@
+---
+last_mapped_commit: 6c714f3eea0aecbf9957ffceb2987dabdd43867b
+last_mapped_at: 2026-09-19
+---
+# Codebase Concerns
+
+**Analysis Date:** 2026-09-19
+
+## Unimplemented/Stub APIs
+
+**Dictionary Persistence:**
+
+- Issue: `sekka_context_save_dictionaries()` at `libsekka/src/capi.rs:579` is a no-op stub that always returns 0 without actually saving user dictionary changes to disk
+- Files: `libsekka/src/capi.rs:579-581`
+- Impact: User frequency data accumulated in memory is lost when context is freed or application exits. Changes to selection frequency will not persist across sessions.
+- Fix approach: Implement proper save mechanism by calling `UserDict::save()` on all writeable dictionaries in the context and returning success/failure status
+
+**Configuration APIs Not Implemented:**
+
+- Issue: `sekka_context_set_trigger_key()` and `sekka_context_set_fuzzy_threshold()` are empty stubs with no implementation
+- Files: `libsekka/src/capi.rs:589-598`
+- Impact: C++ frontend (fcitx5-sekka) cannot configure trigger keys or fuzzy search thresholds at runtime. Must rely on hard-coded defaults.
+- Fix approach: Add configuration fields to `SekkaContext` struct and implement these setters to modify state
+
+## Resource Management Issues
+
+**Dictionary Reset on Reconfiguration:**
+
+- Issue: `sekka_context_set_dictionaries()` at `libsekka/src/capi.rs:453` unconditionally calls `ctx.reset()`, clearing preedit and conversion state
+- Files: `libsekka/src/capi.rs:431-456`, `libsekka/src/context.rs:115-123`
+- Impact: If fcitx5 frontend changes dictionaries mid-input (e.g., switching IME profiles), user's in-progress input is silently discarded without notification
+- Fix approach: Either queue the dictionary change until next reset, or return a state to caller indicating whether state was cleared
+
+**Database Resource Lifecycle:**
+
+- Issue: `sled::Db` instances in `FileDict` and `UserDict` are not explicitly closed. Rely on implicit drop during Arc cleanup
+- Files: `libsekka/src/dictionary/file_dict.rs:31`, `libsekka/src/dictionary/user_dict.rs:18`
+- Impact: Database connections remain open until garbage collection. Multiple contexts opening same dictionary path may cause lock contention or resource exhaustion.
+- Fix approach: Add explicit `close()` method to Dictionary trait and ensure all databases are flushed/closed in context cleanup
+
+**User Dictionary Not Flushed Automatically:**
+
+- Issue: `UserDict::record_selection()` modifies in-memory state but doesn't call `save()`. Changes are only persisted if caller explicitly calls `save()`
+- Files: `libsekka/src/dictionary/user_dict.rs:35-55`, but C API at `libsekka/src/capi.rs:579` doesn't call save
+- Impact: Frequency data accumulated during IME usage is lost on crash or unexpected shutdown
+- Fix approach: Implement automatic periodic flushing or flush-on-change for user dictionaries with configurable interval
+
+## Performance Bottlenecks
+
+**Inefficient Candidate Selection:**
+
+- Issue: `sekka_context_select_candidate()` at `libsekka/src/capi.rs:521-538` loops calling `next_candidate()` or `prev_candidate()` to reach target index
+- Files: `libsekka/src/capi.rs:529-534`
+- Impact: Setting candidate at index N requires N operations. With 100 candidates, selecting the last candidate requires 100 calls, each updating preedit.
+- Fix approach: Add direct index setter method `set_candidate_index(usize)` to `SekkaContext` instead of loop-based navigation
+
+**Prefix Search Limited to Single First Character:**
+
+- Issue: Fuzzy search in `convert_kanji()` uses `prefix_search()` with only the first character of stem as prefix
+- Files: `libsekka/src/context.rs:291-305`
+- Impact: For dense dictionaries, prefix_search retrieves all entries starting with one character (potentially thousands). This is inefficient as only close matches are filtered by fuzzy search.
+- Fix approach: Use multi-character prefixes or implement trie-based prefix search optimization in dictionary layer
+
+**No Benchmarks for Dictionary Lookups:**
+
+- Issue: No performance benchmarks exist for dictionary operations with realistic dictionary sizes
+- Files: Only `libsekka/benches/conversion_bench.rs` exists for conversion pipeline
+- Impact: Unknown behavior with large dictionaries (100K+ entries). No clear performance regression detection.
+- Fix approach: Add benchmarks for lookup, prefix_search, and fuzzy_search with 10K, 100K, and 1M entry dictionaries
+
+## Error Handling Gaps
+
+**Silent Failure on Dictionary Errors:**
+
+- Issue: Dictionary lookup failures are caught and converted to empty results, making it impossible for frontend to distinguish "no entry found" from "database error"
+- Files: `libsekka/src/context.rs:274-286` (ignores `dict.lookup()` errors)
+- Impact: Network errors, disk errors, or permission issues masquerade as legitimate empty results. User gets no feedback.
+- Fix approach: Propagate error information to frontend via separate error status field in context
+
+**Unsafe Unwrap in Character Processing:**
+
+- Issue: `char::from_u32(c as u32 + 0x60).unwrap_or(c)` at `libsekka/src/candidate.rs:137` assumes hiragana-to-katakana conversion is safe
+- Files: `libsekka/src/candidate.rs:131-143`
+- Impact: While current range check (`'\u{3041}'..='\u{3093}'`) prevents overflow, it's fragile. Any future range changes require careful validation.
+- Fix approach: Document the assumption explicitly or use match pattern for explicit handling
+
+## Fragile Areas
+
+**FFI Boundary Unsafe Code:**
+
+- Issue: 22+ unsafe blocks in `libsekka/src/capi.rs` all rely on caller's responsibility to pass valid pointers
+- Files: `libsekka/src/capi.rs:77-827` (entire module)
+- Impact: Single misuse from C++ caller (use-after-free, double-free, invalid pointer) crashes entire application
+- Safe modification: All FFI functions have comprehensive documentation but consider using safer wrappers (e.g., `Arc<Mutex<T>>` instead of raw pointers for shared state). Current practice of catch_unwind is good but not sufficient for memory safety.
+
+**Double-Free Was Recently Fixed:**
+
+- Issue: Recent commit `6c714f3` fixed dictionary double-free issue where `sekka_context_set_dictionaries` took ownership while engine also held references
+- Files: Previous implementation no longer in history, but indicates fragility in ownership semantics
+- Impact: Risk of similar issues if ownership rules are not clearly documented and tested
+- Safe modification: Add ownership rule documentation to each FFI function describing pointer lifecycle (who owns, when freed, etc.)
+
+**Romaji Converter State Machine:**
+
+- Issue: `RomajiConverter` buffer state can become inconsistent if rules are modified during operation
+- Files: `libsekka/src/romaji.rs:24-52`
+- Impact: No immutability guarantees on rule table. If rules change, buffer parsing becomes undefined.
+- Safe modification: Document that rules cannot change after first use, or make rules immutable singleton
+
+**Test Fixture Setup with Expect:**
+
+- Issue: Many tests use `.expect()` in setup code, causing test panics on dictionary creation failure
+- Files: `libsekka/src/dictionary/file_dict.rs:92-99`, `libsekka/src/capi.rs:769-784`
+- Impact: Test suite can fail cryptically on temporary directory creation errors or permissions
+- Fix approach: Use `?` operator in test helpers or custom error messages
+
+## Scaling Limits
+
+**No Dictionary Size Validation:**
+
+- Issue: No checks for dictionary entry count or file size limits
+- Files: `libsekka/src/dictionary/file_dict.rs:29-33`, `libsekka/src/dictionary/user_dict.rs:25-29`
+- Impact: Opening a 1GB dictionary file will consume that much memory
+- Scaling path: Add soft/hard limits on dictionary size, implement streaming search for large dictionaries, or implement dictionary compression
+
+**Candidate List Unbounded:**
+
+- Issue: No limit on number of candidates returned from conversion. Fuzzy search appends all matching keys.
+- Files: `libsekka/src/context.rs:270-342`
+- Impact: Pathological input could generate thousands of candidates, causing memory spike and slow rendering
+- Scaling path: Implement candidate pagination or max-candidates limit with configurable threshold
+
+**sled Database Lock Contention:**
+
+- Issue: Multiple contexts sharing same dictionary may cause sled lock contention
+- Files: `libsekka/src/capi.rs:431-456`
+- Impact: Multi-threaded fcitx5 with multiple input contexts could serialize on database access
+- Scaling path: Use sled's thread-local optimizations, implement read-write lock at Rust level, or use separate database instances per context
+
+## Missing Test Coverage
+
+**No Integration Tests Between Modules:**
+
+- Issue: Dictionary, context, and fuzzy search modules are tested independently but not together
+- Files: Each module has `#[cfg(test)]` but no cross-module tests
+- Impact: Hidden bugs in interaction flow (e.g., context using wrong dictionary mode, fuzzy scores not being used)
+- Priority: High - these are the most likely failure points
+
+**No C API Integration Tests:**
+
+- Issue: `libsekka/c_tests/` referenced in plan but no actual C API tests visible
+- Files: C test harness mentioned but not found
+- Impact: C FFI boundary not validated in automated way
+- Priority: High - FFI is the main risk area
+
+**No Stress/Fuzz Tests:**
+
+- Issue: No tests for large dictionaries, many candidates, rapid input sequences
+- Files: No fuzzing harness found
+- Impact: Crashes possible with unusual input patterns
+- Priority: Medium - should be added before production
+
+**Coverage for Error Paths:**
+
+- Issue: Most error handling branches (DictError::BackendError, IO errors) not covered
+- Files: Each file has tests but many use `unwrap()` in test setup
+- Impact: Unknown error behavior at runtime
+- Priority: Medium
+
+## Technical Debt
+
+**Magic Numbers in Constants:**
+
+- Issue: Fuzzy search threshold hardcoded as 0.8 in `libsekka/src/fuzzy.rs:17` without justification
+- Files: `libsekka/src/fuzzy.rs:14-18`
+- Impact: Threshold not configurable from C API (see stub `sekka_context_set_fuzzy_threshold`)
+- Fix approach: Extract to configurable const or context field
+
+**Inconsistent Error Documentation:**
+
+- Issue: Some functions document "returns NULLon error" but others return 0. Callers must guess error semantics.
+- Files: `libsekka/src/capi.rs:57-66` (returns NULL), `libsekka/src/capi.rs:467-476` (returns 0)
+- Impact: C++ frontend must implement error handling differently for each API
+- Fix approach: Establish consistent error convention (e.g., always return non-null/non-zero or output error via out-param)
+
+**Hardcoded Romaji Rules:**
+
+- Issue: Romaji conversion rules are embedded in code via `build_romaji_rules()` with no way to customize
+- Files: `libsekka/src/romaji.rs:150+` (function not shown but referenced)
+- Impact: Cannot support alternate input methods (AZERTY, custom mappings)
+- Fix approach: Load rules from configuration file or make rules pluggable
+
+## Security Considerations
+
+**No Input Validation on Dictionary Paths:**
+
+- Issue: `sekka_file_dict_new()` and `sekka_user_dict_new()` accept C string paths with no validation
+- Files: `libsekka/src/capi.rs:324-365`, `libsekka/src/capi.rs:366-398`
+- Risk: Path traversal attacks if paths come from untrusted source (should not in IME context but defense-in-depth)
+- Current mitigation: fcitx5 controls paths, assumed trusted
+- Recommendations: Add path canonicalization and whitelist checks if exposing as public API
+
+**sled Database Not Encrypted:**
+
+- Issue: User dictionaries and master dictionaries stored unencrypted in sled
+- Files: `libsekka/src/dictionary/file_dict.rs`, `libsekka/src/dictionary/user_dict.rs`
+- Risk: User frequency data (which words they choose) is readable plaintext on disk
+- Current mitigation: File permissions from OS (if properly set)
+- Recommendations: Consider encryption at rest for user dictionaries if handling sensitive data
+
+**No Rate Limiting on Dictionary Operations:**
+
+- Issue: No protection against DoS via rapid dictionary lookups
+- Files: No rate limiting in `context.rs` or `dictionary/` modules
+- Risk: Malicious C++ code could call `sekka_context_process_key_event` in tight loop causing CPU spike
+- Current mitigation: fcitx5 framework rate-limits input events
+- Recommendations: Add optional timeout mechanism or operation budgets
+
+---
+
+*Concerns audit: 2026-09-19*
