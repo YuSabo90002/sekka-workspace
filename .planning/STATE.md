@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.1"
-current_phase_name: 操作モデルを本家Sekka準拠に変更
+current_phase_name: 操作モデルを本家Sekka準拠に変更 (INSERTED)
 status: executing
-stopped_at: Phase 2 context gathered（Phase 1.1 を挿入し context も作成）
-last_updated: "2026-09-19T15:48:10.884Z"
-last_activity: 2026-09-19
-last_activity_desc: spec-kit `001-fcitx5-sekka-impl`のingestからPROJECT.md/REQUIREMENTS.md/ROADMAP.md/STATE.mdを作成。Phase 1（実装済みベースライン）を完了済みとして記録。
-state_head: 1b3ae9069cb1d03feb82ae1a5e554df0292a96db
+stopped_at: Completed 01.1-01-PLAN.md
+last_updated: "2026-09-19T22:19:35.554Z"
+last_activity: 2026-09-20
+last_activity_desc: Phase 01.1 execution started
+state_head: c6979f8ae8680a814586f6adfcbced60e260c2d3
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 4
-  completed_plans: 0
-  percent: 0
+  completed_plans: 1
+  percent: 17
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-19)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 1.1 — 操作モデルを本家Sekka準拠に変更（INSERTED、Phase 2 の前提）
+**Current focus:** Phase 01.1 — 操作モデルを本家Sekka準拠に変更 (INSERTED)
 
 ## Current Position
 
-Phase: 01.1 (操作モデルを本家Sekka準拠に変更) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
+Phase: 01.1 (操作モデルを本家Sekka準拠に変更 (INSERTED)) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-09-19 — spec-kit `001-fcitx5-sekka-impl`のingestからPROJECT.md/REQUIREMENTS.md/ROADMAP.md/STATE.mdを作成。Phase 1（実装済みベースライン）を完了済みとして記録。
+Last activity: 2026-09-20 — Phase 01.1 execution started
 
-Progress: [░░░░░░░░░░] 0% (1/6 phases complete; Phase 2以降のplan数は未確定)
+Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以降のplan数は未確定)
 
 ## Performance Metrics
 
@@ -54,6 +54,11 @@ Progress: [░░░░░░░░░░] 0% (1/6 phases complete; Phase 2以�
 - Trend: N/A (未開始)
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -64,6 +69,8 @@ Recent decisions affecting current work:
 
 - [Ingest]: 本milestoneでは新規機能を追加せず、既存実装（001-fcitx5-sekka-impl、全52タスク完了）の実機検証と不具合修正に専念する（ユーザー指定）
 - [Ingest]: sled（辞書KVS）/strsim（Jaro-Winkler）/cbindgen+cargo-c（C ABI）/C++20の技術選定はすでに確定済み。実機検証待ち（Pending）
+- [Phase 01.1]: ConversionStateは3値のまま変更せず、last_commit: Option<LastCommit>フィールドで「確定直後」の一時的な条件を表現した — 4値化は状態遷移表が複雑化するため、3値+キャッシュの方がresetで一箇所クリアするだけで無効化ロジックが単純になる（RESEARCH.md推奨設計）
+- [Phase 01.1]: reset()はsekka_context_resetの前にsekka_context_confirm_candidateとcheckAndCommitを呼び、選び直し中の選択候補を確定してから状態を消す — 選び直し中は確定語をアプリから削除済みなので、フォーカス移動・IME切替で黙って状態を消すと語が失われる（D-08）
 
 ### Pending Todos
 
@@ -87,6 +94,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-19T14:56:42.800Z
-Stopped at: Phase 2 context gathered（Phase 1.1 を挿入し context も作成）
-Resume file: .planning/phases/01.1-original-sekka-operation-model/01.1-CONTEXT.md
+Last session: 2026-09-19T22:19:28.475Z
+Stopped at: Completed 01.1-01-PLAN.md
+Resume file: None

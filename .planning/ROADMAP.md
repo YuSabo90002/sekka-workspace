@@ -46,12 +46,12 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
   4. プリエディットにローマ字がある状態でCtrl-J以外の非文字キー（Enter/Space/記号/Esc等）を押すと、ローマ字のまま確定しキーもアプリに渡る
   5. spec.md（FR-003、受け入れシナリオ、エッジケース）が新しい操作モデルに合わせて更新され、cargo test / ctest がパスする
 
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 01.1-01-PLAN.md — Ctrl-J 即確定と確定直後の選び直し（tracer: libsekka 状態機械 → C ABI → fcitx5-sekka の確定語削除・候補ウィンドウ）
+- [x] 01.1-01-PLAN.md — Ctrl-J 即確定と確定直後の選び直し（tracer: libsekka 状態機械 → C ABI → fcitx5-sekka の確定語削除・候補ウィンドウ）
 - [ ] 01.1-04-PLAN.md — spec.md と data-model.md を本家準拠の操作モデルに改訂（Wave 1 で 01.1-01 と並行）
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -130,7 +130,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
-| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 0/TBD | Not started | - |
+| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 1/4 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
