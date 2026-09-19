@@ -15,25 +15,54 @@ fcitx5のInputContext1つにつき1つのSekkaContextが対応する。
 | romaji_buffer | String | 未変換のローマ字入力バッファ |
 | preedit | String | プリエディット表示用文字列 |
 | state | ConversionState | 現在の変換状態 |
-| candidates | Vec\<Candidate\> | 現在の変換候補リスト |
+| candidates | Vec\<Candidate\> | 現在の変換候補リスト（Selecting中のみ非空） |
 | candidate_index | i32 | 選択中の候補インデックス（-1=未選択） |
 | dictionaries | Vec\<Dictionary\> | 参照する辞書リスト |
+| committed_output | Option\<String\> | 確定済み出力。poll_outputで取り出す |
+| last_commit | Option\<LastCommit\> | 直前に候補から確定した語（text・確定時の候補一覧candidates・確定したindex）。確定直後の再Ctrl-Jによる選び直しと、取消時の再確定に使う。文字入力・非文字キーでの確定・BackSpace・リセットで消える。修飾キー単独の押下では消えない |
+| pending_delete | usize | 選び直しに入ったときにアプリケーションから消すべき確定語の文字数。単位はUnicode文字数（`chars().count()`）。取り出すと0に戻る |
+
+**LastCommit（last_commitの内容）**:
+
+| フィールド | 型 | 説明 |
+|-----------|-----|------|
+| text | String | 直前に確定した文字列 |
+| candidates | Vec\<Candidate\> | 確定時点の候補一覧（選び直しモードへ復元するために保持） |
+| index | usize | 確定した候補のcandidates内でのインデックス |
 
 **状態遷移（ConversionState）**:
 
 ```
-Input（入力中）
+Input（入力中、ローマ字あり）
   │ Ctrl-J
   ▼
-Converting（変換中）
-  │ 候補リスト構築完了
+Converting（変換中: 候補を構築）
+  │ 第1候補を確定出力し、last_commitに保存
   ▼
-Selecting（候補選択中）
-  │ Enter → Committed（確定）→ Input に戻る
-  │ Esc → Input に戻る（キャンセル）
-  │ Space/n → 次候補（Selecting内遷移）
-  │ x/p → 前候補（Selecting内遷移）
+Input（入力中、ローマ字なし。last_commitあり）
+  │ Ctrl-J
+  ▼
+Selecting（候補選択中: pending_delete = 確定語の文字数。確定した候補を選択した状態）
+  │ Ctrl-J / Ctrl-N / Space → 次候補（Selecting内遷移、末尾の次は先頭に戻る）
+  │ Ctrl-P → 前候補（Selecting内遷移）
+  │ Ctrl-A / Ctrl-U / Ctrl-I・Ctrl-K / Ctrl-L / Ctrl-E → 種類ごとの先頭候補（Selecting内遷移。
+  │   該当する種類の候補がなければ遷移しない）
+  │ Enter（Ctrl-M） → 選択中の候補を確定出力し、last_commitを選んだ候補で更新 → Input
+  │ Ctrl-G / q / Esc → 元の確定語（last_commit.text）を再び確定出力 → Input
+  │ その他のキー → 選択中の候補で確定してからInputに戻り、そのキーをInput状態として処理する
+  ▼
+Input
+
+Input（入力中、ローマ字あり）
+  │ Ctrl-J以外の非文字キー
+  ▼
+ローマ字のまま確定し、last_commitを消し、同じキーを転送する → Input
 ```
+
+不変条件: candidatesが非空なのはSelecting 中だけ。
+
+（旧図の選択キーの行（Space/nキーとxキー・pキーで前後の候補に切り替える記述）は、
+本家準拠のキー割り当てに置き換えたため削除した。）
 
 ### Candidate（変換候補）
 
@@ -48,10 +77,21 @@ Selecting（候補選択中）
 | frequency | u32 | ユーザー辞書における選択頻度 |
 
 **CandidateKind列挙型**:
-- Kanji（漢字）
-- Hiragana（ひらがな）
-- Katakana（カタカナ）
-- KanjiWithOkuri（送り仮名付き漢字）
+- Kanji（漢字。送りなし。辞書由来の候補。かな表記の辞書語を含む）
+- KanjiWithOkuri（送り仮名付き漢字。辞書由来の候補）
+- Hiragana（ひらがな。入力から生成した候補）
+- Katakana（カタカナ。入力から生成した候補）
+- AlphabetZenkaku（全角英字。入力から生成した候補。romaji_bufferを全角変換したもの）
+- AlphabetHankaku（半角英字。入力から生成した候補。romaji_bufferの内容そのもの、大文字小文字を保持）
+
+**並び順の規則**:
+
+| モード | 順序 |
+|---|---|
+| 大文字あり（KanjiConvert / KanjiWithOkuri / OkuriMarker） | 辞書由来（Kanji, KanjiWithOkuri）→ Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku |
+| 全小文字（HiraganaOnly） | Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku → 辞書由来（Kanji, KanjiWithOkuri） |
+
+同じグループ内はfrequency降順→score降順→辞書の登録順の優先度で並ぶ。
 
 ### Dictionary（辞書）
 
@@ -106,7 +146,7 @@ Ctrl-J押下時に生成される変換リクエスト。大文字パターン�
 | okuri_position | Option\<usize\> | 送り仮名の開始位置 |
 
 **ConversionMode列挙型**:
-- HiraganaOnly（全小文字: "kanji"→"かんじ"）
+- HiraganaOnly（全小文字: "kanji"→"かんじ"。ひらがなが第1候補になる。辞書の変換結果は候補の末尾になる）
 - KanjiConvert（先頭大文字: "Kanji"→"漢字"）
 - KanjiWithOkuri（途中大文字: "kanJi"→"感じ"）
 - OkuriMarker（送り仮名マーカー: "OkonaU"→"行う"）
@@ -122,7 +162,7 @@ SekkaContext 1──1 ConversionRequest（変換時のみ）
 
 ## バリデーション規則
 
-- romaji_buffer: ASCII文字（a-z, A-Z）のみ許容
+- romaji_buffer: ASCII英字（a-z, A-Z）と長音記号「-」のみ許容
 - candidate_index: -1 ≤ index < candidates.len()
 - score: 0.0 ≤ score ≤ 1.0
 - frequency: 0以上の整数
