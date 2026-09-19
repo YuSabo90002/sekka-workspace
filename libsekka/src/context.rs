@@ -7,6 +7,8 @@ use crate::candidate::{
     build_candidates, hiragana_candidate, katakana_candidate, sort_candidates, Candidate,
 };
 use crate::conversion::{analyze_input, split_okuri, ConversionMode};
+use std::sync::Arc;
+
 use crate::dictionary::Dictionary;
 use crate::fuzzy::{fuzzy_search, FuzzySearchConfig};
 use crate::romaji::RomajiConverter;
@@ -38,7 +40,7 @@ pub struct SekkaContext {
     /// 選択中の候補インデックス（-1=未選択）
     candidate_index: i32,
     /// 参照する辞書リスト
-    dictionaries: Vec<Box<dyn Dictionary>>,
+    dictionaries: Vec<Arc<dyn Dictionary>>,
     /// 確定済みの出力テキスト（poll_outputで取り出す）
     committed_output: Option<String>,
 }
@@ -126,8 +128,15 @@ impl SekkaContext {
     }
 
     /// 辞書を追加する
-    pub fn add_dictionary(&mut self, dict: Box<dyn Dictionary>) {
+    ///
+    /// 辞書は複数のコンテキストで共有できる。
+    pub fn add_dictionary(&mut self, dict: Arc<dyn Dictionary>) {
         self.dictionaries.push(dict);
+    }
+
+    /// 辞書リストを置き換える
+    pub fn set_dictionaries(&mut self, dicts: Vec<Arc<dyn Dictionary>>) {
+        self.dictionaries = dicts;
     }
 
     /// 次の候補を選択する（Space/n）
@@ -573,7 +582,7 @@ mod tests {
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "Kanji".chars() {
             ctx.process_key(ch, false);
@@ -598,7 +607,7 @@ mod tests {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かん", "感");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "kanJi".chars() {
             ctx.process_key(ch, false);
@@ -617,7 +626,7 @@ mod tests {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("おこな", "行");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "OkonaU".chars() {
             ctx.process_key(ch, false);
@@ -655,7 +664,7 @@ mod tests {
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "Kanji".chars() {
             ctx.process_key(ch, false);
@@ -679,7 +688,7 @@ mod tests {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("か", "蚊");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "Ka".chars() {
             ctx.process_key(ch, false);
@@ -709,7 +718,7 @@ mod tests {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry_with_frequency("かんじ", "漢字", 10);
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "Kanji".chars() {
             ctx.process_key(ch, false);
@@ -798,7 +807,7 @@ mod tests {
         let mut dict = MockDictionary::new();
         dict.add_entry("か", "蚊");
         dict.add_entry("か", "火");
-        ctx.add_dictionary(Box::new(dict));
+        ctx.add_dictionary(Arc::new(dict));
 
         for ch in "Ka".chars() {
             ctx.process_key(ch, false);

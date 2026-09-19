@@ -65,6 +65,9 @@ public:
     /// コンテキストの状態をリセットする
     void reset();
 
+    /// libsekkaのコンテキストを返す
+    SekkaContextFfi *context() const { return ctx_; }
+
 private:
     /// プリエディット表示を更新する
     void updatePreedit();
@@ -110,10 +113,19 @@ public:
     /// fcitx5インスタンスへの参照を返す
     Instance *instance() { return instance_; }
 
-    /// 辞書を再読み込みする
-    void reloadDictionaries(SekkaContextFfi *ctx);
+    /// 読み込み済みの辞書をコンテキストに設定する
+    void applyDictionaries(SekkaContextFfi *ctx) const;
 
 private:
+    /// 設定に従って辞書を開く
+    void openDictionaries();
+
+    /// 辞書ハンドルを解放する
+    void closeDictionaries();
+
+    /// 辞書を開き直し、すべての入力コンテキストに設定し直す
+    void reloadDictionaries();
+
     Instance *instance_;
     SekkaConfig config_;
     FactoryFor<SekkaState> factory_;

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace fcitx {
 
@@ -20,7 +21,7 @@ namespace fcitx {
 SekkaState::SekkaState(SekkaEngine *engine, InputContext &ic)
     : engine_(engine), ic_(ic), ctx_(sekka_context_new()) {
     if (ctx_) {
-        engine_->reloadDictionaries(ctx_);
+        engine_->applyDictionaries(ctx_);
     }
 }
 
@@ -125,19 +126,15 @@ SekkaEngine::SekkaEngine(Instance *instance)
     : instance_(instance),
       factory_(
           [this](InputContext &ic) { return new SekkaState(this, ic); }) {
+    // 登録時に既存の入力コンテキストの SekkaState が生成されるため、
+    // 先に設定と辞書を読み込んでおく
+    fcitx::readAsIni(config_, "conf/sekka.conf");
+    openDictionaries();
     instance_->inputContextManager().registerProperty("sekkaState",
                                                        &factory_);
-    reloadConfig();
 }
 
-SekkaEngine::~SekkaEngine() {
-    if (masterDict_) {
-        sekka_free_dictionary(masterDict_);
-    }
-    if (userDict_) {
-        sekka_free_dictionary(userDict_);
-    }
-}
+SekkaEngine::~SekkaEngine() { closeDictionaries(); }
 
 void SekkaEngine::activate(const InputMethodEntry & /*entry*/,
                             InputContextEvent &event) {
@@ -177,23 +174,27 @@ void SekkaEngine::reset(const InputMethodEntry & /*entry*/,
 
 void SekkaEngine::reloadConfig() {
     fcitx::readAsIni(config_, "conf/sekka.conf");
+    reloadDictionaries();
 }
 
-void SekkaEngine::reloadDictionaries(SekkaContextFfi *ctx) {
-    if (!ctx) {
-        return;
-    }
+void SekkaEngine::reloadDictionaries() {
+    auto &icManager = instance_->inputContextManager();
 
-    // 既存の辞書を解放する
-    if (masterDict_) {
-        sekka_free_dictionary(masterDict_);
-        masterDict_ = nullptr;
-    }
-    if (userDict_) {
-        sekka_free_dictionary(userDict_);
-        userDict_ = nullptr;
-    }
+    // sled は同じ辞書を二重に開けないため、各コンテキストの参照を外してから閉じる
+    icManager.foreach([this](InputContext *ic) {
+        sekka_context_set_dictionaries(ic->propertyFor(&factory_)->context(),
+                                       nullptr, 0);
+        return true;
+    });
+    closeDictionaries();
+    openDictionaries();
+    icManager.foreach([this](InputContext *ic) {
+        applyDictionaries(ic->propertyFor(&factory_)->context());
+        return true;
+    });
+}
 
+void SekkaEngine::openDictionaries() {
     // マスター辞書を読み込む
     auto dictPath = config_.dictionaryPath.value();
     if (!dictPath.empty()) {
@@ -225,8 +226,25 @@ void SekkaEngine::reloadDictionaries(SekkaContextFfi *ctx) {
                          << userDictPath;
         }
     }
+}
 
-    // 辞書をコンテキストに設定する（ユーザー辞書を先に配置して優先する）
+void SekkaEngine::closeDictionaries() {
+    if (masterDict_) {
+        sekka_free_dictionary(masterDict_);
+        masterDict_ = nullptr;
+    }
+    if (userDict_) {
+        sekka_free_dictionary(userDict_);
+        userDict_ = nullptr;
+    }
+}
+
+void SekkaEngine::applyDictionaries(SekkaContextFfi *ctx) const {
+    if (!ctx) {
+        return;
+    }
+
+    // ユーザー辞書を先に配置して優先する。ハンドルの所有権はエンジンに残る
     std::vector<SekkaDictionaryFfi *> dicts;
     if (userDict_) {
         dicts.push_back(userDict_);
@@ -234,11 +252,8 @@ void SekkaEngine::reloadDictionaries(SekkaContextFfi *ctx) {
     if (masterDict_) {
         dicts.push_back(masterDict_);
     }
-
-    if (!dicts.empty()) {
-        sekka_context_set_dictionaries(ctx, dicts.data(),
-                                        static_cast<int>(dicts.size()));
-    }
+    sekka_context_set_dictionaries(ctx, dicts.data(),
+                                   static_cast<int>(dicts.size()));
 }
 
 } // namespace fcitx

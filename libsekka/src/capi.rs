@@ -12,6 +12,7 @@ use std::os::raw::{c_char, c_int};
 use std::panic::catch_unwind;
 use std::ptr;
 use std::slice;
+use std::sync::Arc;
 
 use crate::context::SekkaContext;
 use crate::dictionary::file_dict::FileDict;
@@ -33,9 +34,9 @@ pub struct SekkaContextFfi {
 /// FFI用の辞書ハンドル（不透明ポインタ）
 ///
 /// C側からはポインタとしてのみ扱われる。
-/// 内部に `Box<dyn Dictionary>` を保持する。
+/// 内部に `Arc<dyn Dictionary>` を保持し、複数のコンテキストで共有できる。
 pub struct SekkaDictionaryFfi {
-    dict: Box<dyn Dictionary>,
+    dict: Arc<dyn Dictionary>,
 }
 
 // ---------------------------------------------------------------------------
@@ -167,7 +168,8 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
         let ctrl = (modifiers & 0x4) != 0;
 
         // Ctrl-J で変換パイプラインを起動
-        if ctrl && keysym == b'j' as u32 {
+        // fcitx5 は Ctrl+英字を大文字の keysym に正規化するため 'J' も受け付ける
+        if ctrl && (keysym == b'j' as u32 || keysym == b'J' as u32) {
             if ctx.ctx.process_key('\0', true) {
                 return 1;
             }
@@ -335,7 +337,7 @@ pub unsafe extern "C" fn sekka_file_dict_new(
         match FileDict::open(path_str) {
             Ok(dict) => {
                 let ffi = Box::new(SekkaDictionaryFfi {
-                    dict: Box::new(dict),
+                    dict: Arc::new(dict),
                 });
                 Box::into_raw(ffi)
             }
@@ -377,7 +379,7 @@ pub unsafe extern "C" fn sekka_user_dict_new(
         match UserDict::open(path_str) {
             Ok(dict) => {
                 let ffi = Box::new(SekkaDictionaryFfi {
-                    dict: Box::new(dict),
+                    dict: Arc::new(dict),
                 });
                 Box::into_raw(ffi)
             }
@@ -407,17 +409,19 @@ pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
 
 /// コンテキストに辞書リストを設定する
 ///
-/// 指定された辞書ハンドルの配列から辞書の所有権をコンテキストに移す。
 /// 以前設定されていた辞書リストは置き換えられる。
+/// 辞書はコンテキストと共有されるため、同じ辞書ハンドルを複数の
+/// コンテキストに設定できる。`count` が0の場合は辞書リストを空にする。
 ///
 /// # 引数
 /// * `ctx` - 入力コンテキストのポインタ
-/// * `dicts` - 辞書ハンドルのポインタ配列
+/// * `dicts` - 辞書ハンドルのポインタ配列（`count` が0ならNULL可）
 /// * `count` - 配列の要素数
 ///
 /// # 注意
-/// この関数呼び出し後、渡した辞書ハンドルのポインタは無効になる。
-/// `sekka_free_dictionary` で再度解放してはならない。
+/// 辞書ハンドルの所有権は呼び出し元に残る。呼び出し元は不要になった時点で
+/// `sekka_free_dictionary` で解放する。解放後もコンテキストは辞書を参照し続け、
+/// 辞書本体は最後の参照が消えた時点で閉じられる。
 ///
 /// # Safety
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
@@ -429,27 +433,25 @@ pub unsafe extern "C" fn sekka_context_set_dictionaries(
     dicts: *mut *mut SekkaDictionaryFfi,
     count: c_int,
 ) {
-    if ctx.is_null() || dicts.is_null() || count < 0 {
+    if ctx.is_null() || count < 0 || (dicts.is_null() && count > 0) {
         return;
     }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
-        let count = count as usize;
-        let dict_ptrs = unsafe { slice::from_raw_parts(dicts, count) };
+        let dict_ptrs: &[*mut SekkaDictionaryFfi] = if count == 0 {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(dicts, count as usize) }
+        };
 
-        let mut dict_list: Vec<Box<dyn Dictionary>> = Vec::with_capacity(count);
-        for &dict_ptr in dict_ptrs {
-            if !dict_ptr.is_null() {
-                let dict_ffi = unsafe { Box::from_raw(dict_ptr) };
-                dict_list.push(dict_ffi.dict);
-            }
-        }
+        let dict_list = dict_ptrs
+            .iter()
+            .filter(|p| !p.is_null())
+            .map(|&p| Arc::clone(unsafe { &(*p).dict }))
+            .collect();
 
-        // 既存の辞書をクリアしてから追加
         ctx.ctx.reset();
-        for d in dict_list {
-            ctx.ctx.add_dictionary(d);
-        }
+        ctx.ctx.set_dictionaries(dict_list);
     }));
 }
 
@@ -775,9 +777,48 @@ mod tests {
     }
 
     #[test]
+    fn 辞書ハンドルは複数コンテキストで共有できる() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let dict_path = tmp.path().join("shared_user_dict");
+            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let mut dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
+            assert!(!dict.is_null());
+
+            let ctx1 = sekka_context_new();
+            let ctx2 = sekka_context_new();
+            // 同じハンドルを2つのコンテキストに設定し、再設定もしても二重解放しない
+            sekka_context_set_dictionaries(ctx1, &mut dict, 1);
+            sekka_context_set_dictionaries(ctx2, &mut dict, 1);
+            sekka_context_set_dictionaries(ctx1, &mut dict, 1);
+
+            // ハンドルを解放してもコンテキストは使える
+            sekka_free_dictionary(dict);
+            assert_eq!(sekka_context_process_key_event(ctx1, b'a' as u32, 0, 0), 1);
+
+            // 辞書リストを空にできる
+            sekka_context_set_dictionaries(ctx2, ptr::null_mut(), 0);
+
+            sekka_context_free(ctx1);
+            sekka_context_free(ctx2);
+        }
+    }
+
+    #[test]
     fn 辞書設定のnullコンテキストは安全() {
         unsafe {
             sekka_context_set_dictionaries(ptr::null_mut(), ptr::null_mut(), 0);
+        }
+    }
+
+    #[test]
+    fn 大文字のctrl_jでも変換される() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'J' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            sekka_context_free(ctx);
         }
     }
 
