@@ -46,7 +46,13 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
   4. プリエディットにローマ字がある状態でCtrl-J以外の非文字キー（Enter/Space/記号/Esc等）を押すと、ローマ字のまま確定しキーもアプリに渡る
   5. spec.md（FR-003、受け入れシナリオ、エッジケース）が新しい操作モデルに合わせて更新され、cargo test / ctest がパスする
 
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+- [ ] 01.1-01-PLAN.md — Ctrl-J 即確定と確定直後の選び直し（tracer: libsekka 状態機械 → C ABI → fcitx5-sekka の確定語削除・候補ウィンドウ）
+- [ ] 01.1-02-PLAN.md — 候補の構成と並びを本家どおりに（D-07）＋選び直しの直接切替キー Ctrl-A/U/I/K/L/E
+- [ ] 01.1-03-PLAN.md — 選び直しの残りのキーとその他のキー（D-09）、入力中の非文字キーでローマ字確定＋キー転送（D-03）、修飾キー・BackSpace
+- [ ] 01.1-04-PLAN.md — spec.md と data-model.md を本家準拠の操作モデルに改訂（Wave 1 で 01.1-01 と並行）
 
 ### Phase 2: コア変換フロー検証
 
