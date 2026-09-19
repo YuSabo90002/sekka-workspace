@@ -1,0 +1,91 @@
+# Requirements: fcitx5-sekka
+
+**Defined:** 2026-09-19
+**Core Value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
+
+## v1 Requirements
+
+Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` FR-001〜FR-016）はすでに実装済み（全52タスクT001〜T052完了、commit `be547c1`ほか）。本v1スコープは、それらの機能が実機（隔離fcitx5環境）で仕様通りに動作することを検証し、検証中に発見した不具合を修正することを指す。各requirementの説明文は元のFR番号・文言をそのまま保持し、トレーサビリティを維持する（PRD層が存在しないため、REQ IDはspec.mdのFR-IDをそのまま採用）。
+
+### 変換エンジン (Conversion Engine)
+
+- [ ] **FR-001**: ローマ字入力をlibsekka内のローカル辞書（Sekka KVS形式）で変換し、候補をfcitx5候補ウィンドウに表示する
+- [ ] **FR-002**: Sekkaの大文字規則（先頭大文字→漢字変換、全小文字→ひらがな、途中大文字→送り仮名付き）を正しく解釈する
+- [ ] **FR-003**: キー操作（Space/n: 次候補、x/p: 前候補、Enter: 確定、Esc: キャンセル）で候補選択できる
+- [ ] **FR-014**: Sekkaオリジナルのローマ字かな変換規則を実装し、既存Sekkaユーザーとの互換性を維持する
+
+### 辞書・あいまい検索 (Dictionary & Fuzzy Search)
+
+- [ ] **FR-005**: Sekkaオリジナルの KVS形式辞書を読み込み、かな漢字変換に使用する
+- [ ] **FR-009**: 辞書ロードエラー時にfcitx5の通知機構でユーザーに伝達する
+- [ ] **FR-010**: libsekkaはすべての変換処理をローカルで完結し、外部サーバーへのネットワーク通信を行わない
+- [ ] **FR-011**: Jaro-Winkler類似度によるあいまい検索を実装し、タイプミス・文字転置にも適切な候補を提示する
+- [ ] **FR-015**: ビルドプロセスはSKK-JISYO.Lからsekka KVS形式のマスター辞書を生成・同梱する
+- [ ] **FR-016**: ビルドプロセスはWikipedia日本語コーパス・IPADICからの語彙抽出に対応する（SHOULD）
+
+### ユーザー辞書・学習 (User Dictionary & Learning)
+
+- [ ] **FR-012**: ユーザーの候補選択をユーザー辞書に記録し、選択頻度の高い候補を優先提示する
+- [ ] **FR-013**: ユーザー辞書はファイルに永続化し、fcitx5再起動後も学習データを保持する
+
+### fcitx5統合・設定 (fcitx5 Integration & Configuration)
+
+- [ ] **FR-004**: fcitx5設定フレームワークを通じて辞書ファイルパスの設定を提供する
+- [ ] **FR-006**: fcitx5標準API（InputContext、CandidateList、プリエディット）を通じてUI表示する
+- [ ] **FR-007**: 変換トリガーキー（デフォルト: Ctrl-J）はユーザーが設定で変更可能である
+- [ ] **FR-008**: fcitx5モジュールとして正しく登録され、入力メソッド選択画面に表示される
+
+## v2 Requirements
+
+Deferred（spec.md記載の将来フェーズ・スコープ外事項）:
+
+### 辞書拡充
+
+- **DICT-V2-01**: Wikipedia日本語コーパスからの語彙抽出によるマスター辞書拡充（FR-016の本格実装、初期リリースはSKK-JISYO.L優先）
+- **DICT-V2-02**: IPADICからの語彙抽出
+
+## Out of Scope
+
+| Feature | Reason |
+|---------|--------|
+| 辞書エディタ/管理GUI | spec.md「スコープ外」に明記 |
+| ibus等、fcitx5以外の入力フレームワーク対応 | spec.md「スコープ外」に明記 |
+| ユーザー辞書の暗号化 | CONCERNS.md記載の将来検討事項、現行スコープ外 |
+| 辞書サイズ上限・ストリーミング検索・トライ最適化 | CONCERNS.mdのスケーリング課題、現行スコープ外 |
+| 大規模な新機能追加全般 | 本milestoneは既存実装の検証と不具合修正が目的（ユーザー指定） |
+
+## Traceability
+
+Which phases cover which requirements. Updated during roadmap creation.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| FR-001 | Phase 2 | Pending |
+| FR-002 | Phase 2 | Pending |
+| FR-003 | Phase 2 | Pending |
+| FR-014 | Phase 2 | Pending |
+| FR-005 | Phase 3 | Pending |
+| FR-009 | Phase 3 | Pending |
+| FR-010 | Phase 3 | Pending |
+| FR-011 | Phase 3 | Pending |
+| FR-015 | Phase 3 | Pending |
+| FR-016 | Phase 3 | Pending |
+| FR-012 | Phase 4 | Pending |
+| FR-013 | Phase 4 | Pending |
+| FR-004 | Phase 5 | Pending |
+| FR-006 | Phase 5 | Pending |
+| FR-007 | Phase 5 | Pending |
+| FR-008 | Phase 5 | Pending |
+
+**Coverage:**
+- v1 requirements: 16 total
+- Mapped to phases: 16
+- Unmapped: 0 ✓
+
+**Note on success criteria (SC-001〜SC-007):** spec.mdの成功基準はREQ IDとしてではなく、対応する各フェーズの`ROADMAP.md` Success Criteriaに測定可能な受け入れ基準として展開されている（SC-001/SC-002→Phase 2、SC-003/SC-007→Phase 3、SC-004/SC-005/SC-006→Phase 5）。
+
+**Note on Phase 1:** Phase 1（実装済みベースライン）はFR-001〜FR-016すべてのコード実装をすでに含むが、上記トレーサビリティ表はPhase 2〜5（実機検証・不具合修正）への割り当てを示す。実装は完了済みだが、検証・修正が完了するまで各FRは「Pending」として扱う。
+
+---
+*Requirements defined: 2026-09-19*
+*Last updated: 2026-09-19 after ingest of specs/001-fcitx5-sekka-impl*

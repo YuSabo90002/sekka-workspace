@@ -1,0 +1,26 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/plan.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "実装計画: sekka-fcitx5",
+  "summary": "Technical architecture and implementation plan for Sekka Japanese input method, specifying Rust/C++ stack, dependencies, performance SLOs, and project structure.",
+  "scope": [
+    "sekka-fcitx5",
+    "Japanese input method",
+    "libsekka",
+    "fcitx5 frontend",
+    "Rust 2021",
+    "C++20",
+    "sled",
+    "Jaro-Winkler",
+    "FFI binding",
+    "performance requirements",
+    "project structure"
+  ],
+  "cross_refs": [
+    "spec.md"
+  ],
+  "locked": false,
+  "precedence": null
+}

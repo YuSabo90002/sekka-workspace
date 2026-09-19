@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "libsekka C ABI コントラクト",
+  "summary": "Defines the C ABI contract for libsekka functions exposed to fcitx5-sekka, including context management, key processing, and dictionary operations.",
+  "scope": ["libsekka", "C ABI", "API functions", "context management", "key event processing", "preedit", "candidates", "dictionaries", "memory management", "error handling"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

@@ -1,0 +1,90 @@
+# Roadmap: fcitx5-sekka
+
+## Overview
+
+Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`001-fcitx5-sekka-impl`の全52タスク（T001〜T052）としてすでに完成している（Phase 1、完了済み）。本ロードマップはその実装を隔離fcitx5環境の実機で検証し、spec.mdの機能要件（FR-001〜FR-016）と成功基準（SC-001〜SC-007）を満たすことを確認しながら、検証中に見つかった不具合を修正していく4フェーズ（Phase 2〜5）で構成される。新規の大きな機能追加は行わない。
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+- [x] **Phase 1: 実装済みベースライン（001-fcitx5-sekka-impl）** - libsekka＋fcitx5-sekkaの中核機能一式がRust/C++20として実装済み（全52タスク完了）
+- [ ] **Phase 2: コア変換フロー検証** - ローマ字入力→Ctrl-J変換→大文字規則による4パターン変換→候補選択・確定が実機で正しく動作することを検証
+- [ ] **Phase 3: 辞書・あいまい検索検証** - マスター辞書読み込み、辞書エラー通知、あいまい検索、ローカル完結性を実機で検証
+- [ ] **Phase 4: ユーザー辞書・学習機能検証** - 選択頻度の記録と優先提示、fcitx5再起動後の永続化を実機で検証
+- [ ] **Phase 5: fcitx5統合・設定検証** - 設定フレームワーク経由の辞書パス/トリガーキー変更、モジュール登録、UI表示、起動時間を実機で検証
+
+## Phase Details
+
+### Phase 1: 実装済みベースライン（001-fcitx5-sekka-impl）
+**Goal**: libsekka（Rust 2021）とfcitx5-sekka（C++20）としてSekka日本語入力エンジンの中核機能一式が実装されている
+**Depends on**: Nothing (first phase)
+**Requirements**: FR-001〜FR-016（コード実装ベースライン。実機検証と不具合修正はPhase 2〜5が担当）
+**Success Criteria** (what must be TRUE):
+  1. `cargo build` / `cargo cbuild --release`でlibsekkaがビルドでき、`cmake --build`でfcitx5-sekkaがビルドできる
+  2. `cargo test`（libsekka）と`ctest`（fcitx5-sekka、`ENABLE_TEST=ON`時）の既存自動テストスイートがパスする
+  3. 辞書の二重解放クラッシュとCtrl+J不動作の不具合は修正済みである（commit `6c714f3`）
+**Plans**: 0 plans（本ロードマップ作成前にspec-kit `001-fcitx5-sekka-impl`として実装・完了済み。計画不要）
+
+### Phase 2: コア変換フロー検証
+**Goal**: ユーザーがローマ字を入力しCtrl-Jで変換すると、Sekka独自の大文字規則に従って正しい候補が低遅延で表示され、キー操作で選択・確定できる
+**Depends on**: Phase 1
+**Requirements**: FR-001, FR-002, FR-003, FR-014
+**Success Criteria** (what must be TRUE):
+  1. 隔離fcitx5環境で"nihongo"+Ctrl-Jが「にほんご」に、"Nihongo"+Ctrl-Jが「日本語」に、"kanJi"+Ctrl-Jが「感じ」に、"OkonaU"+Ctrl-Jが「行う」に変換される（大文字規則4パターン、SC-002）
+  2. ローマ字入力からCtrl-J押下、候補表示までのE2E遅延が100ms以下であることを実測で確認する（SC-001、変換はローカルで完結）
+  3. Space/n（次候補）・x/p（前候補）・Enter（確定）・Esc（キャンセル）による候補操作が仕様通り動作する
+  4. 辞書に一致候補が0件の場合、入力したローマ字がひらがなのままコミットされる（エッジケース）
+  5. 検証で発見した不具合はすべて修正され、上記1〜4が再検証済みである
+**Plans**: TBD
+
+### Phase 3: 辞書・あいまい検索検証
+**Goal**: マスター辞書が正しく読み込まれ、タイプミスを含む入力にもあいまい検索で適切な候補が提示され、辞書障害時もユーザー操作がブロックされない
+**Depends on**: Phase 2
+**Requirements**: FR-005, FR-009, FR-010, FR-011, FR-015, FR-016
+**Success Criteria** (what must be TRUE):
+  1. ビルド時にSKK-JISYO.Lから生成されたマスター辞書がロードされ、かな漢字変換に使用される（FR-015）
+  2. タイプミスを含むローマ字入力に対し、Jaro-Winklerあいまい検索により意図した候補が提示される（SC-007）
+  3. 辞書ファイルが見つからない、または破損している場合でも入力操作がブロックされず、fcitx5の通知機構でエラーが伝達される（SC-003）
+  4. 変換処理中に外部ネットワーク通信が発生しないことを確認する（FR-010）
+  5. 検証で発見した不具合はすべて修正され、上記1〜4が再検証済みである
+**Plans**: TBD
+
+### Phase 4: ユーザー辞書・学習機能検証
+**Goal**: ユーザーが選択した変換候補の頻度が学習され、fcitx5を再起動しても優先候補として表示され続ける
+**Depends on**: Phase 3
+**Requirements**: FR-012, FR-013
+**Success Criteria** (what must be TRUE):
+  1. 同じ読みに対し繰り返し選択した候補が、以降の変換で優先的に上位表示される（FR-012）
+  2. 選択頻度データがユーザー辞書ファイルに実際にディスクへ永続化される（`sekka_context_save_dictionaries()`が実効を持つこと。CONCERNS.md記載の既知のno-opスタブが要修正箇所）
+  3. fcitx5を再起動（`fcitx5 -r`）した後も学習済みの優先順位が保持されている（FR-013）
+  4. 検証で発見した不具合（特にユーザー辞書保存が未実装である点）はすべて修正され、上記1〜3が再検証済みである
+**Plans**: TBD
+
+### Phase 5: fcitx5統合・設定検証
+**Goal**: Sekkaがfcitx5の入力メソッドとして正しく登録・表示され、設定画面から辞書パスとトリガーキーを変更でき、標準UIと一貫した操作感で起動を遅延させない
+**Depends on**: Phase 4
+**Requirements**: FR-004, FR-006, FR-007, FR-008
+**Success Criteria** (what must be TRUE):
+  1. `fcitx5-configtool`の入力メソッド選択画面にSekkaが表示され、追加・切り替えができる（fcitx5モジュールとして正しく登録、FR-008）
+  2. 候補ウィンドウ・プリエディットがfcitx5標準API（InputContext、CandidateList）を通じてUI表示され、ユーザーのデスクトップテーマに従い、他のfcitx5入力メソッドと同じ操作感になっている（FR-006, SC-005）
+  3. 設定画面から辞書ファイルパスと変換トリガーキーを変更でき、fcitx5再起動なしに反映される（FR-004, FR-007, SC-004。`sekka_context_set_trigger_key()`と`sekka_context_set_fuzzy_threshold()`が現状no-opスタブである点はCONCERNS.md記載の既知の要修正箇所）
+  4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
+  5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
+| 2. コア変換フロー検証 | 0/TBD | Not started | - |
+| 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
+| 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
+| 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

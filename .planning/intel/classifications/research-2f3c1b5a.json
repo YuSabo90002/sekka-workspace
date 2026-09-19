@@ -1,0 +1,12 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/research.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "技術リサーチ: fcitx5-sekka 実装",
+  "summary": "Technical specifications for fcitx5-sekka implementation covering storage, conversion, FFI, and C++20 integration patterns.",
+  "scope": ["KVS dictionary", "sled", "Jaro-Winkler", "romanization", "C ABI", "FFI", "fcitx5", "C++20", "XDG Base Directory", "test architecture"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null
+}

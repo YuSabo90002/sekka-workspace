@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/quickstart.md",
+  "type": "DOC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "クイックスタート: fcitx5-sekka",
+  "summary": "Step-by-step quickstart guide for building and using fcitx5-sekka input method.",
+  "scope": ["fcitx5", "libsekka", "build instructions", "input method", "SKK dictionary"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Path location (specs/) suggested SPEC heuristic, but content is tutorial/runbook with step-by-step build and usage instructions. Content signals (prose-heavy, procedural structure) dominate → classified as DOC."
+}

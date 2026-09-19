@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/spec.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "機能仕様書: fcitx5-sekka 実装",
+  "summary": "Technical specification for fcitx5-sekka implementation covering requirements, success criteria, and architecture.",
+  "scope": ["fcitx5", "sekka", "libsekka", "romanized input", "kana-kanji conversion", "Sekka KVS dictionary", "fcitx5 configuration", "user learning", "Jaro-Winkler fuzzy search"],
+  "cross_refs": ["research.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/checklists/requirements.md",
+  "type": "DOC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "仕様書品質チェックリスト: fcitx5-sekka 実装",
+  "summary": "Quality verification checklist for fcitx5-sekka specification completeness before planning phase.",
+  "scope": ["fcitx5-sekka", "specification quality", "verification", "checklist"],
+  "cross_refs": ["../spec.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": "Located in specs/ folder (suggesting SPEC type), but content is a validation checklist for another specification, not a technical specification itself. Classified as DOC (supporting documentation / runbook). Cross-conflicts resolved favoring content signals over path heuristic."
+}

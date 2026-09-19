@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/yuta/Documents/sekka-fcitx5/specs/001-fcitx5-sekka-impl/tasks.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "Tasks: fcitx5-sekka 実装",
+  "summary": "Implementation task breakdown for fcitx5-sekka project organized by phases with dependencies and checkpoints.",
+  "scope": ["fcitx5-sekka", "libsekka", "implementation tasks", "phase breakdown", "user stories", "dictionary management", "roman character conversion", "testing architecture"],
+  "cross_refs": ["plan.md", "spec.md", "research.md", "data-model.md", "contracts/libsekka-capi.md", "quickstart.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": "Located in specs/ directory providing strong SPEC signal. Content is task/implementation breakdown with phases, dependencies, and checkpoints rather than traditional technical spec (APIs/schemas). Classified as SPEC due to path convention and implementation contract nature."
+}

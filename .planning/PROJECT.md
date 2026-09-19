@@ -1,0 +1,67 @@
+# fcitx5-sekka
+
+## What This Is
+
+日本語入力メソッドエンジン「Sekka」をfcitx5向けに実装するプロジェクト。変換ロジックと辞書アクセスを担うRustライブラリ`libsekka`（C ABI公開）と、それをfcitx5フレームワークに統合するC++20アドオン`fcitx5-sekka`の二層構成。開発用メタリポジトリ（sekka-fcitx5）としてspec-kit（`specs/001-fcitx5-sekka-impl/`）で仕様管理されている。将来的に`libsekka`は独立リポジトリへ、`fcitx5-sekka`はfcitx5 organizationへそれぞれ分離する前提で設計されている。
+
+## Core Value
+
+ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
+
+## Requirements
+
+### Validated
+
+<!-- 既存コードから推定。実装済みだが実機検証は未実施（brownfield onboarding）。 -->
+
+- ✓ FR-001〜FR-016（`specs/001-fcitx5-sekka-impl/spec.md`） — 全52タスク（T001〜T052）が実装済み（commit `be547c1` 初期実装、`44167f2` fmt、`6c714f3` 辞書二重解放/Ctrl+J不具合修正、2026-09-19）。ただし実機（fcitx5隔離環境）での動作検証は未実施。`.planning/codebase/CONCERNS.md`の調査により、`sekka_context_save_dictionaries()`・`sekka_context_set_trigger_key()`・`sekka_context_set_fuzzy_threshold()`が未実装スタブであることが判明しており、FR-007／FR-012／FR-013／SC-004の実際の充足は未確認。
+
+### Active
+
+<!-- 現在のスコープ = 既存実装の実機検証と不具合修正。新規の大規模機能追加は行わない（ユーザー指定）。 -->
+
+- [ ] 実機（隔離fcitx5環境）でコア変換フロー（ローマ字→かな漢字変換、候補選択・確定）がFR-001/FR-002/FR-003/FR-014通りに動作することを検証する（Phase 2）
+- [ ] 辞書読み込み・あいまい検索・エラー通知がFR-005/FR-009/FR-010/FR-011/FR-015/FR-016通りに動作することを検証する（Phase 3）
+- [ ] ユーザー辞書の学習・永続化がFR-012/FR-013通りに動作することを検証する（Phase 4。既知のスタブ`sekka_context_save_dictionaries()`の修正を含む）
+- [ ] fcitx5統合・設定機能がFR-004/FR-006/FR-007/FR-008通りに動作することを検証する（Phase 5。既知のスタブ`set_trigger_key`/`set_fuzzy_threshold`の修正を含む）
+
+### Out of Scope
+
+- 辞書エディタ/管理GUI — spec.mdで明示的にスコープ外
+- fcitx5以外の入力フレームワーク対応（ibus等） — spec.mdで明示的にスコープ外
+- Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
+- ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
+- 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
+- 大規模な新機能追加全般 — 本milestoneの目的は既存実装の検証と不具合修正であり、新規機能は範囲外（ユーザー指定）
+
+## Context
+
+- **メタリポジトリ構成**: `libsekka/`（Rust 2021、C ABI公開、将来独立リポジトリ化）＋`fcitx5-sekka/`（C++20、fcitx5フロントエンド、将来fcitx5 organizationへ移管）。speckit管理はメタリポジトリに一元化。
+- **開発環境**: Nix flakes（`flake.nix`、`.envrc`/direnv）でRust（Fenix）・CMake・GCC・pkg-config・gtestを提供。手動セットアップの場合はcargo/cargo-c/cbindgen/CMake 3.13+/C++20対応コンパイラ（GCC 10+/Clang 10+）が必要。
+- **検証環境の制約（重要）**: ユーザーのデスクトップはHyprland（Wayland）＋home-manager管理のfcitx5（skk使用）が常駐しており、`~/.config/fcitx5/profile`と`config`はNix storeへの読み取り専用symlink。`dbus-run-session`はDBusのサービス自動起動（activation）により実デスクトップのHOME/WAYLAND_DISPLAYを引き継いだ別のfcitx5を起動し、実環境の`~/.config/fcitx5/conf`を書き換えてしまう実績があるため**使用禁止**。実機検証は、自前のdbus-daemon（servicedirなし、ソケットはunix:abstract）＋専用HOME/XDG_*/XDG_RUNTIME_DIR＋DISPLAY/WAYLAND_DISPLAYをunsetした隔離環境で`fcitx5 --disable=wayland,waylandim,xcb,xim,...`を起動し、DBusの`InputContext1`をjeepneyから操作する手順で行う（`ProcessKeyEvent`後のシグナルは`conn.filter`で受信する必要あり）。
+- **テスト三層構成**: `cargo test`（libsekka Rustユニット/統合）、`c_tests/`（C ABI境界テスト — CONCERNS.mdによれば現状未実装）、GoogleTest（`fcitx5-sekka/build/`で`ctest`、`ENABLE_TEST=ON`時）。
+- **既知の技術的懸念**（詳細は`.planning/codebase/CONCERNS.md`）: ユーザー辞書保存API・トリガーキー設定API・あいまい検索閾値設定APIが未実装スタブ。候補選択がO(N)ループ実装。辞書ロードエラーの詳細（no-entry vs backend-error）が区別されず伝達されない。候補数に上限がない。C ABI統合テストとモジュール間結合テストが欠如。
+- **辞書パス**: マスター辞書 `/usr/share/fcitx5/sekka/`、ユーザー辞書 `~/.local/share/fcitx5/sekka/user-dict.db`、設定 `~/.config/fcitx5/conf/sekka.conf`。
+
+## Constraints
+
+- **Tech stack**: Rust 2021 edition（libsekka）／C++20（fcitx5-sekka、fcitx5-cskkの実装パターンに準拠） — plan.md技術コンテキストで確定済み
+- **Performance**: ローカル変換遅延1ms以下、FFIオーバーヘッド5ms以下、Ctrl-J押下〜候補表示のE2E遅延100ms以下（SC-001）、RSS 20MB以下、fcitx5全体の起動を遅延させない起動時間（SC-006）
+- **No network**: libsekkaの変換処理はすべてローカルで完結し、外部サーバーへの通信を行わない（FR-010、MUST NOT）
+- **Compatibility**: 既存Sekkaユーザーとのローマ字かな変換規則・KVS辞書形式との互換性を維持する（FR-005, FR-014）
+- **Language policy**: ドキュメント・コメント・コミットメッセージはすべて日本語（憲章準拠、plan.md品質ゲート）
+- **Platform**: Linux（X11／Wayland）、fcitx5 5.0.0+
+- **Verification safety**: 実機検証は必ず隔離dbus-daemon環境で実施し、ユーザーの実デスクトップfcitx5設定を書き換えない（上記Context参照）
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| 辞書KVSバックエンドにsledを採用 | 組み込み・純Rust・BTreeベースで前方一致検索に適する（rocksdb/独自形式/SQLiteを比較検討の上で選定） | — Pending（Phase 3で実機検証） |
+| あいまい検索にstrsim（Jaro-Winkler）を採用 | Rustエコシステムで広く使われる文字列類似度ライブラリ、タイプミス検出に有効 | — Pending（Phase 3, SC-007で検証） |
+| C ABI公開にcbindgen + cargo-cを採用 | libcskkと同一ツールチェーン、実績あるFFI設計パターン（不透明ポインタ、`sekka_`プレフィックス、`catch_unwind`） | — Pending |
+| C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | — Pending |
+| 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending |
+
+---
+*Last updated: 2026-09-19 after initial ingest (spec-kit `001-fcitx5-sekka-impl` baseline + codebase mapping)*
