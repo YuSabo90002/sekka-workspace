@@ -4,7 +4,8 @@
 //! 入力メソッドの全状態遷移を管理する状態機械である。
 
 use crate::candidate::{
-    build_candidates, hiragana_candidate, katakana_candidate, sort_candidates, Candidate,
+    alphabet_hankaku_candidate, alphabet_zenkaku_candidate, build_candidates, hiragana_candidate,
+    katakana_candidate, sort_candidates, Candidate, CandidateKind,
 };
 use crate::conversion::{analyze_input, split_okuri, ConversionMode};
 use std::sync::Arc;
@@ -350,6 +351,101 @@ impl SekkaContext {
         self.update_preedit_from_candidate();
 
         true
+    }
+
+    /// 全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
+    /// 本家の並び（D-07）で候補リストを構築する
+    ///
+    /// TODO(RED): まだ`convert_and_commit`から呼ばれていない（現状は
+    /// `convert_hiragana_only`/`convert_kanji`が使われる）。GREENで配線する。
+    #[allow(dead_code)]
+    fn build_candidate_list(&self) -> Vec<Candidate> {
+        let request = analyze_input(&self.romaji_buffer);
+        let (stem_romaji, okuri_romaji) = split_okuri(&self.romaji_buffer, request.okuri_position);
+
+        let stem_kana = self.romaji_to_kana(&stem_romaji);
+        let okuri_kana = if okuri_romaji.is_empty() {
+            String::new()
+        } else {
+            self.romaji_to_kana(&okuri_romaji)
+        };
+        let full_kana = format!("{}{}", stem_kana, okuri_kana);
+
+        let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana);
+        list.push(hiragana_candidate(&full_kana));
+        list.push(katakana_candidate(&full_kana));
+        list.push(alphabet_zenkaku_candidate(&self.romaji_buffer));
+        list.push(alphabet_hankaku_candidate(&self.romaji_buffer));
+
+        sort_candidates(&mut list, request.mode);
+        list
+    }
+
+    /// 語幹の読み（と送り仮名があれば付加して）で辞書検索・あいまい検索を行う
+    ///
+    /// 全小文字モードでも送りなしで辞書を引く（D-07「小文字の読みで送りなし検索した結果」）。
+    #[allow(dead_code)]
+    fn lookup_dictionary(&self, stem_kana: &str, okuri_kana: &str) -> Vec<Candidate> {
+        let mut all_candidates: Vec<Candidate> = Vec::new();
+
+        // 辞書検索（完全一致）
+        for dict in &self.dictionaries {
+            if let Ok(entries) = dict.lookup(stem_kana) {
+                if !entries.is_empty() {
+                    let mut candidates = build_candidates(stem_kana, &entries, 1.0);
+                    // 送り仮名がある場合は表示文字列に付加
+                    if !okuri_kana.is_empty() {
+                        for c in &mut candidates {
+                            c.display = format!("{}{}", c.display, okuri_kana);
+                        }
+                    }
+                    all_candidates.extend(candidates);
+                }
+            }
+        }
+
+        // あいまい検索: 辞書キーを前方一致で取得し、Jaro-Winkler類似度で検索
+        let mut dict_keys: Vec<String> = Vec::new();
+        for dict in &self.dictionaries {
+            // 語幹読みの先頭1文字をプレフィクスとして使用
+            let prefix = stem_kana
+                .chars()
+                .next()
+                .map(|c| c.to_string())
+                .unwrap_or_default();
+            if let Ok(results) = dict.prefix_search(&prefix) {
+                for (key, _) in &results {
+                    if !dict_keys.contains(key) {
+                        dict_keys.push(key.clone());
+                    }
+                }
+            }
+        }
+
+        let config = FuzzySearchConfig::default();
+        let fuzzy_matches = fuzzy_search(stem_kana, &dict_keys, &config);
+
+        for fm in &fuzzy_matches {
+            // 完全一致はすでに処理済みなのでスキップ
+            if fm.key == stem_kana {
+                continue;
+            }
+            for dict in &self.dictionaries {
+                if let Ok(entries) = dict.lookup(&fm.key) {
+                    if !entries.is_empty() {
+                        let mut candidates = build_candidates(&fm.key, &entries, fm.score);
+                        if !okuri_kana.is_empty() {
+                            for c in &mut candidates {
+                                c.display = format!("{}{}", c.display, okuri_kana);
+                            }
+                        }
+                        all_candidates.extend(candidates);
+                    }
+                }
+            }
+        }
+
+        all_candidates
     }
 
     /// ひらがなのみモードの変換処理
@@ -1052,5 +1148,118 @@ mod tests {
         // ローマ字バッファも空なので、直前確定が無効なCtrl-Jは消費されない
         let consumed = ctx.process_key('\0', true);
         assert!(!consumed);
+    }
+
+    // === 候補の構成と並び（D-07/D-05） ===
+
+    #[test]
+    fn 全小文字入力の候補はひらがなから始まり漢字が末尾() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "漢字");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, "kanji");
+        assert_eq!(committed, "かんじ");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays, vec!["かんじ", "カンジ", "ｋａｎｊｉ", "kanji", "漢字"]);
+    }
+
+    #[test]
+    fn 大文字ありの候補は漢字から始まり英字が末尾() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "漢字");
+        dict.add_entry("かんじ", "感じ");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(committed, "漢字");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["漢字", "感じ", "かんじ", "カンジ", "Ｋａｎｊｉ", "Kanji"]
+        );
+    }
+
+    #[test]
+    fn 途中大文字の英字候補は入力どおりの大小文字() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かん", "感");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        assert_eq!(committed, "感じ");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["感じ", "かんじ", "カンジ", "ｋａｎＪｉ", "kanJi"]
+        );
+    }
+
+    #[test]
+    fn 送り仮名マーカーの候補構成() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("おこな", "行");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        assert_eq!(committed, "行う");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays[0], "行う");
+        let len = displays.len();
+        assert_eq!(&displays[len - 2..], ["ＯｋｏｎａＵ", "OkonaU"]);
+    }
+
+    #[test]
+    fn 辞書に一致がない大文字入力はひらがなが第1候補() {
+        let mut ctx = SekkaContext::new();
+        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(committed, "かんじ");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays, vec!["かんじ", "カンジ", "Ｋａｎｊｉ", "Kanji"]);
+    }
+
+    #[test]
+    fn 辞書由来のカタカナ語は生成したひらがなより前() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("かんじ", "カンジ");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "Kanji");
+
+        let candidates = ctx.get_candidates();
+        assert_eq!(candidates[0].display, "カンジ");
+        assert_eq!(candidates[0].kind, CandidateKind::Kanji);
+        assert_eq!(candidates[1].display, "かんじ");
+        assert_eq!(candidates[1].kind, CandidateKind::Hiragana);
     }
 }
