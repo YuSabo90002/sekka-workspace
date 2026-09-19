@@ -56,16 +56,37 @@ fn is_romaji_char(keysym: u32) -> bool {
     matches!(keysym, 0x41..=0x5A | 0x61..=0x7A) || keysym == b'-' as u32
 }
 
-/// 選び直し中（Selecting状態）のキー分岐（D-09の一部。既存のCtrl-J/Enter/
-/// Escape/Ctrl-A/U/I/K/L/Eの挙動をそのまま関数に切り出したもの。
-/// D-09の残り（Ctrl-N/P/M/G、Space、KP_Enter、q、その他のキー）は
-/// Task 2で追加する）。
+/// 選び直し中（Selecting状態）のキー分岐（D-09）
+///
+/// Alt/Superのいずれかが立っていれば判定せずfalse（その他のキー扱い）。
+/// D-09の明示的なキー表をすべて判定し切ってから、該当なしをfalseで返す
+/// （RESEARCH Pitfall 5: `q`の判定順を含め、キー表を先にすべて判定し
+/// 切ってから「その他のキー」に落とす構造にする）。
+/// falseを返した場合の「その他のキー」処理（confirmしてから同じキーを
+/// dispatch_inputに回す）は呼び出し元（`sekka_context_process_key_event`）
+/// が行う。
 fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> bool {
     let ctrl = (modifiers & MOD_CTRL) != 0;
+    let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
+    if other {
+        return false;
+    }
 
     if ctrl {
-        if ctrl_letter(keysym, b'j') {
+        if ctrl_letter(keysym, b'j') || ctrl_letter(keysym, b'n') {
             ctx.ctx.next_candidate();
+            return true;
+        }
+        if ctrl_letter(keysym, b'p') {
+            ctx.ctx.prev_candidate();
+            return true;
+        }
+        if ctrl_letter(keysym, b'm') {
+            ctx.ctx.confirm();
+            return true;
+        }
+        if ctrl_letter(keysym, b'g') {
+            ctx.ctx.cancel();
             return true;
         }
         if ctrl_letter(keysym, b'a') {
@@ -88,13 +109,18 @@ fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) 
             ctx.ctx.select_zenkaku();
             return true;
         }
+        return false;
     }
 
-    if keysym == 0xFF0D {
+    if keysym == 0x20 {
+        ctx.ctx.next_candidate();
+        return true;
+    }
+    if keysym == 0xFF0D || keysym == 0xFF8D {
         ctx.ctx.confirm();
         return true;
     }
-    if keysym == 0xFF1B {
+    if keysym == 0xFF1B || keysym == b'q' as u32 {
         ctx.ctx.cancel();
         return true;
     }
@@ -302,7 +328,16 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
             if handle_selecting_key(ctx, keysym, modifiers) {
                 return 1;
             }
-            return 0;
+            // その他のキー（D-09）: 選択中の候補で確定してから、同じキーを
+            // Input状態（バッファ空）として再処理する。文字キーなら新しい
+            // ローマ字入力になり、非文字キーなら転送される。
+            ctx.ctx.confirm();
+            let result = dispatch_input(ctx, keysym, modifiers);
+            if result == 0 {
+                ctx.forward_key = true;
+                return 1;
+            }
+            return result;
         }
 
         dispatch_input(ctx, keysym, modifiers)
