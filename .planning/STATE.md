@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "01.1"
-current_phase_name: 操作モデルを本家Sekka準拠に変更 (INSERTED)
-status: verifying
-stopped_at: Completed 01.1-05-PLAN.md (G-01.1-6a/6b gap closure)
-last_updated: "2026-09-20T03:30:49.555Z"
+current_phase: "01.2"
+current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
+status: ready_for_discussion
+stopped_at: Phase 01.1 完了（SC2 は部分達成）。Phase 1.2 を挿入し、G-01.1-2 / G-01.1-4 を移管。次は /gsd-discuss-phase 1.2
+last_updated: "2026-09-20T03:38:35.000Z"
 last_activity: 2026-09-20
-last_activity_desc: Phase 01.1 execution started
-state_head: d4c0fd595ff41ce23e4d1f97e55b7413ce4ce5c7
+last_activity_desc: Phase 01.1 完了・Phase 1.2（選び直しの再設計）を挿入
+state_head: 8ce47a637e97bf3d8d6f2a73c5fd66caa5d4a058
 progress:
-  total_phases: 6
-  completed_phases: 1
-  total_plans: 6
+  total_phases: 7
+  completed_phases: 2
+  total_plans: 5
   completed_plans: 5
-  percent: 17
+  percent: 29
 ---
 
 # Project State
@@ -23,16 +23,20 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-19)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 01.1 — 操作モデルを本家Sekka準拠に変更 (INSERTED)
+**Current focus:** Phase 1.2 — 選び直しの実現方式を再設計 (INSERTED)
 
 ## Current Position
 
-Phase: 01.1 (操作モデルを本家Sekka準拠に変更 (INSERTED)) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-09-20 — Phase 01.1 execution started
+Phase: 1.2 (選び直しの実現方式を再設計 (INSERTED)) — NOT STARTED
+Plan: 0 of TBD
+Status: Ready for discussion — `/gsd-discuss-phase 1.2`
+Last activity: 2026-09-20 — Phase 01.1 完了・Phase 1.2 を挿入
 
-Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以降のplan数は未確定)
+Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
+
+Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち候補まわりの 2 件は
+01.1-05 で修正・実機確認済み。残る G-01.1-2 / G-01.1-4 は D-08 の設計そのものに
+帰着するため Phase 1.2 へ移管した（01.1-VERIFICATION.md の Acknowledged Gaps）。
 
 ## Performance Metrics
 
@@ -92,20 +96,25 @@ None yet.
 
 - [CONCERNS.md]: `sekka_context_save_dictionaries()`が未実装のno-opスタブ（常に0を返すのみ、実際にはディスクへ保存しない）— Phase 4で要修正
 - [CONCERNS.md]: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()`が未実装スタブ — Phase 5で要修正
+- [CONCERNS.md]: 選び直しが「確定済み文字列をアプリから取り返す」ことに依存しており（D-08）、fcitx5 移植ではその手段が確実でない — Phase 1.2 で再設計
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 
 ### Roadmap Evolution
 
 - Phase 1.1 inserted after Phase 1: 操作モデルを本家Sekka準拠に変更（Phase 2 discuss で spec.md と本家の乖離が判明） (URGENT)
+- Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
 
 ## Deferred Items
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| *(none)* | | | | |
+| Gap | G-01.1-2 — SurroundingText 非対応アプリで BackSpace フォールバックが効かず確定語が消えない | Phase 1.2 へ移管 | 2026-09-20 | 現行 |
+| Gap | G-01.1-4 — 選び直し中のフォーカス移動で候補がフォーカス先ウィンドウへ着弾 | Phase 1.2 へ移管 | 2026-09-20 | 現行 |
+| Plan | 01.1-06-PLAN.md — BackSpace フォールバックの対症療法 | 破棄（Phase 1.2 に置き換え） | 2026-09-20 | 現行 |
+| Upstream | fcitx5 の `WaylandIMInputContextV2::commitStringDelegate` が `ic` 引数を破棄する件の報告 | 未着手 | 2026-09-20 | 現行 |
 
 ## Session Continuity
 
-Last session: 2026-09-20T03:30:49.537Z
-Stopped at: Completed 01.1-05-PLAN.md (G-01.1-6a/6b gap closure)
+Last session: 2026-09-20T03:38:35.000Z
+Stopped at: Phase 01.1 完了（SC2 部分達成、2 gap を 1.2 へ移管）。Phase 1.2 挿入済み。次は `/gsd-discuss-phase 1.2`
 Resume file: None
