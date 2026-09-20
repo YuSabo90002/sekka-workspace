@@ -46,7 +46,7 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
   4. プリエディットにローマ字がある状態でCtrl-J以外の非文字キー（Enter/Space/記号/Esc等）を押すと、ローマ字のまま確定しキーもアプリに渡る
   5. spec.md（FR-003、受け入れシナリオ、エッジケース）が新しい操作モデルに合わせて更新され、cargo test / ctest がパスする
 
-**Plans**: 4/6 plans executed（UAT で見つかった gap を閉じる 2 プランを追加）
+**Plans**: 5/6 plans executed（UAT で見つかった gap を閉じる 2 プランを追加）
 
 Plans:
 **Wave 1**
@@ -64,7 +64,7 @@ Plans:
 
 **Gap closure（実機 UAT 2026-09-20 の指摘。`/gsd-execute-phase 01.1 --gaps-only`）**
 
-- [ ] 01.1-05-PLAN.md — 送りあり辞書引きキーを SKK okuri-ari 慣習に合わせ、辞書候補の表示を重複除去する（G-01.1-6a / G-01.1-6b）
+- [x] 01.1-05-PLAN.md — 送りあり辞書引きキーを SKK okuri-ari 慣習に合わせ、辞書候補の表示を重複除去する（G-01.1-6a / G-01.1-6b）
 - [ ] 01.1-06-PLAN.md — **保留** — BackSpace フォールバックを1回呼びに戻し、回帰ガードと実機手動検証手順を固定する（G-01.1-2）
 
 > **G-01.1-2 と G-01.1-4 は D-08（確定済みを取り返して選び直す設計）に帰着する。** 対症療法ではなく選び直しの設計をやり直す議論に回す（`/gsd-discuss-phase`）。01.1-06 を保留するのは、設計をやり直して「確定済みを取り返す」経路が消えるなら `applyPendingDelete()` のフォールバックごと無くなり、ソース契約テストと `tools/uat/` の整備が消える経路を守る作業になるため。分析は `01.1-CONTEXT.md` の追記と `.planning/codebase/CONCERNS.md` の Architectural Concerns を参照。
@@ -137,7 +137,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
-| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/6 | In Progress (gap closure; 01.1-06 は設計再検討のため保留) |  |
+| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/6 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |

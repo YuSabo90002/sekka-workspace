@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "01.1"
 current_phase_name: 操作モデルを本家Sekka準拠に変更 (INSERTED)
 status: verifying
-stopped_at: Completed 01.1-03-PLAN.md
-last_updated: "2026-09-19T23:04:02.687Z"
+stopped_at: Completed 01.1-05-PLAN.md (G-01.1-6a/6b gap closure)
+last_updated: "2026-09-20T03:30:49.555Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.1 execution started
-state_head: d82ae41f00f53e384e2907c5339ac4a94d821eef
+state_head: d4c0fd595ff41ce23e4d1f97e55b7413ce4ce5c7
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 6
+  completed_plans: 5
   percent: 17
 ---
 
@@ -62,6 +62,7 @@ Progress: [██░░░░░░░░] 17% (1/6 phases complete; Phase 2以�
 | Phase 01.1 P04 | 6 min | 2 tasks | 2 files |
 | Phase 01.1 P02 | 15min | 3 tasks | 3 files |
 | Phase 01.1 P03 | 5min | 3 tasks | 6 files |
+| Phase 01.1 P05 | 55min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,8 @@ Recent decisions affecting current work:
 - [Phase 01.1]: TDDのRED-evidenceチェッカーがNode/TAP形式専用のため、cargo test出力をTAP互換形式へ変換するスクリプトで検証した（分類ロジック自体はランタイム非依存）
 - [Phase 01.1]: [Phase 01.1-03]: commit_raw_romaji/backspaceはどちらも、確定・削除が成立しない場合でも先にlast_commitをNoneにしてからfalseを返す設計にした — バッファが空の非文字キー（右矢印など）でもD-06どおり直前確定が無効化されるようにするため
 - [Phase 01.1]: [Phase 01.1-03]: 選び直し中の「その他のキー」処理はhandle_selecting_keyの外（process_key_event側）に置き、confirm()してから同じキーをdispatch_inputへ再ディスパッチする単一ロジックにした — RESEARCH.md Open Question 1 / A2の推奨に沿い、handle_selecting_keyはD-09の明示的キー表の判定だけに専念させるため
+- [Phase 01.1]: Split G-01.1-6a (dedup) and G-01.1-6b (okuri-ari key construction) fixes into two atomic commits in the same function, verifying RED independently for each before implementing
+- [Phase 01.1]: Verified C++/ctest leg against this worktree's own .sekka-prefix, overriding ambient PKG_CONFIG_PATH which pointed at the main worktree's process-locked prefix
 
 ### Pending Todos
 
@@ -103,6 +106,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-19T23:04:02.674Z
-Stopped at: Completed 01.1-03-PLAN.md
+Last session: 2026-09-20T03:30:49.537Z
+Stopped at: Completed 01.1-05-PLAN.md (G-01.1-6a/6b gap closure)
 Resume file: None
