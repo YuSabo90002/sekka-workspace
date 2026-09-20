@@ -96,6 +96,24 @@ Plans:
 
 **上流への報告**: fcitx5 の `WaylandIMInputContextV2::commitStringDelegate` が `ic` 引数を破棄して seat 共有オブジェクトへ書いている件は、どの設計案を選んでも上流へ報告する価値がある。
 
+**採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
+
+**Plans**: 4 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 01.2-01-PLAN.md — 遅延コミットを libsekka から fcitx5-sekka まで1本通し、取り返し経路を撤去する（tracer: D-08改 / D-10 / D-12 / D-13 / D-18）＋ 隔離 fcitx5 環境での見え方の目視確認（D-11 のチェックポイント）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 01.2-02-PLAN.md — フォーカス移動では何も送らず同一アプリ内の reset ではコミットする（D-14 / D-15）＋ 判定関数の GoogleTest
+- [ ] 01.2-03-PLAN.md — 確定表示状態の不変条件とキー種別ごとの単体・C ABI テスト（VALIDATION.md Wave 0 Gaps 1〜3、Pitfall 1 / 2 の再発防止）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 01.2-04-PLAN.md — spec.md / data-model.md / contracts を遅延コミットの状態機械に改訂し、01.1-CONTEXT.md と REQUIREMENTS.md を同期する（D-19 / SC5）
+
 ### Phase 2: コア変換フロー検証
 
 **Goal**: ユーザーがローマ字を入力しCtrl-Jで変換すると、Sekka独自の大文字規則に従って正しい候補が低遅延で表示され、キー操作で選択・確定できる
