@@ -18,9 +18,8 @@ fcitx5のInputContext1つにつき1つのSekkaContextが対応する。
 | candidates | Vec\<Candidate\> | 現在の変換候補リスト（Selecting中のみ非空） |
 | candidate_index | i32 | 選択中の候補インデックス（-1=未選択） |
 | dictionaries | Vec\<Dictionary\> | 参照する辞書リスト |
-| committed_output | Option\<String\> | 確定済み出力。poll_outputで取り出す |
-| last_commit | Option\<LastCommit\> | 直前に候補から確定した語（text・確定時の候補一覧candidates・確定したindex）。確定直後の再Ctrl-Jによる選び直しと、取消時の再確定に使う。文字入力・非文字キーでの確定・BackSpace・リセットで消える。修飾キー単独の押下では消えない |
-| pending_delete | usize | 選び直しに入ったときにアプリケーションから消すべき確定語の文字数。単位はUnicode文字数（`chars().count()`）。取り出すと0に戻る |
+| committed_output | Option\<String\> | 確定済み出力。`poll_output`で取り出す。**遅延コミットが発火したときだけ非Noneになる**（D-08改）。Ctrl-Jによる変換そのものではNoneのままである |
+| last_commit | Option\<LastCommit\> | **まだアプリへ送っていない、プリエディット上の確定候補**（text・確定時の候補一覧candidates・確定したindex）。Ctrl-Jによるステージング（`convert_and_stage`）または選び直し中の確定（`confirm`）で更新される。Ctrl-J以外のキーで`committed_output`へフラッシュされて消える（D-12）。修飾キー単独の押下では消えない |
 
 **LastCommit（last_commitの内容）**:
 
@@ -37,18 +36,19 @@ Input（入力中、ローマ字あり）
   │ Ctrl-J
   ▼
 Converting（変換中: 候補を構築）
-  │ 第1候補を確定出力し、last_commitに保存
+  │ 第1候補をpreeditに置き、last_commitに保存する（committed_output は出さない。D-08改）
   ▼
-Input（入力中、ローマ字なし。last_commitあり）
+Input（入力中、ローマ字なし。last_commitあり）＝ 確定表示状態
   │ Ctrl-J
   ▼
-Selecting（候補選択中: pending_delete = 確定語の文字数。確定した候補を選択した状態）
+Selecting（候補選択中: 確定した候補を選択した状態。アプリにはまだ何も送っていない）
   │ Ctrl-J / Ctrl-N / Space → 次候補（Selecting内遷移、末尾の次は先頭に戻る）
   │ Ctrl-P → 前候補（Selecting内遷移）
   │ Ctrl-A / Ctrl-U / Ctrl-I・Ctrl-K / Ctrl-L / Ctrl-E → 種類ごとの先頭候補（Selecting内遷移。
   │   該当する種類の候補がなければ遷移しない）
-  │ Enter（Ctrl-M） → 選択中の候補を確定出力し、last_commitを選んだ候補で更新 → Input
-  │ Ctrl-G / q / Esc → 元の確定語（last_commit.text）を再び確定出力 → Input
+  │ Enter（Ctrl-M） → 選択中の候補をpreeditに載せlast_commitを更新して確定表示状態へ戻る
+  │   （コミットはしない。次のキーで起きる）
+  │ Ctrl-G / q / Esc → last_commit.textをpreeditに戻す（再確定はしない）→ Input（確定表示状態）
   │ その他のキー → 選択中の候補で確定してからInputに戻り、そのキーをInput状態として処理する
   ▼
 Input
@@ -57,9 +57,17 @@ Input（入力中、ローマ字あり）
   │ Ctrl-J以外の非文字キー
   ▼
 ローマ字のまま確定し、last_commitを消し、同じキーを転送する → Input
+
+Input（確定表示状態）
+  │ Ctrl-J以外の任意のキー
+  ▼
+last_commitをcommitted_outputへフラッシュし、そのキーを通常のInput処理として続ける
+（文字キーなら新しいローマ字入力、非文字キーとBackSpaceはアプリへ転送）→ Input
 ```
 
-不変条件: candidatesが非空なのはSelecting 中だけ。
+D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中の語をコミットしてそのキーをアプリへ転送」の1行だけを規則とし、例外は設けない（Enterはコミットして改行も入り、Escはコミットしてアプリへ届く、BackSpaceはコミットしてから転送する）。
+
+不変条件: candidatesが非空なのはSelecting 中だけ。last_commitがSomeのとき romaji_buffer は必ず空である（確定表示状態はCtrl-Jでバッファを空にした直後にしか発生しない）。
 
 （旧図の選択キーの行（Space/nキーとxキー・pキーで前後の候補に切り替える記述）は、
 本家準拠のキー割り当てに置き換えたため削除した。）

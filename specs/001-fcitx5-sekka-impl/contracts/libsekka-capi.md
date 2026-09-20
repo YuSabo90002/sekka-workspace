@@ -49,25 +49,25 @@ int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 | `0x8` | Alt |
 | `0x40` | Super |
 
-Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っている）の意味は状態によって変わる（D-04/D-06/D-08）:
+Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っている）の意味は状態によって変わる（D-04/D-06/D-08改）:
 
-- ローマ字バッファが非空（Input状態）なら、第1候補をそのまま確定出力する（候補ウィンドウは出さない）
-- ローマ字バッファが空で、直前に確定した内容がある（確定直後、他のキーを挟んでいない）なら、その確定を取り消して選び直しモードに入る
+- ローマ字バッファが非空（Input状態）なら、第1候補をプリエディットに置く（見た目は即確定。committed_outputは出さない。候補ウィンドウは出さない。確定表示状態へ遷移する）
+- ローマ字バッファが空で、確定表示状態（直前に第1候補をプリエディットに置いた内容がまだアプリへ送られていない）なら、選び直しモードに入る
 - 選び直しモード（Selecting状態）中なら、次の候補へ進む
-- それ以外（バッファが空で直前確定もない）は消費しない（戻り値0）
+- それ以外（バッファが空で確定表示中の候補もない）は消費しない（戻り値0）
 
-状態別のキー解釈（D-03/D-09）:
+状態別のキー解釈（D-03/D-09/D-12）:
 
 **入力中（Input状態）:**
 
 | キー | 動作 |
 |---|---|
-| 文字キー（`a`-`z`、`A`-`Z`、`-`） | ローマ字バッファへ追加（大文字小文字を保持） |
-| BackSpace | ローマ字バッファ末尾を1文字削除（バッファが空なら未消費） |
-| Ctrl-J（バッファ非空） | 第1候補を即確定する |
-| Ctrl-J（バッファ空・確定直後） | 選び直しモードに入る |
-| 修飾キー単独（Shift/Control/Alt/Super/Caps_Lock/ISO_Level3_Shiftなど） | 未消費。状態・バッファ・直前確定を変えない |
-| それ以外の非文字キー（Enter、Space、記号、数字、矢印、Escなど） | ローマ字バッファの内容をそのまま確定し、そのキーもアプリへ転送する（バッファが空なら未消費） |
+| 文字キー（`a`-`z`、`A`-`Z`、`-`） | 確定表示状態ならまずコミットしてから、ローマ字バッファへ追加（大文字小文字を保持） |
+| BackSpace | ローマ字バッファが非空ならバッファ末尾を1文字削除。確定表示状態ならコミットしてからアプリへ転送する（D-13） |
+| Ctrl-J（バッファ非空） | 第1候補をプリエディットに置く（確定表示状態へ遷移。コミットはしない） |
+| Ctrl-J（バッファ空・確定表示状態） | 選び直しモードに入る |
+| 修飾キー単独（Shift/Control/Alt/Super/Caps_Lock/ISO_Level3_Shiftなど） | 未消費。状態・バッファ・確定表示中の候補を変えない |
+| それ以外の非文字キー（Enter、Space、記号、数字、矢印、Escなど） | ローマ字バッファが非空ならそのまま確定してキーを転送。確定表示状態ならコミットしてキーを転送する（D-12。例外なし） |
 
 **選び直し中（Selecting状態）:**
 
@@ -76,7 +76,7 @@ Ctrl-J（`keysym == 'j'` または `'J'`、`modifiers`のCtrlビットが立っ�
 | 次の候補 | Ctrl-J / Ctrl-N / Space |
 | 前の候補 | Ctrl-P |
 | 確定 | Enter / KP_Enter / Ctrl-M |
-| 取消（元の確定語に戻す） | Ctrl-G / `q`（小文字のみ） / Esc |
+| 取消（元の第1候補のプリエディット表示に戻す。再コミットはしない） | Ctrl-G / `q`（小文字のみ） / Esc |
 | 漢字の第1候補へ | Ctrl-A |
 | ひらがな候補へ | Ctrl-U |
 | カタカナ候補へ | Ctrl-I / Ctrl-K |
@@ -95,6 +95,8 @@ char *sekka_context_get_preedit(SekkaContextFfi *ctx);
 int sekka_context_get_preedit_cursor_pos(SekkaContextFfi *ctx);
 
 // コミット済み出力文字列を取得しバッファをクリアする
+// 遅延コミットが発火したときだけ非NULLを返す。Ctrl-Jによる変換そのもの
+// では NULL のままである（D-08改）
 // 戻り値: UTF-8文字列。呼び出し側はsekka_free_stringで解放する
 char *sekka_context_poll_output(SekkaContextFfi *ctx);
 ```
@@ -120,14 +122,11 @@ int sekka_context_get_candidates(
 // 指定インデックスの候補を選択する
 void sekka_context_select_candidate(SekkaContextFfi *ctx, int index);
 
-// 選択中の候補を確定する
+// いま表示されている文字列を確定する（D-15）
+// Selectingなら選択中の候補を、確定表示状態ならプリエディット上の候補を
+// committed_outputへ出す。フォーカス・入力メソッド切替・明示的リセットで
+// 呼び出し側が使う
 void sekka_context_confirm_candidate(SekkaContextFfi *ctx);
-
-// 直前の確定語をアプリから削除すべき文字数を取り出す
-// 単位はUnicode文字数（fcitx5のdeleteSurroundingTextと同じUCS4文字数で、
-// バイト数ではない）。取り出すと内部値は0に戻る。
-// 選び直しに入ったキーイベントでだけ非0を返す。NULLなら0
-int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
 
 // 選択中の候補インデックスを取得する
 // 戻り値: 選択中のインデックス。選択なし・NULLなら-1
@@ -213,9 +212,16 @@ const char *sekka_get_version(void);
 
 `sekka_context_process_key_event`が1（消費した）を返したら、呼び出し側（fcitx5-sekka）は次の順序で処理すること:
 
-1. `sekka_context_take_pending_delete`が返した文字数だけ、確定済みテキストをアプリから削除する（`InputContext::deleteSurroundingText`が使えればそれを、使えなければ`BackSpace`のforwardKeyをベストエフォートで代用する）
-2. `sekka_context_poll_output`が返した文字列があれば確定出力する
-3. プリエディットを更新し、`sekka_context_get_candidate_count`が0より大きいときだけ候補ウィンドウを表示する
-4. `sekka_context_take_forward_key`が1ならキーを転送する
+1. `sekka_context_poll_output`が返した文字列があれば確定出力する
+2. プリエディットを更新し、`sekka_context_get_candidate_count`が0より大きいときだけ候補ウィンドウを表示する
+3. `sekka_context_take_forward_key`が1ならキーを転送する
 
-候補数が0より大きいのは選び直し中（Selecting状態）だけである。通常の変換フロー（Ctrl-Jによる即確定）では候補ウィンドウは一切表示されない。
+候補数が0より大きいのは選び直し中（Selecting状態）だけである。通常の変換フロー（Ctrl-Jによるプリエディット表示）では候補ウィンドウは一切表示されない。
+
+## フォーカス・リセット時の呼び出し規約（D-14/D-15）
+
+libsekkaはfcitx5のイベント型を知らないため（D-10のレイヤ分離）、フォーカス喪失か同一アプリ内リセットかの判断は呼び出し側（fcitx5-sekka）の責務である。
+
+- **実フォーカス喪失**（fcitx5の`EventType::InputContextFocusOut`）では、呼び出し側は`sekka_context_confirm_candidate`を呼ばず、`sekka_context_reset`だけを呼ぶこと。プリエディットに残っていた未送信の語は破棄され、どのアプリケーションにも送られない（D-14）。
+- **同一アプリ内の入力メソッド切替**（`EventType::InputContextSwitchInputMethod`）や**クライアントの明示的リセット**では、呼び出し側は`sekka_context_confirm_candidate` → `sekka_context_poll_output`による確定出力 → `sekka_context_reset`の順に呼ぶこと。表示中の語は同じアプリへコミットしてから状態を消す（D-15）。
+- **未知のイベント種別**は前者（何も送らない）側へ倒すこと。安全側のフォールバックとして、`sekka_context_confirm_candidate`を呼ばないほうを既定とする。
