@@ -1,13 +1,13 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "01.2"
-current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
-status: verifying
-stopped_at: Completed 01.2-04-PLAN.md
-last_updated: "2026-09-20T07:48:21.310Z"
+current_phase: "1.1"
+current_phase_name: 操作モデルを本家Sekka準拠に変更
+status: planning
+stopped_at: Phase 01.2 complete, ready to plan Phase 1.1
+last_updated: "2026-09-20T11:05:06.610Z"
 last_activity: 2026-09-20
-last_activity_desc: Phase 01.2 execution started
-state_head: 127efdd0bbcf3775a8d0e215fe8ca4e1a3061c3b
+last_activity_desc: Phase 01.2 complete, transitioned to Phase 1.1
+state_head: 60737476423ec94e2be9ec68e1e8bbbf1661f895
 progress:
   total_phases: 7
   completed_phases: 2
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 01.2 (選び直しの実現方式を再設計 (INSERTED)) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-09-20 — Phase 01.2 execution started
+Phase: 1.1 — 操作モデルを本家Sekka準拠に変更
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-09-20 — Phase 01.2 complete, transitioned to Phase 1.1
 
 Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
 
@@ -42,7 +42,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 
 **Velocity:**
 
-- Total plans completed: 0
+- Total plans completed: 5
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -51,6 +51,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 1. 実装済みベースライン | 0 (pre-existing) | - | - |
+| 01.2 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -134,5 +135,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-20T07:48:21.289Z
-Stopped at: Completed 01.2-04-PLAN.md
+Stopped at: Phase 01.2 complete, ready to plan Phase 1.1
 Resume file: None
