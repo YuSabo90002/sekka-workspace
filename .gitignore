@@ -45,3 +45,7 @@ Thumbs.db
 
 # Nix / direnv
 .direnv/
+
+# GSD のランタイム成果物（セッションロック・dispatch isolation センチネル）
+/.planning/milestone.lock
+/.gsd/

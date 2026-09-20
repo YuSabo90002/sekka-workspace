@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "1.1"
-current_phase_name: 操作モデルを本家Sekka準拠に変更
+current_phase: "01.2"
+current_phase_name: 選び直しの実現方式を再設計
 status: planning
-stopped_at: Phase 01.2 complete, ready to plan Phase 1.1
-last_updated: "2026-09-20T11:05:06.610Z"
+stopped_at: Phase 01.1 complete, ready to plan Phase 01.2
+last_updated: "2026-09-20T11:11:26.996Z"
 last_activity: 2026-09-20
-last_activity_desc: Phase 01.2 complete, transitioned to Phase 1.1
-state_head: 60737476423ec94e2be9ec68e1e8bbbf1661f895
+last_activity_desc: Phase 01.1 complete, transitioned to Phase 01.2
+state_head: 24fb19f3c55d3bf193ed7ab37305dfcac5f0a8a9
 progress:
   total_phases: 7
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 10
   completed_plans: 10
-  percent: 29
+  percent: 43
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 1.1 — 操作モデルを本家Sekka準拠に変更
+Phase: 01.2 — 選び直しの実現方式を再設計
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-09-20 — Phase 01.2 complete, transitioned to Phase 1.1
+Last activity: 2026-09-20 — Phase 01.1 complete, transitioned to Phase 01.2
 
-Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
+Progress: [████░░░░░░] 43% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
 
 Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち候補まわりの 2 件は
 01.1-05 で修正・実機確認済み。残る G-01.1-2 / G-01.1-4 は D-08 の設計そのものに
@@ -42,7 +42,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 
 **Velocity:**
 
-- Total plans completed: 5
+- Total plans completed: 10
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -52,6 +52,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 |-------|-------|-------|----------|
 | 1. 実装済みベースライン | 0 (pre-existing) | - | - |
 | 01.2 | 5 | - | - |
+| 01.1 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -135,5 +136,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-20T07:48:21.289Z
-Stopped at: Phase 01.2 complete, ready to plan Phase 1.1
+Stopped at: Phase 01.1 complete, ready to plan Phase 01.2
 Resume file: None
