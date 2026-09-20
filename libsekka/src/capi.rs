@@ -1688,4 +1688,214 @@ mod tests {
             sekka_context_free(ctx);
         }
     }
+
+    // === 確定表示状態のキー種別ごとの網羅テスト（VALIDATION.md Wave 0 Gap 3・Pitfall 1） ===
+
+    /// "K","a" を送りCtrl-Jを1回送って確定表示状態を作る（辞書なしなので"か"）。
+    /// poll_outputがまだNULLであることを確認してからコンテキストを返す（D-08改）。
+    unsafe fn 確定表示状態を作る() -> *mut SekkaContextFfi {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(
+                output.is_null(),
+                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+            );
+            ctx
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の非文字キーは語をコミットして転送する() {
+        unsafe {
+            // Enter / Space / Escape / Tab / 右矢印 / Ctrl付きの'a'（D-12の唯一の例外
+            // であるCtrl-Jを除く、確定表示状態で押しうる非文字キー一式）
+            for (keysym, modifiers) in [
+                (0xFF0Du32, 0u32),
+                (0x20u32, 0u32),
+                (0xFF1Bu32, 0u32),
+                (0xFF09u32, 0u32),
+                (0xFF53u32, 0u32),
+                (b'a' as u32, 0x4u32),
+            ] {
+                let ctx = 確定表示状態を作る();
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
+                assert_eq!(
+                    consumed, 1,
+                    "keysym={:#x} modifiers={:#x}",
+                    keysym, modifiers
+                );
+
+                let output = sekka_context_poll_output(ctx);
+                assert!(!output.is_null(), "keysym={:#x}", keysym);
+                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+                sekka_free_string(output);
+
+                assert_eq!(
+                    sekka_context_take_forward_key(ctx),
+                    1,
+                    "keysym={:#x}はアプリへ転送されるはず",
+                    keysym
+                );
+                // 2回目のtake_forward_keyは0（取り出すと内部値が戻る）
+                assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 確定表示状態のバックスペースは語をコミットして転送する() {
+        unsafe {
+            // D-13: ローマ字バッファに文字があるときのBackSpaceとは結果が異なるため
+            // 別テストにする（バッファがあるときはpreedit編集のみでtake_forward_keyは0）
+            let ctx = 確定表示状態を作る();
+
+            let consumed = sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の文字キーは語をコミットして新しい入力を始める() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            let consumed = sekka_context_process_key_event(ctx, b'd' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            // 文字キーは転送しない（新しいローマ字入力になる）
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "d");
+            sekka_free_string(preedit);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態のctrl_jだけはコミットしない() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            // D-12の唯一の例外: Ctrl-Jはコミットせず選び直しに入る
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
+
+            assert!(sekka_context_get_candidate_count(ctx) > 0);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の修飾キー単独はコミットしない() {
+        unsafe {
+            for keysym in [0xFFE1u32, 0xFFE3u32] {
+                let ctx = 確定表示状態を作る();
+
+                let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
+                assert_eq!(consumed, 0, "keysym={:#x}", keysym);
+
+                let output = sekka_context_poll_output(ctx);
+                assert!(output.is_null());
+
+                let preedit = sekka_context_get_preedit(ctx);
+                assert!(!preedit.is_null());
+                assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "か");
+                sekka_free_string(preedit);
+
+                assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+                sekka_context_free(ctx);
+            }
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の語は二度コミットされない() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+            let output1 = sekka_context_poll_output(ctx);
+            assert!(!output1.is_null());
+            assert_eq!(CStr::from_ptr(output1).to_str().unwrap(), "か");
+            sekka_free_string(output1);
+
+            // 2回目のpoll_outputはNULL（同じ語を二重にコミットしない）
+            let output2 = sekka_context_poll_output(ctx);
+            assert!(output2.is_null());
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態のconfirm_candidateで語がコミットされる() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            // D-15のC ABIレベルの固定: confirm_candidateは確定表示状態でも動く
+            sekka_context_confirm_candidate(ctx);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 選び直し中のconfirm_candidateで選択中の候補がコミットされる() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            // 選び直しに入って次候補へ移る（辞書なしのKaはか(0)・カ(1)・Ｋａ(2)・Ka(3)）
+            let entered = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(entered, 1);
+            let next = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(next, 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 1);
+
+            sekka_context_confirm_candidate(ctx);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
+            sekka_free_string(output);
+
+            sekka_context_free(ctx);
+        }
+    }
 }
