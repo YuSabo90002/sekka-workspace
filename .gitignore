@@ -2,6 +2,9 @@
 target/
 debug/
 release/
+
+# GSD のデバッグセッションは Rust の debug/ 規則の巻き添えで無視されるため除外する
+!.planning/debug/
 *.rs.bk
 *.rlib
 *.prof*
