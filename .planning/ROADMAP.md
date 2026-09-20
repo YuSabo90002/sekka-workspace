@@ -98,7 +98,7 @@ Plans:
 
 **採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
 
-**Plans**: 1/5 plans executed
+**Plans**: 2/5 plans executed
 
 Plans:
 **Wave 1**
@@ -107,7 +107,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01.2-05-PLAN.md — 不活性になった旧経路を記号ごと撤去する（D-18 最終形。手書きヘッダー → C++ 実装 → Rust エクスポートの順でリンクを壊さずに消す）
+- [x] 01.2-05-PLAN.md — 不活性になった旧経路を記号ごと撤去する（D-18 最終形。手書きヘッダー → C++ 実装 → Rust エクスポートの順でリンクを壊さずに消す）
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -189,7 +189,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete (SC2 は部分達成、残りは 1.2 へ移管) | 2026-09-20 |
-| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 1/5 | In Progress|  |
+| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 2/5 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |

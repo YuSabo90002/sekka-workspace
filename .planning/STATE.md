@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "01.2"
 current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
 status: executing
-stopped_at: Completed 01.2-01-PLAN.md
-last_updated: "2026-09-20T07:01:20.832Z"
+stopped_at: Completed 01.2-05-PLAN.md
+last_updated: "2026-09-20T07:08:04.972Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.2 execution started
-state_head: 8a7412d37da662727bc2c66691aa487284be43d8
+state_head: 955a029599808dc38e5a5bfbcf1103be15eff17a
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 10
-  completed_plans: 6
+  completed_plans: 7
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 ## Current Position
 
 Phase: 01.2 (選び直しの実現方式を再設計 (INSERTED)) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-09-20 — Phase 01.2 execution started
 
@@ -68,6 +68,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 | Phase 01.1 P03 | 5min | 3 tasks | 6 files |
 | Phase 01.1 P05 | 55min | 2 tasks | 1 files |
 | Phase 01.2 P01 | N/A(2 sessions) | 2 tasks | 4 files |
+| Phase 01.2 P05 | 2min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -92,6 +93,7 @@ Recent decisions affecting current work:
 - [Phase 01.2]: 旧削除経路の不活性化を生成点（begin_reselect）と呼び出し点（keyEvent）の両方で行い、記号の完全撤去は01.2-05に委譲する2段階アプローチを採用（D-18第1段）
 - [Phase 01.2]: 実機観察でSekkaEngine::reset()は0/33回しか呼ばれないことが判明。D-14/D-15の分岐はreset()ではなくdeactivate()のevent.type()（4100=FocusOut/4106=SwitchInputMethod）一本に置くべきと01.2-02へ申し送り
 - [Phase 01.2]: SC3（フォーカス移動時の文字混入防止）は現時点でNG。原因はG-01.1-4（fcitx5 waylandim-v2の上流バグ）でありD-14未実装の中間状態として想定内。機能縮退案への退避は行わず01.2-02で解消する方針
+- [Phase 01.2]: D-18の記号完全撤去をC++→Rustの2段撤去順序で実施し、各段でcargo cinstall→cmake --build→ctestのフルパイプライン検証を必須にしてリンク破壊を機械的に防いだ（01.2-05）
 
 ### Pending Todos
 
@@ -120,6 +122,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T07:01:20.812Z
-Stopped at: Completed 01.2-01-PLAN.md
+Last session: 2026-09-20T07:08:04.956Z
+Stopped at: Completed 01.2-05-PLAN.md
 Resume file: None
