@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "01.2"
 current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
-status: executing
-stopped_at: Completed 01.2-03-PLAN.md
-last_updated: "2026-09-20T07:31:53.188Z"
+status: verifying
+stopped_at: Completed 01.2-04-PLAN.md
+last_updated: "2026-09-20T07:48:21.310Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.2 execution started
-state_head: 9519c8e8060738d8ce32459a443f297fafbeb8a9
+state_head: 127efdd0bbcf3775a8d0e215fe8ca4e1a3061c3b
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
   percent: 29
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 Phase: 01.2 (選び直しの実現方式を再設計 (INSERTED)) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-20 — Phase 01.2 execution started
 
 Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
@@ -71,6 +71,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 | Phase 01.2 P05 | 2min | 2 tasks | 5 files |
 | Phase 01.2 P02 | N/A | 2 tasks | 5 files |
 | Phase 01.2 P03 | N/A | 2 tasks | 2 files |
+| Phase 01.2 P04 | single-session | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -101,6 +102,9 @@ Recent decisions affecting current work:
 - [Phase 01.2]: SekkaState::reset()の引数なしオーバーロードを残さず、シグネチャ変更で全呼び出し元にcommitPendingの明示を強制した
 - [Phase 01.2]: [Phase 01.2]: convert_and_stageの不変条件debug_assert!をRED評価で検証したところ、last_commit代入がromaji_buffer.clear()より前に行われる順序バグ（Pitfall 2）を実際に検出し、mem::takeによる早期クリアへ修正した
 - [Phase 01.2]: [Phase 01.2]: capi.rsの確定表示状態キー種別テスト8件はRED評価で実装変更なしに全件成功した。01.2-01のdispatch_input単一フラッシュ点設計がPitfall1をすでに解消済みであることをUnexpected Green調査で確認した
+- [Phase 01.2]: data-model.md/contracts/libsekka-capi.md/spec.mdを遅延コミット(D-08改)の状態機械に一致させ、確定表示状態を明示した
+- [Phase 01.2]: 01.1-CONTEXT.mdにD-08→D-08改の改訂結末を追記し、REQUIREMENTS.mdのFR-001/FR-003説明文をspec.mdと同期した（SC5）
+- [Phase 01.2]: cbindgen.tomlの[fn]prefix誤設定による生成ヘッダ非コンパイル問題を発見し、設定修正はfiles_modified外のため契約書と.planning/WINDOWS.mdへの記録に留めた
 
 ### Pending Todos
 
@@ -129,6 +133,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T07:31:53.169Z
-Stopped at: Completed 01.2-03-PLAN.md
+Last session: 2026-09-20T07:48:21.289Z
+Stopped at: Completed 01.2-04-PLAN.md
 Resume file: None

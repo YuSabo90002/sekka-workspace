@@ -98,7 +98,7 @@ Plans:
 
 **採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
 
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -116,7 +116,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 01.2-04-PLAN.md — spec.md / data-model.md / contracts を遅延コミットの状態機械に改訂し、01.1-CONTEXT.md と REQUIREMENTS.md を同期する（D-19 / SC5）
+- [x] 01.2-04-PLAN.md — spec.md / data-model.md / contracts を遅延コミットの状態機械に改訂し、01.1-CONTEXT.md と REQUIREMENTS.md を同期する（D-19 / SC5）
 
 *注: プラン番号は作成順、実行順は `wave` / `depends_on` に従う。01.2-05 は 01.2-01 の分割で後から追加されたため番号が最後になっているが、実行は Wave 2 である。*
 
@@ -189,7 +189,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete (SC2 は部分達成、残りは 1.2 へ移管) | 2026-09-20 |
-| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 4/5 | In Progress|  |
+| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
