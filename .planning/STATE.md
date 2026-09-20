@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.2"
-current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
+current_phase_name: reselection-redesign
 status: ready_for_discussion
 stopped_at: Phase 01.2 context gathered
-last_updated: "2026-09-20T04:53:14.026Z"
+last_updated: "2026-09-20T06:09:49.090Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.1 完了・Phase 1.2（選び直しの再設計）を挿入
-state_head: b006b7e60aa4cce350548d7bac1630f19e252035
+state_head: 7dbeca93f0380e46fee01b0e9cab224bd763c2d3
 progress:
   total_phases: 7
   completed_phases: 2
-  total_plans: 5
+  total_plans: 10
   completed_plans: 5
-  percent: 29
+  percent: 14
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 1.2 (選び直しの実現方式を再設計 (INSERTED)) — NOT STARTED
+Phase: 01.2 (reselection-redesign) — READY TO EXECUTE
 Plan: 0 of TBD
 Status: Ready for discussion — `/gsd-discuss-phase 1.2`
 Last activity: 2026-09-20 — Phase 01.1 完了・Phase 1.2 を挿入
 
-Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
+Progress: [█░░░░░░░░░] 14% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
 
 Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち候補まわりの 2 件は
 01.1-05 で修正・実機確認済み。残る G-01.1-2 / G-01.1-4 は D-08 の設計そのものに
