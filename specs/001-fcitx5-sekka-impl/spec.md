@@ -215,18 +215,29 @@ Ctrl-Jで確定した第1候補が意図と異なるとき、ユーザーは確�
   明示的にリセットしたときは、表示中の語をコミットしてから状態を消す。
   想定外のイベント種別は安全側（何も送らない）に倒す。確定表示状態にも
   選び直し中にも同じ規則が当てはまる。
-- **SC3の実機観察結果（01.2-01-SUMMARYチェックポイント、隔離fcitx5環境）:**
-  geditで確定表示状態のままAlacrittyへフォーカスを移したところ、元の
-  geditウィンドウからプリエディットが消え、移動先のAlacrittyへは
-  「日本語」に見える文字列が現れた（確定済みの通常テキストだったか未確定
-  のプリエディット表示だったかは未確認）。Wayland `text-input-v3` の
-  `leave`イベント仕様がクライアント側にプリエディットのリセットを求めて
-  いること、`CapabilityFlag::ClientUnfocusCommit`がwaylandimの全ICに
-  無条件で立つためこの後始末がクライアント任せになることが根拠。
-  ブラウザや他の端末エミュレータなど、上記以外のアプリの組み合わせでの
-  挙動は**未確認**である。またgeditのテキスト領域内で別の場所をクリック
-  しても`SekkaEngine::reset`は発火しなかった（Wayland `text-input-v3`に
-  クライアント→サーバーの明示的resetリクエストが存在しないため）。
+- **SC3の実機観察結果（隔離fcitx5環境、Hyprland / Wayland / waylandim-v2）:**
+  **確定後の挙動（D-14適用後、2026-09-20 再検証）:** 確定表示状態のまま
+  別アプリへフォーカスを移しても、**移動先のアプリには1文字も入らない**。
+  元のアプリのプリエディットは消え、未送信の語は**安全に破棄される**。
+  これが本仕様の定める挙動である。同セッションのfcitx5ログに
+  `SekkaEngine::deactivate event.type()=4100`（`InputContextFocusOut`）
+  11件と`=4106`（`InputContextSwitchInputMethod`）4件が記録され、D-14と
+  D-15の両分岐が実機で踏まれたことを実測した。
+
+  **D-14適用前に観察された壊れた挙動（履歴。現在は再現しない）:**
+  01.2-01時点（`deactivate`が無条件に`commitString`していた段階）では、
+  geditからAlacrittyへフォーカスを移すと移動先に「日本語」に見える文字列が
+  現れた。原因はfcitx5上流の`WaylandIMInputContextV2::commitStringDelegate`
+  が`ic`引数を破棄しseat共有オブジェクトへ書き込むこと（`.planning/debug/
+  resolved/g-01.1-4-focus-commit-wrong-ic.md`にroot cause confirmedとして
+  診断済み）。01.2-02のD-14でフォーカスアウト時に`commitString`を呼ばなく
+  したため、この経路には到達しなくなった。
+
+  **未確認の範囲:** 上記の再検証はAlacritty↔chromiumの組み合わせで行った。
+  他の端末エミュレータやツールキットの組み合わせは未確認である。
+  またアプリのテキスト領域内で別の場所をクリックしても`SekkaEngine::reset`
+  は発火しない（Wayland `text-input-v3`にクライアント→サーバーの明示的
+  resetリクエストが存在しないため。実測でも`SekkaEngine::reset`は0件）。
   D-12により次のキーで必ずコミットされるので、reset()が呼ばれなくても
   未送信の語が消えたままにはならない。
 - **SC4/D-16の合格判定:** 「Ctrl-Jで候補ウィンドウが出ず、第1候補が
