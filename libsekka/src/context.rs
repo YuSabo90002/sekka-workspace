@@ -464,10 +464,19 @@ impl SekkaContext {
         // 本家どおりの並び（D-07）で構築する
         self.candidates = self.build_candidate_list();
 
+        // 候補構築はローマ字バッファの内容を読み終えたので、ここで直ちに
+        // 空にする（last_commitを設定する前に空にすること）。こうすると
+        // 「last_commitがSomeならromaji_bufferは必ず空」という不変条件
+        // （RESEARCH.md Pitfall 2）が代入と同時に成立する。この順序を守らず
+        // last_commit代入後にバッファをクリアすると、代入直後の不変条件
+        // チェックが本物のバグとして検出する（このタスクのRED評価で実際に
+        // 確認済み）。
+        let raw_romaji = std::mem::take(&mut self.romaji_buffer);
+
         if self.candidates.is_empty() {
             // 候補が空だった場合（D-05により通常は起きない想定の防御）:
             // ローマ字バッファの内容をそのまま確定し、選び直しはできない
-            self.committed_output = Some(self.romaji_buffer.clone());
+            self.committed_output = Some(raw_romaji);
             self.last_commit = None;
             self.preedit.clear();
         } else {
@@ -484,7 +493,6 @@ impl SekkaContext {
             );
         }
 
-        self.romaji_buffer.clear();
         self.candidates.clear();
         self.candidate_index = -1;
         self.state = ConversionState::Input;
