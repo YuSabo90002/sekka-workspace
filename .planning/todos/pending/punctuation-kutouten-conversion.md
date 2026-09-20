@@ -2,66 +2,82 @@
 id: punctuation-kutouten-conversion
 created: 2026-09-20
 source: user-observation
-resolves_phase:
-severity: minor
+severity: major
 status: pending
+kind: divergence-from-upstream
+suggested_phase: 2
 ---
 
-# `,` / `.` を読点「、」句点「。」へ変換するか
+# `,` / `.` を辞書経由で「、」「。」に変換できない（本家との乖離・確認済み）
 
-## 現状（実測）
+## 結論
 
-fcitx5-sekka / libsekka は `,` と `.` を**非文字キー**として扱い、`、`/`。` へ変換せず
-そのまま転送する。確定表示状態で押すと「語を1回コミットして生の ASCII を転送」になる。
+**本家 kiyoka/sekka では `.` → `。`、`,` → `、` の変換ができる。我々の実装ではできない。**
+ユーザーが石火の日本語入力デモ（https://www.youtube.com/watch?v=xVgO1JoOKAs）で
+観察した挙動は正しい。
 
-C ABI プローブでの実測（`Nihongo` → `Ctrl-J` → 検証キー）:
+## 機構（本家）
 
-| キー | consumed | poll_output | preedit | take_forward_key |
-|---|---|---|---|---|
-| `,` (0x2c) | 1 | 日本語 | (empty) | 1 |
-| `.` (0x2e) | 1 | 日本語 | (empty) | 1 |
+ローマ字変換テーブル経由**ではない**。**辞書引き**で実現されている。
 
-この挙動は 01.2-03 の C ABI テストで固定済み。
+`data/SKK-JISYO.L.201501` に ASCII 記号そのものをキーとするエントリがある:
 
-## 本家調査の結果（2026-09-20）
+```
+, /，/、/
+. /．/・/。/…;.../
+```
 
-kiyoka/sekka の master（Pure Emacs Lisp 版）を確認した範囲では、
-**ローマ字変換テーブルに `、`/`。` は存在しない**。
+Emacs 版では `sekka-select-mode-map` が ASCII 0〜127 を既定で
+`sekka-kakutei-and-self-insert` に割り当てているため、`.` はバッファに素の ASCII として
+self-insert される。その `.` の上で Ctrl-J を押すと、キー `"."` で辞書が引かれ
+`．` `・` `。` `…` が候補として出る。学習も効く
+（`emacs/sekka-tests.el:894` に `(sekka-jisyo-kakutei "." "。")` のテストがある）。
 
-- `emacs/sekka-roman-lib.el`: `、` と `。` の出現が **0 件**。テーブルは
-  `sekka-kana->roman-alist-short` / `-long`（かな→ローマ字）で、ローマ字→かなの
-  ハッシュはこれを反転して作られる。かな側に句読点のキーが無い以上、`.` から
-  `。` は生成されえない
-- `emacs/sekka.el:236` の `("." . ">")` は日本語106/英語USキーボードの配列変換であって
-  句読点変換ではない
-- `emacs/sekka.el` の `sekka-select-mode-map` は ASCII 0〜127 を既定で
-  `sekka-kakutei-and-self-insert`（確定してそのキーを再入力）に割り当てており、
-  `,`(0x2c) と `.`(0x2e) は上書きリストに無いため素の ASCII が self-insert される
+## 我々の実装（C ABI プローブで実測、2026-09-20）
 
-→ この範囲では**現行実装は本家準拠**。
+`,` / `.` は libsekka が**非文字キー**として扱い、ローマ字バッファに入らない。
 
-## 未解決（要追加調査）
+空の状態から:
 
-ユーザーが https://www.youtube.com/watch?v=xVgO1JoOKAs の石火の日本語入力デモを見た
-限りでは `.` が日本語の句読点に変換できているように見える、との報告。
-上記の調査と食い違うため、次のいずれかの可能性が残る:
+| 入力 | consumed | commit | preedit | forward | cand |
+|---|---|---|---|---|---|
+| `.` (0x2e) | **0** | (none) | (empty) | 0 | 0 |
+| 続けて `Ctrl-J` | 0 | (none) | (empty) | 0 | 0 |
+| `,` (0x2c) | **0** | (none) | (empty) | 0 | 0 |
 
-1. デモが Ruby サーバ版（v1.x / v2.x 時代。`lib/sekka/roman-lib.nnd`）で、当時の
-   ローマ字テーブルには句読点が入っていた。**このファイルの中身は未確認**
-   （`gh api` の base64 デコードと `curl` の両方で取得に失敗した）
-2. デモが sekka.el 以外のクライアント（sekka-vim / yasekka 等）で、そちらに独自の
-   句読点テーブルがある
-3. 辞書（SKK-JISYO 由来）側のエントリで実現されている
-4. 単にデモ画面の日本語文中の `。` を見間違えた
+`consumed=0` なのでアプリへ素通りし、バッファに残らない。**Ctrl-J で変換する機会が
+そもそも存在しない。**
+
+確定表示状態で押した場合も同様に「語をコミットして生の ASCII を転送」になる
+（`take_forward_key=1`）。この挙動は 01.2-03 の C ABI テストで固定済み。
+
+我々の `master-dict.db` は同じ SKK-JISYO.L から生成しているので、**辞書側には
+エントリが入っている**はず（未確認、要検証）。足りないのは入力層の扱いだけの可能性が高い。
+
+## 調査経緯の訂正
+
+2026-09-20 の最初の調査で「本家も `,`/`.` を生のまま転送するので現行実装は本家準拠」と
+結論したが、これは**誤り**だった。`sekka-select-mode-map` のキーマップ層だけを見て、
+その先の**辞書引き層**を見ていなかった。`emacs/sekka-roman-lib.el` に `、`/`。` が
+0 件だったことを「変換しない根拠」と誤読したもので、実際はローマ字テーブルではなく
+辞書がこの変換を担っている。
 
 ## 次にやること
 
-- v2.0.1 の `lib/sekka/roman-lib.nnd` を取得して `、`/`。` の有無を確認する
-  （`git clone --depth 1 --branch v2.0.1` が確実）
-- 変換すべきと判明した場合、libsekka のローマ字テーブルに追加し、
-  01.2-03 が固定した C ABI テストの期待値も合わせて更新する
-  （現在は `take_forward_key == 1` を期待している）
+1. 我々の `master-dict.db` にキー `.` / `,` のエントリが実在するか確認する
+   （`libsekka/bin/sekka-dict-tool.rs` の parse_skk_line が ASCII キー行を
+   取り込んでいるか。取りこぼしていればそこも修正対象）
+2. `,` / `.`（および本家が同様に扱う他の ASCII 記号）をローマ字バッファに
+   受け入れるよう入力層を変更する。どこまでの記号を対象にするかは本家の
+   `sekka-select-mode-map` の上書きリスト（`C-m` `C-g` `q` `C-a` `C-p` `C-n`
+   `SPC` `C-u` `C-i` `C-k` `C-l` `C-e` `C-r` とトリガーキー）の裏返しで決まる
+3. **01.2-03 が固定した C ABI テストの期待値を更新する**。現在は確定表示状態の
+   `,` / `.` について `take_forward_key == 1`（転送）を期待しているが、
+   文字キー扱いに変えるなら `forward=0` かつ preedit に入る形になる
+4. D-12 の「文字キー / 非文字キー」の定義そのものを見直す必要がある。
+   `01.2-CONTEXT.md` と `spec.md` FR-003 / `data-model.md` の記述も連動する
 
 ## 判断
 
 ユーザーの意向: **今回のマイルストーンでは修正しない**（2026-09-20）。
+Phase 2（コア変換フロー検証）で扱うのが自然。
