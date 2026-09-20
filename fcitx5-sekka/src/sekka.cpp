@@ -1,6 +1,7 @@
 // sekka.cpp — Sekkaエンジン・コンテキスト実装
 #include "sekka.h"
 
+#include "focuspolicy.h"
 #include "sekkacandidatelist.h"
 
 #include <fcitx-config/iniparser.h>
@@ -85,16 +86,24 @@ void SekkaState::keyEvent(KeyEvent &event) {
     }
 }
 
-void SekkaState::reset() {
+void SekkaState::reset(bool commitPending) {
+    // D-14/D-15: フォーカス移動・入力メソッド切替・明示的リセットのいずれで
+    // 呼ばれたかによって、未コミットの文字列を扱う規則が対称に分かれる。
+    // `commitPending` が真のとき（D-15。同一アプリ内の入力メソッド切替、
+    // または明示的なリセット）だけ、未送信の確定表示候補・選び直し中の
+    // 選択候補を状態を消す前にコミット出力へ反映する。
+    // `commitPending` が偽のとき（D-14。実フォーカス喪失で宛先が別アプリに
+    // なりうる）は、コミット出力への反映を一切行わず状態を捨てて
+    // プリエディットをクリアするだけにする。これはfcitx5上流の
+    // commitStringDelegateがIC引数を無視するバグ（G-01.1-4）を、
+    // そもそもcommitStringを呼ばないことで踏まなくする設計。
+    // libsekka側のコンテキストクリア自体とパネルのリセットは、
+    // コミットの有無にかかわらず常に行う。
     if (ctx_) {
-        // 未送信の確定表示候補・選び直し中の選択候補を、状態を消す前に
-        // コミットする（D-08改。sekka_context_confirm_candidateは
-        // finalize_staged()へ委譲するようになった）。フォーカス移動・
-        // 入力メソッド切替・リセットで黙って状態を消すと打った語が
-        // 失われるため。D-14/D-15の「別アプリへは送らない／同じアプリ内
-        // なら送る」の区別は本プランの範囲外で、後続プランが実装する。
-        sekka_context_confirm_candidate(ctx_);
-        checkAndCommit();
+        if (commitPending) {
+            sekka_context_confirm_candidate(ctx_);
+            checkAndCommit();
+        }
         sekka_context_reset(ctx_);
     }
     ic_.inputPanel().reset();
@@ -176,7 +185,9 @@ void SekkaEngine::activate(const InputMethodEntry & /*entry*/,
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        state->reset();
+        // フォーカスイン直後はコミット対象となる未確定の状態がないため、
+        // 常にfalse（D-14/D-15の対象外）
+        state->reset(false);
     }
 }
 
@@ -189,7 +200,10 @@ void SekkaEngine::deactivate(const InputMethodEntry & /*entry*/,
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        state->reset();
+        // D-14/D-15: event.type()で実フォーカス喪失（コミットしない）と
+        // 同一アプリ内の入力メソッド切替（コミットする）を区別する。
+        // 想定外のEventTypeはcommitPendingOnDeactivateが安全側へ倒す。
+        state->reset(commitPendingOnDeactivate(event.type()));
     }
 }
 
@@ -212,7 +226,10 @@ void SekkaEngine::reset(const InputMethodEntry & /*entry*/,
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        state->reset();
+        // 明示的なリセット（InputContextReset）はfcitx5コアが
+        // ic->hasFocus()を保証しており、宛先は常に同じアプリ。
+        // D-15と同じ扱いで常にコミットする
+        state->reset(true);
     }
 }
 

@@ -64,8 +64,9 @@ public:
     /// キーイベントを処理する
     void keyEvent(KeyEvent &event);
 
-    /// コンテキストの状態をリセットする
-    void reset();
+    /// コンテキストの状態をリセットする。`commitPending` が真のときだけ、
+    /// 未コミットの文字列をコミットしてから状態を消す（D-14 / D-15）
+    void reset(bool commitPending);
 
     /// libsekkaのコンテキストを返す
     SekkaContextFfi *context() const { return ctx_; }
