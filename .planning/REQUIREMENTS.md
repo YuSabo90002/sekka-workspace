@@ -5,13 +5,13 @@
 
 ## v1 Requirements
 
-Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` FR-001〜FR-016）はすでに実装済み（全52タスクT001〜T052完了、commit `be547c1`ほか）。本v1スコープは、それらの機能が実機（隔離fcitx5環境）で仕様通りに動作することを検証し、検証中に発見した不具合を修正することを指す。各requirementの説明文は元のFR番号・文言をそのまま保持し、トレーサビリティを維持する（PRD層が存在しないため、REQ IDはspec.mdのFR-IDをそのまま採用）。
+Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` FR-001〜FR-016）はすでに実装済み（全52タスクT001〜T052完了、commit `be547c1`ほか）。本v1スコープは、それらの機能が実機（隔離fcitx5環境）で仕様通りに動作することを検証し、検証中に発見した不具合を修正することを指す。各requirementの説明文は元のFR番号・文言をそのまま保持し、トレーサビリティを維持する（PRD層が存在しないため、REQ IDはspec.mdのFR-IDをそのまま採用）。ただしPhase 1.1/1.2の設計改訂に伴い、FR-001/FR-003の説明文はspec.mdの改訂後の本文に合わせて更新した（IDは不変）。
 
 ### 変換エンジン (Conversion Engine)
 
-- [x] **FR-001**: ローマ字入力をlibsekka内のローカル辞書（Sekka KVS形式）で変換し、候補をfcitx5候補ウィンドウに表示する
+- [x] **FR-001**: ローマ字入力をlibsekka内のローカル辞書（Sekka KVS形式）で変換し、Ctrl-Jで第1候補をプリエディットに表示し（実コミットは次のキーで1回だけ起きる。確定表示状態）、確定表示状態からの再Ctrl-Jによる選び直しでのみ候補をfcitx5候補ウィンドウに表示する
 - [x] **FR-002**: Sekkaの大文字規則（先頭大文字→漢字変換、全小文字→ひらがな、途中大文字→送り仮名付き）を正しく解釈する
-- [x] **FR-003**: キー操作（Space/n: 次候補、x/p: 前候補、Enter: 確定、Esc: キャンセル）で候補選択できる
+- [x] **FR-003**: キー操作（次候補 Ctrl-J/Ctrl-N/Space、前候補 Ctrl-P、確定 Enter、取消 Ctrl-G/q/Esc）で候補選択できる。確定表示状態ではCtrl-J以外のすべてのキーが表示中の語をコミットしそのキーもアプリへ渡す
 - [x] **FR-014**: Sekkaオリジナルのローマ字かな変換規則を実装し、既存Sekkaユーザーとの互換性を維持する
 
 ### 辞書・あいまい検索 (Dictionary & Fuzzy Search)
@@ -60,9 +60,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FR-001 | Phase 2 | Complete |
+| FR-001 | Phase 2（実装）/ Phase 01.1・01.2（操作モデル改訂） | Complete |
 | FR-002 | Phase 2 | Complete |
-| FR-003 | Phase 2 | Complete |
+| FR-003 | Phase 2（実装）/ Phase 01.1・01.2（操作モデル改訂） | Complete |
 | FR-014 | Phase 2 | Complete |
 | FR-005 | Phase 3 | Pending |
 | FR-009 | Phase 3 | Pending |
