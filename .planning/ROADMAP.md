@@ -65,9 +65,9 @@ Plans:
 **Gap closure（実機 UAT 2026-09-20 の指摘。`/gsd-execute-phase 01.1 --gaps-only`）**
 
 - [ ] 01.1-05-PLAN.md — 送りあり辞書引きキーを SKK okuri-ari 慣習に合わせ、辞書候補の表示を重複除去する（G-01.1-6a / G-01.1-6b）
-- [ ] 01.1-06-PLAN.md — BackSpace フォールバックを1回呼びに戻し、回帰ガードと実機手動検証手順を固定する（G-01.1-2、閉じるには実 Wayland の手動確認が必要）
+- [ ] 01.1-06-PLAN.md — **保留** — BackSpace フォールバックを1回呼びに戻し、回帰ガードと実機手動検証手順を固定する（G-01.1-2）
 
-> G-01.1-4（選び直し中のフォーカス移動で候補がフォーカス先ウィンドウへ着弾）は未計画。原因の半分が fcitx5 上流の seat 共有アーキテクチャにあり、Sekka 側の対処は D-08（確定を focus-out まで遅延させる設計）の変更を伴うため、ユーザーの判断待ち。
+> **G-01.1-2 と G-01.1-4 は D-08（確定済みを取り返して選び直す設計）に帰着する。** 対症療法ではなく選び直しの設計をやり直す議論に回す（`/gsd-discuss-phase`）。01.1-06 を保留するのは、設計をやり直して「確定済みを取り返す」経路が消えるなら `applyPendingDelete()` のフォールバックごと無くなり、ソース契約テストと `tools/uat/` の整備が消える経路を守る作業になるため。分析は `01.1-CONTEXT.md` の追記と `.planning/codebase/CONCERNS.md` の Architectural Concerns を参照。
 
 ### Phase 2: コア変換フロー検証
 
@@ -137,7 +137,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
-| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/6 | In Progress (gap closure) |  |
+| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/6 | In Progress (gap closure; 01.1-06 は設計再検討のため保留) |  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |

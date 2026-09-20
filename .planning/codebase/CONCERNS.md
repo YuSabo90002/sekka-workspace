@@ -6,6 +6,19 @@ last_mapped_at: 2026-09-19
 
 **Analysis Date:** 2026-09-19
 
+## Architectural Concerns
+
+**確定済み文字列の取り返しに依存した選び直し設計（D-08）:**
+
+- Issue: 選び直し（確定直後の再 Ctrl-J）が「アプリへ commitString 済みの文字列を取り返して消す」ことを前提にしている。fcitx5 移植ではその文字列は別プロセスのプロトコル境界の向こう側にあり、取り返す確実な手段が存在しない。本家 Sekka は Emacs バッファ内で動くため同じ操作がローカルかつ原子的に成立していたが、移植は**意味論だけを持ち込み、それを成立させていた基盤（バッファ）を持ち込まなかった**。
+- Files: `fcitx5-sekka/src/sekka.cpp`（`applyPendingDelete()` / `SekkaState::reset()`）、`.planning/phases/01.1-original-sekka-operation-model/01.1-CONTEXT.md`（D-08）
+- Impact: 実機 UAT 2026-09-20 で出た 4 gap のうち 2 件がここに帰着した。
+  - `G-01.1-2`: SurroundingText 非対応アプリで BackSpace 転送が破綻し確定語が消えない
+  - `G-01.1-4`: フォーカス遷移中の遅延コミットが**他アプリへ着弾**する。原因の半分は fcitx5 上流（`WaylandIMInputContextV2::commitStringDelegate` が `ic` 引数を破棄し seat 共有オブジェクトへ書く）にあり、Sekka 側だけでは閉じられない
+- 本フェーズ内の不整合: D-02 と D-06 はまさに SurroundingText 依存を理由に本家方式を意図的に退けているのに、D-08 は削除の段でそれを再導入している
+- Fix approach: 対症療法ではなく選び直しの設計をやり直す。`/gsd-discuss-phase` で別フェーズとして扱う。候補: (1) Ctrl-J の「確定」をアプリへの commitString ではなくプリエディット上の見た目に留める遅延コミット案、(2) SurroundingText 対応アプリでのみ選び直しを提供する正直な機能縮退
+- 関連: `.planning/debug/g-01.1-2-backspace-fallback.md`、`.planning/debug/g-01.1-4-focus-commit-wrong-ic.md`
+
 ## Unimplemented/Stub APIs
 
 **Dictionary Persistence:**
@@ -218,4 +231,4 @@ last_mapped_at: 2026-09-19
 
 ---
 
-*Concerns audit: 2026-09-19*
+*Concerns audit: 2026-09-19（Architectural Concerns は 2026-09-20 の実機 UAT で追記）*
