@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: "01.2"
 current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
 status: ready_for_discussion
-stopped_at: Phase 01.1 完了（SC2 は部分達成）。Phase 1.2 を挿入し、G-01.1-2 / G-01.1-4 を移管。次は /gsd-discuss-phase 1.2
-last_updated: "2026-09-20T03:38:35.000Z"
+stopped_at: Phase 01.2 context gathered
+last_updated: "2026-09-20T04:53:14.026Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.1 完了・Phase 1.2（選び直しの再設計）を挿入
-state_head: 8ce47a637e97bf3d8d6f2a73c5fd66caa5d4a058
+state_head: b006b7e60aa4cce350548d7bac1630f19e252035
 progress:
   total_phases: 7
   completed_phases: 2
@@ -115,6 +115,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T03:38:35.000Z
-Stopped at: Phase 01.1 完了（SC2 部分達成、2 gap を 1.2 へ移管）。Phase 1.2 挿入済み。次は `/gsd-discuss-phase 1.2`
-Resume file: None
+Last session: 2026-09-20T04:53:14.005Z
+Stopped at: Phase 01.2 context gathered
+Resume file: .planning/phases/01.2-reselection-redesign/01.2-CONTEXT.md
