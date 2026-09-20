@@ -360,6 +360,10 @@ impl SekkaContext {
             candidates: std::mem::take(&mut self.candidates),
             index,
         });
+        debug_assert!(
+            self.last_commit.is_none() || self.romaji_buffer.is_empty(),
+            "確定表示状態ではローマ字バッファは空である（D-08改）"
+        );
 
         self.romaji_buffer.clear();
         self.state = ConversionState::Input;
@@ -384,6 +388,10 @@ impl SekkaContext {
         self.state = ConversionState::Input;
         self.candidates.clear();
         self.candidate_index = -1;
+        debug_assert!(
+            self.last_commit.is_none() || self.romaji_buffer.is_empty(),
+            "確定表示状態ではローマ字バッファは空である（D-08改）"
+        );
     }
 
     /// いま画面に出ているものを今すぐコミットする（D-15）
@@ -470,6 +478,10 @@ impl SekkaContext {
                 candidates: std::mem::take(&mut self.candidates),
                 index: 0,
             });
+            debug_assert!(
+                self.last_commit.is_none() || self.romaji_buffer.is_empty(),
+                "確定表示状態ではローマ字バッファは空である（D-08改）"
+            );
         }
 
         self.romaji_buffer.clear();
@@ -1664,5 +1676,187 @@ mod tests {
         assert!(flushed);
         assert_eq!(ctx.poll_output(), Some("あ".to_string()));
         assert!(ctx.last_commit.is_none());
+    }
+
+    // === 確定表示状態の不変条件と遷移テスト（VALIDATION.md Wave 0 Gaps 1・2） ===
+
+    /// 候補が2件以上ある入力を作るための共通ヘルパー辞書
+    fn 候補2件の辞書() -> MockDictionary {
+        let mut dict = MockDictionary::new();
+        dict.add_entry("か", "蚊");
+        dict.add_entry("か", "火");
+        dict
+    }
+
+    #[test]
+    fn 確定表示状態ではローマ字バッファが空である() {
+        // convert_and_stage経由（Ctrl-J）
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.last_commit.is_some());
+        assert!(ctx.romaji_buffer.is_empty());
+
+        // confirm経由（Selecting → Enter）
+        let mut ctx2 = SekkaContext::new();
+        ctx2.add_dictionary(Arc::new(候補2件の辞書()));
+        確定して選び直す(&mut ctx2, "ka");
+        assert_eq!(ctx2.state(), ConversionState::Selecting);
+        ctx2.confirm();
+        assert!(ctx2.last_commit.is_some());
+        assert!(ctx2.romaji_buffer.is_empty());
+
+        // cancel経由（Selecting → Esc）
+        let mut ctx3 = SekkaContext::new();
+        ctx3.add_dictionary(Arc::new(候補2件の辞書()));
+        確定して選び直す(&mut ctx3, "ka");
+        assert_eq!(ctx3.state(), ConversionState::Selecting);
+        ctx3.cancel();
+        assert!(ctx3.last_commit.is_some());
+        assert!(ctx3.romaji_buffer.is_empty());
+    }
+
+    #[test]
+    fn ctrl_jの次のキーで語がコミットされる() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "か");
+
+        let consumed = ctx.process_key('d', false);
+        assert!(consumed);
+        assert_eq!(ctx.poll_output(), Some("か".to_string()));
+        // 2回目のpoll_outputはNone（二重コミットしない）
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "d");
+        assert!(ctx.last_commit.is_none());
+    }
+
+    #[test]
+    fn 確定表示状態のローマ字確定はバッファが空でも真を返す() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+
+        // Pitfall 1の直接の再発防止: バッファが空でもtrueを返す
+        let committed = ctx.commit_raw_romaji();
+        assert!(committed);
+        assert_eq!(ctx.poll_output(), Some("か".to_string()));
+    }
+
+    #[test]
+    fn 確定表示状態のバックスペースはバッファが空でも真を返す() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+
+        // Pitfall 1・D-13: バッファが空でもtrueを返し語がコミットされる
+        let flushed = ctx.backspace();
+        assert!(flushed);
+        assert_eq!(ctx.poll_output(), Some("か".to_string()));
+    }
+
+    #[test]
+    fn ローマ字があるときのバックスペースはコミットしない() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+
+        let flushed = ctx.backspace();
+        assert!(flushed);
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "k");
+    }
+
+    #[test]
+    fn 選び直しに入ってもコミットは発生しない() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+        assert!(ctx.poll_output().is_none());
+        assert!(!ctx.get_candidates().is_empty());
+    }
+
+    #[test]
+    fn 選び直しの確定は確定表示状態に戻るだけでコミットしない() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(候補2件の辞書()));
+        確定して選び直す(&mut ctx, "ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.next_candidate();
+        let second = ctx.get_preedit().to_string();
+        ctx.confirm();
+        assert_eq!(ctx.state(), ConversionState::Input);
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), second);
+    }
+
+    #[test]
+    fn 取消で確定表示状態のプリエディットに戻る() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(候補2件の辞書()));
+        let committed = 確定して選び直す(&mut ctx, "ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.next_candidate();
+        ctx.cancel();
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), committed);
+    }
+
+    #[test]
+    fn 取消の直後にもう一度選び直せる() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(候補2件の辞書()));
+        確定して選び直す(&mut ctx, "ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.cancel();
+        assert_eq!(ctx.state(), ConversionState::Input);
+
+        let entered = ctx.process_key('\0', true);
+        assert!(entered);
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+    }
+
+    #[test]
+    fn 確定表示状態のfinalize_stagedで語がコミットされる() {
+        let mut ctx = SekkaContext::new();
+        ctx.process_key('k', false);
+        ctx.process_key('a', false);
+        ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+
+        // Selecting状態ではないのでconfirm()は何もせず、staged中の語をそのまま
+        // フラッシュする（D-15）
+        ctx.finalize_staged();
+        assert_eq!(ctx.poll_output(), Some("か".to_string()));
+    }
+
+    #[test]
+    fn 選び直し中のfinalize_stagedで選択中の候補がコミットされる() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(候補2件の辞書()));
+        確定して選び直す(&mut ctx, "ka");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.next_candidate();
+        let second = ctx.get_preedit().to_string();
+        ctx.finalize_staged();
+        assert_eq!(ctx.poll_output(), Some(second));
     }
 }
