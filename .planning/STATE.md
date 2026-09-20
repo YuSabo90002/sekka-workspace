@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.2"
-current_phase_name: reselection-redesign
-status: ready_for_discussion
-stopped_at: Phase 01.2 context gathered
-last_updated: "2026-09-20T06:09:49.090Z"
+current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
+status: executing
+stopped_at: Completed 01.2-01-PLAN.md
+last_updated: "2026-09-20T07:01:20.832Z"
 last_activity: 2026-09-20
-last_activity_desc: Phase 01.1 完了・Phase 1.2（選び直しの再設計）を挿入
-state_head: 7dbeca93f0380e46fee01b0e9cab224bd763c2d3
+last_activity_desc: Phase 01.2 execution started
+state_head: 8a7412d37da662727bc2c66691aa487284be43d8
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 10
-  completed_plans: 5
-  percent: 14
+  completed_plans: 6
+  percent: 29
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-19)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 1.2 — 選び直しの実現方式を再設計 (INSERTED)
+**Current focus:** Phase 01.2 — 選び直しの実現方式を再設計 (INSERTED)
 
 ## Current Position
 
-Phase: 01.2 (reselection-redesign) — READY TO EXECUTE
-Plan: 0 of TBD
-Status: Ready for discussion — `/gsd-discuss-phase 1.2`
-Last activity: 2026-09-20 — Phase 01.1 完了・Phase 1.2 を挿入
+Phase: 01.2 (選び直しの実現方式を再設計 (INSERTED)) — EXECUTING
+Plan: 2 of 5
+Status: Ready to execute
+Last activity: 2026-09-20 — Phase 01.2 execution started
 
-Progress: [█░░░░░░░░░] 14% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
+Progress: [███░░░░░░░] 29% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
 
 Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち候補まわりの 2 件は
 01.1-05 で修正・実機確認済み。残る G-01.1-2 / G-01.1-4 は D-08 の設計そのものに
@@ -67,6 +67,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 | Phase 01.1 P02 | 15min | 3 tasks | 3 files |
 | Phase 01.1 P03 | 5min | 3 tasks | 6 files |
 | Phase 01.1 P05 | 55min | 2 tasks | 1 files |
+| Phase 01.2 P01 | N/A(2 sessions) | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,10 @@ Recent decisions affecting current work:
 - [Phase 01.1]: [Phase 01.1-03]: 選び直し中の「その他のキー」処理はhandle_selecting_keyの外（process_key_event側）に置き、confirm()してから同じキーをdispatch_inputへ再ディスパッチする単一ロジックにした — RESEARCH.md Open Question 1 / A2の推奨に沿い、handle_selecting_keyはD-09の明示的キー表の判定だけに専念させるため
 - [Phase 01.1]: Split G-01.1-6a (dedup) and G-01.1-6b (okuri-ari key construction) fixes into two atomic commits in the same function, verifying RED independently for each before implementing
 - [Phase 01.1]: Verified C++/ctest leg against this worktree's own .sekka-prefix, overriding ambient PKG_CONFIG_PATH which pointed at the main worktree's process-locked prefix
+- [Phase 01.2]: Ctrl-Jはcommitted_outputを出さずpreeditに第1候補を置くだけにし、実コミットは次のキーのflush_last_commit()が1回だけ行う（D-08改/D-10/D-12）
+- [Phase 01.2]: 旧削除経路の不活性化を生成点（begin_reselect）と呼び出し点（keyEvent）の両方で行い、記号の完全撤去は01.2-05に委譲する2段階アプローチを採用（D-18第1段）
+- [Phase 01.2]: 実機観察でSekkaEngine::reset()は0/33回しか呼ばれないことが判明。D-14/D-15の分岐はreset()ではなくdeactivate()のevent.type()（4100=FocusOut/4106=SwitchInputMethod）一本に置くべきと01.2-02へ申し送り
+- [Phase 01.2]: SC3（フォーカス移動時の文字混入防止）は現時点でNG。原因はG-01.1-4（fcitx5 waylandim-v2の上流バグ）でありD-14未実装の中間状態として想定内。機能縮退案への退避は行わず01.2-02で解消する方針
 
 ### Pending Todos
 
@@ -115,6 +120,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T04:53:14.005Z
-Stopped at: Phase 01.2 context gathered
-Resume file: .planning/phases/01.2-reselection-redesign/01.2-CONTEXT.md
+Last session: 2026-09-20T07:01:20.812Z
+Stopped at: Completed 01.2-01-PLAN.md
+Resume file: None

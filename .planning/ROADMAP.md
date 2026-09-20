@@ -98,12 +98,12 @@ Plans:
 
 **採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
 
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 01.2-01-PLAN.md — 遅延コミットを libsekka から fcitx5-sekka まで1本通し、取り返し経路を両端で切る（tracer: D-08改 / D-10 / D-12 / D-13 / D-18 第1段）＋ 隔離 fcitx5 環境での見え方の目視確認（D-11 のチェックポイント）
+- [x] 01.2-01-PLAN.md — 遅延コミットを libsekka から fcitx5-sekka まで1本通し、取り返し経路を両端で切る（tracer: D-08改 / D-10 / D-12 / D-13 / D-18 第1段）＋ 隔離 fcitx5 環境での見え方の目視確認（D-11 のチェックポイント）
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -189,7 +189,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete (SC2 は部分達成、残りは 1.2 へ移管) | 2026-09-20 |
-| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 0/TBD | Not started | - |
+| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 1/5 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
