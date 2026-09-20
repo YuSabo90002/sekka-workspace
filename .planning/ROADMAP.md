@@ -98,21 +98,27 @@ Plans:
 
 **採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
 
-**Plans**: 4 plans
+**Plans**: 5 plans
 
 Plans:
 **Wave 1**
 
-- [ ] 01.2-01-PLAN.md — 遅延コミットを libsekka から fcitx5-sekka まで1本通し、取り返し経路を撤去する（tracer: D-08改 / D-10 / D-12 / D-13 / D-18）＋ 隔離 fcitx5 環境での見え方の目視確認（D-11 のチェックポイント）
+- [ ] 01.2-01-PLAN.md — 遅延コミットを libsekka から fcitx5-sekka まで1本通し、取り返し経路を両端で切る（tracer: D-08改 / D-10 / D-12 / D-13 / D-18 第1段）＋ 隔離 fcitx5 環境での見え方の目視確認（D-11 のチェックポイント）
 
 **Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 01.2-05-PLAN.md — 不活性になった旧経路を記号ごと撤去する（D-18 最終形。手書きヘッダー → C++ 実装 → Rust エクスポートの順でリンクを壊さずに消す）
+
+**Wave 3** *(blocked on Wave 2 completion)*
 
 - [ ] 01.2-02-PLAN.md — フォーカス移動では何も送らず同一アプリ内の reset ではコミットする（D-14 / D-15）＋ 判定関数の GoogleTest
 - [ ] 01.2-03-PLAN.md — 確定表示状態の不変条件とキー種別ごとの単体・C ABI テスト（VALIDATION.md Wave 0 Gaps 1〜3、Pitfall 1 / 2 の再発防止）
 
-**Wave 3** *(blocked on Wave 2 completion)*
+**Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 01.2-04-PLAN.md — spec.md / data-model.md / contracts を遅延コミットの状態機械に改訂し、01.1-CONTEXT.md と REQUIREMENTS.md を同期する（D-19 / SC5）
+
+*注: プラン番号は作成順、実行順は `wave` / `depends_on` に従う。01.2-05 は 01.2-01 の分割で後から追加されたため番号が最後になっているが、実行は Wave 2 である。*
 
 ### Phase 2: コア変換フロー検証
 
