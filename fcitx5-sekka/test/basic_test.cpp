@@ -14,7 +14,6 @@ int sekka_context_process_key_event(SekkaContextFfi *ctx, uint32_t keysym,
 char *sekka_context_get_preedit(SekkaContextFfi *ctx);
 char *sekka_context_poll_output(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
-int sekka_context_take_pending_delete(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
 int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 void sekka_free_string(char *str);
@@ -42,7 +41,6 @@ TEST(SekkaBasicTest, NullPointerSafety) {
     EXPECT_EQ(sekka_context_process_key_event(nullptr, 0, 0, 0), 0);
     EXPECT_EQ(sekka_context_get_preedit(nullptr), nullptr);
     EXPECT_EQ(sekka_context_poll_output(nullptr), nullptr);
-    EXPECT_EQ(sekka_context_take_pending_delete(nullptr), 0);
     EXPECT_EQ(sekka_context_get_candidate_index(nullptr), -1);
     EXPECT_EQ(sekka_context_take_forward_key(nullptr), 0);
     sekka_free_string(nullptr);
@@ -110,8 +108,6 @@ TEST(SekkaOperationTest, CtrlJStagesFirstCandidateInPreedit) {
 
     EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
     EXPECT_EQ(sekka_context_take_forward_key(ctx), 0);
-    // 選び直しの入口に限らず、プリエディットに置いた時点でも削除要求は出ない
-    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 0);
 
     sekka_context_free(ctx);
 }
@@ -132,10 +128,6 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
 
     int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
     EXPECT_EQ(consumed, 1);
-    // D-18第1段: 選び直しの入口では削除要求が一切発生しない。
-    // 取り出し関数自体は01.2-05がC ABIごと撤去するので、そのときに
-    // このEXPECT_EQが消えるのは退行ではない。
-    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 0);
     EXPECT_GE(sekka_context_get_candidate_count(ctx), 2);
     EXPECT_EQ(sekka_context_get_candidate_index(ctx), 0);
 

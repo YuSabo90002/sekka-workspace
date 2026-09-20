@@ -155,28 +155,6 @@ void SekkaState::checkAndCommit() {
     }
 }
 
-void SekkaState::applyPendingDelete() {
-    if (!ctx_) {
-        return;
-    }
-
-    int n = sekka_context_take_pending_delete(ctx_);
-    if (n <= 0) {
-        return;
-    }
-
-    if (ic_.capabilityFlags().test(CapabilityFlag::SurroundingText)) {
-        ic_.deleteSurroundingText(-n, static_cast<unsigned int>(n));
-    } else {
-        // SurroundingText非対応アプリ向けのベストエフォートフォールバック
-        // (fcitx5-keyman方式を踏襲。RESEARCH.md Pattern 1)
-        for (int i = 0; i < n; ++i) {
-            ic_.forwardKey(Key(FcitxKey_BackSpace), false);
-            ic_.forwardKey(Key(FcitxKey_BackSpace), true);
-        }
-    }
-}
-
 // === SekkaEngine 実装 ===
 
 SekkaEngine::SekkaEngine(Instance *instance)
