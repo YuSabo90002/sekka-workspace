@@ -3,6 +3,7 @@ find_package(GTest REQUIRED)
 add_executable(sekka_test
     main.cpp
     basic_test.cpp
+    focus_policy_test.cpp
 )
 
 target_link_libraries(sekka_test
@@ -10,6 +11,7 @@ target_link_libraries(sekka_test
         GTest::GTest
         GTest::Main
         PkgConfig::SEKKA
+        Fcitx5::Core
 )
 
 target_include_directories(sekka_test
