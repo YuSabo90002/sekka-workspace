@@ -26,6 +26,36 @@ pub enum ConversionState {
     Selecting,
 }
 
+/// 送り仮名のローマ字から、SKK-JISYO.L の okuri-ari キー慣習における
+/// 辞書キーサフィックスを求める
+///
+/// SKK-JISYO.L（およびそれを取り込んだ辞書）は送り仮名あり語を「語幹読み＋
+/// 送り仮名ローマ字の先頭1文字」というキーで格納する（例: かん+j=かんj、
+/// おこな+u=おこなu。.planning/debug/g-01.1-6a-candidate-dedup.md /
+/// g-01.1-6b-kanji-ranking.md で実データを確認済み）。この関数は送り仮名の
+/// ローマ字から、辞書キーに連結すべき先頭1文字を求める。
+/// 先頭が非ASCII文字、または送り仮名が空文字（送りなし）の場合は`None`を
+/// 返す。非ASCII文字を連結すると辞書に実在しないキーを構築してしまうため。
+fn okuri_key_suffix(okuri_romaji: &str) -> Option<char> {
+    let first = okuri_romaji.chars().next()?;
+    if first.is_ascii_alphabetic() {
+        Some(first.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+/// 辞書キーが送りありキー（SKK-JISYO.L の okuri-ari 慣習）かどうかを判定する
+///
+/// 送りありキーは語幹読み＋送り仮名ローマ字の先頭1文字（ASCII英字）で終わる
+/// （例: かんj、おこなu）。送りなし読みキーはすべてかな（非ASCII）で終わる
+/// ため、末尾1文字がASCII英字かどうかで判別できる。
+fn is_okuri_ari_key(key: &str) -> bool {
+    key.chars()
+        .next_back()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+}
+
 /// 直前に確定した内容のキャッシュ（選び直し用）
 ///
 /// Ctrl-Jによる即確定（`convert_and_commit`）または選び直し中の確定（`confirm`）の
@@ -431,7 +461,7 @@ impl SekkaContext {
         };
         let full_kana = format!("{}{}", stem_kana, okuri_kana);
 
-        let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana);
+        let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana, &okuri_romaji);
         list.push(hiragana_candidate(&full_kana));
         list.push(katakana_candidate(&full_kana));
         list.push(alphabet_zenkaku_candidate(&self.romaji_buffer));
@@ -444,14 +474,35 @@ impl SekkaContext {
     /// 語幹の読み（と送り仮名があれば付加して）で辞書検索・あいまい検索を行う
     ///
     /// 全小文字モードでも送りなしで辞書を引く（D-07「小文字の読みで送りなし検索した結果」）。
-    fn lookup_dictionary(&self, stem_kana: &str, okuri_kana: &str) -> Vec<Candidate> {
+    ///
+    /// 送りあり変換（`okuri_romaji`が非空）では、完全一致検索のキーを
+    /// SKK-JISYO.L の okuri-ari 慣習（stem_kana + 送り仮名ローマ字の先頭1文字。
+    /// `okuri_key_suffix`）に合わせて構築し、あいまい検索の対象キーも同じ
+    /// サフィックスを持つものだけに絞る。送りなし変換では送りありキー
+    /// （末尾がASCII英字のキー）をあいまい検索の対象から除外する
+    /// （`is_okuri_ari_key`）。SKK-JISYO.L では かん（送りなし名詞、先頭は缶）
+    /// と かんj（送りあり、感のみ）が別エントリであり、これを区別しないと
+    /// 送り仮名モードで無関係な名詞候補が score=1.0 で第1候補を奪う
+    /// （G-01.1-6b）。
+    fn lookup_dictionary(
+        &self,
+        stem_kana: &str,
+        okuri_kana: &str,
+        okuri_romaji: &str,
+    ) -> Vec<Candidate> {
         let mut all_candidates: Vec<Candidate> = Vec::new();
+
+        let suffix = okuri_key_suffix(okuri_romaji);
+        let exact_key = match suffix {
+            Some(c) => format!("{}{}", stem_kana, c),
+            None => stem_kana.to_string(),
+        };
 
         // 辞書検索（完全一致）
         for dict in &self.dictionaries {
-            if let Ok(entries) = dict.lookup(stem_kana) {
+            if let Ok(entries) = dict.lookup(&exact_key) {
                 if !entries.is_empty() {
-                    let mut candidates = build_candidates(stem_kana, &entries, 1.0);
+                    let mut candidates = build_candidates(&exact_key, &entries, 1.0);
                     // 送り仮名がある場合は表示文字列に付加
                     if !okuri_kana.is_empty() {
                         for c in &mut candidates {
@@ -463,7 +514,8 @@ impl SekkaContext {
             }
         }
 
-        // あいまい検索: 辞書キーを前方一致で取得し、Jaro-Winkler類似度で検索
+        // あいまい検索: 辞書キーを前方一致で取得し、送りあり／送りなしを
+        // フィルタしたうえでJaro-Winkler類似度で検索
         let mut dict_keys: Vec<String> = Vec::new();
         for dict in &self.dictionaries {
             // 語幹読みの先頭1文字をプレフィクスとして使用
@@ -474,7 +526,11 @@ impl SekkaContext {
                 .unwrap_or_default();
             if let Ok(results) = dict.prefix_search(&prefix) {
                 for (key, _) in &results {
-                    if !dict_keys.contains(key) {
+                    let matches_okuri = match suffix {
+                        Some(c) => key.ends_with(c),
+                        None => !is_okuri_ari_key(key),
+                    };
+                    if matches_okuri && key != &exact_key && !dict_keys.contains(key) {
                         dict_keys.push(key.clone());
                     }
                 }
@@ -482,11 +538,11 @@ impl SekkaContext {
         }
 
         let config = FuzzySearchConfig::default();
-        let fuzzy_matches = fuzzy_search(stem_kana, &dict_keys, &config);
+        let fuzzy_matches = fuzzy_search(&exact_key, &dict_keys, &config);
 
         for fm in &fuzzy_matches {
-            // 完全一致はすでに処理済みなのでスキップ
-            if fm.key == stem_kana {
+            // 完全一致はすでに処理済みなのでスキップ（フィルタ済みなので防御的な残置）
+            if fm.key == exact_key {
                 continue;
             }
             for dict in &self.dictionaries {
@@ -790,15 +846,18 @@ mod tests {
         // "kanJi" → KanjiWithOkuriモード
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
-        dict.add_entry("かん", "感");
+        dict.add_entry("かんj", "感");
+        dict.add_entry("かん", "缶");
         ctx.add_dictionary(Arc::new(dict));
 
         確定して選び直す(&mut ctx, "kanJi");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let candidates = ctx.get_candidates();
-        // 辞書候補が送り仮名付きで表示されること
+        // 送りありキー（かんj）由来の候補が送り仮名付きで表示されること
         assert!(candidates.iter().any(|c| c.display == "感じ"));
+        // 無関係な送りなし読みキー（かん）由来の候補は混入しないこと（G-01.1-6b）
+        assert!(!candidates.iter().any(|c| c.display == "缶じ"));
     }
 
     #[test]
@@ -806,7 +865,7 @@ mod tests {
         // "OkonaU" → OkuriMarkerモード
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
-        dict.add_entry("おこな", "行");
+        dict.add_entry("おこなu", "行");
         ctx.add_dictionary(Arc::new(dict));
 
         確定して選び直す(&mut ctx, "OkonaU");
@@ -1155,7 +1214,7 @@ mod tests {
     fn 途中大文字の英字候補は入力どおりの大小文字() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
-        dict.add_entry("かん", "感");
+        dict.add_entry("かんj", "感");
         ctx.add_dictionary(Arc::new(dict));
 
         let committed = 確定して選び直す(&mut ctx, "kanJi");
@@ -1176,7 +1235,7 @@ mod tests {
     fn 送り仮名マーカーの候補構成() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
-        dict.add_entry("おこな", "行");
+        dict.add_entry("おこなu", "行");
         ctx.add_dictionary(Arc::new(dict));
 
         let committed = 確定して選び直す(&mut ctx, "OkonaU");
@@ -1190,6 +1249,150 @@ mod tests {
         assert_eq!(displays[0], "行う");
         let len = displays.len();
         assert_eq!(&displays[len - 2..], ["ＯｋｏｎａＵ", "OkonaU"]);
+    }
+
+    // === 実SKK-JISYO.L構成の回帰テスト（G-01.1-6a / G-01.1-6b） ===
+
+    /// SKK-JISYO.L の実データ構成を再現したモック辞書
+    ///
+    /// 送りあり動詞は活用語尾の子音ごとに別キーを持ち、送りなし読みキーとは
+    /// 別エントリである。実SKK-JISYO.Lを直接確認して構成した
+    /// （.planning/debug/g-01.1-6a-candidate-dedup.md、
+    /// .planning/debug/g-01.1-6b-kanji-ranking.md）。
+    fn 実辞書構成のモック辞書() -> MockDictionary {
+        let mut dict = MockDictionary::new();
+        // 「行う」8キー（活用語尾の子音ごと）。w/u/iのみ「行な」も持つ
+        dict.add_entry("おこなw", "行");
+        dict.add_entry("おこなw", "行な");
+        dict.add_entry("おこなu", "行");
+        dict.add_entry("おこなu", "行な");
+        dict.add_entry("おこなi", "行");
+        dict.add_entry("おこなi", "行な");
+        dict.add_entry("おこなt", "行");
+        dict.add_entry("おこなo", "行");
+        dict.add_entry("おこなh", "行");
+        dict.add_entry("おこなe", "行");
+        dict.add_entry("おこなc", "行");
+        // 「おこない」は送りなし読みキー（別エントリ）
+        dict.add_entry("おこない", "行い");
+        dict.add_entry("おこない", "行ない");
+        // 送りありキー「かんj」（感のみ）と、無関係な送りなし名詞キー「かん」
+        // （先頭は缶。実SKK-JISYO.Lの かん /缶/勘;山勘/間/感/観/.../ を再現し、
+        // 4番目に感を含む点も込みで実データ構成とする）
+        dict.add_entry("かんj", "感");
+        for word in ["缶", "勘", "間", "感", "観"] {
+            dict.add_entry("かん", word);
+        }
+        dict.add_entry("かんじ", "漢字");
+        dict.add_entry("かんじ", "幹事");
+        dict
+    }
+
+    #[test]
+    fn 送りあり変換は送りありキーの候補を第1候補にする() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        assert_eq!(committed, "感じ");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["感じ", "かんじ", "カンジ", "ｋａｎＪｉ", "kanJi"]
+        );
+    }
+
+    #[test]
+    fn 送りあり変換に送りなし読みキーの候補が混入しない() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        確定して選び直す(&mut ctx, "kanJi");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        for forbidden in ["缶じ", "勘じ", "間じ", "観じ", "漢字じ", "幹事じ"] {
+            assert!(
+                !displays.contains(&forbidden),
+                "{} が混入している: {:?}",
+                forbidden,
+                displays
+            );
+        }
+    }
+
+    #[test]
+    fn 送りなし変換に送りありキーの候補が混入しない() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        確定して選び直す(&mut ctx, "Okonau");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(!displays.contains(&"行"));
+        assert!(!displays.contains(&"行な"));
+        assert!(displays.contains(&"行い"));
+    }
+
+    #[test]
+    fn 実辞書構成でも候補表記が重複しない() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        assert_eq!(committed, "行う");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec![
+                "行う",
+                "行なう",
+                "おこなう",
+                "オコナウ",
+                "ＯｋｏｎａＵ",
+                "OkonaU"
+            ]
+        );
+    }
+
+    #[test]
+    fn 実辞書構成でも必須フォールバック4件が先頭10件に入る() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        確定して選び直す(&mut ctx, "OkonaU");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .take(10)
+            .map(|c| c.display.as_str())
+            .collect();
+        for fallback in ["おこなう", "オコナウ", "ＯｋｏｎａＵ", "OkonaU"] {
+            assert!(
+                displays.contains(&fallback),
+                "{} が先頭10件に見つからない: {:?}",
+                fallback,
+                displays
+            );
+        }
     }
 
     #[test]
