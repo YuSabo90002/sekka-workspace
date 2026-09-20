@@ -122,9 +122,6 @@ pub struct SekkaContext {
     committed_output: Option<String>,
     /// 直前に確定した内容のキャッシュ（選び直し用。D-06により他キー入力・リセットで無効化）
     last_commit: Option<LastCommit>,
-    /// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）。
-    /// `take_pending_delete`で取り出すと0に戻る
-    pending_delete: usize,
 }
 
 impl Default for SekkaContext {
@@ -145,7 +142,6 @@ impl SekkaContext {
             dictionaries: Vec::new(),
             committed_output: None,
             last_commit: None,
-            pending_delete: 0,
         }
     }
 
@@ -276,14 +272,6 @@ impl SekkaContext {
         }
     }
 
-    /// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）を取り出す
-    ///
-    /// 取り出すと内部値は0に戻る。選び直しに入ったキーイベントでだけ非0を返す。
-    /// 呼び出し側（fcitx5-sekka）はこの文字数だけ確定済みテキストをアプリから削除する。
-    pub fn take_pending_delete(&mut self) -> usize {
-        std::mem::take(&mut self.pending_delete)
-    }
-
     /// 入力コンテキストを初期状態にリセットする
     pub fn reset(&mut self) {
         self.romaji_buffer.clear();
@@ -294,7 +282,6 @@ impl SekkaContext {
         self.committed_output = None;
         // D-06: フォーカス移動・入力メソッド切替・リセットで直前確定を無効化する
         self.last_commit = None;
-        self.pending_delete = 0;
     }
 
     /// 現在の変換状態を返す

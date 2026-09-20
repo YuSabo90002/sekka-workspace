@@ -334,8 +334,6 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
 
         // このイベントの転送フラグを初期化する（前のイベントの値を持ち越さない）
         ctx.forward_key = false;
-        // 前のキーイベントの削除要求が次のイベントに漏れないようにする
-        let _ = ctx.ctx.take_pending_delete();
 
         // 修飾キー単独の押下は未消費とし、状態・バッファ・直前確定を変えない
         // （Shiftを押しながら大文字を打つ、Ctrlを押してからJを押す、等のため）
@@ -711,26 +709,6 @@ pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextF
     }));
 }
 
-/// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）を取り出す
-///
-/// 取り出すと内部値は0に戻る。選び直しに入ったキーイベントでだけ非0を返す。
-/// 呼び出し側（fcitx5-sekka）はこの文字数だけ確定済みテキストをアプリから削除する。
-/// NULLポインタやパニック時は0を返す（削除しない側に倒す）。
-///
-/// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
-#[no_mangle]
-pub unsafe extern "C" fn sekka_context_take_pending_delete(ctx: *mut SekkaContextFfi) -> c_int {
-    if ctx.is_null() {
-        return 0;
-    }
-    catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let ctx = unsafe { &mut *ctx };
-        c_int::try_from(ctx.ctx.take_pending_delete()).unwrap_or(0)
-    }))
-    .unwrap_or(0)
-}
-
 /// 選択中の候補インデックスを取得する
 ///
 /// 選択なし・NULLポインタ・パニック時は-1を返す。
@@ -829,7 +807,6 @@ mod tests {
             assert!(sekka_context_get_preedit(ptr::null_mut()).is_null());
             assert_eq!(sekka_context_get_preedit_cursor_pos(ptr::null_mut()), 0);
             assert!(sekka_context_poll_output(ptr::null_mut()).is_null());
-            assert_eq!(sekka_context_take_pending_delete(ptr::null_mut()), 0);
             assert_eq!(sekka_context_get_candidate_index(ptr::null_mut()), -1);
             assert_eq!(sekka_context_take_forward_key(ptr::null_mut()), 0);
         }
@@ -1338,10 +1315,9 @@ mod tests {
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
-            // 確定表示状態の再Ctrl-Jで選び直しに入る。削除要求は一切発生しない（D-18第1段）
+            // 確定表示状態の再Ctrl-Jで選び直しに入る
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(sekka_context_take_pending_delete(ctx), 0);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
