@@ -9,6 +9,18 @@ libsekkaが公開するC ABI関数の一覧。fcitx5-sekka（C++）側は
 このインターフェースのみを通じてlibsekkaと通信する。
 すべての関数は`sekka_`プレフィックスを持つ。
 
+**既知の乖離（01.2-04で発見、未修正）:** `libsekka/cbindgen.toml`の
+`[fn] prefix = "sekka_"`設定が誤っており、`cbindgen`が自動生成する
+`sekka.h`（`.sekka-prefix/include/sekka/sekka.h`）の全関数宣言の
+戻り値型の直前に、識別子として不正な`sekka_`という字句がそのまま
+挿入される（例: `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void);`）。
+生成ヘッダは現状Cとしてコンパイルできない。`fcitx5-sekka/src/sekka.h`が
+手書きで正しい宣言を独自に持つため、これまで誰も踏んでいない。
+cbindgen設定の修正は本プランの`files_modified`の外であり対応していない
+（`.planning/WINDOWS.md` id 1に記録済み）。本文書のC宣言はcbindgenの
+出力ではなく、実装（`libsekka/src/capi.rs`の`#[no_mangle] extern "C"`
+関数）と`fcitx5-sekka/src/sekka.h`の手書き宣言を正として書かれている。
+
 ## コンテキスト管理
 
 ```c
