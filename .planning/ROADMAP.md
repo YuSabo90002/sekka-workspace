@@ -46,7 +46,7 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
   4. プリエディットにローマ字がある状態でCtrl-J以外の非文字キー（Enter/Space/記号/Esc等）を押すと、ローマ字のまま確定しキーもアプリに渡る
   5. spec.md（FR-003、受け入れシナリオ、エッジケース）が新しい操作モデルに合わせて更新され、cargo test / ctest がパスする
 
-**Plans**: 4/4 plans executed
+**Plans**: 4/6 plans executed（UAT で見つかった gap を閉じる 2 プランを追加）
 
 Plans:
 **Wave 1**
@@ -61,6 +61,13 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [x] 01.1-03-PLAN.md — 選び直しの残りのキーとその他のキー（D-09）、入力中の非文字キーでローマ字確定＋キー転送（D-03）、修飾キー・BackSpace
+
+**Gap closure（実機 UAT 2026-09-20 の指摘。`/gsd-execute-phase 01.1 --gaps-only`）**
+
+- [ ] 01.1-05-PLAN.md — 送りあり辞書引きキーを SKK okuri-ari 慣習に合わせ、辞書候補の表示を重複除去する（G-01.1-6a / G-01.1-6b）
+- [ ] 01.1-06-PLAN.md — BackSpace フォールバックを1回呼びに戻し、回帰ガードと実機手動検証手順を固定する（G-01.1-2、閉じるには実 Wayland の手動確認が必要）
+
+> G-01.1-4（選び直し中のフォーカス移動で候補がフォーカス先ウィンドウへ着弾）は未計画。原因の半分が fcitx5 上流の seat 共有アーキテクチャにあり、Sekka 側の対処は D-08（確定を focus-out まで遅延させる設計）の変更を伴うため、ユーザーの判断待ち。
 
 ### Phase 2: コア変換フロー検証
 
@@ -130,7 +137,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
-| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/4 | In Progress|  |
+| 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 4/6 | In Progress (gap closure) |  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
