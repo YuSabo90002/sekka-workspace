@@ -8,6 +8,7 @@ use crate::candidate::{
     katakana_candidate, sort_candidates, Candidate, CandidateKind,
 };
 use crate::conversion::{analyze_input, split_okuri};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::dictionary::Dictionary;
@@ -54,6 +55,36 @@ fn is_okuri_ari_key(key: &str) -> bool {
     key.chars()
         .next_back()
         .is_some_and(|c| c.is_ascii_alphabetic())
+}
+
+/// 辞書由来の候補を表示文字列でマージする（display をキーに重複除去）
+///
+/// 最初に現れた候補（＝完全一致経路の score 1.0 の候補）を残し、頻度・スコア
+/// だけ最大値を取り込む。辞書が送りあり動詞を活用子音ごとに複数キーで持つこと
+/// （G-01.1-6a）、マスター辞書とユーザー辞書に同じ語があることのどちらでも
+/// 同一表記が複数回生成されるため、マージの時点で畳む。
+///
+/// 重複除去の範囲はここ（辞書由来の候補）だけに限る。`build_candidate_list`が
+/// 足すひらがな・カタカナ・全角英字・半角英字の4フォールバック候補は対象外
+/// （spec.md:228-229 が4件以上を要求し、D-09 の Ctrl-U/I/K/L/E 直接切替が
+/// それぞれの kind の先頭候補を指せなくなるため）。
+fn merge_candidate(
+    all: &mut Vec<Candidate>,
+    seen: &mut HashMap<String, usize>,
+    candidate: Candidate,
+) {
+    if let Some(&index) = seen.get(&candidate.display) {
+        let existing = &mut all[index];
+        if candidate.frequency > existing.frequency {
+            existing.frequency = candidate.frequency;
+        }
+        if candidate.score > existing.score {
+            existing.score = candidate.score;
+        }
+    } else {
+        seen.insert(candidate.display.clone(), all.len());
+        all.push(candidate);
+    }
 }
 
 /// 直前に確定した内容のキャッシュ（選び直し用）
@@ -484,6 +515,10 @@ impl SekkaContext {
     /// と かんj（送りあり、感のみ）が別エントリであり、これを区別しないと
     /// 送り仮名モードで無関係な名詞候補が score=1.0 で第1候補を奪う
     /// （G-01.1-6b）。
+    ///
+    /// 辞書由来の候補は`merge_candidate`で表示文字列ごとに重複除去する。
+    /// 送りあり動詞が活用子音ごとに複数キーを持つこと、複数辞書に同じ語が
+    /// あることのどちらでも同一表記が複数回生成されるため（G-01.1-6a）。
     fn lookup_dictionary(
         &self,
         stem_kana: &str,
@@ -491,6 +526,7 @@ impl SekkaContext {
         okuri_romaji: &str,
     ) -> Vec<Candidate> {
         let mut all_candidates: Vec<Candidate> = Vec::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
 
         let suffix = okuri_key_suffix(okuri_romaji);
         let exact_key = match suffix {
@@ -509,7 +545,9 @@ impl SekkaContext {
                             c.display = format!("{}{}", c.display, okuri_kana);
                         }
                     }
-                    all_candidates.extend(candidates);
+                    for c in candidates {
+                        merge_candidate(&mut all_candidates, &mut seen, c);
+                    }
                 }
             }
         }
@@ -554,7 +592,9 @@ impl SekkaContext {
                                 c.display = format!("{}{}", c.display, okuri_kana);
                             }
                         }
-                        all_candidates.extend(candidates);
+                        for c in candidates {
+                            merge_candidate(&mut all_candidates, &mut seen, c);
+                        }
                     }
                 }
             }
@@ -1370,6 +1410,58 @@ mod tests {
                 "OkonaU"
             ]
         );
+    }
+
+    #[test]
+    fn 複数辞書に同じ表記があっても候補は1件になる() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        // マスター辞書に加え、同じ表記「行」を持つユーザー辞書相当のもう1つの辞書
+        let mut dict2 = MockDictionary::new();
+        dict2.add_entry("おこなu", "行");
+        ctx.add_dictionary(Arc::new(dict2));
+
+        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        assert_eq!(committed, "行う");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec![
+                "行う",
+                "行なう",
+                "おこなう",
+                "オコナウ",
+                "ＯｋｏｎａＵ",
+                "OkonaU"
+            ]
+        );
+    }
+
+    #[test]
+    fn 重複除去では頻度とスコアの高い方の値が残る() {
+        let mut ctx = SekkaContext::new();
+        let mut dict1 = MockDictionary::new();
+        dict1.add_entry("かんj", "感");
+        ctx.add_dictionary(Arc::new(dict1));
+        let mut dict2 = MockDictionary::new();
+        dict2.add_entry_with_frequency("かんj", "感", 7);
+        ctx.add_dictionary(Arc::new(dict2));
+
+        確定して選び直す(&mut ctx, "kanJi");
+
+        let matches: Vec<&Candidate> = ctx
+            .get_candidates()
+            .iter()
+            .filter(|c| c.display == "感じ")
+            .collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].frequency, 7);
+        assert_eq!(matches[0].score, 1.0);
     }
 
     #[test]
