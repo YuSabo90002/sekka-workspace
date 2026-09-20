@@ -87,16 +87,17 @@ fn merge_candidate(
     }
 }
 
-/// 直前に確定した内容のキャッシュ（選び直し用）
+/// 確定表示状態でプリエディットに置かれている、未送信の確定候補（D-08改）
 ///
-/// Ctrl-Jによる即確定（`convert_and_commit`）または選び直し中の確定（`confirm`）の
-/// たびに更新される。他のキー入力・リセットで無効化される（D-06）。
+/// Ctrl-Jによるステージング（`convert_and_stage`）または選び直し中の確定
+/// （`confirm`）のたびに更新される。まだアプリへは送られておらず、
+/// `flush_last_commit`が呼ばれて初めて`committed_output`へ出る（D-10/D-12）。
 struct LastCommit {
-    /// 確定した文字列
+    /// 確定表示状態でプリエディットに置かれている文字列
     text: String,
-    /// 確定時点の候補リスト（選び直しで復元する）
+    /// ステージング時点の候補リスト（選び直しで復元する）
     candidates: Vec<Candidate>,
-    /// 確定時に選ばれていたインデックス
+    /// ステージング時に選ばれていたインデックス
     index: usize,
 }
 
@@ -152,12 +153,13 @@ impl SekkaContext {
     ///
     /// `is_ctrl_j`がtrueの場合:
     /// - Selecting状態なら次の候補へ進む（本家の「次の候補」キー）
-    /// - Input状態でローマ字バッファが非空なら、変換して第1候補を即座に確定する（D-04）
-    /// - Input状態でローマ字バッファが空、かつ直前確定があれば選び直しモードに入る（D-06）
+    /// - Input状態でローマ字バッファが非空なら、変換して第1候補をプリエディットに
+    ///   置く（D-08改。まだアプリへは送らない）
+    /// - Input状態でローマ字バッファが空、かつ確定表示中の候補があれば選び直しモードに入る（D-06）
     /// - それ以外は消費しない
     ///
-    /// `is_ctrl_j`がfalseの場合はInput状態でのみ文字をローマ字バッファに追加し、
-    /// 直前確定を無効化する（D-06: 他のキー入力で無効化）。
+    /// `is_ctrl_j`がfalseの場合はInput状態でのみ文字をローマ字バッファに追加する。
+    /// このとき未送信の確定表示候補があればここでコミットされる（D-12）。
     ///
     /// # 戻り値
     /// 入力を消費した場合はtrue、処理しなかった場合はfalse
@@ -169,7 +171,7 @@ impl SekkaContext {
                     true
                 }
                 ConversionState::Input if !self.romaji_buffer.is_empty() => {
-                    self.convert_and_commit()
+                    self.convert_and_stage()
                 }
                 ConversionState::Input if self.last_commit.is_some() => self.begin_reselect(),
                 _ => false,
@@ -181,12 +183,14 @@ impl SekkaContext {
             return false;
         }
 
+        // 未送信の確定表示候補があればここでコミットされる（D-12）。
+        // ローマ字バッファへのpushより前に行うこと — 逆順にするとflushの
+        // preedit.clear()が新しいローマ字を消してしまう。
+        self.flush_last_commit();
         // ローマ字バッファに追加
         self.romaji_buffer.push(ch);
         // プリエディットをローマ字バッファの内容で更新
         self.preedit = self.romaji_buffer.clone();
-        // 他のキー入力で直前確定は無効になる（D-06）
-        self.last_commit = None;
         true
     }
 
@@ -194,14 +198,19 @@ impl SekkaContext {
     ///
     /// Input状態でローマ字バッファが非空なら、その内容をそのまま確定出力し、
     /// バッファとプリエディットをクリアする。バッファが空なら何もしない。
-    /// いずれの場合も直前確定は無効になる（D-06: Ctrl-J以外のキーでの無効化）。
+    /// いずれの場合も未送信の確定表示候補があればここでコミットされる（D-12）。
     ///
     /// # 戻り値
-    /// 確定した場合はtrue、バッファが空で何もしなかった場合はfalse
+    /// 確定した場合、またはフラッシュだけが起きた場合はtrue、
+    /// バッファが空で確定表示候補もなく何もしなかった場合はfalse
     pub fn commit_raw_romaji(&mut self) -> bool {
-        self.last_commit = None;
+        // RESEARCH.md Pitfall 1: 確定表示状態でバッファが空のまま非文字キーを
+        // 受けたとき、フラッシュで出力が生まれているのにfalseを返すと
+        // capi.rsがconsumed=0を返し、コミットが次のイベントで上書きされて
+        // 静かに消える。早期リターンは必ずこの戻り値を使うこと。
+        let flushed = self.flush_last_commit();
         if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
-            return false;
+            return flushed;
         }
         let text = std::mem::take(&mut self.romaji_buffer);
         self.committed_output = Some(text);
@@ -212,15 +221,17 @@ impl SekkaContext {
     /// プリエディットのローマ字バッファ末尾を1文字削除する（BackSpace）
     ///
     /// Input状態でバッファが非空なら末尾の1文字を削除し、プリエディットを
-    /// バッファの内容に更新する。バッファが空なら何もしない（そのキーは
-    /// アプリへ渡る）。いずれの場合も直前確定は無効になる（D-06）。
+    /// バッファの内容に更新する（D-13の「バッファに文字があるときのBackSpace」）。
+    /// バッファが空なら、未送信の確定表示候補があればここでコミットされる
+    /// （D-12/D-13。呼び出し側のcapi.rsがそのままBackSpaceをアプリへ転送する）。
     ///
     /// # 戻り値
-    /// 削除した場合はtrue、バッファが空で何もしなかった場合はfalse
+    /// バッファを編集した場合、またはフラッシュだけが起きた場合はtrue、
+    /// バッファが空で確定表示候補もなく何もしなかった場合はfalse
     pub fn backspace(&mut self) -> bool {
-        self.last_commit = None;
+        let flushed = self.flush_last_commit();
         if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
-            return false;
+            return flushed;
         }
         self.romaji_buffer.pop();
         self.preedit = self.romaji_buffer.clone();
@@ -248,6 +259,21 @@ impl SekkaContext {
     /// 出力がない場合はNoneを返す。
     pub fn poll_output(&mut self) -> Option<String> {
         self.committed_output.take()
+    }
+
+    /// 未送信の確定表示候補を初めてアプリへ送る唯一の出口（D-10/D-12）
+    ///
+    /// `last_commit`がSomeなら、その文字列を`committed_output`へ出し、
+    /// プリエディットをクリアして`true`を返す。呼び出し側はこの戻り値で
+    /// キー転送の要否を判断する。`last_commit`がNoneなら何もせず`false`を返す。
+    pub fn flush_last_commit(&mut self) -> bool {
+        if let Some(last) = self.last_commit.take() {
+            self.committed_output = Some(last.text);
+            self.preedit.clear();
+            true
+        } else {
+            false
+        }
     }
 
     /// 選び直しに入った直後にアプリから削除すべき文字数（Unicode文字数）を取り出す
@@ -317,10 +343,10 @@ impl SekkaContext {
         self.update_preedit_from_candidate();
     }
 
-    /// 選び直し中の候補を確定する（Enter）
+    /// 選び直し中の候補を確定表示状態へ移す（Enter、D-08改）
     ///
-    /// 確定した文字列と候補一式を`last_commit`に更新するので、確定直後の再Ctrl-Jで
-    /// この選択から選び直せる（D-06）。
+    /// まだアプリへは送らない。確定した文字列と候補一式を`last_commit`に
+    /// 更新するので、確定表示状態からの再Ctrl-Jでこの選択から選び直せる（D-06）。
     pub fn confirm(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
@@ -341,7 +367,7 @@ impl SekkaContext {
             String::new()
         };
 
-        self.committed_output = Some(output.clone());
+        self.preedit = output.clone();
         self.last_commit = Some(LastCommit {
             text: output,
             candidates: std::mem::take(&mut self.candidates),
@@ -349,30 +375,38 @@ impl SekkaContext {
         });
 
         self.romaji_buffer.clear();
-        self.preedit.clear();
         self.state = ConversionState::Input;
         self.candidates.clear();
         self.candidate_index = -1;
     }
 
-    /// 選び直しを取り消し、元の確定語をもう一度確定出力する（Esc、D-08）
+    /// 選び直しを取り消し、元の第1候補をプリエディットに戻す（Esc、D-19で意味変更）
     ///
-    /// 選び直しに入った時点でアプリから確定語を削除済みなので、取消時は
-    /// `last_commit`の元の文字列を再コミットする。`last_commit`自体は
-    /// 変更しないので、取消直後の再Ctrl-Jでもう一度選び直せる。
+    /// 遅延コミットではまだ一度もアプリへ送っていないので、`last_commit`の
+    /// 元の文字列をプリエディットへ戻すだけでよい（再コミットは不要）。
+    /// `last_commit`自体は変更しないので、取消直後の再Ctrl-Jでもう一度選び直せる。
     pub fn cancel(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
         }
 
         if let Some(last) = &self.last_commit {
-            self.committed_output = Some(last.text.clone());
+            self.preedit = last.text.clone();
         }
 
-        self.preedit.clear();
         self.state = ConversionState::Input;
         self.candidates.clear();
         self.candidate_index = -1;
+    }
+
+    /// いま画面に出ているものを今すぐコミットする（D-15）
+    ///
+    /// Selecting状態なら選択中の候補を確定表示状態へ移してからフラッシュし、
+    /// 確定表示状態ならそのままフラッシュする。フォーカス・入力メソッド切替・
+    /// 明示的リセットで「いま出ているものを確定する」ためにC++側が使う。
+    pub fn finalize_staged(&mut self) {
+        self.confirm();
+        self.flush_last_commit();
     }
 
     /// 選び直し中に、指定した種類のうち先頭の候補へ直接移る（D-09）
@@ -416,13 +450,14 @@ impl SekkaContext {
         self.select_first_of(&[CandidateKind::AlphabetZenkaku])
     }
 
-    /// 変換して第1候補を即座に確定する（Ctrl-J、ローマ字バッファが非空のとき、D-04）
+    /// 変換して第1候補をプリエディットに置く（Ctrl-J、ローマ字バッファが非空のとき、D-08改）
     ///
     /// ローマ字バッファの内容を解析し、変換モードに応じた処理を行い候補リストを
-    /// 構築したあと、第1候補をそのまま確定出力する。候補ウィンドウは出さない。
-    /// 確定した文字列と候補一式は`last_commit`にキャッシュし、確定直後の再Ctrl-Jで
-    /// 選び直せるようにする（D-06）。
-    fn convert_and_commit(&mut self) -> bool {
+    /// 構築したあと、第1候補をプリエディットに置く。コミットは次のキーまで
+    /// 遅らせる（D-08改）。候補ウィンドウは出さない。第1候補と候補一式は
+    /// `last_commit`にキャッシュし、確定表示状態からの再Ctrl-Jで選び直せる
+    /// ようにする（D-06）。
+    fn convert_and_stage(&mut self) -> bool {
         if self.romaji_buffer.is_empty() {
             return false;
         }
@@ -439,9 +474,10 @@ impl SekkaContext {
             // ローマ字バッファの内容をそのまま確定し、選び直しはできない
             self.committed_output = Some(self.romaji_buffer.clone());
             self.last_commit = None;
+            self.preedit.clear();
         } else {
             let text = self.candidates[0].display.clone();
-            self.committed_output = Some(text.clone());
+            self.preedit = text.clone();
             self.last_commit = Some(LastCommit {
                 text,
                 candidates: std::mem::take(&mut self.candidates),
@@ -450,7 +486,6 @@ impl SekkaContext {
         }
 
         self.romaji_buffer.clear();
-        self.preedit.clear();
         self.candidates.clear();
         self.candidate_index = -1;
         self.state = ConversionState::Input;
@@ -458,12 +493,12 @@ impl SekkaContext {
         true
     }
 
-    /// 直前の確定を取り消し、選び直しモードに入る（Ctrl-J、バッファ空・直前確定あり、D-06）
+    /// 確定表示状態から選び直しモードに入る（Ctrl-J、バッファ空・確定表示候補あり、D-06）
     ///
-    /// 直前確定時の候補一式を復元してSelecting状態に遷移し、確定時に選ばれていた
+    /// 確定表示状態の候補一式を復元してSelecting状態に遷移し、選ばれていた
     /// インデックスをそのまま選択状態にする（本家sekka-rK-transと同じく、選び直しに
-    /// 入った時点で自動的に次候補へは進めない）。アプリから削除すべき文字数を
-    /// `pending_delete`に記録する（D-08）。
+    /// 入った時点で自動的に次候補へは進めない）。遅延コミットでは語をまだ
+    /// アプリへ送っていないため、削除要求は一切生成しない（D-18第1段）。
     fn begin_reselect(&mut self) -> bool {
         let Some(last) = self.last_commit.as_ref() else {
             return false;
@@ -471,7 +506,6 @@ impl SekkaContext {
 
         self.candidates = last.candidates.clone();
         self.candidate_index = last.index as i32;
-        self.pending_delete = last.text.chars().count();
         self.state = ConversionState::Selecting;
         self.update_preedit_from_candidate();
 
@@ -703,16 +737,23 @@ mod tests {
         }
     }
 
-    /// ローマ字入力→Ctrl-J（即確定）→poll_output→Ctrl-J（選び直し）を行い、
-    /// 確定した文字列を返す。呼び出し側で戻り値・状態をさらにassertできる。
+    /// ローマ字入力→Ctrl-J（プリエディットに配置）→Ctrl-J（選び直し）を行い、
+    /// プリエディットに置かれた第1候補の文字列を返す。呼び出し側で戻り値・
+    /// 状態をさらにassertできる（D-08改: Ctrl-Jはコミットせずプリエディットに
+    /// 置くだけなので、poll_outputはNoneのままであることを前提として確認する）。
     fn 確定して選び直す(ctx: &mut SekkaContext, input: &str) -> String {
         for ch in input.chars() {
             ctx.process_key(ch, false);
         }
-        ctx.process_key('\0', true);
-        let committed = ctx.poll_output().expect("即確定で出力があるはず");
+        let staged = ctx.process_key('\0', true);
+        assert!(staged, "Ctrl-Jで第1候補がプリエディットに置かれるはず");
+        assert!(
+            ctx.poll_output().is_none(),
+            "遅延コミットではCtrl-J直後にpoll_outputはNoneのはず"
+        );
+        let committed = ctx.get_preedit().to_string();
         let entered = ctx.process_key('\0', true);
-        assert!(entered, "確定直後のCtrl-Jは選び直しに入るはず");
+        assert!(entered, "確定表示状態の再Ctrl-Jは選び直しに入るはず");
         committed
     }
 
@@ -728,22 +769,24 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jで第1候補が即確定されInputのまま() {
+    fn ctrl_jで第1候補がプリエディットに置かれコミットされない() {
         let mut ctx = SekkaContext::new();
         // ローマ字入力
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // Ctrl-Jで第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
+        // Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
+        // committed_outputも出さない、D-08改）
         let consumed = ctx.process_key('\0', true);
         assert!(consumed);
         assert_eq!(ctx.state(), ConversionState::Input);
         assert!(ctx.get_candidates().is_empty());
-        assert_eq!(ctx.get_preedit(), "");
+        assert_eq!(ctx.get_candidate_index(), -1);
+        assert_eq!(ctx.get_preedit(), "か");
 
         let output = ctx.poll_output();
-        assert_eq!(output, Some("か".to_string()));
+        assert!(output.is_none());
     }
 
     #[test]
@@ -764,33 +807,30 @@ mod tests {
 
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
-        // 取消時はプリエディットではなく、元の確定語をもう一度確定出力する（D-08）
-        assert_eq!(ctx.get_preedit(), "");
-        assert_eq!(ctx.poll_output(), Some(committed));
+        // 取消時はコミットせず、元の第1候補をプリエディットに戻すだけ（D-08改）
+        assert_eq!(ctx.get_preedit(), committed);
+        assert!(ctx.poll_output().is_none());
     }
 
     #[test]
     fn 状態遷移の完全サイクル() {
-        // Input →（即確定）→ Input → 選び直し（Selecting）→ 確定 → Input
+        // Input →（プリエディットに配置）→ Input → 選び直し（Selecting）→ 確定 → Input
         let mut ctx = SekkaContext::new();
         assert_eq!(ctx.state(), ConversionState::Input);
 
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert_eq!(ctx.state(), ConversionState::Input);
-
-        let first_output = ctx.poll_output();
-        assert_eq!(first_output, Some("あ".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "あ");
 
         ctx.process_key('\0', true);
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.confirm();
         assert_eq!(ctx.state(), ConversionState::Input);
-
-        let output = ctx.poll_output();
-        assert!(output.is_some());
-        assert_eq!(output.unwrap(), "あ");
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "あ");
     }
 
     // === ローマ字バッファとプリエディットのテスト ===
@@ -842,7 +882,7 @@ mod tests {
     // === ひらがなのみモード変換テスト ===
 
     #[test]
-    fn 全小文字入力はひらがなが第1候補として確定される() {
+    fn 全小文字入力はひらがなが第1候補としてプリエディットに置かれる() {
         let mut ctx = SekkaContext::new();
         for ch in "kanji".chars() {
             ctx.process_key(ch, false);
@@ -851,8 +891,8 @@ mod tests {
         assert!(consumed);
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        let output = ctx.poll_output();
-        assert_eq!(output, Some("かんじ".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "かんじ");
     }
 
     // === 大文字パターン変換テスト ===
@@ -984,7 +1024,7 @@ mod tests {
     // === 確定と出力テスト ===
 
     #[test]
-    fn 確定で出力テキストが生成される() {
+    fn 確定ではコミットせずプリエディットに候補が置かれる() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry_with_frequency("かんじ", "漢字", 10);
@@ -993,25 +1033,23 @@ mod tests {
         確定して選び直す(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 選び直し中の候補を確定する
+        // 選び直し中の候補を確定表示状態へ移す（D-08改。まだアプリへは送らない）
         ctx.confirm();
 
-        let output = ctx.poll_output();
-        assert!(output.is_some());
-        // poll_outputは一度取り出すとNoneになる
         assert!(ctx.poll_output().is_none());
+        assert!(!ctx.get_preedit().is_empty());
     }
 
     #[test]
-    fn ひらがなのみモードで確定できる() {
+    fn ひらがなのみモードでプリエディットに置かれる() {
         let mut ctx = SekkaContext::new();
         for ch in "kanji".chars() {
             ctx.process_key(ch, false);
         }
         ctx.process_key('\0', true);
 
-        let output = ctx.poll_output();
-        assert_eq!(output, Some("かんじ".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "かんじ");
     }
 
     // === Selecting状態での入力拒否テスト ===
@@ -1033,17 +1071,22 @@ mod tests {
     fn 確定後に再度入力と変換ができる() {
         let mut ctx = SekkaContext::new();
 
-        // 第1サイクル
+        // 第1サイクル: プリエディットに置かれるだけでコミットされない
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "あ");
+
+        // 次の文字入力でフラッシュされ、新しいローマ字入力が始まる（D-12）
+        ctx.process_key('i', false);
         let out1 = ctx.poll_output();
         assert_eq!(out1, Some("あ".to_string()));
+        assert_eq!(ctx.get_preedit(), "i");
 
         // 第2サイクル
-        ctx.process_key('i', false);
         ctx.process_key('\0', true);
-        let out2 = ctx.poll_output();
-        assert_eq!(out2, Some("い".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "い");
     }
 
     #[test]
@@ -1055,12 +1098,15 @@ mod tests {
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // 取消後に新しく入力すると直前確定が無効化され、通常どおり変換できる
+        // 取消後に新しく入力すると、取消でプリエディットに戻っていた語がフラッシュされ
+        // （D-12）、通常どおり新しい変換ができる
         ctx.process_key('i', false);
+        assert!(ctx.poll_output().is_some());
+
         let consumed = ctx.process_key('\0', true);
         assert!(consumed);
-        let output = ctx.poll_output();
-        assert_eq!(output, Some("い".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "い");
     }
 
     // === プリエディット更新テスト ===
@@ -1097,20 +1143,19 @@ mod tests {
         ctx.process_key('a', false);
         let consumed = ctx.process_key('\0', true);
         assert!(consumed);
-        let committed = ctx.poll_output();
-        assert_eq!(committed, Some("か".to_string()));
+        assert!(ctx.poll_output().is_none());
 
         let entered = ctx.process_key('\0', true);
         assert!(entered);
         assert_eq!(ctx.state(), ConversionState::Selecting);
         assert_eq!(ctx.get_candidate_index(), 0);
         assert_eq!(ctx.get_preedit(), "か");
-        assert_eq!(ctx.take_pending_delete(), 1);
-        assert_eq!(ctx.take_pending_delete(), 0);
+        // 選び直しの入口ではコミットが一切発生しない（D-18第1段）
+        assert!(ctx.poll_output().is_none());
     }
 
     #[test]
-    fn 選び直しの削除数は文字数で数える() {
+    fn 選び直しに入っても複数文字の確定語はコミットされない() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
@@ -1120,14 +1165,14 @@ mod tests {
             ctx.process_key(ch, false);
         }
         ctx.process_key('\0', true);
-        let committed = ctx.poll_output();
-        assert_eq!(committed, Some("漢字".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "漢字");
 
         let entered = ctx.process_key('\0', true);
         assert!(entered);
         assert_eq!(ctx.state(), ConversionState::Selecting);
-        // "漢字" はUnicode文字数で2文字（バイト数の6ではない）
-        assert_eq!(ctx.take_pending_delete(), 2);
+        // "漢字"のような複数文字の確定語でも、選び直しの入口でコミットは発生しない
+        assert!(ctx.poll_output().is_none());
     }
 
     #[test]
@@ -1144,7 +1189,7 @@ mod tests {
     }
 
     #[test]
-    fn 取消で元の確定語が再コミットされる() {
+    fn 取消で元の確定語のプリエディットに戻る() {
         let mut ctx = SekkaContext::new();
         let committed = 確定して選び直す(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
@@ -1153,7 +1198,8 @@ mod tests {
         ctx.next_candidate();
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
-        assert_eq!(ctx.poll_output(), Some(committed));
+        assert_eq!(ctx.get_preedit(), committed);
+        assert!(ctx.poll_output().is_none());
 
         // 取消直後のCtrl-Jで再び選び直せる
         let entered = ctx.process_key('\0', true);
@@ -1169,14 +1215,14 @@ mod tests {
 
         ctx.next_candidate();
         ctx.confirm();
-        let output = ctx.poll_output();
-        assert_eq!(output, Some("カ".to_string()));
+        assert!(ctx.poll_output().is_none());
+        assert_eq!(ctx.get_preedit(), "カ");
 
         let entered = ctx.process_key('\0', true);
         assert!(entered);
         assert_eq!(ctx.state(), ConversionState::Selecting);
         assert_eq!(ctx.get_candidate_index(), 1);
-        assert_eq!(ctx.take_pending_delete(), 1);
+        assert!(ctx.poll_output().is_none());
     }
 
     #[test]
@@ -1594,33 +1640,42 @@ mod tests {
     // === ローマ字のまま確定・BackSpace（D-03） ===
 
     #[test]
-    fn ローマ字のまま確定すると直前確定が消える() {
+    fn ローマ字のまま確定すると未送信の確定表示候補が先にフラッシュされる() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
-        ctx.poll_output();
+        assert!(ctx.poll_output().is_none());
         assert!(ctx.last_commit.is_some());
 
+        // 文字入力で未送信の確定表示候補がフラッシュされる（D-12）
         ctx.process_key('k', false);
+        assert_eq!(ctx.poll_output(), Some("あ".to_string()));
+        assert!(ctx.last_commit.is_none());
+
         let committed = ctx.commit_raw_romaji();
         assert!(committed);
         assert_eq!(ctx.poll_output(), Some("k".to_string()));
         assert_eq!(ctx.get_preedit(), "");
-        assert!(ctx.last_commit.is_none());
     }
 
     #[test]
-    fn バックスペースは空バッファで偽を返す() {
+    fn バックスペースは空バッファで直前の確定表示候補もなければ偽を返す() {
         let mut ctx = SekkaContext::new();
         assert!(!ctx.backspace());
+    }
 
+    #[test]
+    fn 確定表示状態のバックスペースはフラッシュしてtrueを返す() {
+        let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
-        ctx.poll_output();
+        assert!(ctx.poll_output().is_none());
         assert!(ctx.last_commit.is_some());
 
-        // バッファが空のBackSpaceは何もしないが、直前確定は無効化する（D-06）
-        assert!(!ctx.backspace());
+        // 確定表示状態のBackSpaceはコミットしてから転送される（D-13）
+        let flushed = ctx.backspace();
+        assert!(flushed);
+        assert_eq!(ctx.poll_output(), Some("あ".to_string()));
         assert!(ctx.last_commit.is_none());
     }
 }

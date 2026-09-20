@@ -128,11 +128,15 @@ fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) 
     false
 }
 
-/// 入力中（Input状態）のキー分岐（D-03）
+/// 入力中（Input状態）のキー分岐（D-03/D-12/D-13）
 ///
-/// Ctrl-Jは即確定/選び直し、BackSpaceはプリエディット編集、ローマ字文字
-/// キーはバッファへ蓄積、それ以外の非文字キーはローマ字のまま確定して
-/// 転送する。
+/// Ctrl-Jはプリエディットへの配置/選び直しの唯一の例外で、フラッシュしない。
+/// それ以外のキーはすべて、まず`flush_last_commit`で未送信の確定表示候補を
+/// 1回だけコミットしてから処理する（D-12: 「Ctrl-J以外のすべてのキー=
+/// コミットしてそのキーをアプリへ転送」の唯一の規則）。BackSpaceはフラッシュ
+/// 済みならそのまま転送し（D-13）、未フラッシュならプリエディット編集、
+/// ローマ字文字キーはバッファへ蓄積、それ以外の非文字キーはローマ字のまま
+/// 確定するかフラッシュ結果を転送する。
 fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int {
     let ctrl = (modifiers & MOD_CTRL) != 0;
     let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
@@ -145,7 +149,17 @@ fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_i
         };
     }
 
+    // D-12の単一フラッシュ点: Ctrl-J以外のキーはここで1回だけ未送信の
+    // 確定表示候補をコミットする（RESEARCH.mdのAnti-Patterns「フラッシュを
+    // 複数箇所で重複して行う」に従い、1キーイベントにつきここ1回だけ）。
+    let flushed = ctx.ctx.flush_last_commit();
+
     if !ctrl && !other && keysym == 0xFF08 {
+        if flushed {
+            // D-13: 語をコミットしてからBackSpaceをアプリへ転送する
+            ctx.forward_key = true;
+            return 1;
+        }
         return if ctx.ctx.backspace() { 1 } else { 0 };
     }
 
@@ -157,6 +171,12 @@ fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_i
     // それ以外（Ctrl/Alt/Super付きのキーを含む非文字キー）:
     // ローマ字のまま確定してキーも転送する（D-03）
     if ctx.ctx.commit_raw_romaji() {
+        ctx.forward_key = true;
+        return 1;
+    }
+    // 不変条件（flushedが真ならローマ字バッファは空）により、上のcommit_raw_romajiと
+    // この分岐が同時に成立することはない
+    if flushed {
         ctx.forward_key = true;
         return 1;
     }
@@ -673,7 +693,10 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
     }));
 }
 
-/// 選択中の候補を確定する
+/// 選択中の候補、または確定表示状態のプリエディット上の候補を、その場でコミットする（D-15）
+///
+/// Selecting状態なら選択中の候補を確定表示状態へ移してからコミットし、
+/// 確定表示状態ならそのままコミットする（`finalize_staged`へ委譲）。
 ///
 /// # Safety
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
@@ -684,7 +707,7 @@ pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextF
     }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
-        ctx.ctx.confirm();
+        ctx.ctx.finalize_staged();
     }));
 }
 
@@ -1045,39 +1068,48 @@ mod tests {
     }
 
     #[test]
-    fn 修飾キー単独では直前確定が無効にならない() {
+    fn 修飾キー単独では確定表示状態が無効にならない() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             let output = sekka_context_poll_output(ctx);
-            sekka_free_string(output);
+            assert!(output.is_null());
 
             let consumed = sekka_context_process_key_event(ctx, 0xFFE3, 0, 0);
             assert_eq!(consumed, 0);
 
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(sekka_context_take_pending_delete(ctx), 1);
+            // 選び直しの入口ではコミットも削除要求も発生しない（D-18第1段）
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
 
             sekka_context_free(ctx);
         }
     }
 
     #[test]
-    fn 他のキーで直前確定が無効になる() {
+    fn 確定表示状態の他のキーはコミットして転送する() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             let output = sekka_context_poll_output(ctx);
-            sekka_free_string(output);
+            assert!(output.is_null());
 
+            // 確定表示状態ではCtrl-J以外のすべてのキーがコミットして転送される（D-12）
             let consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
-            assert_eq!(consumed, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
 
+            // コミット済みなので、続くCtrl-Jは選び直しに入る対象がなく未消費
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 0);
 
@@ -1265,37 +1297,35 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jで第1候補が即確定される() {
+    fn ctrl_jで第1候補がプリエディットに置かれコミットされない() {
         unsafe {
             let ctx = sekka_context_new();
 
             // "a" を入力（ローマ字バッファに蓄積）
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
 
-            // Ctrl-J で第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
+            // Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
+            // committed_outputも出さない、D-08改）
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
 
-            // プリエディットは空になる
+            // プリエディットに第1候補が置かれる（ひらがなのみモードなので "あ"）
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
             let preedit_str = CStr::from_ptr(preedit);
-            assert_eq!(preedit_str.to_str().unwrap(), "");
+            assert_eq!(preedit_str.to_str().unwrap(), "あ");
             sekka_free_string(preedit);
 
-            // 確定済み出力をポーリングできる（ひらがなのみモードなので "あ"）
+            // まだアプリへは送られない
             let output = sekka_context_poll_output(ctx);
-            assert!(!output.is_null());
-            let output_str = CStr::from_ptr(output);
-            assert_eq!(output_str.to_str().unwrap(), "あ");
-            sekka_free_string(output);
+            assert!(output.is_null());
 
             sekka_context_free(ctx);
         }
     }
 
     #[test]
-    fn 確定直後のctrl_jで選び直しと削除数が得られる() {
+    fn 確定表示状態の再ctrl_jで選び直しに入り削除要求は発生しない() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1304,17 +1334,17 @@ mod tests {
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
 
+            // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
             let output = sekka_context_poll_output(ctx);
-            assert!(!output.is_null());
-            let output_str = CStr::from_ptr(output);
-            assert_eq!(output_str.to_str().unwrap(), "か");
-            sekka_free_string(output);
+            assert!(output.is_null());
 
-            // 確定直後の再Ctrl-Jで選び直しに入る
+            // 確定表示状態の再Ctrl-Jで選び直しに入る。削除要求は一切発生しない（D-18第1段）
             let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(sekka_context_take_pending_delete(ctx), 1);
+            assert_eq!(sekka_context_take_pending_delete(ctx), 0);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
 
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
@@ -1333,15 +1363,29 @@ mod tests {
             assert_eq!(preedit_str.to_str().unwrap(), "カ");
             sekka_free_string(preedit);
 
-            // Enterで確定
+            // Enterで確定表示状態へ戻るだけで、まだコミットしない（D-08改）
             let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             assert_eq!(consumed, 1);
+            assert_eq!(sekka_context_get_candidate_count(ctx), 0);
 
             let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "カ");
+            sekka_free_string(preedit);
+
+            // 次のキー（Ctrl-J以外）で初めてコミットされる（D-12）
+            let consumed = sekka_context_process_key_event(ctx, b's' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
             assert!(!output.is_null());
-            let output_str = CStr::from_ptr(output);
-            assert_eq!(output_str.to_str().unwrap(), "カ");
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
             sekka_free_string(output);
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "s");
+            sekka_free_string(preedit);
 
             sekka_context_free(ctx);
         }
@@ -1523,10 +1567,13 @@ mod tests {
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
                 assert_eq!(consumed, 1);
 
+                // 確定表示状態へ戻るだけで、まだコミットしない（D-08改）
                 let output = sekka_context_poll_output(ctx);
-                assert!(!output.is_null());
-                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
-                sekka_free_string(output);
+                assert!(output.is_null());
+                let preedit = sekka_context_get_preedit(ctx);
+                assert!(!preedit.is_null());
+                assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "カ");
+                sekka_free_string(preedit);
 
                 assert_eq!(sekka_context_take_forward_key(ctx), 0);
                 assert_eq!(sekka_context_get_candidate_count(ctx), 0);
@@ -1547,16 +1594,19 @@ mod tests {
             ] {
                 let ctx = sekka_context_new();
                 辞書なしのkaで選び直しに入る(ctx);
-                // 次候補へ進めてから取消しても元の確定語（か）に戻る
+                // 次候補へ進めてから取消しても元の確定語（か）のプリエディットに戻る
                 sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
                 assert_eq!(consumed, 1);
 
+                // 取消はコミットしない（D-19で意味変更）
                 let output = sekka_context_poll_output(ctx);
-                assert!(!output.is_null());
-                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
-                sekka_free_string(output);
+                assert!(output.is_null());
+                let preedit = sekka_context_get_preedit(ctx);
+                assert!(!preedit.is_null());
+                assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "か");
+                sekka_free_string(preedit);
 
                 assert_eq!(sekka_context_take_forward_key(ctx), 0);
 

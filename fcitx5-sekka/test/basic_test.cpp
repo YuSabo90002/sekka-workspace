@@ -89,8 +89,9 @@ TEST(SekkaBasicTest, ResetClearsPreedit) {
     sekka_context_free(ctx);
 }
 
-// Ctrl-Jで第1候補が即座に確定される（候補ウィンドウは出ない、D-04）
-TEST(SekkaOperationTest, CtrlJCommitsFirstCandidateImmediately) {
+// Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
+// committed_outputも出さない、D-08改）
+TEST(SekkaOperationTest, CtrlJStagesFirstCandidateInPreedit) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
 
@@ -100,38 +101,41 @@ TEST(SekkaOperationTest, CtrlJCommitsFirstCandidateImmediately) {
     EXPECT_EQ(consumed, 1);
 
     char *output = sekka_context_poll_output(ctx);
-    ASSERT_NE(output, nullptr);
-    EXPECT_STREQ(output, "か");
-    sekka_free_string(output);
+    EXPECT_EQ(output, nullptr);
 
     char *preedit = sekka_context_get_preedit(ctx);
     ASSERT_NE(preedit, nullptr);
-    EXPECT_STREQ(preedit, "");
+    EXPECT_STREQ(preedit, "か");
     sekka_free_string(preedit);
 
     EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 0);
+    // 選び直しの入口に限らず、プリエディットに置いた時点でも削除要求は出ない
     EXPECT_EQ(sekka_context_take_pending_delete(ctx), 0);
 
     sekka_context_free(ctx);
 }
 
-// 確定直後の再Ctrl-Jで選び直しモードに入り、削除文字数・選択インデックス・
-// プリエディットがlibsekkaの状態と一致する（D-06/D-08）
-TEST(SekkaOperationTest, CtrlJRightAfterCommitEntersReselect) {
+// 確定表示状態の再Ctrl-Jで選び直しモードに入り、選択インデックス・
+// プリエディットがlibsekkaの状態と一致する。削除要求は一切発生しない
+// （D-06/D-08改/D-18第1段）
+TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_process_key_event(ctx, 'j', 0x4, 0);
-    char *committed = sekka_context_poll_output(ctx);
-    ASSERT_NE(committed, nullptr);
-    EXPECT_STREQ(committed, "か");
-    sekka_free_string(committed);
+    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    char *staged = sekka_context_poll_output(ctx);
+    EXPECT_EQ(staged, nullptr);
 
     int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
     EXPECT_EQ(consumed, 1);
-    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 1);
+    // D-18第1段: 選び直しの入口では削除要求が一切発生しない。
+    // 取り出し関数自体は01.2-05がC ABIごと撤去するので、そのときに
+    // このEXPECT_EQが消えるのは退行ではない。
+    EXPECT_EQ(sekka_context_take_pending_delete(ctx), 0);
     EXPECT_GE(sekka_context_get_candidate_count(ctx), 2);
     EXPECT_EQ(sekka_context_get_candidate_index(ctx), 0);
 
@@ -153,31 +157,32 @@ TEST(SekkaOperationTest, CtrlJRightAfterCommitEntersReselect) {
     EXPECT_STREQ(preedit, "カ");
     sekka_free_string(preedit);
 
-    // Enterで確定
+    // Enterで確定表示状態へ戻るだけで、まだコミットしない（D-08改）
     consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
     EXPECT_EQ(consumed, 1);
+    EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
 
     char *output = sekka_context_poll_output(ctx);
-    ASSERT_NE(output, nullptr);
-    EXPECT_STREQ(output, "カ");
-    sekka_free_string(output);
-    EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
+    EXPECT_EQ(output, nullptr);
+    preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "カ");
+    sekka_free_string(preedit);
 
     sekka_context_free(ctx);
 }
 
-// 選び直し中のEscapeで元の確定語がもう一度確定出力される（D-08）
-TEST(SekkaOperationTest, EscapeInReselectRecommitsOriginal) {
+// 選び直し中のEscapeで確定表示状態のプリエディット（元の第1候補）に戻る
+// （D-19で意味変更。コミットはしない）
+TEST(SekkaOperationTest, EscapeInReselectRestoresStagedPreedit) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_process_key_event(ctx, 'j', 0x4, 0);
-    char *committed = sekka_context_poll_output(ctx);
-    ASSERT_NE(committed, nullptr);
-    EXPECT_STREQ(committed, "か");
-    sekka_free_string(committed);
+    char *staged = sekka_context_poll_output(ctx);
+    EXPECT_EQ(staged, nullptr);
 
     sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
     sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 次候補へ
@@ -186,9 +191,38 @@ TEST(SekkaOperationTest, EscapeInReselectRecommitsOriginal) {
     EXPECT_EQ(consumed, 1);
 
     char *output = sekka_context_poll_output(ctx);
+    EXPECT_EQ(output, nullptr);
+
+    char *preedit = sekka_context_get_preedit(ctx);
+    ASSERT_NE(preedit, nullptr);
+    EXPECT_STREQ(preedit, "か");
+    sekka_free_string(preedit);
+
+    sekka_context_free(ctx);
+}
+
+// Ctrl-Jでプリエディットに置かれた語は、次のキー（Ctrl-J以外）でちょうど
+// 1回だけコミットされ、そのキーもアプリへ転送される。libsekkaの状態機械
+// からC ABIまでの縦断の証拠（D-08改/D-10/D-12）
+TEST(SekkaOperationTest, StagedWordCommitsOnNextKeyAndForwards) {
+    auto *ctx = sekka_context_new();
+    ASSERT_NE(ctx, nullptr);
+
+    sekka_context_process_key_event(ctx, 'K', 0, 0);
+    sekka_context_process_key_event(ctx, 'a', 0, 0);
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    char *staged = sekka_context_poll_output(ctx);
+    EXPECT_EQ(staged, nullptr);
+
+    int consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+    EXPECT_EQ(consumed, 1);
+
+    char *output = sekka_context_poll_output(ctx);
     ASSERT_NE(output, nullptr);
     EXPECT_STREQ(output, "か");
     sekka_free_string(output);
+
+    EXPECT_EQ(sekka_context_take_forward_key(ctx), 1);
 
     sekka_context_free(ctx);
 }
@@ -239,9 +273,9 @@ TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_process_key_event(ctx, 'j', 0x4, 0);
-    char *committed = sekka_context_poll_output(ctx);
-    ASSERT_NE(committed, nullptr);
-    sekka_free_string(committed);
+    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    char *staged = sekka_context_poll_output(ctx);
+    EXPECT_EQ(staged, nullptr);
 
     sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
 
@@ -271,9 +305,9 @@ TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_process_key_event(ctx, 'j', 0x4, 0);
-    char *committed = sekka_context_poll_output(ctx);
-    ASSERT_NE(committed, nullptr);
-    sekka_free_string(committed);
+    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    char *staged = sekka_context_poll_output(ctx);
+    EXPECT_EQ(staged, nullptr);
 
     sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
 

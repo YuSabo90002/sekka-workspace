@@ -73,10 +73,6 @@ void SekkaState::keyEvent(KeyEvent &event) {
 
     if (consumed) {
         event.filterAndAccept();
-        // 確定文字列のコミットより前に削除を行う必要がある
-        // （選び直しに入った直前確定語をアプリから消してから、新しい確定・
-        //  プリエディット・候補ウィンドウを組み立てる。D-08）
-        applyPendingDelete();
         checkAndCommit();
         updatePreedit();
         // ローマ字のまま確定した非文字キー・選び直し中のその他のキーは、
@@ -91,10 +87,12 @@ void SekkaState::keyEvent(KeyEvent &event) {
 
 void SekkaState::reset() {
     if (ctx_) {
-        // 選び直し中は確定語をアプリから削除済みなので、フォーカス移動・
-        // 入力メソッド切替・リセットで黙って状態を消すと語が失われる。
-        // Selecting以外ではconfirmは何もせずpoll_outputも空なので、
-        // 既存の挙動は変わらない（D-08）。
+        // 未送信の確定表示候補・選び直し中の選択候補を、状態を消す前に
+        // コミットする（D-08改。sekka_context_confirm_candidateは
+        // finalize_staged()へ委譲するようになった）。フォーカス移動・
+        // 入力メソッド切替・リセットで黙って状態を消すと打った語が
+        // 失われるため。D-14/D-15の「別アプリへは送らない／同じアプリ内
+        // なら送る」の区別は本プランの範囲外で、後続プランが実装する。
         sekka_context_confirm_candidate(ctx_);
         checkAndCommit();
         sekka_context_reset(ctx_);
@@ -206,6 +204,10 @@ void SekkaEngine::activate(const InputMethodEntry & /*entry*/,
 
 void SekkaEngine::deactivate(const InputMethodEntry & /*entry*/,
                               InputContextEvent &event) {
+    // D-11観察用: どのフォーカスイベント種別でdeactivateが呼ばれたかを記録する。
+    // ユーザーが入力した文字列（ローマ字・候補・コミット文字列）は出力しない。
+    FCITX_DEBUG() << "SekkaEngine::deactivate event.type()="
+                  << static_cast<int>(event.type());
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
@@ -224,6 +226,11 @@ void SekkaEngine::keyEvent(const InputMethodEntry & /*entry*/,
 
 void SekkaEngine::reset(const InputMethodEntry & /*entry*/,
                          InputContextEvent &event) {
+    // D-11観察用: どのフォーカスイベント種別でresetが呼ばれたかを記録する。
+    // アプリ内クリック（RESEARCH.md Open Questions Q1）がここに到達するかを
+    // 実機で確認するためのログで、ユーザーが入力した文字列は出力しない。
+    FCITX_DEBUG() << "SekkaEngine::reset event.type()="
+                  << static_cast<int>(event.type());
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
