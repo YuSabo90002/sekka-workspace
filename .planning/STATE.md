@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "01.2"
 current_phase_name: 選び直しの実現方式を再設計 (INSERTED)
 status: executing
-stopped_at: Completed 01.2-05-PLAN.md
-last_updated: "2026-09-20T07:08:04.972Z"
+stopped_at: Completed 01.2-02-PLAN.md
+last_updated: "2026-09-20T07:17:40.341Z"
 last_activity: 2026-09-20
 last_activity_desc: Phase 01.2 execution started
-state_head: 955a029599808dc38e5a5bfbcf1103be15eff17a
+state_head: e4a38de92522fb25d5fe49a66a253373b5c73bb6
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 10
-  completed_plans: 7
+  completed_plans: 8
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 ## Current Position
 
 Phase: 01.2 (選び直しの実現方式を再設計 (INSERTED)) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-09-20 — Phase 01.2 execution started
 
@@ -69,6 +69,7 @@ Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち�
 | Phase 01.1 P05 | 55min | 2 tasks | 1 files |
 | Phase 01.2 P01 | N/A(2 sessions) | 2 tasks | 4 files |
 | Phase 01.2 P05 | 2min | 2 tasks | 5 files |
+| Phase 01.2 P02 | N/A | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -94,6 +95,9 @@ Recent decisions affecting current work:
 - [Phase 01.2]: 実機観察でSekkaEngine::reset()は0/33回しか呼ばれないことが判明。D-14/D-15の分岐はreset()ではなくdeactivate()のevent.type()（4100=FocusOut/4106=SwitchInputMethod）一本に置くべきと01.2-02へ申し送り
 - [Phase 01.2]: SC3（フォーカス移動時の文字混入防止）は現時点でNG。原因はG-01.1-4（fcitx5 waylandim-v2の上流バグ）でありD-14未実装の中間状態として想定内。機能縮退案への退避は行わず01.2-02で解消する方針
 - [Phase 01.2]: D-18の記号完全撤去をC++→Rustの2段撤去順序で実施し、各段でcargo cinstall→cmake --build→ctestのフルパイプライン検証を必須にしてリンク破壊を機械的に防いだ（01.2-05）
+- [Phase 01.2]: D-14/D-15の分岐先をSekkaEngine::deactivate()一本に置き、実機で死にコードになると判明したreset()には置かなかった
+- [Phase 01.2]: commitPendingOnDeactivateを否定リストでなく許可リストで実装し、未知のEventTypeが自動的に安全側（コミットしない）へ落ちるようにした
+- [Phase 01.2]: SekkaState::reset()の引数なしオーバーロードを残さず、シグネチャ変更で全呼び出し元にcommitPendingの明示を強制した
 
 ### Pending Todos
 
@@ -122,6 +126,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T07:08:04.956Z
-Stopped at: Completed 01.2-05-PLAN.md
+Last session: 2026-09-20T07:17:40.324Z
+Stopped at: Completed 01.2-02-PLAN.md
 Resume file: None

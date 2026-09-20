@@ -98,7 +98,7 @@ Plans:
 
 **採用した案**: **遅延コミット案**（`01.2-CONTEXT.md` の D-08改）。打鍵数は現状と同一（「日本語です」＋改行が 13 打鍵）であることを確認済み。見え方が耐えられなければ機能縮退案へ引き返す判断点を Wave 1 のチェックポイント（D-11）に置いた。
 
-**Plans**: 2/5 plans executed
+**Plans**: 3/5 plans executed
 
 Plans:
 **Wave 1**
@@ -111,7 +111,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 01.2-02-PLAN.md — フォーカス移動では何も送らず同一アプリ内の reset ではコミットする（D-14 / D-15）＋ 判定関数の GoogleTest
+- [x] 01.2-02-PLAN.md — フォーカス移動では何も送らず同一アプリ内の reset ではコミットする（D-14 / D-15）＋ 判定関数の GoogleTest
 - [ ] 01.2-03-PLAN.md — 確定表示状態の不変条件とキー種別ごとの単体・C ABI テスト（VALIDATION.md Wave 0 Gaps 1〜3、Pitfall 1 / 2 の再発防止）
 
 **Wave 4** *(blocked on Wave 3 completion)*
@@ -189,7 +189,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete (SC2 は部分達成、残りは 1.2 へ移管) | 2026-09-20 |
-| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 2/5 | In Progress|  |
+| 1.2. 選び直しの実現方式を再設計 (INSERTED) | 3/5 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
