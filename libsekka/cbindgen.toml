@@ -16,9 +16,12 @@ exclude = []
 [enum]
 rename_variants = "QualifiedScreamingSnakeCase"
 
-[fn]
-prefix = "sekka_"
-postfix = ""
+# [fn] prefix/postfix は「関数宣言の前後に差し込むトークン」（__declspec や
+# エクスポートマクロ用）であって、関数名のプレフィックスではない。Rust側の
+# 関数はもともと sekka_* という名前なので prefix = "sekka_" は冗長なうえ、
+# 生成ヘッダの全宣言が `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void)`
+# となり、未定義の識別子 `sekka_` のせいでCとしてコンパイルできなくなっていた。
+# fcitx5-sekka は手書き宣言を使っていたため踏んでいなかっただけ。
 
 [struct]
 rename_fields = "SnakeCase"

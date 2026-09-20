@@ -9,17 +9,25 @@ libsekkaが公開するC ABI関数の一覧。fcitx5-sekka（C++）側は
 このインターフェースのみを通じてlibsekkaと通信する。
 すべての関数は`sekka_`プレフィックスを持つ。
 
-**既知の乖離（01.2-04で発見、未修正）:** `libsekka/cbindgen.toml`の
-`[fn] prefix = "sekka_"`設定が誤っており、`cbindgen`が自動生成する
-`sekka.h`（`.sekka-prefix/include/sekka/sekka.h`）の全関数宣言の
-戻り値型の直前に、識別子として不正な`sekka_`という字句がそのまま
-挿入される（例: `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void);`）。
-生成ヘッダは現状Cとしてコンパイルできない。`fcitx5-sekka/src/sekka.h`が
-手書きで正しい宣言を独自に持つため、これまで誰も踏んでいない。
-cbindgen設定の修正は本プランの`files_modified`の外であり対応していない
-（`.planning/WINDOWS.md` id 1に記録済み）。本文書のC宣言はcbindgenの
-出力ではなく、実装（`libsekka/src/capi.rs`の`#[no_mangle] extern "C"`
+**修正済みの乖離（01.2-04で発見、コードレビュー後に修正）:**
+`libsekka/cbindgen.toml`の`[fn] prefix = "sekka_"`設定が誤っており、
+`cbindgen`が自動生成する`sekka.h`（`.sekka-prefix/include/sekka/sekka.h`）の
+全関数宣言の戻り値型の直前に、識別子として不正な`sekka_`という字句が
+そのまま挿入されていた
+（例: `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void);`）。
+`[fn] prefix`は「関数宣言の前後に差し込むトークン」（`__declspec`などの
+エクスポートマクロ用）であって関数名のプレフィックスではなく、Rust側の
+関数はもともと`sekka_*`という名前なので、この設定は冗長なうえに生成ヘッダを
+壊していた。`fcitx5-sekka/src/sekka.h`が手書きで正しい宣言を独自に持つため
+これまで誰も踏んでいなかった。`[fn]`セクションを削除して解消済みで、生成
+ヘッダは`gcc -x c`／`g++ -x c++`の両方でコンパイルできることを確認した
+（`.planning/WINDOWS.md` id 1 は`fixed`）。
+
+本文書のC宣言は、実装（`libsekka/src/capi.rs`の`#[no_mangle] extern "C"`
 関数）と`fcitx5-sekka/src/sekka.h`の手書き宣言を正として書かれている。
+なお生成ヘッダの型名は`[export] prefix = "Sekka"`によって
+`SekkaSekkaContextFfi`のように`Sekka`が重複する（Rust側の型名が既に
+`SekkaContextFfi`のため）。本文書は手書き宣言側の`SekkaContextFfi`で表記する。
 
 ## コンテキスト管理
 
