@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.3"
-current_phase_name: 句読点・ASCII記号の変換を本家Sekka準拠にする
+current_phase_name: 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
 status: executing
-stopped_at: Phase 01.3 context gathered
-last_updated: "2026-09-22T04:02:03.858Z"
-last_activity: 2026-09-20
-last_activity_desc: Phase 01.2 complete, Phase 01.3 inserted (句読点・ASCII記号の変換)
-state_head: 1673d701ea33e0d0f45a79c370cfb944620feb3c
+stopped_at: Completed 01.3-01-PLAN.md
+last_updated: "2026-09-22T04:26:22.073Z"
+last_activity: 2026-09-22
+last_activity_desc: Phase 01.3 execution started
+state_head: 342d562860b5474917d2b79374ddc3c5f2fa917a
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 13
-  completed_plans: 10
+  completed_plans: 11
   percent: 38
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 01.3 (句読点・ASCII記号の変換を本家Sekka準拠にする) — READY TO EXECUTE
-Plan: Not started
+Phase: 01.3 (句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-09-20 — Phase 01.2 完了、Phase 01.3 を挿入
+Last activity: 2026-09-22 — Phase 01.3 execution started
 
 Progress: [████░░░░░░] 38% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
 
@@ -79,6 +79,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.2 P02 | N/A | 2 tasks | 5 files |
 | Phase 01.2 P03 | N/A | 2 tasks | 2 files |
 | Phase 01.2 P04 | single-session | 3 tasks | 6 files |
+| Phase 01.3 P01 | single-session | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -112,6 +113,10 @@ Recent decisions affecting current work:
 - [Phase 01.2]: data-model.md/contracts/libsekka-capi.md/spec.mdを遅延コミット(D-08改)の状態機械に一致させ、確定表示状態を明示した
 - [Phase 01.2]: 01.1-CONTEXT.mdにD-08→D-08改の改訂結末を追記し、REQUIREMENTS.mdのFR-001/FR-003説明文をspec.mdと同期した（SC5）
 - [Phase 01.2]: cbindgen.tomlの[fn]prefix誤設定による生成ヘッダ非コンパイル問題を発見し、設定修正はfiles_modified外のため契約書と.planning/WINDOWS.mdへの記録に留めた
+- [Phase 01.3]: Task 1で分岐2/5の候補列ゴールデンテストを先に書き、実際にcargo testを走らせて得た値をそのまま期待値にした（推測で書かない）。あいまい検索由来の「かん」系候補（缶/勘/間/感/観）が混入する実測値を採用し、ディスパッチャ導入後もこの列が1文字も変わらないことをTask 2/3のverifyで再確認した
+- [Phase 01.3]: is_strictly_convertibleはRomajiConverterの独立メソッドにせず、romaji.rs内のpub fn（自由関数）としてRomajiConverter::new()の私有フィールド（同一モジュール内アクセス）を直接読み、build_romaji_rulesの再構築コストを避けた
+- [Phase 01.3]: InputShapeはRESEARCH.mdが提案したCaseBased(ConversionMode)ペイロード付き案ではなく、CONTEXT.mdで確定していたペイロードなし3variant案を採用した。分岐2/5の腕がanalyze_input呼び出しを含む既存本体をそのまま実行することで、D-24（既存挙動を変えない）の保証をコード構造上も明確にした
+- [Phase 01.3]: build_candidate_listはclassify_input_shapeでmatchし、CaseBased/HiraganaConvertible腕には現行の本体をそのまま埋め込んだ（別関数への抽出はしなかった）。プランの「現行の本体をそのまま実行する腕に入れ」という指示を最短距離で満たす形を選んだ
 
 ### Pending Todos
 
@@ -141,6 +146,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T03:07:05.257Z
-Stopped at: Phase 01.3 context gathered
-Resume file: .planning/phases/01.3-ascii-punctuation-conversion/01.3-CONTEXT.md
+Last session: 2026-09-22T04:26:22.050Z
+Stopped at: Completed 01.3-01-PLAN.md
+Resume file: None
