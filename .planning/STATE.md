@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.4"
-current_phase_name: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
-status: executing
-stopped_at: Completed 01.4-04-PLAN.md
-last_updated: "2026-09-22T12:17:41.618Z"
+current_phase_name: 候補選択の学習をユーザー辞書へ配線する
+status: planning
+stopped_at: Phase 01.3 complete, ready to plan Phase 01.4
+last_updated: "2026-09-22T12:54:00.119Z"
 last_activity: 2026-09-22
-last_activity_desc: Phase 01.4 execution started
-state_head: 3712e06f3db28e0eae509502502e8c2fb9521d24
+last_activity_desc: Phase 01.3 complete, transitioned to Phase 01.4
+state_head: 9716c7d9a905391c57ce03523eacc3af867c6afe
 progress:
   total_phases: 9
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 17
   completed_plans: 17
-  percent: 33
+  percent: 44
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する (INSERTED)) — EXECUTING
-Plan: 2 of 4
-Status: Ready to execute
-Last activity: 2026-09-22 — Phase 01.4 execution started
+Phase: 01.4 — 候補選択の学習をユーザー辞書へ配線する
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-09-22 — Phase 01.3 complete, transitioned to Phase 01.4
 
-Progress: [███░░░░░░░] 33% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
+Progress: [████░░░░░░] 44% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
 
 Phase 01.2 は 5/5 plans 完了・VERIFICATION passed（5/5 成功基準）。遅延コミット（D-08改）へ
 移行し、`deleteSurroundingText` / BackSpace 転送 / `pending_delete` は記号ごと撤去済み。
@@ -47,7 +47,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 
 **Velocity:**
 
-- Total plans completed: 10
+- Total plans completed: 13
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -58,6 +58,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | 1. 実装済みベースライン | 0 (pre-existing) | - | - |
 | 01.2 | 5 | - | - |
 | 01.1 | 5 | - | - |
+| 01.3 | 3 | - | - |
 
 **Recent Trend:**
 
@@ -171,5 +172,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-22T12:16:52.539Z
-Stopped at: Completed 01.4-04-PLAN.md
+Stopped at: Phase 01.3 complete, ready to plan Phase 01.4
 Resume file: None
