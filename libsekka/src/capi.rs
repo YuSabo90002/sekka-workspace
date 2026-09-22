@@ -798,6 +798,7 @@ pub extern "C" fn sekka_context_set_fuzzy_threshold(_ctx: *mut SekkaContextFfi, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dictionary::DictEntry;
     use std::ffi::CStr;
 
     #[test]
@@ -2038,6 +2039,222 @@ mod tests {
             assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
             sekka_free_string(output);
 
+            sekka_context_free(ctx);
+        }
+    }
+
+    // === 学習の配線（D-41層2、実UserDict経由のC ABI一巡テスト） ===
+
+    /// `実辞書経由で確定すると次回変換で先頭に来る`用の辞書ハンドル一式。
+    /// tempdirはテスト終了まで生存させる必要がある（先にdropするとディレクトリが
+    /// 消えてsledが失敗する）ので、構造体に保持したまま返す。
+    struct 実辞書ハンドル一式 {
+        ctx: *mut SekkaContextFfi,
+        master_dict: *mut SekkaDictionaryFfi,
+        user_dict: *mut SekkaDictionaryFfi,
+        _master_tmp: tempfile::TempDir,
+        _user_tmp: tempfile::TempDir,
+    }
+
+    /// 合成マスタ辞書（sled DBを直接構築、`file_dict.rs`の`create_test_db`と
+    /// 同じ作法だが`mod tests`に閉じているためここに書き写す）＋tempdir上の
+    /// 実`UserDict`を組み合わせ、`sekka_context_set_dictionaries`にマスタを先・
+    /// ユーザー辞書を後の順で渡す（D-39の並び替えが効いていないと落ちる並び）。
+    unsafe fn 実辞書つきコンテキストを作る(
+        entries: &[(&str, Vec<DictEntry>)],
+    ) -> 実辞書ハンドル一式 {
+        unsafe {
+            let master_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let master_path = master_tmp.path().join("master_dict");
+            {
+                let db = sled::open(&master_path).expect("テスト用マスタ辞書の作成に失敗");
+                for (reading, dict_entries) in entries {
+                    let json = serde_json::to_string(dict_entries).expect("シリアライズに失敗");
+                    db.insert(reading.as_bytes(), json.as_bytes())
+                        .expect("テストデータの挿入に失敗");
+                }
+                db.flush().expect("フラッシュに失敗");
+            }
+
+            let user_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let user_path = user_tmp.path().join("user_dict");
+
+            let master_path_cstr =
+                CString::new(master_path.to_str().unwrap()).expect("CString生成に失敗");
+            let user_path_cstr =
+                CString::new(user_path.to_str().unwrap()).expect("CString生成に失敗");
+
+            let master_dict = sekka_file_dict_new(master_path_cstr.as_ptr(), ptr::null());
+            assert!(!master_dict.is_null());
+            let user_dict = sekka_user_dict_new(user_path_cstr.as_ptr(), ptr::null());
+            assert!(!user_dict.is_null());
+
+            let ctx = sekka_context_new();
+            assert!(!ctx.is_null());
+
+            // マスタを先、ユーザー辞書を後の順で渡す（D-39の並び替えが効いていないと
+            // 落ちる並びにする）
+            let mut dicts = [master_dict, user_dict];
+            sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), 2);
+
+            実辞書ハンドル一式 {
+                ctx,
+                master_dict,
+                user_dict,
+                _master_tmp: master_tmp,
+                _user_tmp: user_tmp,
+            }
+        }
+    }
+
+    #[test]
+    fn 実辞書経由で確定すると次回変換で先頭に来る() {
+        unsafe {
+            let entries = vec![
+                DictEntry::new("．"),
+                DictEntry::new("・"),
+                DictEntry::new("。"),
+                DictEntry::new("…"),
+            ];
+            let handles = 実辞書つきコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            // "." → Ctrl-J で確定表示状態に入る。まだコミットされない（D-08改）
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(
+                output.is_null(),
+                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+            );
+
+            // 再度Ctrl-Jで選び直しに入り、候補列2番目（「。」）へ移る
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            sekka_context_select_candidate(ctx, 2);
+
+            let mut buf: [*mut c_char; 8] = [ptr::null_mut(); 8];
+            let count = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 8, 0);
+            assert!(count > 2, "count={}", count);
+            assert_eq!(CStr::from_ptr(buf[2]).to_str().unwrap(), "。");
+            sekka_free_candidate_list(buf.as_mut_ptr(), count);
+
+            // confirm_candidateで確定・コミットされる（finalize_stagedへ委譲。
+            // ここで記録も走る、D-34/D-15）
+            sekka_context_confirm_candidate(ctx);
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "。");
+            sekka_free_string(output);
+
+            // 続けて再び "." → Ctrl-J → 選び直しに入り、候補列の先頭が「。」になる
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            let count2 = sekka_context_get_candidate_count(ctx);
+            assert!(count2 > 0);
+            let mut buf2: [*mut c_char; 8] = [ptr::null_mut(); 8];
+            let got2 = sekka_context_get_candidates(ctx, buf2.as_mut_ptr(), 8, 0);
+            assert!(got2 > 0);
+            assert_eq!(
+                CStr::from_ptr(buf2[0]).to_str().unwrap(),
+                "。",
+                "学習した語が先頭に来るはず"
+            );
+            sekka_free_candidate_list(buf2.as_mut_ptr(), got2);
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_free_dictionary(handles.user_dict);
+            sekka_context_free(ctx);
+        }
+    }
+
+    /// `書き込み可能辞書がなくても一巡は成功する`用の辞書ハンドル一式（マスタのみ）。
+    struct マスタのみハンドル一式 {
+        ctx: *mut SekkaContextFfi,
+        master_dict: *mut SekkaDictionaryFfi,
+        _tmp: tempfile::TempDir,
+    }
+
+    unsafe fn マスタのみのコンテキストを作る(
+        entries: &[(&str, Vec<DictEntry>)],
+    ) -> マスタのみハンドル一式 {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let master_path = tmp.path().join("master_dict");
+            {
+                let db = sled::open(&master_path).expect("テスト用マスタ辞書の作成に失敗");
+                for (reading, dict_entries) in entries {
+                    let json = serde_json::to_string(dict_entries).expect("シリアライズに失敗");
+                    db.insert(reading.as_bytes(), json.as_bytes())
+                        .expect("テストデータの挿入に失敗");
+                }
+                db.flush().expect("フラッシュに失敗");
+            }
+
+            let master_path_cstr =
+                CString::new(master_path.to_str().unwrap()).expect("CString生成に失敗");
+            let master_dict = sekka_file_dict_new(master_path_cstr.as_ptr(), ptr::null());
+            assert!(!master_dict.is_null());
+
+            let ctx = sekka_context_new();
+            assert!(!ctx.is_null());
+
+            let mut dicts = [master_dict];
+            sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), 1);
+
+            マスタのみハンドル一式 {
+                ctx,
+                master_dict,
+                _tmp: tmp,
+            }
+        }
+    }
+
+    #[test]
+    fn 書き込み可能辞書がなくても一巡は成功する() {
+        // D-35/D-37のFFI側の確認: 書き込み可能辞書（UserDict）を一切渡さない
+        // 構成でも、"." → Ctrl-J → 選び直し → 確定 の一巡はクラッシュせず、
+        // 「。」がコミットされる。記録できないことが入力をブロックしない。
+        unsafe {
+            let entries = vec![
+                DictEntry::new("．"),
+                DictEntry::new("・"),
+                DictEntry::new("。"),
+                DictEntry::new("…"),
+            ];
+            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            assert!(
+                sekka_context_poll_output(ctx).is_null(),
+                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+            );
+
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            sekka_context_select_candidate(ctx, 2);
+
+            sekka_context_confirm_candidate(ctx);
+            let output = sekka_context_poll_output(ctx);
+            assert!(
+                !output.is_null(),
+                "書き込み可能辞書が無くてもコミットは成功するはず（D-35/D-37）"
+            );
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "。");
+            sekka_free_string(output);
+
+            sekka_free_dictionary(handles.master_dict);
             sekka_context_free(ctx);
         }
     }
