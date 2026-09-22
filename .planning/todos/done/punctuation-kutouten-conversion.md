@@ -3,9 +3,11 @@ id: punctuation-kutouten-conversion
 created: 2026-09-20
 source: user-observation
 severity: major
-status: pending
+status: resolved
 kind: divergence-from-upstream
-suggested_phase: 2
+suggested_phase: 01.3
+resolved: 2026-09-22
+resolved_in: 01.3-ascii-punctuation-conversion
 ---
 
 # `,` / `.` を辞書経由で「、」「。」に変換できない（本家との乖離・確認済み）
@@ -79,5 +81,30 @@ self-insert される。その `.` の上で Ctrl-J を押すと、キー `"."` 
 
 ## 判断
 
-ユーザーの意向: **今回のマイルストーンでは修正しない**（2026-09-20）。
-Phase 2（コア変換フロー検証）で扱うのが自然。
+**Phase 01.3 として独立させた（2026-09-20）。** Phase 2（コア変換フロー検証）の discuss で
+扱いを検討した結果、Phase 2 には組み入れないことにした。理由は、この修正が D-12 の
+「文字キー / 非文字キー」定義そのものの変更であり、`spec.md` FR-003・`data-model.md`・
+01.2-03 が固定したばかりの C ABI テスト期待値まで連動するため。Phase 2 は「仕様どおりか」を
+測る E2E ハーネスを作るフェーズなので、その最中に仕様が動くと物差しを作りながら目盛りを
+動かすことになる。ROADMAP の Phase 01.3 を参照。
+
+## 解決
+
+Phase 01.3（01.3-01〜01.3-03）で「次にやること」4項目すべてが決着した。
+
+1. **`master-dict.db` のエントリ実在確認** — 01.3 のディスカッションで解決済み。
+   `master-dict.db` にキー `.`（`．・。…`）と `,`（`，、`）が実在することを grep で
+   確認し、`parse_skk_line` も ASCII キー行を取りこぼしていないことをコードで確認した
+   （D-30、ROADMAP Phase 01.3 の成功基準2は本ディスカッションで充足済みと確認）。
+2. **入力層の変更範囲** — D-20 で確定し、01.3-01-PLAN.md で実装した。受け入れる ASCII
+   記号の範囲は「本家 `sekka-select-mode-map` の上書きリストの裏返し」ではなく、本家
+   `sekka-skip-chars`（`emacs/sekka.el:122`）から本家で別の変換分岐を持つ文字
+   （`=` `` ` `` `+`）を除いた集合（`.` `,` `@` `:` `!` `[` `]` `?` `;` `'` `-` と
+   `0`-`9`）と判明・確定した。
+3. **C ABI テスト期待値の更新** — D-29 で対象を特定し、01.3-01-PLAN.md / 01.3-02-PLAN.md
+   で実施した。`libsekka/src/capi.rs` の確定表示状態・入力中の記号・数字キーのテストを
+   新しい分類（`forward=0`、preedit に入る）へ反転した。
+4. **D-12 の「文字キー / 非文字キー」定義の見直し** — D-28 で「D-12 は変えず分類だけ
+   変える」と確定した。確定表示状態のコミット規則（D-12）はそのままに、記号・数字を
+   文字キー側へ再分類することで対応した。仕様書（`spec.md` FR-003 / `data-model.md` /
+   `contracts/libsekka-capi.md`）の改訂は本プラン（01.3-03）で実施した。
