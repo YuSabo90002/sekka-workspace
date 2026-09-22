@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: "01.4"
 current_phase_name: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
 status: executing
-stopped_at: Completed 01.4-01-PLAN.md
-last_updated: "2026-09-22T10:49:19.673Z"
+stopped_at: Completed 01.4-02-PLAN.md
+last_updated: "2026-09-22T10:54:51.886Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 01.4 execution started
-state_head: 85a920966f9a1c3de64ed2f5e07feedd930579cf
+state_head: 2695cb40dd30a43b666cd3f3a14d4a04de617fdf
 progress:
   total_phases: 9
   completed_phases: 3
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 ## Current Position
 
 Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する (INSERTED)) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-09-22 — Phase 01.4 execution started
 
@@ -83,6 +83,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.3 P02 | single-session | 3 tasks | 4 files |
 | Phase 01.3 P03 | single-session | 2 tasks | 5 files |
 | Phase 01.4 P01 | single-session | 3 tasks | 5 files |
+| Phase 01.4 P02 | single-session | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,9 @@ Recent decisions affecting current work:
 - [Phase 01.4]: 01.4-01: learn_pairはOption<(String,String)>で保持し、build_candidates一箇所だけでSomeを設定する（D-33）
 - [Phase 01.4]: 01.4-01: UserDict::record_selectionは固有メソッドではなくimpl Dictionary for UserDict側へ一本化した
 - [Phase 01.4]: 01.4-01: flush_last_commitの記録ブロックはself.dictionariesの不変借用をcommitted_output代入より前に閉じる形にし、借用衝突を回避した
+- [Phase 01.4]: SC4/D-42: CONCERNS.mdとROADMAP Phase4 SC2/SC4を実態（記録配線自体が無かった／sledの既定flush_every_ms=500ms+Drop時flushで副作用として永続化される見込み／実機未検証）に訂正
+- [Phase 01.4]: D-40: 本家sekka-jisyo-kakuteiの丸ごと上書き方式と我々の疎なオーバーレイ方式の意図的な差をspec.mdに明記
+- [Phase 01.4]: REQUIREMENTS.md FR-012のTraceabilityをPhase 01.4（記録配線・完了）/Phase 4（永続化・pending）の2フェーズに広げ、Statusを誤ったCompleteからPendingへ訂正（shared-idゲートで裏取り済み）
 
 ### Pending Todos
 
@@ -159,6 +163,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T10:49:19.646Z
-Stopped at: Completed 01.4-01-PLAN.md
+Last session: 2026-09-22T10:54:51.858Z
+Stopped at: Completed 01.4-02-PLAN.md
 Resume file: None
