@@ -302,7 +302,13 @@ fn kansuuji(num_str: &str) -> String {
         };
         result = format!("{}{}{}", kansuuji_sen(group), kurai2, result);
     }
-    result
+
+    if result.is_empty() {
+        // 全桁が0（例: "0"、"00"）のときは「〇」を返す（CR-01: 全桁ゼロで空文字列になる穴を塞ぐ）
+        KANJI_DIGITS[0].to_string()
+    } else {
+        result
+    }
 }
 
 /// 4桁グループの位取り漢数字（本家`emacs/sekka-sharp-number.el:30-51`の移植、D-21）
@@ -757,6 +763,9 @@ mod tests {
     #[test]
     fn kansuujiの各ケース() {
         for (input, expected) in [
+            // CR-01: 全桁ゼロの入力は空文字列ではなく「〇」を返す
+            ("0", "〇"),
+            ("00", "〇"),
             ("10000", "一万"),
             ("100000000", "一億"),
             ("1000000000", "十億"),
@@ -778,6 +787,9 @@ mod tests {
             ("5500", "五千五百"),
             ("55555", "五万五千五百五十五"),
             ("0123456789", "一億二千三百四十五万六千七百八十九"),
+            // CR-01: 全桁ゼロの入力は「〇」になる（NumberOnly/NumberPrefixedの#3経路）
+            ("0", "〇"),
+            ("00", "〇"),
         ] {
             assert_eq!(sharp_number("#3", input), expected, "input={:?}", input);
         }
