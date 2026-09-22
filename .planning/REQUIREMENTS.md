@@ -25,7 +25,7 @@ Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` F
 
 ### ユーザー辞書・学習 (User Dictionary & Learning)
 
-- [x] **FR-012**: ユーザーの候補選択をユーザー辞書に記録し、選択頻度の高い候補を優先提示する
+- [ ] **FR-012**: ユーザーの候補選択をユーザー辞書に記録し、選択頻度の高い候補を優先提示する
 - [ ] **FR-013**: ユーザー辞書はファイルに永続化し、fcitx5再起動後も学習データを保持する
 
 ### fcitx5統合・設定 (fcitx5 Integration & Configuration)
@@ -70,7 +70,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FR-011 | Phase 3 | Pending |
 | FR-015 | Phase 3 | Pending |
 | FR-016 | Phase 3 | Pending |
-| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Complete |
+| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Gaps Found |
 | FR-013 | Phase 4 | Pending |
 | FR-004 | Phase 5 | Pending |
 | FR-006 | Phase 5 | Pending |
