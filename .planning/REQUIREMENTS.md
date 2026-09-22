@@ -89,6 +89,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 **Note on FR-012:** FR-012はPhase 01.4（記録配線。実装と回帰テストは完了）とPhase 4（永続化検証。未着手）にまたがる。したがって**Phase 4 の成功基準**（ROADMAP.md §Phase 4 SC2/SC4）が満たされるまで、この行のStatusは`Pending`が正である（D-42が本フェーズの境界を「確定したら記録される」配線までと定めている）。自動化（`.claude/gsd-core/workflows/execute-plan.md` :495-522の`update_requirements`が呼ぶ`requirements.mark-complete`）がこのセルを完了側の値へ書き換えることがあるが、Phase 4が未着手である限りそれは誤りであり`Pending`へ戻すこと。そうなる理由は、FR-012を要件として宣言したPLANのSUMMARYが出そろうと`requirements.ready-ids`がreadyを返すためである（Phase 01.4では01.4-01/01.4-02/01.4-03がそれに当たる）。
 
+**再発記録（2026-09-22、2度目）:** `01.4-04-PLAN.md`からrequirements宣言を外す対策（D-GC-04）は、そのプラン自身の`update_requirements`しか止められなかった。フェーズ完了時の`gsd_run query phase.complete 01.4`が**フェーズ配下の全PLANのrequirements宣言を集約して**`requirements.mark-complete`を呼ぶため、宣言を残している01.4-01/02/03経由で同じ書き換えが再び発火し、チェックボックス行とStatusセルの両方がCompleteになった。手動で`Pending`へ戻した。恒久的に塞ぐには、Phase 4完了まで01.4-01/02/03のPLAN frontmatterからも`requirements: [FR-012]`を外すか、FR-012をフェーズ横断要件として扱える仕組みが要る。
+
 ---
 *Requirements defined: 2026-09-19*
 *Last updated: 2026-09-19 after ingest of specs/001-fcitx5-sekka-impl*
