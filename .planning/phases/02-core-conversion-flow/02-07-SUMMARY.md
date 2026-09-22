@@ -178,10 +178,22 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - ROADMAP Phase 2の全成功基準（SC1〜SC6）が自動テストで固定・再検証済みとなり、Phase 2は完了状態になった
-- `.planning/REQUIREMENTS.md`のFR-001/FR-002/FR-003/FR-014は本プランの完了により宣言元プランがすべて揃うため、shared-idゲートを経てCompleteに書き換わる見込みである。FR-012は本プランの`requirements`に含めておらず、`.planning/STATE.md` §Blockersの2度の再発記録どおりPendingのまま維持される
+- `.planning/REQUIREMENTS.md`のFR-001/FR-002/FR-003/FR-014は`requirements.ready-ids`で4件ともreadyと判定され、`requirements.mark-complete`実行時点ですでにComplete（`already_complete`）だった。FR-012は本プランの`requirements`に含めておらず、`.planning/STATE.md` §Blockersの2度の再発記録どおりPendingのまま維持される
 - `.planning/config.json`の`workflow.build_command`修正により、以降のフェーズ（Phase 3以降）で`fcitx5-sekka/src/`を変更した場合も`.sekka-prefix`が正しく再インストールされ、E2Eが古いバイナリを検証してしまう事故を構造的に防げる状態になった
 - ブロッカーなし。Phase 3（辞書・あいまい検索検証）へ進む準備が整っている
 
 ---
 *Phase: 02-core-conversion-flow*
 *Completed: 2026-09-23*
+
+## Self-Check: PASSED
+
+- FOUND: .planning/config.json（`cmake --install fcitx5-sekka/build`を含むbuild_commandに更新済み）
+- FOUND: .planning/phases/02-core-conversion-flow/deferred-items.md（status: resolved）
+- FOUND commit: c074d8d（Task 1: build_commandインストール漏れ修正）
+- FOUND commit: 590c4f0（本SUMMARYの確定コミット、事後検証時点）
+- Re-ran acceptance criteria（Task 1）: `.planning/debug/`直下にg-02-*.mdが0件（PASS）、`e2e/`にxfailマーカーが0件（PASS）、`cargo test --lib`/`cargo clippy -- -D warnings`/`cargo fmt --check`すべて緑（PASS）
+- Re-ran acceptance criteria（Task 2）: フルパイプライン再ビルドが終了コード0（PASS）、`cargo test`が218+9 passed（PASS）、`ctest`が18/18 passed（PASS）、`pytest e2e/ -v`が66 passed・xfailed/xpassed 0件（PASS）、`pytest e2e/ --collect-only`が66件（≥50、PASS）
+- Re-ran plan-level `<verification>` 6項目: すべてPASS（未解決診断0件／フルパイプライン再ビルド成功／cargo test・ctest緑／pytest e2e緑でxfailed/xpassed 0件／収集66件≥50／SC1〜SC5対応表とSC2実測値・実行時間がSUMMARYに記録済み）
+- テスト実行後にfcitx5/dbus-daemonプロセスが残存していないことを`ps aux`で確認（ユーザーの実デスクトップfcitx5のみ残存、無関係）
+- `git status --short` でproduction/testディレクトリ（libsekka/, fcitx5-sekka/, e2e/）に差分が残っていないことを確認
