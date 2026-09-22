@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "01.2"
-current_phase_name: 選び直しの実現方式を再設計
+current_phase: "01.3"
+current_phase_name: 句読点・ASCII記号の変換を本家Sekka準拠にする
 status: planning
-stopped_at: Phase 01.1 complete, ready to plan Phase 01.2
-last_updated: "2026-09-20T11:11:26.996Z"
+stopped_at: Phase 01.3 context gathered
+last_updated: "2026-09-22T03:07:05.295Z"
 last_activity: 2026-09-20
-last_activity_desc: Phase 01.1 complete, transitioned to Phase 01.2
-state_head: 24fb19f3c55d3bf193ed7ab37305dfcac5f0a8a9
+last_activity_desc: Phase 01.2 complete, Phase 01.3 inserted (句読点・ASCII記号の変換)
+state_head: 21acce58f35f720da70278352f9bf6532af74a16
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 3
   total_plans: 10
   completed_plans: 10
-  percent: 43
+  percent: 38
 ---
 
 # Project State
@@ -23,20 +23,25 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-19)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 01.2 — 選び直しの実現方式を再設計 (INSERTED)
+**Current focus:** Phase 01.3 — 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
 
 ## Current Position
 
-Phase: 01.2 — 選び直しの実現方式を再設計
+Phase: 01.3 — 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-09-20 — Phase 01.1 complete, transitioned to Phase 01.2
+Status: planning
+Last activity: 2026-09-20 — Phase 01.2 完了、Phase 01.3 を挿入
 
-Progress: [████░░░░░░] 43% (2/7 phases complete; Phase 1.2 以降のplan数は未確定)
+Progress: [████░░░░░░] 38% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
 
-Phase 01.1 は 5/5 plans 完了。実機 UAT（3 passed / 3 issues）のうち候補まわりの 2 件は
-01.1-05 で修正・実機確認済み。残る G-01.1-2 / G-01.1-4 は D-08 の設計そのものに
-帰着するため Phase 1.2 へ移管した（01.1-VERIFICATION.md の Acknowledged Gaps）。
+Phase 01.2 は 5/5 plans 完了・VERIFICATION passed（5/5 成功基準）。遅延コミット（D-08改）へ
+移行し、`deleteSurroundingText` / BackSpace 転送 / `pending_delete` は記号ごと撤去済み。
+
+Phase 2（コア変換フロー検証）の discuss を開始したが、既知の本家乖離（`,` / `.` の句読点変換）が
+未解決のまま検証ハーネスを作ると仕様が動く問題があるため中止し、Phase 01.3 を挿入した。
+Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延コミット前の前提
+（D-04 の `DeleteSurroundingText` 観測、D-06 の「Ctrl-J 1回でコミット」、D-07 の「確定語削除」）
+が残っている。01.3 完了後に更新が必要。
 
 ## Performance Metrics
 
@@ -123,6 +128,7 @@ None yet.
 
 - Phase 1.1 inserted after Phase 1: 操作モデルを本家Sekka準拠に変更（Phase 2 discuss で spec.md と本家の乖離が判明） (URGENT)
 - Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
+- Phase 01.3 inserted after Phase 1.2: 句読点・ASCII記号の変換を本家Sekka準拠にする。Phase 2 の discuss で、検証フェーズの前に仕様を固める方針から分離した (URGENT)
 
 ## Deferred Items
 
@@ -135,6 +141,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-20T07:48:21.289Z
-Stopped at: Phase 01.1 complete, ready to plan Phase 01.2
-Resume file: None
+Last session: 2026-09-22T03:07:05.257Z
+Stopped at: Phase 01.3 context gathered
+Resume file: .planning/phases/01.3-ascii-punctuation-conversion/01.3-CONTEXT.md
