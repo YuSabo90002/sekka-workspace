@@ -15,6 +15,7 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
 - [x] **Phase 1.1: 操作モデルを本家Sekka準拠に変更** (INSERTED) - Ctrl-Jで第1候補を即確定・直後の再Ctrl-Jで選び直し、本家どおりの候補構成と選択キーに変更し、spec.mdを更新 (completed 2026-09-20)
 - [x] **Phase 1.2: 選び直しの実現方式を再設計** (INSERTED) - 確定済み文字列をアプリから取り返すことに依存しない形で選び直しを実現し、SurroundingText非対応アプリでもフォーカス移動時にも文字列が壊れない・漏れないようにする (completed 2026-09-20)
 - [ ] **Phase 1.3: 句読点・ASCII記号の変換を本家Sekka準拠にする** (INSERTED) - `.` / `,` などのASCII記号をローマ字バッファに受け入れ、Ctrl-Jの辞書引きで「。」「、」に変換できるようにする
+- [ ] **Phase 1.4: 候補選択の学習をユーザー辞書へ配線する** (INSERTED) - 確定した候補の選択頻度が実際にユーザー辞書へ記録され、同一セッション内で優先表示されるようにする（配線のみ。永続化はPhase 4）
 - [ ] **Phase 2: コア変換フロー検証** - ローマ字入力→Ctrl-J変換→大文字規則による4パターン変換→候補選択・確定が実機で正しく動作することを検証
 - [ ] **Phase 3: 辞書・あいまい検索検証** - マスター辞書読み込み、辞書エラー通知、あいまい検索、ローカル完結性を実機で検証
 - [ ] **Phase 4: ユーザー辞書・学習機能検証** - 選択頻度の記録と優先提示、fcitx5再起動後の永続化を実機で検証
@@ -158,6 +159,25 @@ Plans:
 
 - [x] 01.3-03-PLAN.md — 仕様・C ABI 契約・要件・ROADMAP 成功基準の改訂と発端 todo のクローズ、フルビルド + ctest のフェーズゲート（D-29 / D-30）
 
+### Phase 01.4: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
+
+**Goal**: ユーザーが選んで確定した候補の選択頻度がユーザー辞書に実際に記録され、同一セッション内の次回変換でその候補が優先的に上位表示される
+**Depends on**: Phase 1.3
+**Requirements**: FR-012
+**Success Criteria** (what must be TRUE):
+
+  1. 確定パス（`sekka_context_confirm_candidate` → `SekkaContext::finalize_staged`）から `UserDict::record_selection()` が呼ばれ、選択した候補の頻度が記録される（現状は `user_dict.rs` 自身のテスト以外に呼び出し元がゼロ）
+  2. `SekkaContext` が書き込み可能なユーザー辞書を識別して保持している（現状は `Vec<Arc<dyn Dictionary>>` としか持たず、どれがユーザー辞書か区別できないため構造上 `record_selection` を呼べない）
+  3. 同一セッション内で `.` → Ctrl-J → `。` を確定したあと、再度 `.` → Ctrl-J で `。` が第1候補になる（`01.3-UAT.md` テスト2の再検証。D-25 が前提にしている挙動）
+  4. `.planning/codebase/CONCERNS.md`（「`record_selection()` は記録するが `save()` を呼ばない」）と ROADMAP Phase 4 の SC2/SC4（「ユーザー辞書保存が未実装」）の記述が、実態（記録の配線自体が存在しなかった）に訂正されている
+  5. `01.3-CONTEXT.md` D-25（181-185行）の打鍵列が実測値に差し替わっている。現行14打鍵 / 学習前20打鍵 / 学習後17打鍵。例示語は `master-dict.db` に実在する語を使い、候補選択中の Enter が確定のみで改行を送らない本家準拠の挙動（`emacs/sekka.el:137`）を反映する
+
+**Scope note**: ディスクへの永続化（`sekka_context_save_dictionaries()` の実装、fcitx5 再起動後も学習が残ること）は Phase 4 のまま。本フェーズは「確定したら記録される」配線までを対象とする。
+
+**Origin**: Phase 01.3 の実機UAT（`01.3-UAT.md` テスト2）で、学習が同一セッション内ですら効かないことをユーザーが発見。D-25 が「一時的なギャップ（Phase 4 で解消）」という前提で採択されていたが、その前提が成立していなかったため、Phase 2 の前に配線を通すことにした（2026-09-22）。
+
+**Plans**: TBD
+
 ### Phase 2: コア変換フロー検証
 
 **Goal**: ユーザーがローマ字を入力しCtrl-Jで変換すると、Sekka独自の大文字規則に従って正しい候補が低遅延で表示され、キー操作で選択・確定できる
@@ -221,7 +241,7 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 2 → 3 → 4 → 5
+Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -229,6 +249,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 2 → 3 → 4 →
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | In Progress|  |
+| 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 0/TBD | Not started | - |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |

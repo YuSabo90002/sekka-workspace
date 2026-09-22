@@ -4,16 +4,16 @@ current_phase: "01.3"
 current_phase_name: 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
 status: verifying
 stopped_at: Completed 01.3-03-PLAN.md
-last_updated: "2026-09-22T04:52:43.312Z"
+last_updated: "2026-09-22T08:44:58.269Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 01.3 execution started
-state_head: 4c99536ed4e145e09322e83659d95dc4e6d27369
+state_head: a420fb26038d560f41ec78f1f1dbded2e8d2feec
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 3
   total_plans: 13
   completed_plans: 13
-  percent: 38
+  percent: 33
 ---
 
 # Project State
@@ -32,7 +32,7 @@ Plan: 3 of 3
 Status: Phase complete — ready for verification
 Last activity: 2026-09-22 — Phase 01.3 execution started
 
-Progress: [████░░░░░░] 38% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
+Progress: [███░░░░░░░] 33% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
 
 Phase 01.2 は 5/5 plans 完了・VERIFICATION passed（5/5 成功基準）。遅延コミット（D-08改）へ
 移行し、`deleteSurroundingText` / BackSpace 転送 / `pending_delete` は記号ごと撤去済み。
@@ -142,6 +142,7 @@ None yet.
 - Phase 1.1 inserted after Phase 1: 操作モデルを本家Sekka準拠に変更（Phase 2 discuss で spec.md と本家の乖離が判明） (URGENT)
 - Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
 - Phase 01.3 inserted after Phase 1.2: 句読点・ASCII記号の変換を本家Sekka準拠にする。Phase 2 の discuss で、検証フェーズの前に仕様を固める方針から分離した (URGENT)
+- Phase 01.4 inserted after Phase 01.3: 候補選択の学習をユーザー辞書へ配線する（01.3-UAT テスト2で学習が同一セッション内でも効かないと判明。D-25 の前提が崩れていたため Phase 2 の前に挿入） (URGENT)
 
 ## Deferred Items
 
