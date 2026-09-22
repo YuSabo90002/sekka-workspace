@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: コア変換フロー検証
-status: executing
-stopped_at: Completed 02-06-PLAN.md
-last_updated: "2026-09-22T16:29:53.222Z"
+status: verifying
+stopped_at: Completed 02-07-PLAN.md
+last_updated: "2026-09-22T16:40:53.752Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 02 execution started
-state_head: 3ac3fe5eeb7a40a0993cc5e78cbbb6edb23afcf8
+state_head: c074d8d3cd7d11d901eece7ccea34d849b487895
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 24
-  completed_plans: 23
+  completed_plans: 24
   percent: 56
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 
 Phase: 02 (コア変換フロー検証) — EXECUTING
 Plan: 7 of 7
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-22 — Phase 02 execution started
 
 Progress: [██████░░░░] 56% (5/9 phases complete; Phase 2 以降のplan数は未確定)
@@ -96,6 +96,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02 P04 | 25min | 2 tasks | 2 files |
 | Phase 02 P05 | single-session | 2 tasks | 1 files |
 | Phase 02 P06 | single-session | 2 tasks | 2 files |
+| Phase 02 P07 | single-session | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -162,6 +163,8 @@ Recent decisions affecting current work:
 - [Phase 02]: [Phase 02-05]: 01.1 D-06のテストはコミット発火に非文字キー（Enter）を使い、ローマ字バッファを空のまま保つ設計にした — 文字キーでコミットを発火させると新しいローマ字バッファが残り次のCtrl-Jが別の変換を開始してしまうため
 - [Phase 02]: D-51の記号・数字の入力形分岐（分岐3/4/6）と混在バッファの記号分岐フォールバックをE2Eで固定した（e2e/test_symbol_number.py、6件）。2023の候補はD-51の例外としてちょうど4件を等値検証し、他の分岐は先頭数件のみのD-49粒度に留めた。
 - [Phase 02]: 辞書に一致がない語・未変換ローマ字・記号のみバッファ・空バッファの4種のエッジケースをE2Eで固定した（e2e/test_edge_cases.py、5件）。11件すべて実装変更なしで初回緑になった。
+- [Phase 02]: Wave 3が記録した不具合はゼロ件であることを確認し、修正を捏造せずその事実をそのまま記録した。SC1〜SC5とテスト関数の対応表を作成し、3層（cargo test/ctest/pytest e2e）を同一の再ビルド成果物に対して一括グリーンにしてSC6を充足した
+- [Phase 02]: assigned_handoffに従い、.planning/config.jsonのworkflow.build_commandにcmake --installステップを追加し、02-03由来のdeferred item（fcitx5-sekka/src/変更後にsekka.soが更新されない不備）を解消した
 
 ### Pending Todos
 
@@ -196,6 +199,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T16:29:53.184Z
-Stopped at: Completed 02-06-PLAN.md
+Last session: 2026-09-22T16:40:53.714Z
+Stopped at: Completed 02-07-PLAN.md
 Resume file: None

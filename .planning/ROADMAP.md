@@ -208,7 +208,7 @@ Plans:
 
 **検証経路**: ヘッドレスDBus一本で行う（D-43。`WAYLAND_DISPLAY` / `DISPLAY` をunsetし、隔離dbus-daemon上のfcitx5を `org.fcitx.Fcitx.InputContext1` の `ProcessKeyEvent` で駆る）。waylandim固有の挙動（D-14〜D-17）は本フェーズでは再検証しない（D-44。根拠は `01.2-VERIFICATION.md` のSC3/SC4実機VERIFIED記録と `fcitx5-sekka/test/focus_policy_test.cpp` のGoogleTest 3件）
 
-**Plans**: 6/7 plans executed
+**Plans**: 7/7 plans executed
 
 Plans:
 **Wave 1**
@@ -228,7 +228,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 02-07-PLAN.md — 検証で見つかった不具合の修正と、3層（cargo test / ctest / pytest e2e）の全面再検証（SC6）
+- [x] 02-07-PLAN.md — 検証で見つかった不具合の修正と、3層（cargo test / ctest / pytest e2e）の全面再検証（SC6）
 
 *注: Wave 3 の3プランは production コードを一切変更せず、赤になったケースを `.planning/debug/` の診断として 02-07 へ送る。同じファイルへの同時修正を構造的に防ぐため。*
 
@@ -291,7 +291,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 3 �
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | Complete    | 2026-09-22 |
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
-| 2. コア変換フロー検証 | 6/7 | In Progress|  |
+| 2. コア変換フロー検証 | 7/7 | In Progress|  |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
