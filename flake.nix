@@ -44,6 +44,7 @@
 
           # E2Eテスト (Python)
           (python3.withPackages (ps: with ps; [ jeepney pytest ]))
+          dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
 
           # ユーティリティ
           nkf
