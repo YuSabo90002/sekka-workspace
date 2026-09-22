@@ -145,28 +145,34 @@ def _terminate_process(proc: subprocess.Popen, *, name: str, log_path: Path, tim
                     pass
 
 
-def _read_line_with_timeout(fd: int, timeout: float) -> str:
-    """パイプの読み出し側 fd から、改行1行分（またはEOF）が届くまで
-    ノンブロッキングでポーリングする。固定 sleep ではなくタイムアウト付き
-    ポーリングにすることで、起動失敗時に無限に固まらないようにする。
+def _read_line_from_file_with_timeout(path: Path, timeout: float) -> str:
+    """`path` に書き込まれる最初の1行（改行まで）が現れるまでポーリングする。
+
+    WR-03: 以前は `dbus-daemon --print-address` の出力を `subprocess.PIPE`
+    越しに読んでいたが、アドレス行を読み終えた後は誰も stdout を消費し続けず、
+    OS のパイプバッファを超える書き込みが発生した場合に書き込み側がブロック
+    する unread PIPE デッドロックの構造的リスクがあった（バックグラウンド
+    スレッドで読み捨てる案は、スレッドが握る生の fd 番号がプロセス終了後に
+    別のプロセスへ再利用され、無関係な後続テストの dbus-daemon の出力を横取り
+    する競合を実際に引き起こしたため採用しない）。
+    通常ファイルへの書き込みには OS パイプバッファのような上限が無く、
+    書き込み側がブロックすることは無いため、この方式ならデッドロックが
+    構造的に起こり得ない。レギュラーファイルの読み出しはノンブロッキングに
+    振る舞う（データが無ければ0バイト読めるだけ）ため、固定 sleep ではなく
+    タイムアウト付きポーリングで待つ。
     """
-    os.set_blocking(fd, False)
     deadline = time.monotonic() + timeout
-    buf = b""
     while time.monotonic() < deadline:
-        try:
-            chunk = os.read(fd, 4096)
-        except BlockingIOError:
-            time.sleep(0.01)
-            continue
-        except OSError:
-            break
-        if not chunk:
-            break
-        buf += chunk
-        if b"\n" in buf:
-            break
-    return buf.decode("utf-8", errors="replace").strip()
+        if path.exists():
+            content = path.read_bytes()
+            if b"\n" in content:
+                return content.split(b"\n", 1)[0].decode("utf-8", errors="replace").strip()
+        time.sleep(0.01)
+    # タイムアウト: それまでに書かれた分だけでも返す（呼び出し側が空文字列を
+    # 失敗として扱う）。
+    if path.exists():
+        return path.read_bytes().decode("utf-8", errors="replace").strip()
+    return ""
 
 
 def _write_profile(config_dir: Path) -> None:
@@ -321,28 +327,33 @@ def isolated_bus(tmp_path_factory):
     固定の fd 番号（例: fd 3）へ書かせる方式は、このプロセス自身（pytest）が
     低位 fd を独自の目的で予約していた場合に衝突しうる（実際に pytest の
     グローバル出力キャプチャが保存していた fd を巻き添えで破壊する事故を
-    このセッションで実際に踏んだ）。`subprocess.PIPE` 越しに標準出力を
-    読む方式なら、このプロセスの fd テーブルを一切書き換えずに済む。
+    このセッションで実際に踏んだ）。標準出力を専用の一時ファイルへ直接
+    リダイレクトする方式（stderr の log_fh と同じやり方）なら、このプロセス
+    の fd テーブルを一切書き換えずに済み、かつ `subprocess.PIPE` 特有の
+    unread PIPE デッドロック（WR-03）も構造的に起こり得ない。
     """
     iso_dir = tmp_path_factory.mktemp("dbus")
     bus_name = f"sekka-e2e-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     conf_path = iso_dir / "dbus.conf"
     conf_path.write_text(_DBUS_CONF_TEMPLATE.format(bus_name=bus_name), encoding="utf-8")
     log_path = iso_dir / "dbus.log"
+    address_path = iso_dir / "dbus-address.txt"
 
     dbus_daemon_bin = shutil.which("dbus-daemon")
     if dbus_daemon_bin is None:
         pytest.fail("dbus-daemon が PATH に見つからない")
 
     log_fh = open(log_path, "wb")
+    address_fh = open(address_path, "wb")
     proc = subprocess.Popen(
         [dbus_daemon_bin, f"--config-file={conf_path}", "--print-address", "--nofork"],
-        stdout=subprocess.PIPE,
+        stdout=address_fh,
         stderr=log_fh,
     )
     log_fh.close()
+    address_fh.close()
 
-    address = _read_line_with_timeout(proc.stdout.fileno(), timeout=5.0)
+    address = _read_line_from_file_with_timeout(address_path, timeout=5.0)
 
     if not address:
         _terminate_process(proc, name="dbus-daemon", log_path=log_path)
