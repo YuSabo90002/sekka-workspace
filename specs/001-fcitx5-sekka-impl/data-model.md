@@ -159,6 +159,24 @@ Ctrl-J押下時に生成される変換リクエスト。大文字パターン�
 - KanjiWithOkuri（途中大文字: "kanJi"→"感じ"）
 - OkuriMarker（送り仮名マーカー: "OkonaU"→"行う"）
 
+### InputShape列挙型（入力形、D-22）
+
+ローマ字バッファの内容から候補構成の分岐先を判定する列挙型。
+`classify_input_shape`が上から順の先勝ちで判定する（大文字判定が
+数字判定より先。"2023Nen"は数字を含むが大文字も含むため`CaseBased`
+になる）:
+
+- CaseBased（ASCII大文字を1文字以上含む。本家の分岐2。既存の
+  `KanjiConvert`/`KanjiWithOkuri`/`OkuriMarker`経路をそのまま使う）
+- NumberOnly（大文字を含まず、全文字が数字のみ。本家の分岐3、D-21）
+- NumberPrefixed（大文字を含まず、先頭が数字で全文字が
+  `0`-`9`/`a`-`z`/`A`-`Z`/`@`/`;`/`-`のみ。本家の分岐4、D-21。`#`置換
+  辞書引きの対象になる）
+- HiraganaConvertible（大文字を含まず、全文字がローマ字表で変換
+  できる。本家の分岐5。既存の`HiraganaOnly`経路をそのまま使う）
+- Symbol（それ以外。記号を含む、または途中でローマ字変換に失敗する。
+  本家の分岐6）
+
 ## リレーションシップ
 
 ```
@@ -170,7 +188,8 @@ SekkaContext 1──1 ConversionRequest（変換時のみ）
 
 ## バリデーション規則
 
-- romaji_buffer: ASCII英字（a-z, A-Z）と長音記号「-」のみ許容
+- romaji_buffer: ASCII英字（a-z, A-Z）、数字（0-9）、記号
+  `.` `,` `@` `:` `!` `[` `]` `?` `;` `'` `-`（D-20の集合）のみ許容
 - candidate_index: -1 ≤ index < candidates.len()
 - score: 0.0 ≤ score ≤ 1.0
 - frequency: 0以上の整数
