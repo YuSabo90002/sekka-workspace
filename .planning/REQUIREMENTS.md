@@ -70,7 +70,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FR-011 | Phase 3 | Pending |
 | FR-015 | Phase 3 | Pending |
 | FR-016 | Phase 3 | Pending |
-| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Pending |
+| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Complete |
 | FR-013 | Phase 4 | Pending |
 | FR-004 | Phase 5 | Pending |
 | FR-006 | Phase 5 | Pending |

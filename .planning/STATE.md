@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "01.4"
 current_phase_name: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
-status: executing
-stopped_at: Completed 01.4-02-PLAN.md
-last_updated: "2026-09-22T10:54:51.886Z"
+status: verifying
+stopped_at: Completed 01.4-03-PLAN.md
+last_updated: "2026-09-22T11:08:39.846Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 01.4 execution started
-state_head: 2695cb40dd30a43b666cd3f3a14d4a04de617fdf
+state_head: 1b560b590ffacf19c5d172775860fdab773b132b
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 16
-  completed_plans: 14
+  completed_plans: 16
   percent: 33
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する (INSERTED)) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-22 — Phase 01.4 execution started
 
 Progress: [███░░░░░░░] 33% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
@@ -84,6 +84,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.3 P03 | single-session | 2 tasks | 5 files |
 | Phase 01.4 P01 | single-session | 3 tasks | 5 files |
 | Phase 01.4 P02 | single-session | 2 tasks | 6 files |
+| Phase 01.4 P03 | single-session | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,8 @@ Recent decisions affecting current work:
 - [Phase 01.4]: SC4/D-42: CONCERNS.mdとROADMAP Phase4 SC2/SC4を実態（記録配線自体が無かった／sledの既定flush_every_ms=500ms+Drop時flushで副作用として永続化される見込み／実機未検証）に訂正
 - [Phase 01.4]: D-40: 本家sekka-jisyo-kakuteiの丸ごと上書き方式と我々の疎なオーバーレイ方式の意図的な差をspec.mdに明記
 - [Phase 01.4]: REQUIREMENTS.md FR-012のTraceabilityをPhase 01.4（記録配線・完了）/Phase 4（永続化・pending）の2フェーズに広げ、Statusを誤ったCompleteからPendingへ訂正（shared-idゲートで裏取り済み）
+- [Phase 01.4]: D-25の打鍵列3行を実測値（8/13/11打鍵）へ差し替え、例示語を「漢字」に変更（旧「にほんごです」はmaster-dict.db不在）
+- [Phase 01.4]: 学習後の測定は学習前と同一コンテキストで継続測定（学習という状態遷移を経由する必要があるため）
 
 ### Pending Todos
 
@@ -163,6 +166,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T10:54:51.858Z
-Stopped at: Completed 01.4-02-PLAN.md
+Last session: 2026-09-22T11:08:39.819Z
+Stopped at: Completed 01.4-03-PLAN.md
 Resume file: None

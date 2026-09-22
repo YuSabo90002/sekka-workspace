@@ -176,7 +176,7 @@ Plans:
 
 **Origin**: Phase 01.3 の実機UAT（`01.3-UAT.md` テスト2）で、学習が同一セッション内ですら効かないことをユーザーが発見。D-25 が「一時的なギャップ（Phase 4 で解消）」という前提で採択されていたが、その前提が成立していなかったため、Phase 2 の前に配線を通すことにした（2026-09-22）。
 
-**Plans**: 2/3 plans executed
+**Plans**: 3/3 plans executed
 
 Plans:
 **Wave 1**
@@ -186,7 +186,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 01.4-02-PLAN.md — SC4 の文書訂正と仕様同期（CONCERNS.md / ROADMAP §Phase 4 を sled の実態へ訂正、spec.md に学習挙動と本家との差、data-model.md に来歴フィールド、C ABI 契約書に並び替え振る舞い、REQUIREMENTS.md の FR-012 traceability。D-40 / D-42）
-- [ ] 01.4-03-PLAN.md — SC5 の打鍵列を実測して差し替え、実機 UAT の準備（`master-dict.db` の検査、C ABI での打鍵数測定、01.3-CONTEXT.md D-25 の3行差し替え、フルパイプライン再ビルドと隔離 fcitx5 での再検証手順。D-41層3）
+- [x] 01.4-03-PLAN.md — SC5 の打鍵列を実測して差し替え、実機 UAT の準備（`master-dict.db` の検査、C ABI での打鍵数測定、01.3-CONTEXT.md D-25 の3行差し替え、フルパイプライン再ビルドと隔離 fcitx5 での再検証手順。D-41層3）
 
 ### Phase 2: コア変換フロー検証
 
@@ -261,7 +261,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 3 �
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | In Progress|  |
-| 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 2/3 | In Progress|  |
+| 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 3/3 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
