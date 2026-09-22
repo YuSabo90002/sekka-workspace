@@ -131,3 +131,14 @@ None - no external service configuration required.
 ---
 *Phase: 02-core-conversion-flow*
 *Completed: 2026-09-22*
+
+## Self-Check: PASSED
+
+- FOUND: e2e/test_uppercase_patterns.py
+- FOUND: e2e/test_latency.py
+- FOUND commit: c0c5d77
+- FOUND commit: 5ea601c
+- Re-ran acceptance criteria: `direnv exec . pytest e2e/test_uppercase_patterns.py e2e/test_latency.py -v`（7 passed）
+- Re-ran plan-level `<verification>`: 5項目すべてpass（6件以上収集/緑、緑、4パターン入力・期待値8語すべて存在、計測区間がUpdateFormattedPreedit受信までである、libsekka/fcitx5-sekkaへの差分0件）
+- テスト実行後にfcitx5/dbus-daemonプロセスが残存していないことを`ps aux`で確認（ユーザーの実デスクトップfcitx5のみ残存、無関係）
+
