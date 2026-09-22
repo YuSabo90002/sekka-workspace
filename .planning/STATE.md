@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "01.3"
 current_phase_name: 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
-status: executing
-stopped_at: Completed 01.3-02-PLAN.md
-last_updated: "2026-09-22T04:42:27.829Z"
+status: verifying
+stopped_at: Completed 01.3-03-PLAN.md
+last_updated: "2026-09-22T04:52:43.312Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 01.3 execution started
-state_head: c8207a85fb1ed8eec1957b5ed66ef4f94381c3e7
+state_head: 4c99536ed4e145e09322e83659d95dc4e6d27369
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 13
-  completed_plans: 12
+  completed_plans: 13
   percent: 38
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 Phase: 01.3 (句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-22 — Phase 01.3 execution started
 
 Progress: [████░░░░░░] 38% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
@@ -81,6 +81,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.2 P04 | single-session | 3 tasks | 6 files |
 | Phase 01.3 P01 | single-session | 3 tasks | 4 files |
 | Phase 01.3 P02 | single-session | 3 tasks | 4 files |
+| Phase 01.3 P03 | single-session | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -121,6 +122,9 @@ Recent decisions affecting current work:
 - [Phase 01.3]: [Phase 01.3]: sharp_numberの#2とkansuuji_senの桁取り出しはchar::to_digit(10)をunwrap_or等でフォールバックし、数字以外の文字が混ざっても該当文字だけ無変換で通す実装にした（NumberOnly/NumberPrefixed経由でしか呼ばれないため実運用では届かない）
 - [Phase 01.3]: [Phase 01.3]: kansuujiの53桁以上フォールバックはKURAI2.get(gi)がNoneを返した時点でnum_strをそのまま返す設計にした（京の上13要素・上限52桁を超えたグループが非ゼロのときだけ発火）
 - [Phase 01.3]: [Phase 01.3]: build_number_prefixed_candidatesはlookup_dictionaryにokuri_kana/okuri_romajiとも空文字列を渡す送りなし扱いにした。数字キーの文字キー化に伴い既存capi.rsテストの'1'を非文字キー例から除き文字キー側のテストへ統合した
+- [Phase 01.3]: [Phase 01.3]: 候補の構成と並び節は旧2分岐（大文字あり／全小文字）の箇条書きを残さず5行の入力形分岐表に完全差し替えた（documents_must_match_codeの原則。旧記述を残すと実装済みのNumberOnly/NumberPrefixed/Symbol分岐と矛盾するため）
+- [Phase 01.3]: [Phase 01.3]: 文字キー/非文字キーの定義はspec.mdのFR-003本文とエッジケース箇条書きの両方を改訂した（実際の唯一の明示的定義リストがエッジケース側にあったため）
+- [Phase 01.3]: [Phase 01.3]: REQUIREMENTS.mdのTraceability表は既存の書き方（Phase 01.1・01.2）に01.3を追記する形にし、別行を起こさなかった
 
 ### Pending Todos
 
@@ -150,6 +154,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T04:42:27.803Z
-Stopped at: Completed 01.3-02-PLAN.md
+Last session: 2026-09-22T04:52:43.287Z
+Stopped at: Completed 01.3-03-PLAN.md
 Resume file: None
