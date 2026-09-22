@@ -3,9 +3,11 @@ id: select-candidate-unbounded-loop
 created: 2026-09-20
 source: code-review-01.2
 severity: minor
-status: pending
+status: resolved
 suggested_phase: 2
 origin: "01.2-REVIEW.md WR-02"
+resolved: 2026-09-22
+resolved_in: "commit 9d565cc"
 ---
 
 # `sekka_context_select_candidate` に状態ガードとループ上限が無い
@@ -49,3 +51,19 @@ FFI 境界をまたがない。全状態で `select_candidate(0)` を呼ぶプ�
 不変条件がコードに書かれておらず、将来 C++ 側が候補ウィンドウのクリック選択で呼び始めた
 瞬間に踏む。`state == Selecting` の1行ガード、またはループ上限（`count` 回で打ち切り）を
 足すだけで閉じられる。
+
+---
+
+## 解決（2026-09-22、commit `9d565cc`）
+
+`state == Selecting` のガードと、`count` 回で打ち切るループ上限の**二重の歯止め**を
+入れた。上限側を残したのは、将来ガードの条件が変わっても無限ループにだけはならない
+ようにするため（`next_candidate` / `prev_candidate` は末尾・先頭でラップアラウンド
+するので、任意の目標 index へは高々 `count` 回で到達する）。
+
+**赤先行テストは書けなかった。** 「候補が非空 かつ state != Selecting」という
+不変条件違反は公開 API から作れない（`convert_and_stage` が関数を抜ける前に必ず
+候補を空にする）ためで、これは起票時の「現状は到達不能」という分析と同じ理由である。
+代わりに、到達可能な全状態（Input / 確定表示状態 / Selecting / 範囲外 index）で
+この関数が**必ず戻り選択を変えない／正しく動く**ことを固定するテスト
+`capi::tests::選び直し中以外のselect_candidateは戻り選択も変えない` を追加した。

@@ -159,8 +159,9 @@ None yet.
 - [CONCERNS.md]: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()`が未実装スタブ — Phase 5で要修正
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [Phase 01.4]: `requirements.mark-complete` による FR-012 の誤った完了書き戻しが**2度**発生した（2026-09-22）。1度目は各プランの `update_requirements`、2度目は `phase.complete 01.4` がフェーズ配下の全PLANの requirements 宣言を集約して発火させた。`01.4-04-PLAN.md` から宣言を外す対策（D-GC-04）はそのプラン自身しか止められない。Phase 4 完了までは `.planning/REQUIREMENTS.md` の FR-012 が `Pending` であることを、フェーズ境界をまたぐたびに確認すること
-- [Phase 01.4 / code review]: `01.4-REVIEW.md` の Critical CR-01 — `sekka_context_set_dictionaries` が無条件に `SekkaContext::reset()` を呼び、`SekkaEngine::reloadDictionaries()` 経由で入力中テキストが無音消失しうる。本フェーズのゴールは覆さないため gap 計上せず、`.planning/todos/pending/reload-dictionaries-drops-pending.md` として未着手
-- [Phase 01.4 / code review]: 同 REVIEW 由来の未着手 todo 2件 — `get-candidates-count-mismatch.md`（`sekka_context_get_candidates` の count と実書き込み数のずれ）、`select-candidate-unbounded-loop.md`（状態ガードとループ上限の欠如）
+- [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
+- [Phase 3]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書ロードを扱う Phase 3 で塞ぐ
+- [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
 
 ### Roadmap Evolution
 

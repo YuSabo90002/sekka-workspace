@@ -2,10 +2,13 @@
 id: reload-dictionaries-drops-pending
 created: 2026-09-20
 source: code-review-01.2
-severity: major
-status: pending
+severity: critical
+status: resolved
 suggested_phase: 5
 origin: "01.2-REVIEW.md WR-03"
+re_reported: "01.4-REVIEW.md CR-01（2026-09-22、Criticalへ格上げ）"
+resolved: 2026-09-22
+resolved_in: "commit 9d565cc"
 ---
 
 # 設定リロードで未コミットの語が確認なしに消える
@@ -49,3 +52,24 @@ D-15 と同じ扱い（同一アプリ内なので**コミットしてから**�
 （`libsekka/src/capi.rs:764-773`）は**中身が空のスタブ**（`{}`）である。
 FR-007（変換トリガーキーの設定変更、MUST）は `.planning/REQUIREMENTS.md` で
 Phase 5 / Pending に割り当て済みだが、**実装は 0% であり部分実装ではない**点に注意。
+
+---
+
+## 解決（2026-09-22、commit `9d565cc`）
+
+**severity を major → critical に訂正した。** `01.4-REVIEW.md` が独立に再発見し
+CR-01（Critical / BLOCKER相当）として報告しているため、起票時の見積りが低すぎた。
+
+`SekkaEngine::reloadDictionaries()` で辞書参照を外す前に `SekkaState::reset(true)`
+を通すようにした。これは D-15 と同じ規律（同一アプリ内の明示的な状態変更なので
+コミットしてから消す）で、捨てる側（D-14）にしなかったのは、設定保存が
+フォーカス喪失ではなくユーザーの明示操作であり、宛先の入力コンテキストが
+別アプリに変わっていないため。
+
+あわせて `specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md` に
+`sekka_context_set_dictionaries` の破棄副作用を明記した。これまでこの副作用は
+どの契約書にも書かれておらず、呼び出し側が気づけない状態だった（再発の構造的原因）。
+
+**残る検証:** C++ 側は `Instance` / `InputContextManager` を要するため既存の
+GoogleTest ハーネスでは単体テストが書けない。実経路（設定 UI での辞書パス変更）の
+検証は **Phase 5「fcitx5統合・設定検証」**に残る。
