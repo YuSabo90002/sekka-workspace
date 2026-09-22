@@ -241,10 +241,20 @@ void SekkaEngine::reloadConfig() {
 void SekkaEngine::reloadDictionaries() {
     auto &icManager = instance_->inputContextManager();
 
-    // sled は同じ辞書を二重に開けないため、各コンテキストの参照を外してから閉じる
+    // sled は同じ辞書を二重に開けないため、各コンテキストの参照を外してから閉じる。
+    //
+    // 外す前に必ず reset(true) を通す（01.2-REVIEW WR-03 / 01.4-REVIEW CR-01）。
+    // `sekka_context_set_dictionaries` は内部で `SekkaContext::reset()` を呼び、
+    // 未送信の確定表示候補（Ctrl-Jでプリエディットに置かれた語）もローマ字
+    // バッファも無条件に破棄する。設定画面で辞書パスを保存した瞬間に、別の窓で
+    // 入力中だった語が無音で失われるため、D-15 と同じ規律（同一アプリ内の明示的な
+    // 状態変更なのでコミットしてから消す）をここにも適用する。捨てる側（D-14）に
+    // しないのは、設定保存はフォーカス喪失ではなくユーザーの明示操作であり、
+    // 宛先の入力コンテキストが別アプリに変わっていないため。
     icManager.foreach([this](InputContext *ic) {
-        sekka_context_set_dictionaries(ic->propertyFor(&factory_)->context(),
-                                       nullptr, 0);
+        auto *state = ic->propertyFor(&factory_);
+        state->reset(true);
+        sekka_context_set_dictionaries(state->context(), nullptr, 0);
         return true;
     });
     closeDictionaries();

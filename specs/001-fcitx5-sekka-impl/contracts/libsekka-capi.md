@@ -182,6 +182,17 @@ void sekka_free_dictionary(SekkaDictionaryFfi *dict);
 // （辞書リスト順で候補順序が決まる分岐）で学習した語が先頭に来る
 // ことを、呼び出し側の渡し順に依存せずlibsekka側が保証するため
 // （D-39）。この関数のシグネチャ・戻り値・追加のC関数は無い（D-36）。
+//
+// 副作用（重要）: 辞書リストを入れ替える前に内部で
+// sekka_context_reset() 相当の処理が走り、ローマ字バッファ・
+// プリエディット・候補リストに加えて、未送信の確定表示候補
+// （last_commit。Ctrl-Jでプリエディットに置かれた語）も
+// 無条件に破棄される。呼び出し側は、捨ててはいけない入力が
+// ありうる文脈（設定リロード等）では、この関数を呼ぶ前に
+// sekka_context_confirm_candidate() + sekka_context_poll_output()
+// でコミットを済ませること。fcitx5-sekka側では
+// SekkaState::reset(true) がこの手順をまとめている
+// （01.2-REVIEW WR-03 / 01.4-REVIEW CR-01）。
 void sekka_context_set_dictionaries(
     SekkaContextFfi *ctx,
     SekkaDictionaryFfi **dicts,

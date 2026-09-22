@@ -14,7 +14,7 @@ use std::ptr;
 use std::slice;
 use std::sync::Arc;
 
-use crate::context::SekkaContext;
+use crate::context::{ConversionState, SekkaContext};
 use crate::dictionary::file_dict::FileDict;
 use crate::dictionary::user_dict::UserDict;
 use crate::dictionary::Dictionary;
@@ -697,15 +697,29 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
     }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
+        // `next_candidate` / `prev_candidate` は `state != Selecting` なら何もせず
+        // return する。したがって「候補が非空」かつ「state != Selecting」のまま
+        // 下のループに入ると `candidate_index` が永久に動かず、fcitx5全体が
+        // フリーズする（01.2-REVIEW WR-02）。この不変条件をコードに書いておかないと、
+        // 将来C++側が候補ウィンドウのクリック選択でこの関数を呼び始めた瞬間に踏む。
+        if ctx.ctx.state() != ConversionState::Selecting {
+            return;
+        }
         let count = ctx.ctx.get_candidates().len() as i32;
-        if index < count {
-            while ctx.ctx.get_candidate_index() != index {
-                if ctx.ctx.get_candidate_index() < index {
-                    ctx.ctx.next_candidate();
-                } else {
-                    ctx.ctx.prev_candidate();
-                }
+        if index >= count {
+            return;
+        }
+        // 二重の歯止め。`next_candidate` / `prev_candidate` は末尾・先頭で
+        // ラップアラウンドするので、任意の目標indexへは高々`count`回で到達する。
+        // 上のガードが将来崩れても、ここでループは必ず終わる。
+        let mut steps_left = count;
+        while ctx.ctx.get_candidate_index() != index && steps_left > 0 {
+            if ctx.ctx.get_candidate_index() < index {
+                ctx.ctx.next_candidate();
+            } else {
+                ctx.ctx.prev_candidate();
             }
+            steps_left -= 1;
         }
     }));
 }
@@ -2214,6 +2228,69 @@ mod tests {
                 master_dict,
                 _tmp: tmp,
             }
+        }
+    }
+
+    /// `sekka_context_select_candidate` の状態ガード（01.2-REVIEW WR-02）
+    ///
+    /// `next_candidate` / `prev_candidate` は `state != Selecting` なら何もせず
+    /// return するため、ガードが無いと「候補が非空 かつ state != Selecting」で
+    /// 無限ループになる。その組み合わせは現状 FFI 境界をまたがない（`convert_and_stage`
+    /// が関数を抜ける前に必ず候補を空にする）ので、このテストは公開 API から
+    /// 到達できる全状態でこの関数が**必ず戻り、選択を変えない**ことを固定する。
+    /// ガード自体の赤先行テストは、不変条件が公開 API から破れない以上書けない。
+    #[test]
+    fn 選び直し中以外のselect_candidateは戻り選択も変えない() {
+        unsafe {
+            let entries = vec![
+                DictEntry::new("．"),
+                DictEntry::new("・"),
+                DictEntry::new("。"),
+            ];
+            let handles = 実辞書つきコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            // 入力中（Input）: 候補は無い
+            assert_eq!(sekka_context_get_candidate_index(ctx), -1);
+            sekka_context_select_candidate(ctx, 0);
+            sekka_context_select_candidate(ctx, 2);
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                -1,
+                "入力中のselect_candidateは選択を作らない"
+            );
+
+            // 確定表示状態（"." → Ctrl-J。候補は last_commit へ移り candidates は空）
+            assert_eq!(sekka_context_process_key_event(ctx, b'.' as u32, 0, 0), 1);
+            assert_eq!(sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0), 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), -1);
+            sekka_context_select_candidate(ctx, 0);
+            sekka_context_select_candidate(ctx, 2);
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                -1,
+                "確定表示状態のselect_candidateは選択を作らない"
+            );
+
+            // 選び直し中（Selecting）: ここでだけ動く
+            assert_eq!(sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0), 1);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+            sekka_context_select_candidate(ctx, 2);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 2);
+
+            // 範囲外indexは選択を変えない（ループにも入らない）
+            let count = sekka_context_get_candidate_count(ctx);
+            sekka_context_select_candidate(ctx, count);
+            sekka_context_select_candidate(ctx, count + 1000);
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                2,
+                "範囲外indexは選択を変えない"
+            );
+
+            // 先頭へ戻る方向（prev側）も所定の回数で止まる
+            sekka_context_select_candidate(ctx, 0);
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
         }
     }
 
