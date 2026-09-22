@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: コア変換フロー検証
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-09-22T14:51:22.154Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-09-22T15:06:23.324Z"
 last_activity: 2026-09-22
-last_activity_desc: Phase 01.4 complete, transitioned to Phase 02
-state_head: c97db0b4d20598f801bf91a8cb602421311d880c
+last_activity_desc: Phase 02 execution started
+state_head: bdf7d835f043299b7e35081be99c2a06bf373fc6
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 24
-  completed_plans: 17
+  completed_plans: 18
   percent: 56
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 
 ## Current Position
 
-Phase: 02 (コア変換フロー検証) — READY TO EXECUTE
-Plan: Not started
+Phase: 02 (コア変換フロー検証) — EXECUTING
+Plan: 2 of 7
 Status: Ready to execute
-Last activity: 2026-09-22 — Phase 01.4 complete, transitioned to Phase 02
+Last activity: 2026-09-22 — Phase 02 execution started
 
 Progress: [██████░░░░] 56% (5/9 phases complete; Phase 2 以降のplan数は未確定)
 
@@ -90,6 +90,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 01.4 P02 | single-session | 2 tasks | 6 files |
 | Phase 01.4 P03 | single-session | 3 tasks | 2 files |
 | Phase 01.4 P04 | single-session | 3 tasks | 4 files |
+| Phase 02 P01 | 25min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -143,6 +144,8 @@ Recent decisions affecting current work:
 - [Phase 01.4]: 学習後の測定は学習前と同一コンテキストで継続測定（学習という状態遷移を経由する必要があるため）
 - [Phase 01.4]: 01.4-04（gap closure）: REQUIREMENTS.md FR-012のStatusをPendingへ戻し（D-GC-01）、spec.mdのD-33分岐4記録例を実測値#3年へ訂正（Gap 2）、01.4-01/03-SUMMARYの誤ったrequirements-completed宣言を訂正（Gap 1の構造的根本原因）。本プランのfrontmatterにrequirements宣言を持たせず、update_requirementsの決定的skipで再発を構造的に遮断（D-GC-04）
 - [Phase 01.4]: 01.4-04: PLAN.mdのTask 1/2 <verify>にあるgit show --numstatawkパースチェックが、git user.nameがスペース無し単語1つの環境でAuthor行のNF==3衝突により構造的に必ず失敗するバグを発見。git config変更・verifyコマンド弱体化はいずれも行わず、生のnumstat行で真の不変条件（削除行数1）を直接確認した
+- [Phase 02]: [Phase 02-01]: spec.md FR-003/FR-014・REQUIREMENTS.md FR-003・実装（is_romaji_char/classify_input_shape/romaji.rsのrule!）の三者はすでに一致しており、ハイフン`-`の文字キー分類に実装修正は不要だった。回帰テスト3件で固定した
+- [Phase 02]: [Phase 02-01]: ROADMAP.md Phase 2節はEditツールによる区間置換のみで書き換え、Write全体置換は行わなかった（T-02-01-01のmitigation）
 
 ### Pending Todos
 
@@ -176,6 +179,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T13:51:14.175Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-core-conversion-flow/02-CONTEXT.md
+Last session: 2026-09-22T15:06:16.789Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None
