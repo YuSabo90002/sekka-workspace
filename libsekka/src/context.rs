@@ -87,6 +87,89 @@ fn merge_candidate(
     }
 }
 
+/// 連続する数字の並びを出現順に抜き出し、各並びを1文字の`#`に置換した文字列を返す
+/// （本家`emacs/sekka-henkan.el:150-155`の移植、D-21分岐4）
+///
+/// `"2023nen"` → `("#nen".to_string(), vec!["2023".to_string()])`。
+/// `"12;34"` → `("#;#".to_string(), vec!["12".to_string(), "34".to_string()])`。
+fn replace_digit_runs_with_hash(raw: &str) -> (String, Vec<String>) {
+    let mut result = String::new();
+    let mut runs: Vec<String> = Vec::new();
+    let mut chars = raw.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() {
+            let mut run = String::new();
+            run.push(c);
+            while let Some(&next) = chars.peek() {
+                if next.is_ascii_digit() {
+                    run.push(next);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            runs.push(run);
+            result.push('#');
+        } else {
+            result.push(c);
+        }
+    }
+
+    (result, runs)
+}
+
+/// 語中の`#`とその直後の1桁の数字からなるマーカーを出現順にすべて集め、
+/// `num_runs`で位置ベースに置換する（本家`emacs/sekka-henkan.el:169-182`の移植、
+/// D-21分岐4）
+///
+/// マーカーの個数が`num_runs.len()`と一致しなければ`None`を返して候補ごと落とす
+/// （本家のスキップ規則）。一致すれば左から順に、i番目のマーカーを
+/// `sharp_number(マーカー文字列, &num_runs[i])`の結果で1回だけ置き換える。
+/// **対応付けはマーカーの数値ではなく出現位置で行う** — `#N`のNは辞書側が定める
+/// 変換タイプ（`#1`全角/`#2`各桁漢数字/`#3`位取り漢数字/それ以外は無変換）で
+/// あって「何番目の数字列か」ではない。同じ`#3`が2回出る語で誤った数字が入る
+/// 事故を避けるため、`String::replacen`のような値ベースの置換ではなく元の文字
+/// 位置を1回だけ辿って組み立てる。
+fn substitute_sharp_markers(word: &str, num_runs: &[String]) -> Option<String> {
+    let chars: Vec<char> = word.chars().collect();
+
+    // 1周目: マーカーの個数を数える（個数不一致の早期判定に使う）
+    let mut marker_count = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '#' && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+            marker_count += 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    if marker_count != num_runs.len() {
+        return None;
+    }
+
+    // 2周目: 出現順に置換しながら組み立てる
+    let mut result = String::new();
+    let mut marker_index = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '#' && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+            let marker = format!("#{}", chars[i + 1]);
+            let converted = sharp_number(&marker, &num_runs[marker_index]);
+            result.push_str(&converted);
+            marker_index += 1;
+            i += 2;
+        } else {
+            result.push(chars[i]);
+            i += 1;
+        }
+    }
+
+    Some(result)
+}
+
 /// 確定表示状態でプリエディットに置かれている、未送信の確定候補（D-08改）
 ///
 /// Ctrl-Jによるステージング（`convert_and_stage`）または選び直し中の確定
@@ -551,6 +634,9 @@ impl SekkaContext {
                 list
             }
             InputShape::NumberOnly => self.build_number_candidates(&self.romaji_buffer),
+            InputShape::NumberPrefixed => {
+                self.build_number_prefixed_candidates(&self.romaji_buffer)
+            }
             InputShape::Symbol => self.build_symbol_candidates(),
         }
     }
@@ -594,6 +680,42 @@ impl SekkaContext {
                 frequency: 0,
             },
         ]
+    }
+
+    /// 分岐4（数字始まりの`#`置換辞書引き）の候補構築（D-21、本家
+    /// `emacs/sekka-henkan.el:147-183`）
+    ///
+    /// `replace_digit_runs_with_hash`で数字部分を`#`に置換した`replaced`と、
+    /// 抜き出した数字列`num_runs`を作る。`replaced`を既存の`romaji_to_kana`に
+    /// 通して読みにする（`#`はローマ字表に無いため`try_convert`の素通し規則で
+    /// そのまま残る）。読みを既存の`lookup_dictionary`にそのまま渡す（送りなし
+    /// として`okuri_kana`と`okuri_romaji`は空）。完全一致のみの
+    /// `lookup_dictionary_exact`ではなく`lookup_dictionary`を呼ぶことがD-23の
+    /// 訂正の実装点である — 本家`sekka-henkan--okuri-nashi-and-number`は
+    /// `#`置換後の文字列を`sekka-henkan--okuri-nashi`へ渡しており、この関数は
+    /// 完全一致に加えてJaro-Winklerのあいまい検索も行う。得た各候補の`display`
+    /// を`substitute_sharp_markers`に通し、`None`の候補（`#`の個数と数字列の
+    /// 個数が不一致）は捨てる。最後に全角/半角英字候補（D-05）をこの順で
+    /// 末尾に足す（分岐4は本家が英字候補を呼ぶ。分岐3との非対称に注意、
+    /// RESEARCH.md Pitfall 6）。かな候補・カタカナ候補は作らず、候補の
+    /// 並べ替えも行わない（D-23/D-24）。
+    fn build_number_prefixed_candidates(&self, raw_input: &str) -> Vec<Candidate> {
+        let (replaced, num_runs) = replace_digit_runs_with_hash(raw_input);
+        let reading = self.romaji_to_kana(&replaced);
+
+        let dict_candidates = self.lookup_dictionary(&reading, "", "");
+
+        let mut list: Vec<Candidate> = dict_candidates
+            .into_iter()
+            .filter_map(|cand| {
+                substitute_sharp_markers(&cand.display, &num_runs)
+                    .map(|display| Candidate { display, ..cand })
+            })
+            .collect();
+
+        list.push(alphabet_zenkaku_candidate(raw_input));
+        list.push(alphabet_hankaku_candidate(raw_input));
+        list
     }
 
     /// 分岐6（記号・その他）の候補構築（D-23/D-25）
@@ -1855,6 +1977,89 @@ mod tests {
         assert!(
             displays.contains(&"2023Nen"),
             "分岐2は半角英字候補（入力どおりの大小文字）を出すはず: {:?}",
+            displays
+        );
+    }
+
+    // === 数字で始まる分岐（分岐4、D-21） ===
+
+    #[test]
+    fn replace_digit_runs_with_hashは数字の並びを出現順に抜き出しハッシュへ置換する() {
+        assert_eq!(
+            replace_digit_runs_with_hash("2023nen"),
+            ("#nen".to_string(), vec!["2023".to_string()])
+        );
+        assert_eq!(
+            replace_digit_runs_with_hash("12;34"),
+            ("#;#".to_string(), vec!["12".to_string(), "34".to_string()])
+        );
+    }
+
+    #[test]
+    fn substitute_sharp_markersは個数が一致しなければnoneを返す() {
+        // "#3年"は#が1個、num_runsも1個なので一致する
+        assert_eq!(
+            substitute_sharp_markers("#3年", &["2023".to_string()]),
+            Some("二千二十三年".to_string())
+        );
+        // "#3年#3月"は#が2個、num_runsは1個なので個数不一致でNone（候補ごと落とす）
+        assert_eq!(
+            substitute_sharp_markers("#3年#3月", &["2023".to_string()]),
+            None
+        );
+        // 出現順の対応: #1と#2が別々の数字列に対応する（タイプ値ではなく位置で対応）
+        assert_eq!(
+            substitute_sharp_markers("#1年#2月", &["12".to_string(), "34".to_string()]),
+            Some("１２年三四月".to_string())
+        );
+    }
+
+    #[test]
+    fn 数字で始まる語はハッシュ置換辞書引きであいまい検索を含めて変換される() {
+        // D-23【訂正】: 分岐4は本家sekka-henkan--okuri-nashi-and-numberが
+        // sekka-henkan--okuri-nashiを再利用しているため、完全一致に加えて
+        // あいまい検索も流れる。#ねんを含む読みキーに#0/#1/#2/#3すべてが
+        // 実在する辞書構成を模して固定する。
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("#ねん", "#3年");
+        dict.add_entry("#ねん", "#1年");
+        // #を2個含む語: 数字列1個の入力(2023nen)の候補列には現れないはず
+        dict.add_entry("#ねん", "#3年#3月");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "2023nen");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["二千二十三年", "２０２３年", "２０２３ｎｅｎ", "2023nen"],
+            "先頭が二千二十三年、2番目が２０２３年、末尾2件が全角/半角英字のはず: {:?}",
+            displays
+        );
+    }
+
+    #[test]
+    fn 数字列が2個ある入力では2個マーカーの語も候補に残る() {
+        // 位置ベース対応の確認: "12;34"はnum_runsが2個（["12","34"]）なので、
+        // #を2個含む辞書語（"#1年#2月"）が個数一致で候補に残る。
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("#;#", "#1年#2月");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "12;34");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(
+            displays.contains(&"１２年三四月"),
+            "#1年#2月は位置ベースで#1→12、#2→34に対応するはず: {:?}",
             displays
         );
     }

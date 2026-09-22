@@ -90,8 +90,6 @@ pub fn analyze_input(raw_input: &str) -> ConversionRequest {
 /// （`HiraganaConvertible`）の腕は既存の`analyze_input`/`ConversionMode`を
 /// 無改造で実行することでD-24（既存挙動を変えない）を保証する。モードの
 /// 詳細は従来どおり`build_candidate_list`の中で`analyze_input`が決める。
-///
-/// `NumberPrefixed`（本家の分岐4、`#`置換辞書引き）は01.3-02のTask 3で追加する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputShape {
     /// ASCII大文字を1文字以上含む（本家の分岐2。既存`KanjiConvert`/
@@ -99,6 +97,9 @@ pub enum InputShape {
     CaseBased,
     /// 大文字を含まず、全文字が数字のみ（1文字以上。本家の分岐3、D-21）
     NumberOnly,
+    /// 大文字を含まず、先頭が数字で全文字が`0-9`/`a-z`/`A-Z`/`@`/`;`/`-`のみ
+    /// （2文字以上。本家の分岐4、D-21）。`#`置換辞書引きの対象になる
+    NumberPrefixed,
     /// 大文字を含まず、全文字がローマ字表で変換できる（本家の分岐5。
     /// 既存`HiraganaOnly`経路をそのまま使う）
     HiraganaConvertible,
@@ -112,15 +113,19 @@ pub enum InputShape {
 ///
 /// 1. ASCII大文字を1文字でも含む → `CaseBased`
 /// 2. 1文字以上で全文字が数字のみ → `NumberOnly`
-/// 3. `is_strictly_convertible`が`true` → `HiraganaConvertible`
-/// 4. それ以外 → `Symbol`
+/// 3. 先頭が数字で、2文字以上、全文字が`0-9`/`a-z`/`A-Z`/`@`/`;`/`-`のみ →
+///    `NumberPrefixed`
+/// 4. `is_strictly_convertible`が`true` → `HiraganaConvertible`
+/// 5. それ以外 → `Symbol`
 ///
 /// 空入力は`HiraganaConvertible`（現行の空入力時デフォルトに合わせる）。
 /// 大文字チェックを数字チェックより先に置くのは必須。入れ替えると
 /// `2023Nen`のような入力が`CaseBased`（分岐2）を素通りして数字分岐に誤って
-/// 入ってしまう（RESEARCH.md Pitfall 1）。数字のみチェックをローマ字変換可否
-/// 判定より先に置くのも必須。入れ替えると`2023`が`HiraganaConvertible`に
-/// 吸われてしまう。
+/// 入ってしまう（RESEARCH.md Pitfall 1）。数字のみチェックを`NumberPrefixed`
+/// 判定より先に置くのも必須（`2023`が`NumberPrefixed`ではなく`NumberOnly`に
+/// なるように）。D-20が受け入れる記号のうち`NumberPrefixed`の文字クラスに
+/// 入るのは`@` `;` `-`の3つだけなので、`2023.`のような入力は`Symbol`に落ちる
+/// （RESEARCH.md Pitfall 2）。
 pub fn classify_input_shape(raw_input: &str) -> InputShape {
     if raw_input.is_empty() {
         return InputShape::HiraganaConvertible;
@@ -130,6 +135,15 @@ pub fn classify_input_shape(raw_input: &str) -> InputShape {
     }
     if raw_input.chars().all(|c| c.is_ascii_digit()) {
         return InputShape::NumberOnly;
+    }
+    let starts_with_digit = raw_input.chars().next().is_some_and(|c| c.is_ascii_digit());
+    if starts_with_digit
+        && raw_input.chars().count() >= 2
+        && raw_input
+            .chars()
+            .all(|c| c.is_ascii_digit() || c.is_ascii_alphabetic() || matches!(c, '@' | ';' | '-'))
+    {
+        return InputShape::NumberPrefixed;
     }
     if crate::romaji::is_strictly_convertible(raw_input) {
         return InputShape::HiraganaConvertible;
@@ -209,6 +223,15 @@ mod tests {
                 input
             );
         }
+        // NumberPrefixed（分岐4）: 先頭が数字で、全文字が0-9/a-z/A-Z/@/;/-のみ
+        for input in ["2023nen", "12;34"] {
+            assert_eq!(
+                classify_input_shape(input),
+                InputShape::NumberPrefixed,
+                "input={:?}",
+                input
+            );
+        }
         // Symbol（分岐6）: それ以外
         for input in [".", ",", "nihongodesu."] {
             assert_eq!(
@@ -218,6 +241,36 @@ mod tests {
                 input
             );
         }
+    }
+
+    #[test]
+    fn 数字分岐の境界をまとめて固定する() {
+        // RESEARCH.md Pitfall 1/2 を1本のテストで並べて固定する。
+        assert_eq!(
+            classify_input_shape("2023nen"),
+            InputShape::NumberPrefixed,
+            "数字で始まりD-20の文字クラスに収まる入力はNumberPrefixed"
+        );
+        assert_eq!(
+            classify_input_shape("12;34"),
+            InputShape::NumberPrefixed,
+            "セミコロンはNumberPrefixedの文字クラスに含まれる"
+        );
+        assert_eq!(
+            classify_input_shape("2023."),
+            InputShape::Symbol,
+            "ピリオドはNumberPrefixedの文字クラスに含まれないためSymbolに落ちる（Pitfall 2）"
+        );
+        assert_eq!(
+            classify_input_shape("2023"),
+            InputShape::NumberOnly,
+            "全文字が数字のみはNumberOnly（NumberPrefixedより優先）"
+        );
+        assert_eq!(
+            classify_input_shape("2023Nen"),
+            InputShape::CaseBased,
+            "大文字を含む数字始まり入力はCaseBased（Pitfall 1）"
+        );
     }
 
     #[test]
