@@ -169,6 +169,73 @@ impl RomajiConverter {
     }
 }
 
+/// バッファ全体（1文字残らず）がローマ字表で変換できるかを厳密に判定する（D-26）
+///
+/// `try_convert`（未知文字は先頭1文字を出力して素通しする）とは正反対に、
+/// マッチしない文字が1つでもあれば即座に`false`を返す（本家
+/// `sekka--roman->hiragana-with-hash`の「err」相当）。促音・「ん」処理は
+/// `try_convert`と同一ロジックをなぞる。末尾に単独の`n`が残った状態で
+/// 入力が尽きた場合は`true`とする（`flush`が`ん`を出すため）。
+///
+/// この関数は`classify_input_shape`の分岐判定にのみ使う。辞書キー構築
+/// （記号分岐での`.` → `.`のような素通し）には引き続き`try_convert`
+/// （`romaji_to_kana`経由）を使う。`try_convert`自体は変更しない。
+pub fn is_strictly_convertible(input: &str) -> bool {
+    let conv = RomajiConverter::new();
+    let mut buffer = String::new();
+
+    for ch in input.chars() {
+        buffer.push(ch.to_ascii_lowercase());
+
+        loop {
+            if buffer.is_empty() {
+                break;
+            }
+
+            if let Some(&idx) = conv.rule_map.get(&buffer) {
+                buffer = conv.rules[idx].remaining.clone();
+                continue;
+            }
+
+            // "n" + 子音（"n", "y"以外）→ "ん" + 子音を残す。"n'" → "ん"
+            if buffer.starts_with('n') && buffer.len() >= 2 {
+                let second = buffer.chars().nth(1).unwrap();
+                if second == '\'' {
+                    buffer = buffer[2..].to_string();
+                    continue;
+                }
+                if !matches!(second, 'a' | 'i' | 'u' | 'e' | 'o' | 'y' | 'n') {
+                    buffer = buffer[1..].to_string();
+                    continue;
+                }
+            }
+
+            // 促音処理: 同じ子音が連続した場合（nn以外）
+            if buffer.len() >= 2 {
+                let chars: Vec<char> = buffer.chars().collect();
+                if chars[0] == chars[1] && !matches!(chars[0], 'a' | 'i' | 'u' | 'e' | 'o' | 'n') {
+                    buffer = buffer[1..].to_string();
+                    continue;
+                }
+            }
+
+            // まだマッチする可能性があるかチェック（前方一致）
+            let has_prefix_match = conv
+                .rules
+                .iter()
+                .any(|rule| rule.input.starts_with(buffer.as_str()));
+            if has_prefix_match {
+                break;
+            }
+
+            // try_convertではここで素通しするが、厳密判定ではfalseを返す
+            return false;
+        }
+    }
+
+    buffer.is_empty() || buffer == "n"
+}
+
 /// 全ローマ字変換ルールを構築する
 fn build_romaji_rules() -> Vec<RomajiRule> {
     let mut rules = Vec::new();
@@ -424,6 +491,12 @@ mod tests {
             result.push_str(&s);
         }
         result
+    }
+
+    #[test]
+    fn is_strictly_convertibleの基本ケース() {
+        assert!(is_strictly_convertible("nihongodesu"));
+        assert!(!is_strictly_convertible("nihongodesu."));
     }
 
     #[test]

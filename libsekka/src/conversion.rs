@@ -83,6 +83,52 @@ pub fn analyze_input(raw_input: &str) -> ConversionRequest {
     }
 }
 
+/// 入力形 — 本家`sekka-henkan`の`cond`分岐（D-22）と同じ優先順位で決まる、
+/// 候補構築の経路を選ぶための分類
+///
+/// variantにペイロードは持たせない。分岐2（`CaseBased`）/ 分岐5
+/// （`HiraganaConvertible`）の腕は既存の`analyze_input`/`ConversionMode`を
+/// 無改造で実行することでD-24（既存挙動を変えない）を保証する。モードの
+/// 詳細は従来どおり`build_candidate_list`の中で`analyze_input`が決める。
+///
+/// 数字ぶんの`NumberOnly`/`NumberPrefixed`（本家の分岐3/4）は01.3-02で追加する。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputShape {
+    /// ASCII大文字を1文字以上含む（本家の分岐2。既存`KanjiConvert`/
+    /// `KanjiWithOkuri`/`OkuriMarker`経路をそのまま使う）
+    CaseBased,
+    /// 大文字を含まず、全文字がローマ字表で変換できる（本家の分岐5。
+    /// 既存`HiraganaOnly`経路をそのまま使う）
+    HiraganaConvertible,
+    /// それ以外（記号を含む、またはローマ字変換に失敗。本家の分岐6）
+    Symbol,
+}
+
+/// ローマ字バッファの入力形を判定する（D-22）
+///
+/// 本家`emacs/sekka-henkan.el:365-414`の`cond`と同じ優先順位（先勝ち）で固定する:
+///
+/// 1. ASCII大文字を1文字でも含む → `CaseBased`
+/// 2. `is_strictly_convertible`が`true` → `HiraganaConvertible`
+/// 3. それ以外 → `Symbol`
+///
+/// 空入力は`HiraganaConvertible`（現行の空入力時デフォルトに合わせる）。
+/// 大文字チェックを最初に置くのは、01.3-02で数字判定が入ったときに
+/// `2023Nen`のような入力が`CaseBased`に入るための前提でもある
+/// （RESEARCH.md Pitfall 1）。
+pub fn classify_input_shape(raw_input: &str) -> InputShape {
+    if raw_input.is_empty() {
+        return InputShape::HiraganaConvertible;
+    }
+    if raw_input.chars().any(|c| c.is_ascii_uppercase()) {
+        return InputShape::CaseBased;
+    }
+    if crate::romaji::is_strictly_convertible(raw_input) {
+        return InputShape::HiraganaConvertible;
+    }
+    InputShape::Symbol
+}
+
 /// 2文字目以降で最初の大文字のバイト位置を返す。
 ///
 /// 見つからなければ `None` を返す。
@@ -125,6 +171,16 @@ pub fn split_okuri(raw_input: &str, okuri_position: Option<usize>) -> (String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classify_input_shapeの基本分岐() {
+        assert_eq!(classify_input_shape("."), InputShape::Symbol);
+        assert_eq!(
+            classify_input_shape("kanji"),
+            InputShape::HiraganaConvertible
+        );
+        assert_eq!(classify_input_shape("Kanji"), InputShape::CaseBased);
+    }
 
     #[test]
     /// 全小文字入力はHiraganaOnlyモードになる

@@ -7,7 +7,7 @@ use crate::candidate::{
     alphabet_hankaku_candidate, alphabet_zenkaku_candidate, build_candidates, hiragana_candidate,
     katakana_candidate, sort_candidates, Candidate, CandidateKind,
 };
-use crate::conversion::{analyze_input, split_okuri};
+use crate::conversion::{analyze_input, classify_input_shape, split_okuri, InputShape};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -519,28 +519,81 @@ impl SekkaContext {
         true
     }
 
-    /// 全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
-    /// 本家の並び（D-07）で候補リストを構築する
+    /// 入力形（D-22）で分岐し、候補リストを構築する
+    ///
+    /// `classify_input_shape`の結果に応じて経路を分ける。`CaseBased`
+    /// （大文字あり、分岐2）と`HiraganaConvertible`（全小文字、分岐5）は
+    /// 既存の本体（全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
+    /// 本家の並び（D-07）で構築する処理）を無改造で実行する（D-24）。
+    /// `Symbol`（記号・その他、分岐6）は`build_symbol_candidates`に委譲する。
     fn build_candidate_list(&self) -> Vec<Candidate> {
-        let request = analyze_input(&self.romaji_buffer);
-        let (stem_romaji, okuri_romaji) = split_okuri(&self.romaji_buffer, request.okuri_position);
+        match classify_input_shape(&self.romaji_buffer) {
+            InputShape::CaseBased | InputShape::HiraganaConvertible => {
+                let request = analyze_input(&self.romaji_buffer);
+                let (stem_romaji, okuri_romaji) =
+                    split_okuri(&self.romaji_buffer, request.okuri_position);
 
-        let stem_kana = self.romaji_to_kana(&stem_romaji);
-        let okuri_kana = if okuri_romaji.is_empty() {
-            String::new()
-        } else {
-            self.romaji_to_kana(&okuri_romaji)
-        };
-        let full_kana = format!("{}{}", stem_kana, okuri_kana);
+                let stem_kana = self.romaji_to_kana(&stem_romaji);
+                let okuri_kana = if okuri_romaji.is_empty() {
+                    String::new()
+                } else {
+                    self.romaji_to_kana(&okuri_romaji)
+                };
+                let full_kana = format!("{}{}", stem_kana, okuri_kana);
 
-        let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana, &okuri_romaji);
-        list.push(hiragana_candidate(&full_kana));
-        list.push(katakana_candidate(&full_kana));
+                let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana, &okuri_romaji);
+                list.push(hiragana_candidate(&full_kana));
+                list.push(katakana_candidate(&full_kana));
+                list.push(alphabet_zenkaku_candidate(&self.romaji_buffer));
+                list.push(alphabet_hankaku_candidate(&self.romaji_buffer));
+
+                sort_candidates(&mut list, request.mode);
+                list
+            }
+            InputShape::Symbol => self.build_symbol_candidates(),
+        }
+    }
+
+    /// 分岐6（記号・その他）の候補構築（D-23/D-25）
+    ///
+    /// `lookup_dictionary_exact`による完全一致結果だけを、辞書格納順のまま
+    /// 先頭に置く（D-25。候補の並べ替えは行わない。`sort_candidates`を呼ぶと
+    /// `group_rank`で辞書由来候補が末尾に沈み、D-25の「学習に任せる」設計が
+    /// 崩れる）。ひらがな候補・カタカナ候補は作らず、あいまい検索も行わない
+    /// （D-23。本家`sekka-henkan--non-kanji`、`emacs/sekka-henkan.el:286-293`は
+    /// 完全一致のみ）。末尾に全角/半角英字候補（D-05）を追加する。
+    fn build_symbol_candidates(&self) -> Vec<Candidate> {
+        let reading = self.romaji_to_kana(&self.romaji_buffer);
+        let mut list = self.lookup_dictionary_exact(&reading);
         list.push(alphabet_zenkaku_candidate(&self.romaji_buffer));
         list.push(alphabet_hankaku_candidate(&self.romaji_buffer));
-
-        sort_candidates(&mut list, request.mode);
         list
+    }
+
+    /// 完全一致辞書引きだけを行う（あいまい検索は行わない）
+    ///
+    /// `lookup_dictionary`の完全一致部分から切り出したヘルパー。分岐2/5の
+    /// `lookup_dictionary`（このあとあいまい検索を続ける）と分岐6の
+    /// `build_symbol_candidates`（完全一致のみで終える、D-23）の両方から
+    /// 呼ばれる。送り仮名の付加は呼び出し元の責務（`lookup_dictionary`は
+    /// `okuri_kana`を結果に付加するが、記号分岐には送り仮名という概念が
+    /// ないためここでは行わない）。切り出しによって分岐2/5の候補列が
+    /// 変わってはならない（Task 1 のゴールデンテストで検出する）。
+    fn lookup_dictionary_exact(&self, exact_key: &str) -> Vec<Candidate> {
+        let mut candidates: Vec<Candidate> = Vec::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+
+        for dict in &self.dictionaries {
+            if let Ok(entries) = dict.lookup(exact_key) {
+                if !entries.is_empty() {
+                    for c in build_candidates(exact_key, &entries, 1.0) {
+                        merge_candidate(&mut candidates, &mut seen, c);
+                    }
+                }
+            }
+        }
+
+        candidates
     }
 
     /// 語幹の読み（と送り仮名があれば付加して）で辞書検索・あいまい検索を行う
@@ -576,21 +629,15 @@ impl SekkaContext {
         };
 
         // 辞書検索（完全一致）
-        for dict in &self.dictionaries {
-            if let Ok(entries) = dict.lookup(&exact_key) {
-                if !entries.is_empty() {
-                    let mut candidates = build_candidates(&exact_key, &entries, 1.0);
-                    // 送り仮名がある場合は表示文字列に付加
-                    if !okuri_kana.is_empty() {
-                        for c in &mut candidates {
-                            c.display = format!("{}{}", c.display, okuri_kana);
-                        }
-                    }
-                    for c in candidates {
-                        merge_candidate(&mut all_candidates, &mut seen, c);
-                    }
-                }
+        let mut exact_candidates = self.lookup_dictionary_exact(&exact_key);
+        // 送り仮名がある場合は表示文字列に付加
+        if !okuri_kana.is_empty() {
+            for c in &mut exact_candidates {
+                c.display = format!("{}{}", c.display, okuri_kana);
             }
+        }
+        for c in exact_candidates {
+            merge_candidate(&mut all_candidates, &mut seen, c);
         }
 
         // あいまい検索: 辞書キーを前方一致で取得し、送りあり／送りなしを
@@ -1620,6 +1667,34 @@ mod tests {
                 "OkonaU"
             ]
         );
+    }
+
+    // === 記号分岐（分岐6、D-22〜D-25） ===
+
+    #[test]
+    fn ドット記号はCtrl_Jで辞書の記号候補列になる() {
+        // トレーサ: 「.」を打ってCtrl-Jを押すと辞書キー「.」が引かれ、本家
+        // emacs/sekka-tests.el:686と同じ6件・同じ並びの候補が出る道を、
+        // キー受理（is_romaji_char）→ディスパッチャ（classify_input_shape）→
+        // 完全一致辞書引き（build_symbol_candidates/lookup_dictionary_exact）
+        // まで端から端まで踏む。
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry(".", "．");
+        dict.add_entry(".", "・");
+        dict.add_entry(".", "。");
+        dict.add_entry(".", "…");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, ".");
+        assert_eq!(committed, "．");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays, vec!["．", "・", "。", "…", "．", "."]);
     }
 
     #[test]
