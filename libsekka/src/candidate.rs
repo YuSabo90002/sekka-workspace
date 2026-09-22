@@ -233,6 +233,46 @@ fn is_hiragana(c: char) -> bool {
     ('\u{3041}'..='\u{309F}').contains(&c)
 }
 
+/// 数字（0-9）に対応する漢数字（位の重みなし）
+const KANJI_DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+/// グループ内（4桁）の位（本家`sekka-kurai1`と同じ4要素）
+const KURAI1: [&str; 4] = ["", "十", "百", "千"];
+
+/// 4桁グループ間の位。本家`sekka-kurai2`（`["", "万", "億", "兆", "京"]`）の5要素を
+/// 京の上へ日本語の標準的な万進の位で継ぎ足し、13要素（上限52桁）に拡張した（D-31）。
+/// 先頭5要素は本家と同一なので、20桁以下の出力は本家テストベクタと1文字も変わらない。
+/// `秭`はBMP内の異体字を採る（非BMPの`𥝱`は避けた）。
+const KURAI2: [&str; 13] = [
+    "", "万", "億", "兆", "京", "垓", "秭", "穣", "溝", "澗", "正", "載", "極",
+];
+
+/// `#1`/`#2`/`#3`の数字変換を行う（本家`emacs/sekka-sharp-number.el:84-102`の移植、D-21）
+///
+/// - `#1`: 半角→全角（既存`ascii_to_fullwidth`に委譲）
+/// - `#2`: 各桁を独立に漢数字へ写す（位の重みなし）
+/// - `#3`: 位取り漢数字（`kansuuji`）
+/// - それ以外（`#0`等の未知タイプ）: 無変換（本家の`(t num-str)`フォールバック）
+///
+/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
+pub fn sharp_number(_type_str: &str, num_str: &str) -> String {
+    num_str.to_string()
+}
+
+/// 位取り漢数字（本家`emacs/sekka-sharp-number.el:53-82`の移植、D-21/D-31）
+///
+/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
+fn kansuuji(num_str: &str) -> String {
+    num_str.to_string()
+}
+
+/// 4桁グループの位取り漢数字（本家`emacs/sekka-sharp-number.el:30-51`の移植、D-21）
+///
+/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
+fn kansuuji_sen(group: &str) -> String {
+    group.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,5 +650,102 @@ mod tests {
 
         let candidate = katakana_candidate("");
         assert_eq!(candidate.display, "");
+    }
+
+    // === #1/#2/#3変換・位取り漢数字（D-21/D-31。本家emacs/sekka-tests.el:139-216のテストベクタ） ===
+
+    #[test]
+    fn sharp_numberの1は半角を全角にする() {
+        for (input, expected) in [
+            ("1", "１"),
+            ("0123456789", "０１２３４５６７８９"),
+            (
+                "01234567890123456789",
+                "０１２３４５６７８９０１２３４５６７８９",
+            ),
+        ] {
+            assert_eq!(sharp_number("#1", input), expected, "input={:?}", input);
+        }
+    }
+
+    #[test]
+    fn sharp_numberの2は各桁を漢数字にする() {
+        for (input, expected) in [
+            ("1", "一"),
+            ("5500", "五五〇〇"),
+            ("0123456789", "〇一二三四五六七八九"),
+        ] {
+            assert_eq!(sharp_number("#2", input), expected, "input={:?}", input);
+        }
+    }
+
+    #[test]
+    fn kansuuji_senの各ケース() {
+        for (input, expected) in [
+            ("1", "一"),
+            ("10", "十"),
+            ("100", "百"),
+            ("1000", "千"),
+            ("5500", "五千五百"),
+            ("5555", "五千五百五十五"),
+            ("9999", "九千九百九十九"),
+        ] {
+            assert_eq!(kansuuji_sen(input), expected, "input={:?}", input);
+        }
+    }
+
+    #[test]
+    fn kansuujiの各ケース() {
+        for (input, expected) in [
+            ("10000", "一万"),
+            ("100000000", "一億"),
+            ("1000000000", "十億"),
+            ("1000000000000", "一兆"),
+            ("1000000000002", "一兆二"),
+            ("0123456789", "一億二千三百四十五万六千七百八十九"),
+            (
+                "98765432109876543210",
+                "九千八百七十六京五千四百三十二兆千九十八億七千六百五十四万三千二百十",
+            ),
+        ] {
+            assert_eq!(kansuuji(input), expected, "input={:?}", input);
+        }
+    }
+
+    #[test]
+    fn sharp_numberの3は位取り漢数字にする() {
+        for (input, expected) in [
+            ("5500", "五千五百"),
+            ("55555", "五万五千五百五十五"),
+            ("0123456789", "一億二千三百四十五万六千七百八十九"),
+        ] {
+            assert_eq!(sharp_number("#3", input), expected, "input={:?}", input);
+        }
+    }
+
+    #[test]
+    fn sharp_numberの未知タイプは無変換() {
+        assert_eq!(sharp_number("#0", "2023"), "2023");
+    }
+
+    #[test]
+    fn kansuujiは52桁で極を含み53桁以上は無変換でpanicしない() {
+        // D-31の終端: 52桁（KURAI2の上限ちょうど）は位取り漢数字になり「極」を含む。
+        // 53桁（KURAI2の範囲外）は無変換フォールバックで入力の数字列そのものが返る。
+        // どちらもpanicしない（T-01.3-01）。
+        let digits_52 = "9".repeat(52);
+        let result_52 = sharp_number("#3", &digits_52);
+        assert!(
+            result_52.contains('極'),
+            "52桁は位取り漢数字になり「極」を含むはず: {:?}",
+            result_52
+        );
+
+        let digits_53 = "9".repeat(53);
+        let result_53 = sharp_number("#3", &digits_53);
+        assert_eq!(
+            result_53, digits_53,
+            "53桁は無変換フォールバックで入力そのままが返るはず"
+        );
     }
 }
