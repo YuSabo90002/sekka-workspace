@@ -131,6 +131,16 @@ pub trait Dictionary {
 
     /// 辞書の動作モードを返す
     fn mode(&self) -> DictionaryMode;
+
+    /// ユーザーが選択した候補の頻度を記録する（D-36）
+    ///
+    /// 既定実装は読み取り専用辞書向けに`DictError::ReadOnlyViolation`を返す。
+    /// 書き込み可能な辞書（`UserDict`）だけがこれをオーバーライドする。
+    /// `&self`なのは、sledの内部可変性を使って`Vec<Arc<dyn Dictionary>>`の
+    /// 共有のまま呼べるようにするため。
+    fn record_selection(&self, _reading: &str, _word: &str) -> Result<(), DictError> {
+        Err(DictError::ReadOnlyViolation)
+    }
 }
 
 #[cfg(test)]

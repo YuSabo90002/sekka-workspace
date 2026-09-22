@@ -28,32 +28,6 @@ impl UserDict {
         Ok(Self { path, db })
     }
 
-    /// ユーザーが選択した変換候補の頻度を記録する
-    ///
-    /// 指定された読みに対する変換候補の選択頻度をインクリメントする。
-    /// 該当エントリが存在しない場合は頻度1で新規作成する。
-    pub fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
-        let mut entries = self.load_entries(reading)?;
-
-        // 既存エントリを検索し、見つかれば頻度をインクリメント
-        let mut found = false;
-        for entry in entries.iter_mut() {
-            if entry.word == word {
-                entry.frequency += 1;
-                found = true;
-                break;
-            }
-        }
-
-        // 見つからなければ新規エントリを追加
-        if !found {
-            entries.push(DictEntry::new(word).with_frequency(1));
-        }
-
-        self.store_entries(reading, &entries)?;
-        Ok(())
-    }
-
     /// sledデータベースをディスクにフラッシュする
     pub fn save(&self) -> Result<(), DictError> {
         self.db.flush()?;
@@ -121,6 +95,33 @@ impl Dictionary for UserDict {
     /// 辞書の動作モード（読み書き可能）を返す
     fn mode(&self) -> DictionaryMode {
         DictionaryMode::ReadWrite
+    }
+
+    /// ユーザーが選択した変換候補の頻度を記録する（D-36）
+    ///
+    /// 指定された読みに対する変換候補の選択頻度をインクリメントする。
+    /// 該当エントリが存在しない場合は頻度1で新規作成する（D-40: 疎な
+    /// オーバーレイのまま維持する）。
+    fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
+        let mut entries = self.load_entries(reading)?;
+
+        // 既存エントリを検索し、見つかれば頻度をインクリメント
+        let mut found = false;
+        for entry in entries.iter_mut() {
+            if entry.word == word {
+                entry.frequency += 1;
+                found = true;
+                break;
+            }
+        }
+
+        // 見つからなければ新規エントリを追加
+        if !found {
+            entries.push(DictEntry::new(word).with_frequency(1));
+        }
+
+        self.store_entries(reading, &entries)?;
+        Ok(())
     }
 }
 

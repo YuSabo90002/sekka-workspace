@@ -44,6 +44,14 @@ pub struct Candidate {
     pub score: f64,
     /// ユーザー辞書における選択頻度
     pub frequency: u32,
+    /// 学習用の組（辞書キー, 辞書上の生の語）（D-33）
+    ///
+    /// 辞書引きで得た候補（`build_candidates`経由）だけが`Some`になる。
+    /// 生成候補（ひらがな・カタカナ・全角英字・半角英字）は`None`（D-32の
+    /// 来歴判定はこのフィールドの`Some`/`None`だけで行う。`CandidateKind`は
+    /// 使わない）。`display`/`reading`が送り仮名付加や`#`置換で変形した
+    /// あとも、ここには辞書の生データ（変形前の読みと語）が残る。
+    pub learn_pair: Option<(String, String)>,
 }
 
 /// 変換モードごとのグループ順位を返す（値が小さいほど優先。D-07）
@@ -96,6 +104,8 @@ pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
 ///
 /// 指定された読みと類似度スコアを使って、辞書エントリ群を
 /// 変換候補に変換する。候補の種類は表示文字列の文字種から自動判定する。
+/// 辞書由来の候補を作る**唯一**の関数であり、`learn_pair`に
+/// `(reading, entry.word)`（変形前の生データ）を設定する（D-33）。
 pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec<Candidate> {
     entries
         .iter()
@@ -107,6 +117,7 @@ pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec
                 kind,
                 score,
                 frequency: entry.frequency,
+                learn_pair: Some((reading.to_string(), entry.word.clone())),
             }
         })
         .collect()
@@ -123,6 +134,7 @@ pub fn hiragana_candidate(reading: &str) -> Candidate {
         kind: CandidateKind::Hiragana,
         score: 1.0,
         frequency: 0,
+        learn_pair: None,
     }
 }
 
@@ -138,6 +150,7 @@ pub fn katakana_candidate(reading: &str) -> Candidate {
         kind: CandidateKind::Katakana,
         score: 1.0,
         frequency: 0,
+        learn_pair: None,
     }
 }
 
@@ -152,6 +165,7 @@ pub fn alphabet_zenkaku_candidate(raw: &str) -> Candidate {
         kind: CandidateKind::AlphabetZenkaku,
         score: 1.0,
         frequency: 0,
+        learn_pair: None,
     }
 }
 
@@ -166,6 +180,7 @@ pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
         kind: CandidateKind::AlphabetHankaku,
         score: 1.0,
         frequency: 0,
+        learn_pair: None,
     }
 }
 
@@ -380,6 +395,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 1,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字B".to_string(),
@@ -387,6 +403,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 10,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字C".to_string(),
@@ -394,6 +411,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 5,
+                learn_pair: None,
             },
         ];
 
@@ -413,6 +431,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 0.7,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字".to_string(),
@@ -420,6 +439,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.95,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "幹事".to_string(),
@@ -427,6 +447,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.85,
                 frequency: 0,
+                learn_pair: None,
             },
         ];
 
@@ -451,6 +472,7 @@ mod tests {
                 kind: CandidateKind::AlphabetHankaku,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "Ｋａ".to_string(),
@@ -458,6 +480,7 @@ mod tests {
                 kind: CandidateKind::AlphabetZenkaku,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "カ".to_string(),
@@ -465,6 +488,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "か".to_string(),
@@ -472,6 +496,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "感じる".to_string(),
@@ -479,6 +504,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字".to_string(),
@@ -486,6 +512,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
         ];
 
@@ -510,6 +537,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "感じる".to_string(),
@@ -517,6 +545,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "Ka".to_string(),
@@ -524,6 +553,7 @@ mod tests {
                 kind: CandidateKind::AlphabetHankaku,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "Ｋａ".to_string(),
@@ -531,6 +561,7 @@ mod tests {
                 kind: CandidateKind::AlphabetZenkaku,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "カ".to_string(),
@@ -538,6 +569,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "か".to_string(),
@@ -545,6 +577,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
         ];
 
@@ -568,6 +601,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 100,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字".to_string(),
@@ -575,6 +609,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
         ];
         sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
@@ -589,6 +624,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 100,
+                learn_pair: None,
             },
             Candidate {
                 display: "かんじ".to_string(),
@@ -596,6 +632,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
         ];
         sort_candidates(&mut candidates2, ConversionMode::HiraganaOnly);
@@ -612,6 +649,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: "漢字".to_string(),
@@ -619,6 +657,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 5,
+                learn_pair: None,
             },
             Candidate {
                 display: "幹事".to_string(),
@@ -626,6 +665,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.85,
                 frequency: 5,
+                learn_pair: None,
             },
         ];
 

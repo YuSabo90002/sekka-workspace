@@ -11,7 +11,7 @@ use crate::conversion::{analyze_input, classify_input_shape, split_okuri, InputS
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::dictionary::Dictionary;
+use crate::dictionary::{Dictionary, DictionaryMode};
 use crate::fuzzy::{fuzzy_search, FuzzySearchConfig};
 use crate::romaji::RomajiConverter;
 
@@ -345,8 +345,26 @@ impl SekkaContext {
     /// `last_commit`がSomeなら、その文字列を`committed_output`へ出し、
     /// プリエディットをクリアして`true`を返す。呼び出し側はこの戻り値で
     /// キー転送の要否を判断する。`last_commit`がNoneなら何もせず`false`を返す。
+    ///
+    /// 確定した候補の`learn_pair`が`Some`のときだけ、学習を記録する
+    /// （D-34: 実コミットの唯一の出口に記録点を置く）。記録先は
+    /// `mode() == ReadWrite`の辞書のうち先頭1件だけ（D-37。`set_dictionaries`
+    /// が既にReadWrite辞書を先頭へ安定並び替え済みなのでfindで十分、D-39）。
+    /// 記録の失敗（sledエラー・読み取り専用FS等）はコミットをブロックしない
+    /// （D-35。`?`による伝播もpanic系の展開もしない）。
     pub fn flush_last_commit(&mut self) -> bool {
         if let Some(last) = self.last_commit.take() {
+            if let Some(candidate) = last.candidates.get(last.index) {
+                if let Some((reading, word)) = &candidate.learn_pair {
+                    if let Some(dict) = self
+                        .dictionaries
+                        .iter()
+                        .find(|d| d.mode() == DictionaryMode::ReadWrite)
+                    {
+                        let _ = dict.record_selection(reading, word);
+                    }
+                }
+            } // ← ここでself.dictionariesの不変借用が終わる（発見2）
             self.committed_output = Some(last.text);
             self.preedit.clear();
             true
@@ -380,7 +398,14 @@ impl SekkaContext {
     }
 
     /// 辞書リストを置き換える
-    pub fn set_dictionaries(&mut self, dicts: Vec<Arc<dyn Dictionary>>) {
+    ///
+    /// `mode() == ReadWrite`の辞書を先頭へ安定並び替えする（D-39）。stable
+    /// sortなので同じmode内の相対順序は呼び出し側が渡した順のまま残る。
+    /// 分岐4/6（`sort_candidates`を通らない経路）が依存する「ユーザー辞書が
+    /// 辞書リストの先頭」という前提を、呼び出し側に任せずここで保証する
+    /// （D-38 Pitfall 3）。
+    pub fn set_dictionaries(&mut self, mut dicts: Vec<Arc<dyn Dictionary>>) {
+        dicts.sort_by_key(|d| d.mode() != DictionaryMode::ReadWrite);
         self.dictionaries = dicts;
     }
 
@@ -657,6 +682,8 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                // D-32: 辞書を一切引いていないので学習対象外（Noneのまま）
+                learn_pair: None,
             },
             Candidate {
                 display: digits.to_string(),
@@ -664,6 +691,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: sharp_number("#2", digits),
@@ -671,6 +699,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
             Candidate {
                 display: sharp_number("#3", digits),
@@ -678,6 +707,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                learn_pair: None,
             },
         ]
     }
@@ -884,6 +914,7 @@ impl SekkaContext {
 #[allow(non_snake_case)] // テスト名に状態名（Input 等）を含めるため
 mod tests {
     use super::*;
+    use crate::dictionary::user_dict::UserDict;
     use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode};
     use std::path::{Path, PathBuf};
 
@@ -2390,5 +2421,81 @@ mod tests {
         let second = ctx.get_preedit().to_string();
         ctx.finalize_staged();
         assert_eq!(ctx.poll_output(), Some(second));
+    }
+
+    // === 学習の配線（D-32〜D-39、Task 1のトレーサ） ===
+
+    #[test]
+    fn ドット記号を確定すると次回変換で先頭に来る() {
+        // トレーサ: 「.」を打ってCtrl-J→選び直しで「。」を確定→次のキーで
+        // コミット→その語がユーザー辞書に記録される→同じセッションで再度
+        // 「.」+Ctrl-Jを打つと「。」が第1候補になる、という一本道を
+        // Candidate→Dictionaryトレイト→UserDict→SekkaContextの4層すべてに
+        // 通す（D-34の記録点、D-39の安定並び替え、D-32/D-33の来歴判定）。
+        let mut master = MockDictionary::new();
+        master.add_entry(".", "．");
+        master.add_entry(".", "・");
+        master.add_entry(".", "。");
+        master.add_entry(".", "…");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict =
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗");
+        // 記録後の検証にも同じハンドルを使う（sledの再オープンを避ける）
+        let user_dict = Arc::new(user_dict);
+
+        let mut ctx = SekkaContext::new();
+        // D-39の並び替えが効いていないと落ちる並び: マスタを先、ユーザー辞書を後
+        ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
+
+        // 1回目: "." を確定して選び直しに入り、next_candidateを2回呼んで
+        // 「。」（候補列の3番目）を選ぶ
+        let committed = 確定して選び直す(&mut ctx, ".");
+        assert_eq!(committed, "．");
+        assert_eq!(ctx.state(), ConversionState::Selecting);
+
+        ctx.next_candidate();
+        ctx.next_candidate();
+        assert_eq!(
+            ctx.get_candidates()[ctx.get_candidate_index() as usize].display,
+            "。"
+        );
+
+        ctx.confirm();
+        assert!(ctx.poll_output().is_none());
+
+        // D-34: flush_last_commitの1回の呼び出しで記録が走る
+        assert!(ctx.flush_last_commit());
+        assert_eq!(ctx.poll_output(), Some("。".to_string()));
+
+        // 2回目: 同じコンテキストで再度 "." + Ctrl-J → 選び直しに入り、
+        // get_candidates()のdisplay列の先頭が「。」であることを確認する
+        // （convert_and_stageはステージング直後にself.candidatesを空にする
+        // ので、候補一覧を見るには選び直し=2回目のCtrl-Jまで進む必要がある）
+        let recommitted = 確定して選び直す(&mut ctx, ".");
+        assert_eq!(
+            recommitted, "。",
+            "学習した語が第1候補としてプリエディットに置かれるはず"
+        );
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays.first(),
+            Some(&"。"),
+            "学習した語が先頭に来るはず: {:?}",
+            displays
+        );
+
+        // UserDict::lookup(".")が「。」をfreq 1以上で返す
+        let entries = user_dict.lookup(".").expect("検索に失敗");
+        assert!(
+            entries.iter().any(|e| e.word == "。" && e.frequency >= 1),
+            "UserDict::lookup(\".\")に「。」がfreq 1以上で含まれるはず: {:?}",
+            entries
+        );
     }
 }
