@@ -2,7 +2,7 @@
 
 ## Overview
 
-Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`001-fcitx5-sekka-impl`の全52タスク（T001〜T052）としてすでに完成している（Phase 1、完了済み）。本ロードマップはその実装を隔離fcitx5環境の実機で検証し、spec.mdの機能要件（FR-001〜FR-016）と成功基準（SC-001〜SC-007）を満たすことを確認しながら、検証中に見つかった不具合を修正していく4フェーズ（Phase 2〜5）で構成される。新規の大きな機能追加は行わない。ただし例外として、Phase 2の議論で本家Sekka（kiyoka/sekka）の操作仕様とspec.mdの乖離が判明したため、操作モデルを本家準拠に変更するPhase 1.1を挿入した（2026-09-19）。
+Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`001-fcitx5-sekka-impl`の全52タスク（T001〜T052）としてすでに完成している（Phase 1、完了済み）。本ロードマップはその実装を隔離fcitx5環境の実機で検証し、spec.mdの機能要件（FR-001〜FR-016）と成功基準（SC-001〜SC-007）を満たすことを確認しながら、検証中に見つかった不具合を修正していく4フェーズ（Phase 2〜5）で構成される。新規の大きな機能追加は行わない。ただし例外として、Phase 2の議論で本家Sekka（kiyoka/sekka）の操作仕様とspec.mdの乖離が判明したため、操作モデルを本家準拠に変更するPhase 1.1を挿入した（2026-09-19）。その後、Phase 1.1の実機UATで選び直しの実現方式そのものが移植先で成立しないと判明してPhase 1.2（遅延コミットへの再設計、2026-09-20）を、Phase 2の議論で句読点変換の乖離が残っていると判明してPhase 1.3（2026-09-20）を、それぞれ検証フェーズの前に挿入した。いずれも「検証フェーズの前に仕様を固める」ための挿入である。
 
 ## Phases
 
@@ -14,6 +14,7 @@ Sekka日本語入力エンジンの中核実装（libsekka + fcitx5-sekka）は`
 - [x] **Phase 1: 実装済みベースライン（001-fcitx5-sekka-impl）** - libsekka＋fcitx5-sekkaの中核機能一式がRust/C++20として実装済み（全52タスク完了）
 - [x] **Phase 1.1: 操作モデルを本家Sekka準拠に変更** (INSERTED) - Ctrl-Jで第1候補を即確定・直後の再Ctrl-Jで選び直し、本家どおりの候補構成と選択キーに変更し、spec.mdを更新 (completed 2026-09-20)
 - [x] **Phase 1.2: 選び直しの実現方式を再設計** (INSERTED) - 確定済み文字列をアプリから取り返すことに依存しない形で選び直しを実現し、SurroundingText非対応アプリでもフォーカス移動時にも文字列が壊れない・漏れないようにする (completed 2026-09-20)
+- [ ] **Phase 1.3: 句読点・ASCII記号の変換を本家Sekka準拠にする** (INSERTED) - `.` / `,` などのASCII記号をローマ字バッファに受け入れ、Ctrl-Jの辞書引きで「。」「、」に変換できるようにする
 - [ ] **Phase 2: コア変換フロー検証** - ローマ字入力→Ctrl-J変換→大文字規則による4パターン変換→候補選択・確定が実機で正しく動作することを検証
 - [ ] **Phase 3: 辞書・あいまい検索検証** - マスター辞書読み込み、辞書エラー通知、あいまい検索、ローカル完結性を実機で検証
 - [ ] **Phase 4: ユーザー辞書・学習機能検証** - 選択頻度の記録と優先提示、fcitx5再起動後の永続化を実機で検証
@@ -120,10 +121,37 @@ Plans:
 
 *注: プラン番号は作成順、実行順は `wave` / `depends_on` に従う。01.2-05 は 01.2-01 の分割で後から追加されたため番号が最後になっているが、実行は Wave 2 である。*
 
+### Phase 01.3: 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
+
+**Goal**: `.` や `,` などの ASCII 記号がローマ字バッファに入り、Ctrl-J で辞書引きされて「。」「、」などに変換できる — 本家 Sekka と同じ打鍵で句読点が打てる
+**Depends on**: Phase 1.2
+**Requirements**: FR-001, FR-003（D-12 の「文字キー / 非文字キー」定義の改訂に伴い spec.md / data-model.md / contracts も改訂）
+**Success Criteria** (what must be TRUE):
+
+  1. `.` を入力して Ctrl-J を押すと辞書引きが行われ、候補に「。」「．」「・」「…」が現れる。`,` では「、」「，」が現れる。第1候補が何になるか（および学習で「。」が優先されるようになるか）は本家の挙動に合わせる
+  2. `master-dict.db` にキー `.` / `,` のエントリが実在することを確認済みである。`libsekka/bin/sekka-dict-tool.rs` の `parse_skk_line` が ASCII キー行を取りこぼしていた場合はそれも修正されている
+  3. 入力層が受け入れる ASCII 記号の範囲が、本家 `sekka-select-mode-map` の上書きリスト（`C-m` `C-g` `q` `C-a` `C-p` `C-n` `SPC` `C-u` `C-i` `C-k` `C-l` `C-e` `C-r` とトリガーキー）の裏返しとして定義され、文書化されている
+  4. Phase 1.2 の D-12「確定表示状態では Ctrl-J 以外のすべてのキーが表示中の語を1回だけコミットさせる」が維持されたまま、その先の「文字キー（転送しない・新しいローマ字入力の1文字目になる）/ 非文字キー（アプリへ転送）」の分類に ASCII 記号が正しく振り分けられる
+  5. 01.2-03 が固定した C ABI テストの期待値（確定表示状態で `,` / `.` は `take_forward_key == 1`）が新しい分類に合わせて更新され、spec.md FR-003 / data-model.md / contracts も改訂され、cargo test / ctest がパスする
+
+**Background**: Phase 2（コア変換フロー検証）の discuss で、ペンディング todo `.planning/todos/pending/punctuation-kutouten-conversion.md` の扱いを検討した結果、これを Phase 2 に組み入れないことにした（2026-09-20）。句読点修正は D-12 の「文字キー / 非文字キー」定義そのものの変更であり、`spec.md` FR-003・`data-model.md`・01.2-03 が固定したばかりの C ABI テスト期待値まで連動する。Phase 2 は「仕様どおりか」を測る E2E ハーネスを作るフェーズなので、その最中に仕様が動くと物差しを作りながら目盛りを動かすことになる。性質としても Phase 1.1 / 1.2 と同じ「本家準拠の操作モデルを直す」系統であり、検証フェーズの系統ではない。
+
+**本家の機構**（todo に実測記録あり）: ローマ字変換テーブル経由ではなく**辞書引き**で実現されている。`data/SKK-JISYO.L.201501` に ASCII 記号そのものをキーとするエントリ（`, /，/、/` と `. /．/・/。/…;.../`）があり、Emacs 版では `sekka-select-mode-map` が ASCII 0〜127 を既定で `sekka-kakutei-and-self-insert` に割り当てているため、`.` がバッファに素の ASCII として self-insert され、その上で Ctrl-J を押すとキー `"."` で辞書が引かれる。学習も効く（`emacs/sekka-tests.el:894` に `(sekka-jisyo-kakutei "." "。")` のテストがある）。
+
+**我々の現状**（C ABI プローブで実測、2026-09-20）: `,` / `.` は libsekka が非文字キーとして扱い、`consumed=0` でアプリへ素通しする。ローマ字バッファに残らないため、**Ctrl-J で変換する機会がそもそも存在しない**。
+
+**Plans**: 3 plans
+
+Plans:
+
+- [ ] 01.3-01-PLAN.md — 記号を末端まで通すトレーサ（`is_romaji_char` の記号拡張、厳密変換可否述語、入力形ディスパッチャ、分岐6＝完全一致辞書引きのみ。D-20 / D-22 / D-23 / D-25 / D-26 / D-27 / D-28）
+- [ ] 01.3-02-PLAN.md — 数字変換の分岐2本（`#1`/`#2`/`#3` の本家テストベクタ移植と桁数上限の拡張、分岐3＝数字のみ、分岐4＝`#` 置換辞書引き、数字キーの受理。D-21 / D-31）
+- [ ] 01.3-03-PLAN.md — 仕様・C ABI 契約・要件・ROADMAP 成功基準の改訂と発端 todo のクローズ、フルビルド + ctest のフェーズゲート（D-29 / D-30）
+
 ### Phase 2: コア変換フロー検証
 
 **Goal**: ユーザーがローマ字を入力しCtrl-Jで変換すると、Sekka独自の大文字規則に従って正しい候補が低遅延で表示され、キー操作で選択・確定できる
-**Depends on**: Phase 1
+**Depends on**: Phase 1.3
 **Requirements**: FR-001, FR-002, FR-003, FR-014
 **Success Criteria** (what must be TRUE):
 
@@ -183,13 +211,14 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 1.1 → 1.2 → 2 → 3 → 4 → 5
+Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
+| 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 0/3 | Planned | - |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
