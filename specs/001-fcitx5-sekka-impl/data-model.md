@@ -83,6 +83,11 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | kind | CandidateKind | 候補の種類 |
 | score | f64 | Jaro-Winkler類似度スコア（0.0〜1.0） |
 | frequency | u32 | ユーザー辞書における選択頻度 |
+| learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None` |
+
+`learn_pair`は候補の**来歴**そのものである。`kind`（`CandidateKind`）では
+辞書由来かどうかを判定できない——辞書を引かない数字のみの入力形の候補
+（分岐3）も、漢字・かなを含まない語として`Kanji`に分類されるため。
 
 **CandidateKind列挙型**:
 - Kanji（漢字。送りなし。辞書由来の候補。かな表記の辞書語を含む）

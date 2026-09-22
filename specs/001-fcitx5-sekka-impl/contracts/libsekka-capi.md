@@ -176,6 +176,12 @@ SekkaDictionaryFfi *sekka_user_dict_new(
 void sekka_free_dictionary(SekkaDictionaryFfi *dict);
 
 // コンテキストに辞書リストを設定する
+// 挙動: 渡された辞書リストのうち mode() が ReadWrite の辞書を
+// 先頭へ安定並び替えしてから保持する（同じモード内の相対順序は
+// 呼び出し側が渡した順のまま保たれる）。数字始まり・記号の入力形
+// （辞書リスト順で候補順序が決まる分岐）で学習した語が先頭に来る
+// ことを、呼び出し側の渡し順に依存せずlibsekka側が保証するため
+// （D-39）。この関数のシグネチャ・戻り値・追加のC関数は無い（D-36）。
 void sekka_context_set_dictionaries(
     SekkaContextFfi *ctx,
     SekkaDictionaryFfi **dicts,
