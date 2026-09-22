@@ -63,6 +63,10 @@
 | C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | — Pending |
 | 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending（例外: 操作モデルの本家準拠化、下記） |
 | 例外として操作モデルを本家Sekka（kiyoka/sekka）準拠に変更する（Phase 1.1） | Phase 2の議論（2026-09-19）で、spec.mdの操作仕様（候補ウィンドウ＋Enter確定、Space/n・x/p・Esc）が本家（Ctrl-J即確定・再Ctrl-Jで選び直し）と乖離していると判明。ユーザー判断で本家準拠を採用。spec.mdの改訂もPhase 1.1に含む | — Pending |
+| 記号の第1候補は辞書の格納順のままにし、先頭化は学習に任せる（D-25、Phase 01.3） | 本家が読む`SKK-JISYO.L`の該当行が`. /．/・/。/…/`の順で、本家も確定前は`。`が先頭ではない。候補生成側に句読点の特例を作らない | ✓ Phase 01.3 完了。打鍵列は実測で 8 / 13 / 11 打鍵（`01.3-CONTEXT.md` D-25） |
+| 学習の記録点を確定の唯一の出口`SekkaContext::flush_last_commit`一箇所に置く（D-34 / D-37、Phase 01.4） | 記録点が複数あると分岐ごとに漏れる。遅延コミット（D-08改）で確定の出口がすでに1本化されていたため、そこに相乗りできた | ✓ Phase 01.4 完了。`cargo test --lib` 214/214、隔離fcitx5の実機UATもpass |
+| 記録の失敗はコミットをブロックしない（D-35） | IMEの確定が辞書書き込みの失敗（読み取り専用FS・sledエラー）で止まるのは許容できない。戻り値は`let _ =`で明示的に捨てる | ✓ Phase 01.4 完了。0件・複数・記録失敗の3ケースを回帰テストで固定 |
+| FR-012 は Phase 01.4（記録の配線）と Phase 4（永続化の検証）にまたがる二相要件として扱う | 配線だけでは`sekka_context_save_dictionaries()`が未実装スタブ（D-42）のため、プロセス終了で学習が消える。配線完了をもってFR-012完了とすると実態を偽る | ⚠️ 自動化（`requirements.mark-complete`）が2度この行をCompleteへ書き戻した（2026-09-22）。`REQUIREMENTS.md`の「Note on FR-012」で恒久的に牽制中。Phase 4 完了まで`Pending`が正 |
 
 ---
-*Last updated: 2026-09-19 after initial ingest (spec-kit `001-fcitx5-sekka-impl` baseline + codebase mapping)*
+*Last updated: 2026-09-22 after Phase 01.4（学習の記録配線）*
