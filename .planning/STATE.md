@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.4"
-current_phase_name: learning-wiring
+current_phase_name: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
 status: executing
-stopped_at: Completed 01.4-03-PLAN.md
-last_updated: "2026-09-22T12:03:21.009Z"
+stopped_at: Completed 01.4-04-PLAN.md
+last_updated: "2026-09-22T12:17:41.618Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 01.4 execution started
-state_head: 673a00847e55a60c26b7104fcb6dc91c2a168fcb
+state_head: 3712e06f3db28e0eae509502502e8c2fb9521d24
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 33
 ---
 
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-09-19)
 
 ## Current Position
 
-Phase: 01.4 (learning-wiring) — READY TO EXECUTE
-Plan: 3 of 3
+Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する (INSERTED)) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
 Last activity: 2026-09-22 — Phase 01.4 execution started
 
@@ -85,6 +85,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.4 P01 | single-session | 3 tasks | 5 files |
 | Phase 01.4 P02 | single-session | 2 tasks | 6 files |
 | Phase 01.4 P03 | single-session | 3 tasks | 2 files |
+| Phase 01.4 P04 | single-session | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -136,6 +137,8 @@ Recent decisions affecting current work:
 - [Phase 01.4]: REQUIREMENTS.md FR-012のTraceabilityをPhase 01.4（記録配線・完了）/Phase 4（永続化・pending）の2フェーズに広げ、Statusを誤ったCompleteからPendingへ訂正（shared-idゲートで裏取り済み）
 - [Phase 01.4]: D-25の打鍵列3行を実測値（8/13/11打鍵）へ差し替え、例示語を「漢字」に変更（旧「にほんごです」はmaster-dict.db不在）
 - [Phase 01.4]: 学習後の測定は学習前と同一コンテキストで継続測定（学習という状態遷移を経由する必要があるため）
+- [Phase 01.4]: 01.4-04（gap closure）: REQUIREMENTS.md FR-012のStatusをPendingへ戻し（D-GC-01）、spec.mdのD-33分岐4記録例を実測値#3年へ訂正（Gap 2）、01.4-01/03-SUMMARYの誤ったrequirements-completed宣言を訂正（Gap 1の構造的根本原因）。本プランのfrontmatterにrequirements宣言を持たせず、update_requirementsの決定的skipで再発を構造的に遮断（D-GC-04）
+- [Phase 01.4]: 01.4-04: PLAN.mdのTask 1/2 <verify>にあるgit show --numstatawkパースチェックが、git user.nameがスペース無し単語1つの環境でAuthor行のNF==3衝突により構造的に必ず失敗するバグを発見。git config変更・verifyコマンド弱体化はいずれも行わず、生のnumstat行で真の不変条件（削除行数1）を直接確認した
 
 ### Pending Todos
 
@@ -147,6 +150,7 @@ None yet.
 - [CONCERNS.md]: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()`が未実装スタブ — Phase 5で要修正
 - [CONCERNS.md]: 選び直しが「確定済み文字列をアプリから取り返す」ことに依存しており（D-08）、fcitx5 移植ではその手段が確実でない — Phase 1.2 で再設計
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
+- STATE.mdのCurrent Position「Plan: 2 of 4」はstate.advance-planの内部カウンタが01.4-01/02/03実行時に正しく進んでいなかったことによる不整合。実際はPhase 01.4は4/4 plan（SUMMARYファイル4件、ROADMAP.md roadmap.update-plan-progressはplan_count:4/summary_count:4を確認済み）が完了している。次にこのフェーズのstate.advance-planを呼ぶ機会があれば内部カウンタのズレを要確認
 
 ### Roadmap Evolution
 
@@ -166,6 +170,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T11:08:39.819Z
-Stopped at: Completed 01.4-03-PLAN.md
+Last session: 2026-09-22T12:16:52.539Z
+Stopped at: Completed 01.4-04-PLAN.md
 Resume file: None
