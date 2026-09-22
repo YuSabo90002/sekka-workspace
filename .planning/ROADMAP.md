@@ -199,11 +199,14 @@ Plans:
 **Requirements**: FR-001, FR-002, FR-003, FR-014
 **Success Criteria** (what must be TRUE):
 
-  1. 隔離fcitx5環境で"nihongo"+Ctrl-Jが「にほんご」に、"Nihongo"+Ctrl-Jが「日本語」に、"kanJi"+Ctrl-Jが「感じ」に、"OkonaU"+Ctrl-Jが「行う」に変換される（大文字規則4パターン、SC-002）
-  2. ローマ字入力からCtrl-J押下、候補表示までのE2E遅延が100ms以下であることを実測で確認する（SC-001、変換はローカルで完結）
-  3. Phase 1.1で定めた本家準拠の操作（Ctrl-J即確定、直後の再Ctrl-Jでの選び直し、次=Ctrl-J/Ctrl-N/Space・前=Ctrl-P・確定=Enter・取消=Ctrl-G/q/Esc・直接切替・その他キーで確定継続）が仕様通り動作する
-  4. 辞書に一致がない語はひらがなが第1候補として確定され、未変換のローマ字は非文字キーでローマ字のまま確定される（エッジケース）
-  5. 検証で発見した不具合はすべて修正され、上記1〜4が再検証済みである
+  1. `nihongo`+Ctrl-J → 「にほんご」、`Nihongo`+Ctrl-J → 「日本語」、`kanJi`+Ctrl-J → 「感じ」、`OkonaU`+Ctrl-J → 「行う」（大文字規則4パターン、SC-002）が、まず `UpdateFormattedPreedit` としてプリエディットに現れ、この時点では `CommitString` は出ず、続く1キーで同じ文字列が `CommitString` としてアプリへ届く（D-47）
+  2. ローマ字入力からCtrl-J押下、`UpdateFormattedPreedit` 受信までのE2E遅延が100ms以下であることを実測で確認する（SC-001、変換はローカルで完結）。計測区間はCtrl-Jの `ProcessKeyEvent` 送信から `UpdateFormattedPreedit` 受信までとする（遅延コミットではCtrl-Jが `CommitString` を出さないため。02-CONTEXT.md Claude's Discretion第1項）
+  3. Ctrl-Jは第1候補をプリエディットへ置くだけで実コミットはCtrl-J以外の次のキーで1回だけ起きる（D-08改）、確定表示状態からの再Ctrl-Jで選び直しへ入る、次=Ctrl-J/Ctrl-N/Space・前=Ctrl-P・確定=Enter（確定のみで改行は送らない）・取消=Ctrl-G/q/Esc（確定表示状態のプリエディットに戻る。削除も再コミットもしない）・直接切替=Ctrl-A/U/I/K/L/E・その他のキーは確定して入力継続する（D-09/D-12）
+  4. 確定表示状態ではCtrl-J以外のすべてのキーが表示中の語を1回だけコミットさせ、キー自身の扱いが種別で分かれる。非文字キー（Enter・Space・Esc・Tab・矢印・Ctrl/Alt/Super付き）は転送され、文字キー（英字a-z・A-Z、数字0-9、記号 `.` `,` `@` `:` `!` `[` `]` `?` `;` `'` `-`）は転送されず新しいローマ字入力の1文字目になる（D-12/D-20/D-21/D-28）。辞書に一致がない語はひらがなが第1候補として確定され、未変換のローマ字は非文字キーでローマ字のまま確定される（エッジケース）
+  5. 記号・数字の入力形分岐（01.3の分岐3/分岐4/分岐6）がE2Eで回帰する。`.` + Ctrl-J + Ctrl-Jの候補先頭4件が `．` `・` `。` `…` の順、`2023` + Ctrl-Jの候補がちょうど4件（`２０２３` / `2023` / `二〇二三` / `二千二十三`）、`2023nen` + Ctrl-Jが `二千二十三年` になる
+  6. 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである
+
+**検証経路**: ヘッドレスDBus一本で行う（D-43。`WAYLAND_DISPLAY` / `DISPLAY` をunsetし、隔離dbus-daemon上のfcitx5を `org.fcitx.Fcitx.InputContext1` の `ProcessKeyEvent` で駆る）。waylandim固有の挙動（D-14〜D-17）は本フェーズでは再検証しない（D-44。根拠は `01.2-VERIFICATION.md` のSC3/SC4実機VERIFIED記録と `fcitx5-sekka/test/focus_policy_test.cpp` のGoogleTest 3件）
 
 **Plans**: 7 plans
 
