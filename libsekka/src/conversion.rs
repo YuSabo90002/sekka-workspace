@@ -244,6 +244,23 @@ mod tests {
     }
 
     #[test]
+    fn classify_input_shapeはハイフンを含む入力を正しく分類する() {
+        // 02-01: `-`（D-20の文字キー集合）を含む入力の入力形を固定する。
+        // "ra-men"は先頭が数字でないためNumberPrefixed対象外（要starts_with_digit）。
+        // 大文字を含まず全文字が数字のみでもないため、is_strictly_convertible経由の
+        // HiraganaConvertible判定に落ちる（"-"はromaji.rsのrule!("-", "ー")で
+        // 変換できるため、"ra"/"-"/"men"すべてがローマ字表でマッチする）。
+        assert_eq!(
+            classify_input_shape("ra-men"),
+            InputShape::HiraganaConvertible
+        );
+        // "2023-nen"は先頭が数字・2文字以上・全文字が数字/英字/`@` `;` `-`のみ
+        // （NumberPrefixedの文字クラスに`-`が含まれることを固定する。実装事実:
+        // `matches!(c, '@' | ';' | '-')`）。
+        assert_eq!(classify_input_shape("2023-nen"), InputShape::NumberPrefixed);
+    }
+
+    #[test]
     fn 数字分岐の境界をまとめて固定する() {
         // RESEARCH.md Pitfall 1/2 を1本のテストで並べて固定する。
         assert_eq!(

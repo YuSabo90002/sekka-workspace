@@ -517,6 +517,14 @@ mod tests {
     }
 
     #[test]
+    fn convertはハイフンを長音記号として変換する() {
+        // 02-01: `-`（D-20の文字キー集合）が`rule!("-", "ー")`により長音記号`ー`に
+        // 変換されることを固定する。`ra` → `ら`、`-` → `ー`、`men` → `めん`
+        // （末尾の単独`n`はflushが`ん`を出す）で`らーめん`になる。
+        assert_eq!(convert("ra-men"), "らーめん");
+    }
+
+    #[test]
     fn test_basic_vowels() {
         // 母音の基本変換テスト
         assert_eq!(convert("a"), "あ");

@@ -1050,6 +1050,15 @@ mod tests {
     }
 
     #[test]
+    fn is_romaji_charはハイフンを文字キーとして受理する() {
+        // 02-01: `-`（keysym 0x2D）が文字キーであることをis_romaji_char単体で固定する。
+        // spec.md FR-003/FR-014・REQUIREMENTS.md FR-003の文字キー集合に`-`が
+        // 明示的に列挙されており、実装（末尾の`|| keysym == b'-' as u32`）も
+        // 一致していることを確認済み（02-RESEARCH.md Open Question 1 / Assumptions Log A4）。
+        assert!(is_romaji_char(b'-' as u32));
+    }
+
+    #[test]
     fn 長音記号はローマ字として溜まる() {
         unsafe {
             let ctx = sekka_context_new();
