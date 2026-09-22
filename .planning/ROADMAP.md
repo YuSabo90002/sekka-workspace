@@ -205,7 +205,29 @@ Plans:
   4. 辞書に一致がない語はひらがなが第1候補として確定され、未変換のローマ字は非文字キーでローマ字のまま確定される（エッジケース）
   5. 検証で発見した不具合はすべて修正され、上記1〜4が再検証済みである
 
-**Plans**: TBD
+**Plans**: 7 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 02-01-PLAN.md — 物差しを先に正す（ROADMAP Phase 2 成功基準の D-50 改訂と、ハイフン `-` の分類確定）
+- [ ] 02-02-PLAN.md — E2E 実行環境の導入（jeepney / pytest の正当性確認チェックポイント、flake.nix devShell、pytest.ini）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 02-03-PLAN.md — E2E ハーネスのトレーサ（隔離 dbus-daemon + ヘッドレス fcitx5 の fixture、ミニ辞書、`Nihongo`+Ctrl-J+`d` の疎通1本、D-46 の隔離不変条件テスト）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 02-04-PLAN.md — 大文字規則4パターン（SC1）と E2E 遅延の実測（SC2）
+- [ ] 02-05-PLAN.md — 選び直しのキーマップと確定表示状態のキー種別（SC3 / SC4）
+- [ ] 02-06-PLAN.md — 記号・数字の入力形分岐（SC5）とエッジケース
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 02-07-PLAN.md — 検証で見つかった不具合の修正と、3層（cargo test / ctest / pytest e2e）の全面再検証（SC6）
+
+*注: Wave 3 の3プランは production コードを一切変更せず、赤になったケースを `.planning/debug/` の診断として 02-07 へ送る。同じファイルへの同時修正を構造的に防ぐため。*
 
 ### Phase 3: 辞書・あいまい検索検証
 
@@ -266,7 +288,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 3 �
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | Complete    | 2026-09-22 |
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
-| 2. コア変換フロー検証 | 0/TBD | Not started | - |
+| 2. コア変換フロー検証 | 0/7 | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
