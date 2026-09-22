@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: コア変換フロー検証
 status: executing
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-09-22T16:19:58.211Z"
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-09-22T16:29:53.222Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 02 execution started
-state_head: f7f77dbc72c08d08b429a004b384468f41676fd9
+state_head: 3ac3fe5eeb7a40a0993cc5e78cbbb6edb23afcf8
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 24
-  completed_plans: 22
+  completed_plans: 23
   percent: 56
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02 (コア変換フロー検証) — EXECUTING
-Plan: 6 of 7
+Plan: 7 of 7
 Status: Ready to execute
 Last activity: 2026-09-22 — Phase 02 execution started
 
@@ -95,6 +95,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02 P03 | 45min | 2 tasks | 7 files |
 | Phase 02 P04 | 25min | 2 tasks | 2 files |
 | Phase 02 P05 | single-session | 2 tasks | 1 files |
+| Phase 02 P06 | single-session | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -159,6 +160,8 @@ Recent decisions affecting current work:
 - [Phase 02]: [Phase 02-05]: 選び直しモードの候補移動テストはcandidates_from_client_side_uiで取得した候補列とcursor indexで判定する設計にした — D-49の粒度をキー操作テストにも適用し、フュジー検索が候補数を変動させても壊れないようにするため
 - [Phase 02]: [Phase 02-05]: D-48の共通不変条件（候補0件・DeleteSurroundingText不到着）は_assert_common_invariantsという単一のヘルパーに集約した — 個別テストに散らさずD-48が「専用テストに閉じ込めない」と定めている粒度に合わせるため
 - [Phase 02]: [Phase 02-05]: 01.1 D-06のテストはコミット発火に非文字キー（Enter）を使い、ローマ字バッファを空のまま保つ設計にした — 文字キーでコミットを発火させると新しいローマ字バッファが残り次のCtrl-Jが別の変換を開始してしまうため
+- [Phase 02]: D-51の記号・数字の入力形分岐（分岐3/4/6）と混在バッファの記号分岐フォールバックをE2Eで固定した（e2e/test_symbol_number.py、6件）。2023の候補はD-51の例外としてちょうど4件を等値検証し、他の分岐は先頭数件のみのD-49粒度に留めた。
+- [Phase 02]: 辞書に一致がない語・未変換ローマ字・記号のみバッファ・空バッファの4種のエッジケースをE2Eで固定した（e2e/test_edge_cases.py、5件）。11件すべて実装変更なしで初回緑になった。
 
 ### Pending Todos
 
@@ -193,6 +196,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T16:19:58.173Z
-Stopped at: Completed 02-05-PLAN.md
+Last session: 2026-09-22T16:29:53.184Z
+Stopped at: Completed 02-06-PLAN.md
 Resume file: None
