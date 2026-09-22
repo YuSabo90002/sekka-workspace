@@ -5,8 +5,10 @@ Ctrl-Jという4種のエッジケースを固定するE2Eテスト（ROADMAP Ph
 （ミニ辞書に語が追加されると意味を失うテスト）。本ファイルでは
 `wakarimasen` / `わかりません` を使う。この読みがミニ辞書に無いことは
 `sekka_addon_fresh` 実行時点のミニ辞書内容に対して前提としており、
-`git grep` の negative assertion（本ファイル下部のverifyコマンド）で
-機械的に確認する。ミニ辞書に後から `wakarimasen` / `わかりません` が
+`git grep` の negative assertion（このファイルではなく、
+`.planning/phases/02-core-conversion-flow/02-06-PLAN.md` のTask検証コマンド
+（`grep -qF 'わかりません' e2e/test_edge_cases.py && ! grep -qF ... mini-dict.skk`）
+で機械的に確認する）。ミニ辞書に後から `wakarimasen` / `わかりません` が
 追加された場合は、このファイル全体の読みを別の未収録語に差し替えること。
 """
 
