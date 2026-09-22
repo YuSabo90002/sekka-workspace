@@ -424,16 +424,24 @@ def isolated_fcitx5(isolated_env, isolated_home, mini_dict_db, sekka_addon_fresh
     finally:
         log_fh.close()
 
+    # CR-01: 起動待ち(_wait_for_fcitx5_name)が送出しうる例外は TimeoutError に
+    # 限らない（隔離バス側のdbus-daemonが直前に落ちた場合のConnectionError/
+    # OSError等）。yieldを含む一連の処理全体を単一のtry/finallyで包み、
+    # どの例外が起きても必ず_terminate_processが1回呼ばれるようにする
+    # （TimeoutErrorだけを外側のtryで捕捉し、それ以外を素通りさせると
+    # 起動済みのfcitx5プロセスが未終了のまま漏れる）。
     try:
-        _wait_for_fcitx5_name(isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=10.0)
-    except TimeoutError:
-        _terminate_process(proc, name="fcitx5", log_path=log_path)
-        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-        pytest.fail(
-            "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
-        )
-
-    try:
+        try:
+            _wait_for_fcitx5_name(isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=10.0)
+        except TimeoutError:
+            log_text = (
+                log_path.read_text(encoding="utf-8", errors="replace")
+                if log_path.exists()
+                else ""
+            )
+            pytest.fail(
+                "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
+            )
         yield proc
     finally:
         _terminate_process(proc, name="fcitx5", log_path=log_path)
