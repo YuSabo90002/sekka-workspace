@@ -11,7 +11,17 @@
     {
       "number": "1.1",
       "name": "操作モデルを本家Sekka準拠に変更 (INSERTED)",
-      "status": "in_progress"
+      "status": "complete"
+    },
+    {
+      "number": "1.2",
+      "name": "選び直しの実現方式を再設計 (INSERTED)",
+      "status": "complete"
+    },
+    {
+      "number": "1.3",
+      "name": "句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)",
+      "status": "pending"
     },
     {
       "number": "2",
@@ -36,8 +46,8 @@
   ],
   "next": {
     "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 01.1 of 6 · 17% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 01.3 of 8 · 38% · executing"
   },
-  "updated_at": "2026-09-19T23:03:39.385Z"
+  "updated_at": "2026-09-22T04:02:03.869Z"
 }
