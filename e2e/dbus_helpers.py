@@ -143,7 +143,9 @@ def drain_until(conn, queue, member: str, timeout: float = 1.0):
     raise TimeoutError(f"signal {member} did not arrive within {timeout}s")
 
 
-def drain_all(conn, queue, settle: float = 0.1) -> Dict[Optional[str], list]:
+def drain_all(
+    conn, queue, settle: float = 0.1, hard_timeout: float = 5.0
+) -> Dict[Optional[str], list]:
     """settle 秒のあいだ追加到着を待ってから、その時点のキュー内容を member
     ごとに分類して返す。
 
@@ -151,15 +153,23 @@ def drain_all(conn, queue, settle: float = 0.1) -> Dict[Optional[str], list]:
     settle 秒静かになるまで `conn.recv_messages()` を繰り返す。キューの中身は
     消費しない（非破壊）。呼び出し側で1つの打鍵に対応する検証が済んだら、
     次の打鍵に備えて明示的に `queue.clear()` すること。
+
+    WR-02: `settle` は受信のたびに先送りされる相対締切のため、シグナルが
+    途切れず届き続けると理論上無期限にブロックし得る。`hard_timeout` は
+    それとは独立の絶対上限で、これを超えたら未消費のシグナルが残っていても
+    必ず打ち切る（pytest.ini にグローバルタイムアウト設定が無いため、ここで
+    絶対上限を持たないとハング時にSIGKILL経由で孤児プロセス化しうる）。
     """
-    deadline = time.monotonic() + settle
+    start = time.monotonic()
+    hard_deadline = start + hard_timeout
+    deadline = min(start + settle, hard_deadline)
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         try:
             conn.recv_messages(timeout=remaining)
-            deadline = time.monotonic() + settle
+            deadline = min(time.monotonic() + settle, hard_deadline)
         except TimeoutError:
             break
 
