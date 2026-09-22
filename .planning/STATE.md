@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: コア変換フロー検証
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-09-22T15:52:25.117Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-09-22T16:02:52.729Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 02 execution started
-state_head: 7dede3e10fe6fe861d44053abbae1291703ace84
+state_head: 5ea601c0faae3b2f57229368c7976c5960ab9f66
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 24
-  completed_plans: 20
+  completed_plans: 21
   percent: 56
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02 (コア変換フロー検証) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-09-22 — Phase 02 execution started
 
@@ -93,6 +93,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02 P01 | 25min | 2 tasks | 4 files |
 | Phase 02 P02 | 15min | 2 tasks | 2 files |
 | Phase 02 P03 | 45min | 2 tasks | 7 files |
+| Phase 02 P04 | 25min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -152,6 +153,8 @@ Recent decisions affecting current work:
 - [Phase 02]: dbus_helpers.pyのシグナル待受ヘルパーはconnを第一引数に取りconn.recv_messages()で能動受信する設計にした(Pitfall 4対応) — 02-RESEARCH.mdのCode Examplesは簡略版であり、ProcessKeyEventの同期応答直後にはまだシグナルがキューに無いことがあるため能動受信が必須
 - [Phase 02]: dbus-daemonの--print-address=3(固定fd)方式を採らず--print-address(標準出力)+subprocess.PIPEに変更した — fd3固定方式がpytest自身の低位fd予約と衝突しセッション終了時のstdout復元が壊れる事故を実際に踏んだため
 - [Phase 02]: assert_isolation_invariantsはHOMEを基準点にし他5つのXDG_*変数がHOME配下かで判定する設計にした — HOME自身が壊れても他5変数の不整合として検出できる単一ピボット設計にするため
+- [Phase 02]: 群順序テストの代表語はlibsekka/src/candidate.rsのgroup_rank/alphabet_zenkaku_candidate/alphabet_hankaku_candidateを直接読んで決定した（Nihongoの全角=Ｎｉｈｏｎｇｏ、nihongoの全角=ｎｉｈｏｎｇｏ）
+- [Phase 02]: 遅延計測ループはmeasure_ctrl_j_latency呼び出し直前に必ずqueue.clear()する設計にした（前段の残留シグナルをdrain_untilが即座に拾って計測が0msに張り付く実装ミスを実際に踏んだため）
 
 ### Pending Todos
 
@@ -186,6 +189,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T15:52:25.081Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-09-22T16:02:52.700Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
