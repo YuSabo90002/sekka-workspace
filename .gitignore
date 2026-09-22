@@ -46,6 +46,11 @@ Thumbs.db
 # Nix / direnv
 .direnv/
 
+# Python (e2e/ ハーネス)
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # GSD のランタイム成果物（セッションロック・dispatch isolation センチネル）
 /.planning/milestone.lock
 /.gsd/

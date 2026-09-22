@@ -1,0 +1,473 @@
+"""隔離 dbus-daemon の起動から fcitx5 の起動・teardown までを面倒みる
+pytest fixture 群（D-45: shell スクリプトを呼ばず Python で直書きする）。
+
+T-02-01（critical）: 隔離のつもりで起動した fcitx5 が実デスクトップの
+セッションバス・$HOME に接続してしまうと、ユーザーの常用 IME 設定を
+書き換える実害が過去にある（.planning/PROJECT.md §Context /
+.planning/STATE.md §Blockers）。このモジュールの
+`assert_isolation_invariants()` は、fcitx5 を実際に起動する**前**に
+D-46 の3条件を検査する門番であり、`isolated_fcitx5` フィクスチャは
+これを必ず通過させてから fcitx5 を起動する。
+D-46 が名指しで使用禁止とする起動ラッパー（下記 isolated_bus フィクスチャの
+コメント参照）は使わない。DBus のサービス自動起動により実デスクトップの
+fcitx5 が起動した実績があるため。
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+import subprocess
+import time
+import uuid
+from pathlib import Path
+from typing import Dict, Optional
+
+import pytest
+from jeepney import MatchRule
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import Proxy, open_dbus_connection
+from jeepney.wrappers import new_method_call
+
+from dbus_helpers import CAPS_FOR_E2E, create_input_context, ic_addr, match_rule_for
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SEKKA_PREFIX = REPO_ROOT / ".sekka-prefix"
+
+#: D-46 が隔離を要求する環境変数（HOME を除く。HOME 自身がこれらの基準点）。
+_ISOLATED_XDG_VARS = (
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    "XDG_RUNTIME_DIR",
+)
+
+#: 実デスクトップに接続してしまうと事故る変数（D-43/D-46）。値が空文字であっても
+#: 「unset」の代替にはならない（host_safety_constraints）。キー自体が存在しないこと。
+_DISPLAY_VARS = ("WAYLAND_DISPLAY", "DISPLAY")
+
+_DBUS_CONF_TEMPLATE = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <keep_umask/>
+  <listen>unix:abstract={bus_name}</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+# NOTE: <servicedir> は一切書かない。servicedir が無ければ DBus の
+# サービス自動起動（activation）は発生せず、dbus-run-session 禁止の理由
+# （実デスクトップの HOME/WAYLAND_DISPLAY を引き継いだ別 fcitx5 の起動）を
+# 構造的に回避できる。
+
+
+def assert_isolation_invariants(env: Dict[str, str]) -> None:
+    """D-46 の3条件を検査する。1つでも崩れたら AssertionError を送出する。
+
+    `isolated_fcitx5` フィクスチャが fcitx5 を実際に起動する**前**に必ず
+    呼ぶ（T-02-01 の緩和策）。02-05 以降のテストからも import できるよう、
+    このモジュールのトップレベル関数として公開する。
+
+    HOME を隔離の基準点とし、他の5つの XDG_* 変数が HOME 配下を指しているかで
+    (2) を判定する。HOME 自身が壊されていれば、他の変数が HOME 配下から
+    外れて見えるため、その場合もこのチェックで検出できる。
+    """
+    # D-46(1): DBUS_SESSION_BUS_ADDRESS が自分の起こした隔離バスを指している。
+    # isolated_bus フィクスチャは常に "sekka-e2e-" プレフィックスでバス名を
+    # 一意化する（Pattern 1）ため、これを隔離バスの指紋として使う。
+    bus_address = env.get("DBUS_SESSION_BUS_ADDRESS", "")
+    assert "sekka-e2e-" in bus_address, (
+        "D-46(1)違反: DBUS_SESSION_BUS_ADDRESS が隔離バスを指していない: "
+        f"{bus_address!r}"
+    )
+
+    # D-46(2): HOME / XDG_* の6変数がすべて隔離先を指している。
+    home = env.get("HOME")
+    assert home, "D-46(2)違反: HOME が設定されていない"
+    home_path = Path(home)
+    for name in _ISOLATED_XDG_VARS:
+        value = env.get(name)
+        assert value, f"D-46(2)違反: {name} が設定されていない"
+        value_path = Path(value)
+        assert value_path == home_path or value_path.is_relative_to(home_path), (
+            f"D-46(2)違反: {name} が隔離先（HOME={home}）配下を指していない: {value!r}"
+        )
+
+    # D-46(3): WAYLAND_DISPLAY と DISPLAY が unset（キー自体が存在しない）。
+    for name in _DISPLAY_VARS:
+        assert name not in env, f"D-46(3)違反: {name} が unset になっていない: {env[name]!r}"
+
+
+def _load_build_command() -> str:
+    """.planning/config.json の workflow.build_command を読む（sekka_addon_fresh
+    がメッセージとして提示するため）。"""
+    config_path = REPO_ROOT / ".planning" / "config.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        return str(config["workflow"]["build_command"])
+    except Exception:  # noqa: BLE001 - メッセージ表示専用のフォールバック
+        return "(.planning/config.json の workflow.build_command を直接確認してください)"
+
+
+def _terminate_process(proc: subprocess.Popen, *, name: str, log_path: Path, timeout: float = 5.0) -> None:
+    """Pitfall 5: terminate() → wait(timeout) → kill() → wait() の順で、
+    プロセスの完全終了を待ってから戻る。SIGTERM 直後に一時ディレクトリを
+    手放すと、書き戻し中のファイルディスクリプタと競合しうるため。
+    """
+    try:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                try:
+                    print(f"[{name}] forced kill after terminate timeout. log: {log_path}")
+                except Exception:  # noqa: BLE001
+                    pass
+    finally:
+        # subprocess.PIPE で開いたパイプ（isolated_busのproc.stdout）を
+        # 明示的に閉じる。D-53でテストごとに大量のプロセスを起こすため、
+        # fd リークを防ぐ。
+        for stream in (proc.stdout, proc.stderr, proc.stdin):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+def _read_line_with_timeout(fd: int, timeout: float) -> str:
+    """パイプの読み出し側 fd から、改行1行分（またはEOF）が届くまで
+    ノンブロッキングでポーリングする。固定 sleep ではなくタイムアウト付き
+    ポーリングにすることで、起動失敗時に無限に固まらないようにする。
+    """
+    os.set_blocking(fd, False)
+    deadline = time.monotonic() + timeout
+    buf = b""
+    while time.monotonic() < deadline:
+        try:
+            chunk = os.read(fd, 4096)
+        except BlockingIOError:
+            time.sleep(0.01)
+            continue
+        except OSError:
+            break
+        if not chunk:
+            break
+        buf += chunk
+        if b"\n" in buf:
+            break
+    return buf.decode("utf-8", errors="replace").strip()
+
+
+def _write_profile(config_dir: Path) -> None:
+    """Pattern 2: sekka単体グループのプロファイルを書く。`keyboard-us` を
+    アイテムに含めない（Pitfall 2: プロファイルが無いと sekka アドオンが
+    ロードすらされず ProcessKeyEvent が常に false を返す）。
+    """
+    fcitx5_dir = config_dir / "fcitx5"
+    fcitx5_dir.mkdir(parents=True, exist_ok=True)
+    (fcitx5_dir / "profile").write_text(
+        "[Groups/0]\n"
+        "Name=Default\n"
+        "Default Layout=us\n"
+        "DefaultIM=sekka\n"
+        "\n"
+        "[Groups/0/Items/0]\n"
+        "Name=sekka\n"
+        "Layout=\n"
+        "\n"
+        "[GroupOrder]\n"
+        "0=Default\n",
+        encoding="utf-8",
+    )
+
+
+def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) -> None:
+    """sekka.conf を書く（D-52: DictionaryPath はミニ辞書、UserDictionaryPath は
+    隔離HOME配下の空パス。D-53: テストごとに新しいユーザー辞書）。
+    """
+    user_dict_db.parent.mkdir(parents=True, exist_ok=True)
+    conf_dir = config_dir / "fcitx5" / "conf"
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    (conf_dir / "sekka.conf").write_text(
+        f"DictionaryPath={dict_db}\n"
+        f"UserDictionaryPath={user_dict_db}\n"
+        "TriggerKey=Control+j\n"
+        "FuzzyThreshold=80\n",
+        encoding="utf-8",
+    )
+
+
+def _wait_for_fcitx5_name(bus_address: str, timeout: float = 10.0) -> None:
+    """org.fcitx.Fcitx5 が名前解決できるまでポーリングする（固定 sleep にしない。
+    Don't Hand-Roll: DBus 名の出現そのものが起動完了の一次情報）。
+    """
+    conn = open_dbus_connection(bus=bus_address)
+    try:
+        proxy = Proxy(message_bus, conn)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            (has_owner,) = proxy.NameHasOwner("org.fcitx.Fcitx5")
+            if has_owner:
+                return
+            time.sleep(0.05)
+        raise TimeoutError("org.fcitx.Fcitx5 did not appear on the isolated bus in time")
+    finally:
+        conn.close()
+
+
+# --- フィクスチャ ---------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def mini_dict_db(tmp_path_factory) -> Path:
+    """D-52 のミニ辞書を毎回 sled DB に変換する。`sekka-dict-tool` のビルドは
+    冪等（cargo が差分なしなら再ビルドしない）なので、セッションごとに1回
+    実行する（stale build で古い辞書を引く事故を防ぐ。02-VALIDATION.md Wave 0）。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+    out_dir = tmp_path_factory.mktemp("mini-dict")
+    db_path = out_dir / "mini-dict.db"
+    subprocess.run(
+        [
+            str(tool),
+            "convert",
+            str(REPO_ROOT / "e2e" / "fixtures" / "mini-dict.skk"),
+            "--output",
+            str(db_path),
+        ],
+        check=True,
+    )
+    return db_path
+
+
+@pytest.fixture(scope="session")
+def sekka_addon_fresh() -> Path:
+    """`.sekka-prefix/lib64/fcitx5/sekka.so` が libsekka/fcitx5-sekka のソースより
+    新しいかを確認する。自動で重いフルビルドは走らせず、古ければ
+    `workflow.build_command` をメッセージとして提示して失敗させる。
+    """
+    so_path = SEKKA_PREFIX / "lib64" / "fcitx5" / "sekka.so"
+    build_command = _load_build_command()
+
+    if not so_path.exists():
+        pytest.fail(
+            f"ビルド成果物が見つかりません: {so_path}\n"
+            f"次のコマンドでビルドしてください:\n{build_command}"
+        )
+
+    so_mtime = so_path.stat().st_mtime
+    newest_mtime = so_mtime
+    newest_path: Optional[Path] = None
+
+    src_globs = (
+        (REPO_ROOT / "libsekka" / "src", "**/*.rs"),
+        (REPO_ROOT / "fcitx5-sekka" / "src", "**/*"),
+    )
+    for root, pattern in src_globs:
+        for path in root.glob(pattern):
+            if not path.is_file():
+                continue
+            mtime = path.stat().st_mtime
+            if mtime > newest_mtime:
+                newest_mtime = mtime
+                newest_path = path
+
+    if newest_path is not None:
+        pytest.fail(
+            f"ビルド成果物が古い可能性があります: {so_path}\n"
+            f"{newest_path} の方が新しいです。次のコマンドで再ビルドしてください:\n"
+            f"{build_command}"
+        )
+    return so_path
+
+
+@pytest.fixture()
+def isolated_home(tmp_path_factory) -> Path:
+    """D-53: テストごとに新しい使い捨て HOME を作る。"""
+    home = tmp_path_factory.mktemp("home")
+    (home / ".config").mkdir()
+    (home / ".local" / "share").mkdir(parents=True)
+    (home / ".local" / "state").mkdir(parents=True)
+    (home / ".cache").mkdir()
+    runtime_dir = home / "run"
+    runtime_dir.mkdir()
+    runtime_dir.chmod(0o700)
+    return home
+
+
+@pytest.fixture()
+def isolated_bus(tmp_path_factory):
+    """Pattern 1: 一意な abstract ソケット名で隔離 dbus-daemon を起動する。
+    D-46 が使用禁止とする起動ラッパー（下記コメント参照）は使わない
+    （サービス自動起動により実デスクトップの fcitx5 が起動した実績があるため）。
+
+    `--print-address`（DESCRIPTOR省略）はアドレスを標準出力（fd 1）へ書く。
+    固定の fd 番号（例: fd 3）へ書かせる方式は、このプロセス自身（pytest）が
+    低位 fd を独自の目的で予約していた場合に衝突しうる（実際に pytest の
+    グローバル出力キャプチャが保存していた fd を巻き添えで破壊する事故を
+    このセッションで実際に踏んだ）。`subprocess.PIPE` 越しに標準出力を
+    読む方式なら、このプロセスの fd テーブルを一切書き換えずに済む。
+    """
+    iso_dir = tmp_path_factory.mktemp("dbus")
+    bus_name = f"sekka-e2e-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    conf_path = iso_dir / "dbus.conf"
+    conf_path.write_text(_DBUS_CONF_TEMPLATE.format(bus_name=bus_name), encoding="utf-8")
+    log_path = iso_dir / "dbus.log"
+
+    dbus_daemon_bin = shutil.which("dbus-daemon")
+    if dbus_daemon_bin is None:
+        pytest.fail("dbus-daemon が PATH に見つからない")
+
+    log_fh = open(log_path, "wb")
+    proc = subprocess.Popen(
+        [dbus_daemon_bin, f"--config-file={conf_path}", "--print-address", "--nofork"],
+        stdout=subprocess.PIPE,
+        stderr=log_fh,
+    )
+    log_fh.close()
+
+    address = _read_line_with_timeout(proc.stdout.fileno(), timeout=5.0)
+
+    if not address:
+        _terminate_process(proc, name="dbus-daemon", log_path=log_path)
+        pytest.fail(f"隔離dbus-daemonがバスアドレスを出力しなかった。ログ: {log_path}")
+
+    yield address
+
+    _terminate_process(proc, name="dbus-daemon", log_path=log_path)
+
+
+@pytest.fixture()
+def isolated_env(isolated_home, isolated_bus) -> Dict[str, str]:
+    """D-43/D-46 に沿った隔離環境変数の辞書を作る（os.environ そのものは
+    一切書き換えない）。fcitx5 本体のプレフィックスは `shutil.which("fcitx5")`
+    を `os.path.realpath` で解決し、その2つ上のディレクトリから導く。
+    """
+    fcitx5_bin = shutil.which("fcitx5")
+    if fcitx5_bin is None:
+        pytest.fail("fcitx5 が PATH に見つからない")
+    fcitx5_prefix = Path(os.path.realpath(fcitx5_bin)).resolve().parents[1]
+
+    env = os.environ.copy()
+    # D-43/D-46 の核心: 実デスクトップに接続してしまう変数は必ず消す
+    # （空文字列への上書きではなく、キー自体を無くす）。
+    for name in _DISPLAY_VARS + ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"):
+        env.pop(name, None)
+
+    xdg_config = isolated_home / ".config"
+    xdg_data = isolated_home / ".local" / "share"
+    xdg_state = isolated_home / ".local" / "state"
+    xdg_cache = isolated_home / ".cache"
+    xdg_runtime = isolated_home / "run"
+
+    env["HOME"] = str(isolated_home)
+    env["XDG_CONFIG_HOME"] = str(xdg_config)
+    env["XDG_DATA_HOME"] = str(xdg_data)
+    env["XDG_CACHE_HOME"] = str(xdg_cache)
+    env["XDG_STATE_HOME"] = str(xdg_state)
+    env["XDG_RUNTIME_DIR"] = str(xdg_runtime)
+    env["DBUS_SESSION_BUS_ADDRESS"] = isolated_bus
+    env["XDG_DATA_DIRS"] = f"{SEKKA_PREFIX / 'share'}:{fcitx5_prefix / 'share'}"
+    env["FCITX_ADDON_DIRS"] = f"{SEKKA_PREFIX / 'lib64' / 'fcitx5'}:{fcitx5_prefix / 'lib' / 'fcitx5'}"
+    env["LD_LIBRARY_PATH"] = str(SEKKA_PREFIX / "lib")
+
+    return env
+
+
+@pytest.fixture()
+def isolated_fcitx5(isolated_env, isolated_home, mini_dict_db, sekka_addon_fresh):
+    """D-46 の隔離不変条件を確認したうえでヘッドレス fcitx5 を起動し、
+    teardown まで面倒を見る（T-02-01 の緩和策そのもの）。
+    """
+    # T-02-01: fcitx5 を起動する前に必ず隔離不変条件を検査する。
+    assert_isolation_invariants(isolated_env)
+
+    xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
+    _write_profile(xdg_config_home)
+    user_dict_db = isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
+    _write_sekka_conf(xdg_config_home, dict_db=mini_dict_db, user_dict_db=user_dict_db)
+
+    fcitx5_bin = shutil.which("fcitx5")
+    if fcitx5_bin is None:
+        pytest.fail("fcitx5 が PATH に見つからない")
+
+    log_path = isolated_home / "fcitx5.log"
+    log_fh = open(log_path, "wb")
+    try:
+        proc = subprocess.Popen(
+            [
+                fcitx5_bin,
+                "--enable=sekka,keyboard,dbus,dbusfrontend",
+                "--disable=all",
+                "-D",
+            ],
+            env=isolated_env,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+        )
+    finally:
+        log_fh.close()
+
+    try:
+        _wait_for_fcitx5_name(isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=10.0)
+    except TimeoutError:
+        _terminate_process(proc, name="fcitx5", log_path=log_path)
+        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        pytest.fail(
+            "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
+        )
+
+    try:
+        yield proc
+    finally:
+        _terminate_process(proc, name="fcitx5", log_path=log_path)
+
+
+@dataclasses.dataclass
+class SekkaSession:
+    """1テスト分の DBus 接続ハンドル（Pattern 3）。"""
+
+    conn: object
+    addr: object
+    queue: object
+
+
+@pytest.fixture()
+def sekka_session(isolated_env, isolated_fcitx5):
+    """`CreateInputContext` → シグナル待受開始 → `SetCapability` → `FocusIn` →
+    キュークリア、までを済ませたハンドルを yield する。
+
+    `conn.filter` の MatchRule は type/interface/path の3点のみを指定し
+    （member は指定しない = 全シグナル型を1つのキューで拾う。Pattern 3）、
+    `bufsize=64` を必ず明示する（既定の1では取りこぼす。Anti-Patterns）。
+    """
+    bus_address = isolated_env["DBUS_SESSION_BUS_ADDRESS"]
+    conn = open_dbus_connection(bus=bus_address)
+    try:
+        ic_path = create_input_context(conn, "sekka-e2e-test")
+        addr = ic_addr(ic_path)
+        rule: MatchRule = match_rule_for(ic_path)
+
+        with conn.filter(rule, bufsize=64) as queue:
+            conn.send_and_get_reply(new_method_call(addr, "SetCapability", "t", (CAPS_FOR_E2E,)))
+            conn.send_and_get_reply(new_method_call(addr, "FocusIn", "", ()))
+            queue.clear()
+            yield SekkaSession(conn=conn, addr=addr, queue=queue)
+    finally:
+        conn.close()
