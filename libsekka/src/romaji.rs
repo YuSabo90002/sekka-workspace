@@ -494,9 +494,26 @@ mod tests {
     }
 
     #[test]
-    fn is_strictly_convertibleの基本ケース() {
-        assert!(is_strictly_convertible("nihongodesu"));
-        assert!(!is_strictly_convertible("nihongodesu."));
+    fn is_strictly_convertibleの境界ケース() {
+        // D-26: バッファ全体がローマ字表で変換できるかの厳密判定。
+        // try_convert（未知文字を素通しする）とは異なり、1文字でも
+        // マッチしなければfalseを返す。
+        for (input, expected) in [
+            ("nihongodesu", true),
+            ("kanji", true),
+            ("kon", true), // 末尾の単独"n"は許容（flushが"ん"を出すため）
+            ("kka", true), // 促音
+            ("nihongodesu.", false),
+            (".", false),
+            ("2023", false), // 数字はローマ字表に無い
+        ] {
+            assert_eq!(
+                is_strictly_convertible(input),
+                expected,
+                "input={:?}",
+                input
+            );
+        }
     }
 
     #[test]

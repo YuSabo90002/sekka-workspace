@@ -1698,6 +1698,73 @@ mod tests {
     }
 
     #[test]
+    fn カンマ記号はCtrl_Jで辞書の記号候補列になる() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry(",", "，");
+        dict.add_entry(",", "、");
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, ",");
+        assert_eq!(committed, "，");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays, vec!["，", "、", "，", ","]);
+    }
+
+    #[test]
+    fn 混在バッファはひらがな候補を出さずに記号分岐に落ちる() {
+        // D-26: "nihongodesu."はis_strictly_convertibleがfalseを返すため
+        // 分岐6（記号）に落ち、完全一致辞書引きがミスして全角/半角英字候補
+        // だけになる。「にほんごです.」というひらがな候補は出ない
+        // （辞書には何も登録しない＝キー自体が存在しなくても検証できる）。
+        let mut ctx = SekkaContext::new();
+
+        let committed = 確定して選び直す(&mut ctx, "nihongodesu.");
+        assert_eq!(committed, "ｎｉｈｏｎｇｏｄｅｓｕ．");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays, vec!["ｎｉｈｏｎｇｏｄｅｓｕ．", "nihongodesu."]);
+    }
+
+    #[test]
+    fn 記号分岐はあいまい検索を行わない() {
+        // D-23: 分岐6（記号）は完全一致のみ。キー「.」の完全一致候補群に
+        // 加え、あいまい一致しうる別キー（1文字違いの「!」、どちらも
+        // D-20の受け入れ記号）を辞書に入れても、その値は候補に混入しない。
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry(".", "．");
+        dict.add_entry(".", "・");
+        dict.add_entry(".", "。");
+        dict.add_entry(".", "…");
+        dict.add_entry("!", "。"); // あいまい一致しうる別キー
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, ".");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["．", "・", "。", "…", "．", "."],
+            "キー.の完全一致ぶん(4件)+英字2件の合計6件だけのはず: {:?}",
+            displays
+        );
+    }
+
+    #[test]
     fn 辞書に一致がない大文字入力はひらがなが第1候補() {
         let mut ctx = SekkaContext::new();
         let committed = 確定して選び直す(&mut ctx, "Kanji");

@@ -173,13 +173,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classify_input_shapeの基本分岐() {
-        assert_eq!(classify_input_shape("."), InputShape::Symbol);
-        assert_eq!(
-            classify_input_shape("kanji"),
-            InputShape::HiraganaConvertible
-        );
-        assert_eq!(classify_input_shape("Kanji"), InputShape::CaseBased);
+    fn classify_input_shapeの分岐() {
+        // CaseBased（分岐2）: ASCII大文字を1文字でも含む
+        for input in ["Kanji", "kanJi", "OkonaU"] {
+            assert_eq!(
+                classify_input_shape(input),
+                InputShape::CaseBased,
+                "input={:?}",
+                input
+            );
+        }
+        // HiraganaConvertible（分岐5）: 大文字なし・全文字がローマ字表で変換できる
+        for input in ["kanji", ""] {
+            assert_eq!(
+                classify_input_shape(input),
+                InputShape::HiraganaConvertible,
+                "input={:?}",
+                input
+            );
+        }
+        // Symbol（分岐6）: それ以外。"2023"は数字専用分岐（01.3-02のNumberOnly）
+        // をまだ持たないため、この時点ではSymbolに落ちる
+        // （01.3-02でこの期待値はNumberOnlyに変わる）。
+        for input in [".", ",", "nihongodesu.", "2023"] {
+            assert_eq!(
+                classify_input_shape(input),
+                InputShape::Symbol,
+                "input={:?}",
+                input
+            );
+        }
     }
 
     #[test]

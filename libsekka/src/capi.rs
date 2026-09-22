@@ -1832,6 +1832,65 @@ mod tests {
     }
 
     #[test]
+    fn 記号キーのみのバッファはspaceでraw確定される() {
+        // D-27: 素の記号を打ちたいときは、非文字キー（Space）が来たら
+        // ローマ字バッファをそのまま確定する既存規則（D-03）をそのまま使う。
+        // 記号専用の逃げ道は作らない。
+        unsafe {
+            let ctx = sekka_context_new();
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), ".");
+            sekka_free_string(preedit);
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            let consumed = sekka_context_process_key_event(ctx, 0x20, 0, 0);
+            assert_eq!(consumed, 1);
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), ".");
+            sekka_free_string(output);
+            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の記号キーは語を1回だけコミットして転送しない() {
+        // D-28: 確定表示状態で記号キーを押すと、D-12どおり表示中の語を
+        // 1回だけコミットし、キー自身はアプリへ転送せず新しいローマ字入力の
+        // 1文字目になる。
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            // 二重コミットしないことを確認（2回目はnull）
+            let output2 = sekka_context_poll_output(ctx);
+            assert!(output2.is_null(), "同じ語を二重にコミットしてはならない");
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), ".");
+            sekka_free_string(preedit);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
     fn 確定表示状態のctrl_jだけはコミットしない() {
         unsafe {
             let ctx = 確定表示状態を作る();
