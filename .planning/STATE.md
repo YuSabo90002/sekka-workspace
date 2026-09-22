@@ -45,11 +45,6 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 `sekka_context_save_dictionaries()` は未実装スタブ（D-42）のままで、プロセス終了で学習は消える
 —— 永続化の検証は Phase 4 の担当。
 
-**Phase 2 に入る前にやること:** `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延コミット
-前の前提（D-04 の `DeleteSurroundingText` 観測、D-06 の「Ctrl-J 1回でコミット」、D-07 の「確定語
-削除」）が残っている。さらに 01.3 の記号ディスパッチャと 01.4 の学習配線も未反映。
-`/gsd-discuss-phase 02` で更新してから計画すること。
-
 ## Performance Metrics
 
 **Velocity:**
