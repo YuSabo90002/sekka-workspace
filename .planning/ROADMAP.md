@@ -143,9 +143,16 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
+**Wave 1**
 
 - [ ] 01.3-01-PLAN.md — 記号を末端まで通すトレーサ（`is_romaji_char` の記号拡張、厳密変換可否述語、入力形ディスパッチャ、分岐6＝完全一致辞書引きのみ。D-20 / D-22 / D-23 / D-25 / D-26 / D-27 / D-28）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 01.3-02-PLAN.md — 数字変換の分岐2本（`#1`/`#2`/`#3` の本家テストベクタ移植と桁数上限の拡張、分岐3＝数字のみ、分岐4＝`#` 置換辞書引き、数字キーの受理。D-21 / D-31）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 01.3-03-PLAN.md — 仕様・C ABI 契約・要件・ROADMAP 成功基準の改訂と発端 todo のクローズ、フルビルド + ctest のフェーズゲート（D-29 / D-30）
 
 ### Phase 2: コア変換フロー検証
