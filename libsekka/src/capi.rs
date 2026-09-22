@@ -2258,4 +2258,307 @@ mod tests {
             sekka_context_free(ctx);
         }
     }
+
+    // === SC5: 現行 / 学習前 / 学習後 の打鍵数を実測する（01.4-03 Task 1） ===
+
+    /// `sekka_context_process_key_event`を呼びながら回数を数える。
+    unsafe fn 打鍵して数える(
+        ctx: *mut SekkaContextFfi,
+        keysym: u32,
+        modifiers: u32,
+        count: &mut u32,
+    ) -> c_int {
+        *count += 1;
+        unsafe { sekka_context_process_key_event(ctx, keysym, modifiers, 0) }
+    }
+
+    /// ローマ字の文字キーを1文字ずつ打鍵する（各キーが消費されることをassertする）。
+    unsafe fn 語を打鍵する(ctx: *mut SekkaContextFfi, word: &str, count: &mut u32) {
+        for ch in word.chars() {
+            let consumed = unsafe { 打鍵して数える(ctx, ch as u32, 0, count) };
+            assert_eq!(consumed, 1, "文字キー{:?}が消費されるはず", ch);
+        }
+    }
+
+    /// `sekka_context_poll_output`を1回取り出し、`String`にして返す（NULLなら`None`）。
+    unsafe fn 出力を取り出す(ctx: *mut SekkaContextFfi) -> Option<String> {
+        unsafe {
+            let ptr = sekka_context_poll_output(ctx);
+            if ptr.is_null() {
+                None
+            } else {
+                let s = CStr::from_ptr(ptr).to_str().unwrap().to_string();
+                sekka_free_string(ptr);
+                Some(s)
+            }
+        }
+    }
+
+    /// `学習の有無で打鍵数が変わることを実測する`
+    ///
+    /// SC5（`01.3-UAT.md`テスト4のDeferred Follow-Ups、`01.4-RESEARCH.md`発見3への対応）:
+    /// `01.3-CONTEXT.md` D-25の打鍵列3行（現行/学習前/学習後）に書く数値は、
+    /// **この関数**がC ABI（`sekka_context_process_key_event`）越しに実際に
+    /// キーイベントを送って数えた値である。数値を疑ったときはこのテストを
+    /// 読み直し、再実行して再現すること（旧D-25は机上計算だったための失敗を
+    /// 繰り返さないための一次情報）。
+    ///
+    /// 例示語「漢字」（読み「かんじ」）と記号「.」の候補列は、ビルド成果物の
+    /// マスタ辞書（`share/sekka/master-dict.db`、gitignored）を`cargo run
+    /// --example inspect-dict -- . かんじ`で検査して得た実データ
+    /// （2026-09-22実測）を、そのままシード値としてハードコードしている。
+    /// このテスト自体はビルド成果物のパスを一切読まないので、ビルド成果物が
+    /// 無い環境でも動く。
+    ///
+    /// 候補選択中のEnterが確定のみで改行を送らない本家挙動
+    /// （`emacs/sekka.el:137`）により、学習前・学習後の系列ではEnterが
+    /// 2回（1回目=確定のみ、2回目=フラッシュ＋改行転送）必要になる。現行の
+    /// 系列は選び直しに入らないので、Enterは1回で「.」のraw確定と改行転送の
+    /// 両方が起きる。
+    #[test]
+    fn 学習の有無で打鍵数が変わることを実測する() {
+        // ビルド成果物のマスタ辞書（share/sekka/master-dict.db）の実測データ
+        // （2026-09-22、`cargo run --example inspect-dict -- . かんじ`の
+        // 標準出力をそのまま転記。キーの並びも実データの格納順のまま）:
+        //   .      -> [{"word":"．"},{"word":"・"},{"word":"。"},{"word":"…","annotation":"..."}]
+        //   かんじ  -> [{"word":"漢字"},{"word":"幹事","annotation":"manager"},
+        //               {"word":"監事","annotation":"inspector"},{"word":"感じ"},
+        //               {"word":"寛治","annotation":"年号(1087-1094)"},
+        //               {"word":"莞爾","annotation":"にっこり。「-と笑う」"},
+        //               {"word":"完爾","annotation":"人名"},{"word":"完治","annotation":"かんち"},
+        //               {"word":"官寺","annotation":"⇔私寺"},{"word":"換字"},
+        //               {"word":"冠辞","annotation":"枕言葉"},{"word":"完児","annotation":"人名"}]（12件）
+        let dot_entries = || {
+            vec![
+                DictEntry::new("．"),
+                DictEntry::new("・"),
+                DictEntry::new("。"),
+                DictEntry::new("…").with_annotation("..."),
+            ]
+        };
+        let kanji_entries = || {
+            vec![
+                DictEntry::new("漢字"),
+                DictEntry::new("幹事").with_annotation("manager"),
+                DictEntry::new("監事").with_annotation("inspector"),
+                DictEntry::new("感じ"),
+                DictEntry::new("寛治").with_annotation("年号(1087-1094)"),
+                DictEntry::new("莞爾").with_annotation("にっこり。「-と笑う」"),
+                DictEntry::new("完爾").with_annotation("人名"),
+                DictEntry::new("完治").with_annotation("かんち"),
+                DictEntry::new("官寺").with_annotation("⇔私寺"),
+                DictEntry::new("換字"),
+                DictEntry::new("冠辞").with_annotation("枕言葉"),
+                DictEntry::new("完児").with_annotation("人名"),
+            ]
+        };
+
+        const ENTER: u32 = 0xFF0D;
+        const CTRL_J: u32 = b'j' as u32;
+
+        unsafe {
+            // === 現行: 句点変換を使わず半角ドットのまま「漢字.」＋改行 ===
+            let mut count_gendai: u32 = 0;
+            let handles =
+                実辞書つきコンテキストを作る(
+                    &[(".", dot_entries()), ("かんじ", kanji_entries())],
+                );
+            let ctx = handles.ctx;
+
+            語を打鍵する(ctx, "Kanji", &mut count_gendai);
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_gendai);
+            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+
+            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_gendai);
+            assert_eq!(
+                consumed, 1,
+                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+            );
+            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            assert_eq!(word_output, "漢字");
+
+            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_gendai);
+            assert_eq!(
+                consumed, 1,
+                "Enterで「.」がrawのまま確定されるはず（D-27/D-28）"
+            );
+            let dot_output = 出力を取り出す(ctx).expect("「.」がraw確定されるはず");
+            assert_eq!(dot_output, ".");
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                1,
+                "現行の系列ではこのEnterが改行としてアプリへ転送されるはず"
+            );
+
+            assert_eq!(
+                count_gendai, 8,
+                "現行:「Kanji」(5打鍵) + Ctrl-J(1) + .(1) + Enter(1) = 8打鍵"
+            );
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_free_dictionary(handles.user_dict);
+            sekka_context_free(ctx);
+
+            // === 学習前 → 学習後: 同じコンテキスト・同じ辞書で2巡する ===
+            // （学習後は学習前が実際に学習させた状態に依存するため、独立した
+            // コンテキストにはできない。現行はこの2つとは無関係な独立コンテキスト）
+            let mut count_mae: u32 = 0;
+            let handles =
+                実辞書つきコンテキストを作る(
+                    &[(".", dot_entries()), ("かんじ", kanji_entries())],
+                );
+            let ctx = handles.ctx;
+
+            // --- 学習前: ユーザー辞書が空の状態で「漢字。」＋改行 ---
+            語を打鍵する(ctx, "Kanji", &mut count_mae);
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+
+            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+            );
+            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            assert_eq!(word_output, "漢字");
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "Ctrl-Jで「.」の候補（学習前は先頭が「．」）がステージされるはず"
+            );
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                0,
+                "選び直し開始直後は先頭候補「．」（index=0）が選択されているはず"
+            );
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(consumed, 1, "1回目のnext_candidateで「・」（index=1）へ");
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(consumed, 1, "2回目のnext_candidateで「。」（index=2）へ");
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                2,
+                "「。」は実測した候補列の3番目（index=2）のはず"
+            );
+
+            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "1回目のEnterは確定のみ（emacs/sekka.el:137、改行は送らない）"
+            );
+            assert!(
+                出力を取り出す(ctx).is_none(),
+                "1回目のEnter直後はまだフラッシュされないはず（D-08改）"
+            );
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                0,
+                "1回目のEnterでは改行を転送しないはず"
+            );
+
+            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "2回目のEnterで「。」がフラッシュされ、改行がアプリへ転送されるはず"
+            );
+            let dot_output = 出力を取り出す(ctx).expect("「。」がフラッシュされるはず");
+            assert_eq!(dot_output, "。");
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                1,
+                "2回目のEnterで改行がアプリへ転送されるはず"
+            );
+
+            assert_eq!(
+                count_mae, 13,
+                "学習前:「Kanji」(5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) \
+                 + Ctrl-J×2(2) + Enter×2(2) = 13打鍵"
+            );
+
+            // --- 学習後: 同じコンテキストのまま、もう一巡（「。」は学習済み） ---
+            let mut count_ato: u32 = 0;
+
+            語を打鍵する(ctx, "Kanji", &mut count_ato);
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+
+            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_ato);
+            assert_eq!(
+                consumed, 1,
+                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+            );
+            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            assert_eq!(word_output, "漢字");
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            assert_eq!(
+                consumed, 1,
+                "Ctrl-Jで「.」の候補をステージ（学習により先頭が「。」に変わっているはず）"
+            );
+
+            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                0,
+                "選び直し開始直後、学習済みの「。」が既に先頭（index=0）で選択されているはず"
+            );
+
+            let mut buf: [*mut c_char; 8] = [ptr::null_mut(); 8];
+            let got = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 8, 0);
+            assert!(got > 0, "got={}", got);
+            assert_eq!(
+                CStr::from_ptr(buf[0]).to_str().unwrap(),
+                "。",
+                "学習した「。」が候補列の先頭に来るはず"
+            );
+            sekka_free_candidate_list(buf.as_mut_ptr(), got);
+
+            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_ato);
+            assert_eq!(
+                consumed, 1,
+                "1回目のEnterは確定のみ（emacs/sekka.el:137、改行は送らない）"
+            );
+            assert!(
+                出力を取り出す(ctx).is_none(),
+                "1回目のEnter直後はまだフラッシュされないはず（D-08改）"
+            );
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                0,
+                "1回目のEnterでは改行を転送しないはず"
+            );
+
+            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_ato);
+            assert_eq!(
+                consumed, 1,
+                "2回目のEnterで「。」がフラッシュされ、改行がアプリへ転送されるはず"
+            );
+            let dot_output = 出力を取り出す(ctx).expect("「。」がフラッシュされるはず");
+            assert_eq!(dot_output, "。");
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                1,
+                "2回目のEnterで改行がアプリへ転送されるはず"
+            );
+
+            assert_eq!(
+                count_ato, 11,
+                "学習後:「Kanji」(5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) + Enter×2(2) \
+                 = 11打鍵（「。」が既に先頭なのでnext_candidate用のCtrl-Jが2回分不要になる）"
+            );
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_free_dictionary(handles.user_dict);
+            sekka_context_free(ctx);
+        }
+    }
 }
