@@ -176,7 +176,17 @@ Plans:
 
 **Origin**: Phase 01.3 の実機UAT（`01.3-UAT.md` テスト2）で、学習が同一セッション内ですら効かないことをユーザーが発見。D-25 が「一時的なギャップ（Phase 4 で解消）」という前提で採択されていたが、その前提が成立していなかったため、Phase 2 の前に配線を通すことにした（2026-09-22）。
 
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 01.4-01-PLAN.md — 学習の配線を末端まで通すトレーサ（`Candidate` の来歴フィールド、`Dictionary` トレイトへの `record_selection`、`flush_last_commit` からの記録、`set_dictionaries` の ReadWrite 先頭化、D-38 の2機構の回帰テストと C ABI 一巡テスト。D-32〜D-39 / D-41層1・層2）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 01.4-02-PLAN.md — SC4 の文書訂正と仕様同期（CONCERNS.md / ROADMAP §Phase 4 を sled の実態へ訂正、spec.md に学習挙動と本家との差、data-model.md に来歴フィールド、C ABI 契約書に並び替え振る舞い、REQUIREMENTS.md の FR-012 traceability。D-40 / D-42）
+- [ ] 01.4-03-PLAN.md — SC5 の打鍵列を実測して差し替え、実機 UAT の準備（`master-dict.db` の検査、C ABI での打鍵数測定、01.3-CONTEXT.md D-25 の3行差し替え、フルパイプライン再ビルドと隔離 fcitx5 での再検証手順。D-41層3）
 
 ### Phase 2: コア変換フロー検証
 
