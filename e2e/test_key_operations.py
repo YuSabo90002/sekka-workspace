@@ -22,6 +22,10 @@ from dbus_helpers import (
     send_text,
 )
 
+# dbus_helpers.KEYSYM に無いキーシンボル（02-05-PLAN.md Flagged assumptions）。
+KEY_TAB = 0xFF09
+KEY_RIGHT = 0xFF53
+
 
 # --- 共通ヘルパー ---------------------------------------------------------
 
@@ -42,11 +46,25 @@ def _enter_selecting_mode(conn, addr, queue, romaji="Nihongo"):
     return candidates, cursor
 
 
+def _assert_common_invariants(step):
+    """D-48: 全テスト共通の不変条件を1箇所で確認する。
+
+    - 確定表示状態（候補ウィンドウが出る場合）の候補は常に0件
+    - `DeleteSurroundingText` は一度も届かない（01.2 D-18で撤去済み）
+    """
+    assert "DeleteSurroundingText" not in step, (
+        f"DeleteSurroundingTextが届いた（01.2 D-18への退行）: {step.get('DeleteSurroundingText')}"
+    )
+    if "UpdateClientSideUI" in step:
+        candidates, _cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
+        assert candidates == [], f"確定表示状態で候補ウィンドウが出ている: {candidates}"
+
+
 def _enter_committed_display(conn, addr, queue, romaji="Nihongo", expected_preedit="日本語"):
     """ローマ字入力 → Ctrl-Jで確定表示状態に入る（D-47）。
 
-    入場直後にD-48条件1（候補0件）とCtrl-J直後のCommitString不在（遅延コミット）
-    を検証してからキューをクリアする。
+    入場直後にD-48の共通不変条件（候補0件・DeleteSurroundingText不到着）を
+    検証してからキューをクリアする。
     """
     assert all(send_text(conn, addr, romaji)), f"{romaji} の全キーが handled=True であるべき"
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
@@ -56,8 +74,7 @@ def _enter_committed_display(conn, addr, queue, romaji="Nihongo", expected_preed
         "Ctrl-J直後のプリエディットが期待値と不一致"
     )
     assert "CommitString" not in step, "Ctrl-J直後にCommitStringが出てはいけない（D-47、遅延コミット）"
-    candidates, _cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
-    assert candidates == [], f"確定表示状態で候補が出ている（D-48）: {candidates}"
+    _assert_common_invariants(step)
     queue.clear()
 
 
@@ -285,3 +302,151 @@ def test_確定発火後の再Ctrl_Jは直前語の選び直しを始めない(s
     assert consumed is False, "確定発火後の再Ctrl-Jは消費されないはず（01.1 D-06）"
     step2 = drain_all(conn, queue, settle=0.1)
     assert "UpdateClientSideUI" not in step2, "候補ウィンドウが出てはいけない（01.1 D-06）"
+
+
+# ===========================================================================
+# Task 2: 確定表示状態のキー種別と単一コミットの不変条件（D-12/D-28）
+# ===========================================================================
+
+# --- A. 非文字キーはコミットに続けて転送される（1本、parametrizeで5キー） ----
+
+NON_CHAR_KEYS = [
+    pytest.param(KEYSYM["Return"], 0, id="Enter"),
+    pytest.param(KEYSYM["space"], 0, id="Space"),
+    pytest.param(KEYSYM["Escape"], 0, id="Esc"),
+    pytest.param(KEY_TAB, 0, id="Tab"),
+    pytest.param(KEY_RIGHT, 0, id="RightArrow"),
+]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("keysym, mod", NON_CHAR_KEYS)
+def test_確定表示状態の非文字キーはコミットに続けて転送される(sekka_session, keysym, mod):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    # Arrange: 確定表示状態に入る（D-47/D-48）。
+    _enter_committed_display(conn, addr, queue)
+
+    # Act: 非文字キー。
+    assert process_key(conn, addr, keysym, state=mod) is True
+
+    # Assert: CommitStringのボディが「日本語」（1回だけ）、同じキーの
+    # ForwardKeyが届く、コミット後のプリエディットが空になる。
+    step = drain_all(conn, queue, settle=0.1)
+    _assert_common_invariants(step)
+
+    assert step["CommitString"][-1].body == ("日本語",)
+    assert len(step.get("CommitString", [])) == 1, f"keysym={keysym:#x}: CommitStringは1回だけ届くはず"
+    assert "ForwardKey" in step, f"keysym={keysym:#x}: ForwardKeyが届いていない"
+    if "UpdateFormattedPreedit" in step:
+        assert step["UpdateFormattedPreedit"][-1].body[0] == [], (
+            f"keysym={keysym:#x}: コミット後のプリエディットは空になるはず"
+        )
+
+
+# --- B. 文字キーは転送されず新しい入力の1文字目になる（1本、parametrizeで13キー） ---
+
+CHAR_KEYS = [
+    pytest.param("d", id="英字d"),
+    pytest.param("1", id="数字1"),
+    pytest.param(".", id="記号ピリオド"),
+    pytest.param(",", id="記号カンマ"),
+    pytest.param("@", id="記号アットマーク"),
+    pytest.param(":", id="記号コロン"),
+    pytest.param("!", id="記号感嘆符"),
+    pytest.param("[", id="記号左角括弧"),
+    pytest.param("]", id="記号右角括弧"),
+    pytest.param("?", id="記号疑問符"),
+    pytest.param(";", id="記号セミコロン"),
+    pytest.param("'", id="記号アポストロフィ"),
+    pytest.param("-", id="記号ハイフン"),
+]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("ch", CHAR_KEYS)
+def test_確定表示状態の文字キーは転送されず新しい入力の1文字目になる(sekka_session, ch):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    # Arrange: 確定表示状態に入る（D-47/D-48）。
+    _enter_committed_display(conn, addr, queue)
+
+    # Act: 文字キー（英字・数字・記号）。
+    assert process_key(conn, addr, KEYSYM[ch]) is True
+
+    # Assert: CommitStringのボディが「日本語」（1回だけ）、ForwardKeyは
+    # 届かない、コミット直後のプリエディットが押したキーの1文字になる。
+    step = drain_all(conn, queue, settle=0.1)
+    _assert_common_invariants(step)
+
+    assert step["CommitString"][-1].body == ("日本語",)
+    assert len(step.get("CommitString", [])) == 1, f"{ch!r}: CommitStringは1回だけ届くはず"
+    assert "ForwardKey" not in step, f"{ch!r}: ForwardKeyが届いてはいけない"
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [(ch, 0)], (
+        f"{ch!r}: コミット直後のプリエディットが押したキーの1文字になっていない"
+    )
+
+
+# --- C. 同じ語が2回コミットされない（1本、D-12の単一フラッシュ点） -----------
+
+
+@pytest.mark.e2e
+def test_確定表示状態から複数キーを送っても日本語は通算1回しかコミットされない(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    # Arrange: 確定表示状態に入る。
+    _enter_committed_display(conn, addr, queue)
+
+    # Act 1: 非文字キー（Space）でコミットを発火させ、新しいローマ字入力へ。
+    assert process_key(conn, addr, KEYSYM["space"]) is True
+    step1 = drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    # Act 2/3: さらに別のキーを2つ送る。
+    assert process_key(conn, addr, KEYSYM["a"]) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    queue.clear()
+    assert process_key(conn, addr, KEYSYM["b"]) is True
+    step3 = drain_all(conn, queue, settle=0.1)
+
+    # Assert: 「日本語」のCommitStringが到着するのは通算1回だけ（D-12の
+    # 単一フラッシュ点。同じ語が2回届く退行を機械的に検出する）。
+    all_commits = (
+        step1.get("CommitString", [])
+        + step2.get("CommitString", [])
+        + step3.get("CommitString", [])
+    )
+    nihongo_count = sum(1 for sig in all_commits if sig.body == ("日本語",))
+    assert nihongo_count == 1, f"「日本語」は通算1回だけ届くはず: {nihongo_count}回届いた"
+
+
+# --- D. ローマ字入力中の非文字キー（1本、D-03） ------------------------------
+
+
+@pytest.mark.e2e
+def test_ローマ字入力中の非文字キーはローマ字のまま確定して転送する(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    # Arrange: Ctrl-Jを押さずにローマ字を打った状態（Input状態、変換前）。
+    assert all(send_text(conn, addr, "nihongo"))
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    # Act: 非文字キー（Space）。
+    assert process_key(conn, addr, KEYSYM["space"]) is True
+
+    # Assert: CommitStringのボディがローマ字のまま「nihongo」で届き、
+    # Spaceが ForwardKeyで転送される（D-03）。
+    step = drain_all(conn, queue, settle=0.1)
+    _assert_common_invariants(step)
+
+    assert step["CommitString"][-1].body == ("nihongo",)
+    assert "ForwardKey" in step, "Spaceが転送されていない（D-03）"
