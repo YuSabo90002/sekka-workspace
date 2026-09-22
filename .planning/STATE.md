@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "01.4"
-current_phase_name: 候補選択の学習をユーザー辞書へ配線する
+current_phase_name: 候補選択の学習をユーザー辞書へ配線する (INSERTED)
 status: executing
-stopped_at: Phase 01.4 context gathered
-last_updated: "2026-09-22T10:25:43.104Z"
+stopped_at: Completed 01.4-01-PLAN.md
+last_updated: "2026-09-22T10:49:19.673Z"
 last_activity: 2026-09-22
-last_activity_desc: Phase 01.3 execution started
-state_head: 5b0cccbcfeefa26eceabd158d37486ee47e61d16
+last_activity_desc: Phase 01.4 execution started
+state_head: 85a920966f9a1c3de64ed2f5e07feedd930579cf
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 16
-  completed_plans: 13
+  completed_plans: 14
   percent: 33
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-19)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 01.3 — 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)
+**Current focus:** Phase 01.4 — 候補選択の学習をユーザー辞書へ配線する (INSERTED)
 
 ## Current Position
 
-Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する) — READY TO EXECUTE
-Plan: 3 of 3
+Phase: 01.4 (候補選択の学習をユーザー辞書へ配線する (INSERTED)) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-09-22 — Phase 01.3 execution started
+Last activity: 2026-09-22 — Phase 01.4 execution started
 
 Progress: [███░░░░░░░] 33% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
 
@@ -82,6 +82,7 @@ Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延
 | Phase 01.3 P01 | single-session | 3 tasks | 4 files |
 | Phase 01.3 P02 | single-session | 3 tasks | 4 files |
 | Phase 01.3 P03 | single-session | 2 tasks | 5 files |
+| Phase 01.4 P01 | single-session | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -125,6 +126,9 @@ Recent decisions affecting current work:
 - [Phase 01.3]: [Phase 01.3]: 候補の構成と並び節は旧2分岐（大文字あり／全小文字）の箇条書きを残さず5行の入力形分岐表に完全差し替えた（documents_must_match_codeの原則。旧記述を残すと実装済みのNumberOnly/NumberPrefixed/Symbol分岐と矛盾するため）
 - [Phase 01.3]: [Phase 01.3]: 文字キー/非文字キーの定義はspec.mdのFR-003本文とエッジケース箇条書きの両方を改訂した（実際の唯一の明示的定義リストがエッジケース側にあったため）
 - [Phase 01.3]: [Phase 01.3]: REQUIREMENTS.mdのTraceability表は既存の書き方（Phase 01.1・01.2）に01.3を追記する形にし、別行を起こさなかった
+- [Phase 01.4]: 01.4-01: learn_pairはOption<(String,String)>で保持し、build_candidates一箇所だけでSomeを設定する（D-33）
+- [Phase 01.4]: 01.4-01: UserDict::record_selectionは固有メソッドではなくimpl Dictionary for UserDict側へ一本化した
+- [Phase 01.4]: 01.4-01: flush_last_commitの記録ブロックはself.dictionariesの不変借用をcommitted_output代入より前に閉じる形にし、借用衝突を回避した
 
 ### Pending Todos
 
@@ -155,6 +159,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T09:27:16.269Z
-Stopped at: Phase 01.4 context gathered
-Resume file: .planning/phases/01.4-learning-wiring/01.4-CONTEXT.md
+Last session: 2026-09-22T10:49:19.646Z
+Stopped at: Completed 01.4-01-PLAN.md
+Resume file: None

@@ -176,12 +176,12 @@ Plans:
 
 **Origin**: Phase 01.3 の実機UAT（`01.3-UAT.md` テスト2）で、学習が同一セッション内ですら効かないことをユーザーが発見。D-25 が「一時的なギャップ（Phase 4 で解消）」という前提で採択されていたが、その前提が成立していなかったため、Phase 2 の前に配線を通すことにした（2026-09-22）。
 
-**Plans**: 3 plans
+**Plans**: 1/3 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 01.4-01-PLAN.md — 学習の配線を末端まで通すトレーサ（`Candidate` の来歴フィールド、`Dictionary` トレイトへの `record_selection`、`flush_last_commit` からの記録、`set_dictionaries` の ReadWrite 先頭化、D-38 の2機構の回帰テストと C ABI 一巡テスト。D-32〜D-39 / D-41層1・層2）
+- [x] 01.4-01-PLAN.md — 学習の配線を末端まで通すトレーサ（`Candidate` の来歴フィールド、`Dictionary` トレイトへの `record_selection`、`flush_last_commit` からの記録、`set_dictionaries` の ReadWrite 先頭化、D-38 の2機構の回帰テストと C ABI 一巡テスト。D-32〜D-39 / D-41層1・層2）
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -259,7 +259,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 3 �
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | In Progress|  |
-| 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 0/TBD | Not started | - |
+| 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 1/3 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
