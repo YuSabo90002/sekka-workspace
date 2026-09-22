@@ -1541,6 +1541,88 @@ mod tests {
     }
 
     #[test]
+    fn 実辞書に近い構成での分岐2と分岐5の候補列固定() {
+        // ディスパッチャ導入前の分岐2（先頭大文字・送り仮名マーカー）と
+        // 分岐5（全小文字）の候補列を、実辞書に近い構成（複数辞書キー・
+        // あいまい検索混入込み）で順序込みに固定する（Task 2 のディスパッチャ
+        // 導入前後で1件も変わらないことを保証するcharacterization test、D-24）。
+
+        // 分岐5: 全小文字（かんじ に 漢字/幹事 の2件。かん側の語が混入しないこと込み）
+        let mut ctx_kanji = SekkaContext::new();
+        ctx_kanji.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        確定して選び直す(&mut ctx_kanji, "kanji");
+        let displays_kanji: Vec<&str> = ctx_kanji
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays_kanji,
+            vec![
+                "かんじ",
+                "カンジ",
+                "ｋａｎｊｉ",
+                "kanji",
+                "漢字",
+                "幹事",
+                "缶",
+                "勘",
+                "間",
+                "感",
+                "観"
+            ]
+        );
+
+        // 分岐2: 先頭大文字
+        let mut ctx_kanji_upper = SekkaContext::new();
+        ctx_kanji_upper.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        確定して選び直す(&mut ctx_kanji_upper, "Kanji");
+        let displays_kanji_upper: Vec<&str> = ctx_kanji_upper
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays_kanji_upper,
+            vec![
+                "漢字",
+                "幹事",
+                "缶",
+                "勘",
+                "間",
+                "感",
+                "観",
+                "かんじ",
+                "カンジ",
+                "Ｋａｎｊｉ",
+                "Kanji"
+            ]
+        );
+
+        // 分岐2: 送り仮名マーカー（おこなw/u系の複数キーとあいまい検索が絡む
+        // 最も列が長いケース）
+        let mut ctx_okona = SekkaContext::new();
+        ctx_okona.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        確定して選び直す(&mut ctx_okona, "OkonaU");
+        let displays_okona: Vec<&str> = ctx_okona
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays_okona,
+            vec![
+                "行う",
+                "行なう",
+                "おこなう",
+                "オコナウ",
+                "ＯｋｏｎａＵ",
+                "OkonaU"
+            ]
+        );
+    }
+
+    #[test]
     fn 辞書に一致がない大文字入力はひらがなが第1候補() {
         let mut ctx = SekkaContext::new();
         let committed = 確定して選び直す(&mut ctx, "Kanji");
