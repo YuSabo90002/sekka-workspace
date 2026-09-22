@@ -26,7 +26,7 @@ last_mapped_at: 2026-09-19
 - Issue: `sekka_context_save_dictionaries()` at `libsekka/src/capi.rs:579` is a no-op stub that always returns 0 without actually saving user dictionary changes to disk
 - Files: `libsekka/src/capi.rs:579-581`
 - Impact: User frequency data accumulated in memory is lost when context is freed or application exits. Changes to selection frequency will not persist across sessions.
-- Fix approach: Implement proper save mechanism by calling `UserDict::save()` on all writeable dictionaries in the context and returning success/failure status
+- Fix approach: Implement proper save mechanism by calling `UserDict::save()` on all writeable dictionaries in the context and returning success/failure status. Note: sled's default settings (`flush_every_ms: Some(500)` plus a Drop-time flush, see "User Dictionary Persistence Relies on sled's Default Flush Behavior" below) are expected to already persist recorded selections as a side effect even without this API doing anything, so Phase 4's remaining work here is adding explicit, controlled timing rather than building persistence from nothing.
 
 **Configuration APIs Not Implemented:**
 
@@ -51,12 +51,12 @@ last_mapped_at: 2026-09-19
 - Impact: Database connections remain open until garbage collection. Multiple contexts opening same dictionary path may cause lock contention or resource exhaustion.
 - Fix approach: Add explicit `close()` method to Dictionary trait and ensure all databases are flushed/closed in context cleanup
 
-**User Dictionary Not Flushed Automatically:**
+**User Dictionary Persistence Relies on sled's Default Flush Behavior (Unverified on Real Device):**
 
-- Issue: `UserDict::record_selection()` modifies in-memory state but doesn't call `save()`. Changes are only persisted if caller explicitly calls `save()`
-- Files: `libsekka/src/dictionary/user_dict.rs:35-55`, but C API at `libsekka/src/capi.rs:579` doesn't call save
-- Impact: Frequency data accumulated during IME usage is lost on crash or unexpected shutdown
-- Fix approach: Implement automatic periodic flushing or flush-on-change for user dictionaries with configurable interval
+- Issue: Before Phase 01.4, `UserDict::record_selection()` had zero callers outside its own tests in `user_dict.rs` — the recording wiring itself did not exist, which is a deeper gap than "records but never saves". Phase 01.4 wired the call from `SekkaContext::flush_last_commit`, the single commit exit point (D-34), so selections are now recorded in memory on every commit. Separately, `UserDict::open` and `FileDict::open` both call `sled::open()` with no custom `Config`, so the crate's default `flush_every_ms: Some(500)` applies (sled 0.34.7 `config.rs:238`), and `TreeInner`'s `Drop` impl synchronously flushes (with fsync) any remaining dirty pages until none are left (sled 0.34.7 `tree.rs:98-111`). This means recorded selections are expected to reach disk as a side effect even without an explicit `save()` call.
+- Files: `libsekka/src/dictionary/user_dict.rs:14-29` (`sled::open`, no custom config), `libsekka/src/context.rs` (`flush_last_commit` record point added in Phase 01.4), `libsekka/src/capi.rs:579` (`sekka_context_save_dictionaries` stub, still never called)
+- Impact: The old assumption ("recorded but never persisted") described a wiring gap that no longer exists. What remains open is not "does anything reach disk" but "when exactly, and has that been confirmed on a real fcitx5 restart". This is a design-level expectation derived by reading the sled source, not a real-device-confirmed fact: if the process is killed with SIGKILL, writes from the last <500ms window can still be lost, and whether fcitx5's addon-unload path reliably runs `~SekkaEngine()` (which drops the `sled::Db` and triggers the Drop-time flush) has not been verified on real hardware.
+- Fix approach: Give `sekka_context_save_dictionaries()` an explicit, controlled flush timing instead of relying solely on sled's implicit 500ms/Drop behavior, and confirm on a real device that learned frequencies survive `fcitx5 -r`. See `.planning/phases/01.4-learning-wiring/01.4-RESEARCH.md` Assumptions Log A1/A2 for the unverified-parts breakdown.
 
 ## Performance Bottlenecks
 

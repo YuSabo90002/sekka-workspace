@@ -225,10 +225,12 @@ Plans:
 **Requirements**: FR-012, FR-013
 **Success Criteria** (what must be TRUE):
 
+Phase 01.4 で学習の記録配線（`record_selection` が `flush_last_commit` から呼ばれる）は完了済み。以下はそれを前提として読む。
+
   1. 同じ読みに対し繰り返し選択した候補が、以降の変換で優先的に上位表示される（FR-012）
-  2. 選択頻度データがユーザー辞書ファイルに実際にディスクへ永続化される（`sekka_context_save_dictionaries()`が実効を持つこと。CONCERNS.md記載の既知のno-opスタブが要修正箇所）
+  2. 選択頻度データがユーザー辞書ファイルに実際にディスクへ永続化される（sled の既定設定（`flush_every_ms: Some(500)` による周期フラッシュ＋`Db` の Drop 時フラッシュ）により副作用としては既に落ちている見込みであり、Phase 4 の課題は `sekka_context_save_dictionaries()` に実効を持たせて明示的なタイミング制御を入れることである。D-42）
   3. fcitx5を再起動（`fcitx5 -r`）した後も学習済みの優先順位が保持されている（FR-013）
-  4. 検証で発見した不具合（特にユーザー辞書保存が未実装である点）はすべて修正され、上記1〜3が再検証済みである
+  4. 検証で発見した不具合（Phase 01.4 で記録の配線自体は完了しており、残課題は `sekka_context_save_dictionaries()` の明示的なタイミング制御と、実機（`fcitx5 -r` 前後）での学習データの残存確認である）はすべて修正され、上記1〜3が再検証済みである
 
 **Plans**: TBD
 
