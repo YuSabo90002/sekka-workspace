@@ -31,7 +31,7 @@
     {
       "number": "2",
       "name": "コア変換フロー検証",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "3",
@@ -54,5 +54,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 02 of 9 · 56% · executing"
   },
-  "updated_at": "2026-09-22T15:06:09.762Z"
+  "updated_at": "2026-09-22T15:22:28.452Z"
 }
