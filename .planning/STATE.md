@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: コア変換フロー検証
 status: executing
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-09-22T15:22:34.126Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-09-22T15:52:25.117Z"
 last_activity: 2026-09-22
 last_activity_desc: Phase 02 execution started
-state_head: e43e3032ec85d50c6d7f84b5602fcb877e51dbcd
+state_head: 7dede3e10fe6fe861d44053abbae1291703ace84
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 24
-  completed_plans: 19
+  completed_plans: 20
   percent: 56
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02 (コア変換フロー検証) — EXECUTING
-Plan: 3 of 7
+Plan: 4 of 7
 Status: Ready to execute
 Last activity: 2026-09-22 — Phase 02 execution started
 
@@ -92,6 +92,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 01.4 P04 | single-session | 3 tasks | 4 files |
 | Phase 02 P01 | 25min | 2 tasks | 4 files |
 | Phase 02 P02 | 15min | 2 tasks | 2 files |
+| Phase 02 P03 | 45min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -148,6 +149,9 @@ Recent decisions affecting current work:
 - [Phase 02]: [Phase 02-01]: spec.md FR-003/FR-014・REQUIREMENTS.md FR-003・実装（is_romaji_char/classify_input_shape/romaji.rsのrule!）の三者はすでに一致しており、ハイフン`-`の文字キー分類に実装修正は不要だった。回帰テスト3件で固定した
 - [Phase 02]: [Phase 02-01]: ROADMAP.md Phase 2節はEditツールによる区間置換のみで書き換え、Write全体置換は行わなかった（T-02-01-01のmitigation）
 - [Phase 02]: jeepney/pytest の Package Legitimacy Gate をユーザー承認で通過 — 02-RESEARCH.md Package Legitimacy Audit の[SUS]2件（unknown-downloadsのみ）を人間が明示的に承認したことで、flake.nix devShellへの追加を実行した
+- [Phase 02]: dbus_helpers.pyのシグナル待受ヘルパーはconnを第一引数に取りconn.recv_messages()で能動受信する設計にした(Pitfall 4対応) — 02-RESEARCH.mdのCode Examplesは簡略版であり、ProcessKeyEventの同期応答直後にはまだシグナルがキューに無いことがあるため能動受信が必須
+- [Phase 02]: dbus-daemonの--print-address=3(固定fd)方式を採らず--print-address(標準出力)+subprocess.PIPEに変更した — fd3固定方式がpytest自身の低位fd予約と衝突しセッション終了時のstdout復元が壊れる事故を実際に踏んだため
+- [Phase 02]: assert_isolation_invariantsはHOMEを基準点にし他5つのXDG_*変数がHOME配下かで判定する設計にした — HOME自身が壊れても他5変数の不整合として検出できる単一ピボット設計にするため
 
 ### Pending Todos
 
@@ -162,6 +166,7 @@ None yet.
 - [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
 - [Phase 3]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書ロードを扱う Phase 3 で塞ぐ
 - [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
+- [Phase 02-03] .planning/config.jsonのworkflow.build_commandがcmake --installを含まず、fcitx5-sekka/src/変更後にsekka.soが更新されない不備を発見（deferred-items.md参照、次にfcitx5-sekka/src/を変更するプランで対応要）
 
 ### Roadmap Evolution
 
@@ -181,6 +186,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-22T15:22:34.096Z
-Stopped at: Completed 02-02-PLAN.md
+Last session: 2026-09-22T15:52:25.081Z
+Stopped at: Completed 02-03-PLAN.md
 Resume file: None
