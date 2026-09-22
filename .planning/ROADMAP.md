@@ -140,7 +140,7 @@ Plans:
 
 **我々の現状**（C ABI プローブで実測、2026-09-20）: `,` / `.` は libsekka が非文字キーとして扱い、`consumed=0` でアプリへ素通しする。ローマ字バッファに残らないため、**Ctrl-J で変換する機会がそもそも存在しない**。
 
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 
 Plans:
 **Wave 1**
@@ -149,7 +149,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01.3-02-PLAN.md — 数字変換の分岐2本（`#1`/`#2`/`#3` の本家テストベクタ移植と桁数上限の拡張、分岐3＝数字のみ、分岐4＝`#` 置換辞書引き、数字キーの受理。D-21 / D-31）
+- [x] 01.3-02-PLAN.md — 数字変換の分岐2本（`#1`/`#2`/`#3` の本家テストベクタ移植と桁数上限の拡張、分岐3＝数字のみ、分岐4＝`#` 置換辞書引き、数字キーの受理。D-21 / D-31）
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -225,7 +225,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 2 → 3 → 4 →
 | 1. 実装済みベースライン | 0/0 | Complete | 2026-09-19 |
 | 1.1. 操作モデルを本家Sekka準拠に変更 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
 | 1.2. 選び直しの実現方式を再設計 (INSERTED) | 5/5 | Complete    | 2026-09-20 |
-| 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 1/3 | In Progress|  |
+| 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 2/3 | In Progress|  |
 | 2. コア変換フロー検証 | 0/TBD | Not started | - |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
