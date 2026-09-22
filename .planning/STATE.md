@@ -20,10 +20,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-19)
+See: .planning/PROJECT.md (updated 2026-09-22)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 01.4 — 候補選択の学習をユーザー辞書へ配線する (INSERTED)
+**Current focus:** Phase 02 — コア変換フロー検証
 
 ## Current Position
 
@@ -32,16 +32,23 @@ Plan: Not started
 Status: Ready to plan
 Last activity: 2026-09-22 — Phase 01.4 complete, transitioned to Phase 02
 
-Progress: [██████░░░░] 56% (3/8 phases complete; Phase 1.3 以降のplan数は未確定)
+Progress: [██████░░░░] 56% (5/9 phases complete; Phase 2 以降のplan数は未確定)
 
-Phase 01.2 は 5/5 plans 完了・VERIFICATION passed（5/5 成功基準）。遅延コミット（D-08改）へ
-移行し、`deleteSurroundingText` / BackSpace 転送 / `pending_delete` は記号ごと撤去済み。
+Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
+（2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
+だったが ROADMAP のチェックが未更新のまま残っていた。唯一の issue（学習が同一セッション内でも
+効かない）は 01.4 を挿入した原因そのもので、01.4-UAT テスト1 の実機再検証で解消を確認した。
 
-Phase 2（コア変換フロー検証）の discuss を開始したが、既知の本家乖離（`,` / `.` の句読点変換）が
-未解決のまま検証ハーネスを作ると仕様が動く問題があるため中止し、Phase 01.3 を挿入した。
-Phase 2 の `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延コミット前の前提
-（D-04 の `DeleteSurroundingText` 観測、D-06 の「Ctrl-J 1回でコミット」、D-07 の「確定語削除」）
-が残っている。01.3 完了後に更新が必要。
+Phase 01.4 は 4/4 plans 完了・VERIFICATION passed（7/7 truths、実機leg含む）・UAT 1/1 pass・
+SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compliant。学習は
+`flush_last_commit` 一箇所から記録され、同一セッション内の再変換で先頭に来る。ただし
+`sekka_context_save_dictionaries()` は未実装スタブ（D-42）のままで、プロセス終了で学習は消える
+—— 永続化の検証は Phase 4 の担当。
+
+**Phase 2 に入る前にやること:** `02-CONTEXT.md` は 2026-09-19 版のままで、Phase 1.2 の遅延コミット
+前の前提（D-04 の `DeleteSurroundingText` 観測、D-06 の「Ctrl-J 1回でコミット」、D-07 の「確定語
+削除」）が残っている。さらに 01.3 の記号ディスパッチャと 01.4 の学習配線も未反映。
+`/gsd-discuss-phase 02` で更新してから計画すること。
 
 ## Performance Metrics
 
@@ -148,11 +155,12 @@ None yet.
 
 ### Blockers/Concerns
 
-- [CONCERNS.md]: `sekka_context_save_dictionaries()`が未実装のno-opスタブ（常に0を返すのみ、実際にはディスクへ保存しない）— Phase 4で要修正
+- [CONCERNS.md]: `sekka_context_save_dictionaries()`が未実装のno-opスタブ（常に0を返すのみ、実際にはディスクへ保存しない）— Phase 4で要修正。Phase 01.4 で記録の配線は通ったので、残るのは永続化のみ（D-42）
 - [CONCERNS.md]: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()`が未実装スタブ — Phase 5で要修正
-- [CONCERNS.md]: 選び直しが「確定済み文字列をアプリから取り返す」ことに依存しており（D-08）、fcitx5 移植ではその手段が確実でない — Phase 1.2 で再設計
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
-- STATE.mdのCurrent Position「Plan: 2 of 4」はstate.advance-planの内部カウンタが01.4-01/02/03実行時に正しく進んでいなかったことによる不整合。実際はPhase 01.4は4/4 plan（SUMMARYファイル4件、ROADMAP.md roadmap.update-plan-progressはplan_count:4/summary_count:4を確認済み）が完了している。次にこのフェーズのstate.advance-planを呼ぶ機会があれば内部カウンタのズレを要確認
+- [Phase 01.4]: `requirements.mark-complete` による FR-012 の誤った完了書き戻しが**2度**発生した（2026-09-22）。1度目は各プランの `update_requirements`、2度目は `phase.complete 01.4` がフェーズ配下の全PLANの requirements 宣言を集約して発火させた。`01.4-04-PLAN.md` から宣言を外す対策（D-GC-04）はそのプラン自身しか止められない。Phase 4 完了までは `.planning/REQUIREMENTS.md` の FR-012 が `Pending` であることを、フェーズ境界をまたぐたびに確認すること
+- [Phase 01.4 / code review]: `01.4-REVIEW.md` の Critical CR-01 — `sekka_context_set_dictionaries` が無条件に `SekkaContext::reset()` を呼び、`SekkaEngine::reloadDictionaries()` 経由で入力中テキストが無音消失しうる。本フェーズのゴールは覆さないため gap 計上せず、`.planning/todos/pending/reload-dictionaries-drops-pending.md` として未着手
+- [Phase 01.4 / code review]: 同 REVIEW 由来の未着手 todo 2件 — `get-candidates-count-mismatch.md`（`sekka_context_get_candidates` の count と実書き込み数のずれ）、`select-candidate-unbounded-loop.md`（状態ガードとループ上限の欠如）
 
 ### Roadmap Evolution
 
