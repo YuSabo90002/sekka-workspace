@@ -70,7 +70,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FR-011 | Phase 3 | Pending |
 | FR-015 | Phase 3 | Pending |
 | FR-016 | Phase 3 | Pending |
-| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Gaps Found |
+| FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Pending |
 | FR-013 | Phase 4 | Pending |
 | FR-004 | Phase 5 | Pending |
 | FR-006 | Phase 5 | Pending |
@@ -86,6 +86,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 **Note on success criteria (SC-001〜SC-007):** spec.mdの成功基準はREQ IDとしてではなく、対応する各フェーズの`ROADMAP.md` Success Criteriaに測定可能な受け入れ基準として展開されている（SC-001/SC-002→Phase 2、SC-003/SC-007→Phase 3、SC-004/SC-005/SC-006→Phase 5）。
 
 **Note on Phase 1:** Phase 1（実装済みベースライン）はFR-001〜FR-016すべてのコード実装をすでに含むが、上記トレーサビリティ表はPhase 2〜5（実機検証・不具合修正）への割り当てを示す。実装は完了済みだが、検証・修正が完了するまで各FRは「Pending」として扱う。
+
+**Note on FR-012:** FR-012はPhase 01.4（記録配線。実装と回帰テストは完了）とPhase 4（永続化検証。未着手）にまたがる。したがって**Phase 4 の成功基準**（ROADMAP.md §Phase 4 SC2/SC4）が満たされるまで、この行のStatusは`Pending`が正である（D-42が本フェーズの境界を「確定したら記録される」配線までと定めている）。自動化（`.claude/gsd-core/workflows/execute-plan.md` :495-522の`update_requirements`が呼ぶ`requirements.mark-complete`）がこのセルを完了側の値へ書き換えることがあるが、Phase 4が未着手である限りそれは誤りであり`Pending`へ戻すこと。そうなる理由は、FR-012を要件として宣言したPLANのSUMMARYが出そろうと`requirements.ready-ids`がreadyを返すためである（Phase 01.4では01.4-01/01.4-02/01.4-03がそれに当たる）。
 
 ---
 *Requirements defined: 2026-09-19*
