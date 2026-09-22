@@ -254,23 +254,83 @@ const KURAI2: [&str; 13] = [
 /// - `#3`: 位取り漢数字（`kansuuji`）
 /// - それ以外（`#0`等の未知タイプ）: 無変換（本家の`(t num-str)`フォールバック）
 ///
-/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
-pub fn sharp_number(_type_str: &str, num_str: &str) -> String {
-    num_str.to_string()
+/// 桁の取り出しは`char::to_digit(10)`を使い、数字以外の文字が混ざっていた場合は
+/// その文字だけ変換せずそのまま残す（`unwrap_or`によるフォールバック、T-01.3-02）。
+pub fn sharp_number(type_str: &str, num_str: &str) -> String {
+    match type_str {
+        "#1" => ascii_to_fullwidth(num_str),
+        "#2" => num_str
+            .chars()
+            .map(|c| {
+                c.to_digit(10)
+                    .and_then(|d| KANJI_DIGITS.get(d as usize).copied())
+                    .unwrap_or(c)
+            })
+            .collect(),
+        "#3" => kansuuji(num_str),
+        _ => num_str.to_string(),
+    }
 }
 
 /// 位取り漢数字（本家`emacs/sekka-sharp-number.el:53-82`の移植、D-21/D-31）
 ///
-/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
+/// 下位4桁ずつのグループに区切り、グループごとに`kansuuji_sen`で位取りしたうえで
+/// `KURAI2`の位を連結する。全桁が`0`のグループはスキップする（`"1000000000002"`が
+/// `"一兆二"`になるのはこの規則）。グループ添字が`KURAI2`の範囲を超えたら
+/// （53桁以上、D-31の終端）位取り漢数字への変換を諦め、`num_str`をそのまま返す
+/// 無変換フォールバックにする。`KURAI2`の直接インデックス参照はせず、
+/// `get`による境界安全な取り出しにする（T-01.3-01）。
 fn kansuuji(num_str: &str) -> String {
-    num_str.to_string()
+    let chars: Vec<char> = num_str.chars().collect();
+    // 下位4桁ずつに区切る。groups[0] が一の位グループ（末尾4桁）になる順で積む
+    let mut groups: Vec<String> = Vec::new();
+    let mut end = chars.len();
+    while end > 0 {
+        let start = end.saturating_sub(4);
+        groups.push(chars[start..end].iter().collect());
+        end = start;
+    }
+
+    let mut result = String::new();
+    for (gi, group) in groups.iter().enumerate() {
+        if group.chars().all(|c| c == '0') {
+            continue;
+        }
+        let Some(kurai2) = KURAI2.get(gi) else {
+            // 53桁以上（KURAI2の範囲外）。無変換フォールバック（T-01.3-01）
+            return num_str.to_string();
+        };
+        result = format!("{}{}{}", kansuuji_sen(group), kurai2, result);
+    }
+    result
 }
 
 /// 4桁グループの位取り漢数字（本家`emacs/sekka-sharp-number.el:30-51`の移植、D-21）
 ///
-/// TODO(01.3-02 RED): スタブ実装。GREENで本来のロジックに差し替える。
+/// 最大4桁のグループを下位桁から処理し、桁の重み（`KURAI1`）を付ける。桁の値が`0`
+/// のときは何も出さない。桁の値が`1`でかつ位が空でないとき（十／百／千）は数字を
+/// 出さず位だけ出す（`"10"`が`"十"`、`"1000"`が`"千"`になるのはこの規則）。位が空
+/// （一の位）のときは数字だけを出す。下位から積んだので最後に上位→下位の順へ
+/// 並べ直して連結する。
 fn kansuuji_sen(group: &str) -> String {
-    group.to_string()
+    let digits: Vec<u32> = group
+        .chars()
+        .rev()
+        .map(|c| c.to_digit(10).unwrap_or(0))
+        .collect();
+    let mut parts = Vec::new();
+    for (i, &d) in digits.iter().enumerate() {
+        let kurai = KURAI1.get(i).copied().unwrap_or("");
+        let digit_char = KANJI_DIGITS.get(d as usize).copied().unwrap_or('〇');
+        let part = match d {
+            0 => String::new(),
+            1 if !kurai.is_empty() => kurai.to_string(),
+            _ if kurai.is_empty() => digit_char.to_string(),
+            _ => format!("{}{}", digit_char, kurai),
+        };
+        parts.push(part);
+    }
+    parts.into_iter().rev().collect()
 }
 
 #[cfg(test)]
