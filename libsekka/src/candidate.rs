@@ -293,13 +293,14 @@ fn kansuuji(num_str: &str) -> String {
 
     let mut result = String::new();
     for (gi, group) in groups.iter().enumerate() {
+        let Some(kurai2) = KURAI2.get(gi) else {
+            // 53桁以上（KURAI2の範囲外）。中身が全ゼロでも無条件にフォールバックする
+            // （WR-01: ゼロスキップより先に境界チェックする）（T-01.3-01）
+            return num_str.to_string();
+        };
         if group.chars().all(|c| c == '0') {
             continue;
         }
-        let Some(kurai2) = KURAI2.get(gi) else {
-            // 53桁以上（KURAI2の範囲外）。無変換フォールバック（T-01.3-01）
-            return num_str.to_string();
-        };
         result = format!("{}{}{}", kansuuji_sen(group), kurai2, result);
     }
 
@@ -818,6 +819,18 @@ mod tests {
         assert_eq!(
             result_53, digits_53,
             "53桁は無変換フォールバックで入力そのままが返るはず"
+        );
+    }
+
+    #[test]
+    fn kansuujiは超過グループが全ゼロでも53桁は無変換フォールバックする() {
+        // WR-01: 53桁目（KURAI2の範囲外、13番目のグループ）が全ゼロでも、
+        // ゼロスキップより先に境界チェックするため無条件にフォールバックする。
+        let digits_53_leading_zero = format!("0{}", "9".repeat(52));
+        let result = sharp_number("#3", &digits_53_leading_zero);
+        assert_eq!(
+            result, digits_53_leading_zero,
+            "先頭桁が0でも53桁は無変換フォールバックで入力そのままが返るはず"
         );
     }
 }
