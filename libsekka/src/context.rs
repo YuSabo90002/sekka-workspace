@@ -2498,4 +2498,445 @@ mod tests {
             entries
         );
     }
+
+    // === D-38の2機構とD-32/D-33/D-35/D-37/D-39の境界固定（Task 2） ===
+    //
+    // このセクションはproductionコードを一切変更せず、#[cfg(test)]だけを触る。
+    // Task 1のトレーサが通したのは分岐6（辞書リスト順）の機構1本だけなので、
+    // D-38が「併存を是とする」と決めたもう一方の機構（分岐2/5、sort_candidates
+    // 経由）と、D-32/D-33/D-35/D-37の境界を、それぞれ独立したテストで固定する。
+
+    /// `mode() -> ReadWrite`を返すが`record_selection`が常に`Err`を返す
+    /// テスト用辞書（D-35の固定に使う。記録の失敗がコミットをブロックしない
+    /// ことを確認するためだけの最小実装）
+    struct AlwaysFailingDictionary {
+        path: PathBuf,
+    }
+
+    impl AlwaysFailingDictionary {
+        fn new() -> Self {
+            AlwaysFailingDictionary {
+                path: PathBuf::from("/tmp/always_failing_dict"),
+            }
+        }
+    }
+
+    impl Dictionary for AlwaysFailingDictionary {
+        fn lookup(&self, _reading: &str) -> Result<Vec<DictEntry>, DictError> {
+            Ok(Vec::new())
+        }
+
+        fn prefix_search(&self, _prefix: &str) -> Result<Vec<(String, Vec<DictEntry>)>, DictError> {
+            Ok(Vec::new())
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+
+        fn mode(&self) -> DictionaryMode {
+            DictionaryMode::ReadWrite
+        }
+
+        fn record_selection(&self, _reading: &str, _word: &str) -> Result<(), DictError> {
+            Err(DictError::ReadOnlyViolation)
+        }
+    }
+
+    #[test]
+    fn 分岐2と5はsort_candidates経由でグループ内先頭に学習が効きグループを越えない() {
+        // D-38上段の機構: group_rank -> 頻度降順で並ぶsort_candidates経由。
+        // 全小文字入力（分岐5）ではKanjiグループが末尾に来るので、学習で
+        // Kanjiグループ内の順序だけが変わり、先頭グループ（Hiragana）は
+        // 変わらないこと（D-07温存）を同時に示す。
+        let mut master = MockDictionary::new();
+        master.add_entry("かんじ", "漢字");
+        master.add_entry("かんじ", "幹事");
+        master.add_entry("かんじ", "監事");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
+
+        // 1回目: Kanjiグループの2番目「幹事」を選んで確定する
+        確定して選び直す(&mut ctx, "kanji");
+        assert!(
+            ctx.select_kanji(),
+            "Kanji種別の先頭候補へ直接切り替えられるはず"
+        );
+        assert_eq!(
+            ctx.get_candidates()[ctx.get_candidate_index() as usize].display,
+            "漢字"
+        );
+        ctx.next_candidate();
+        assert_eq!(
+            ctx.get_candidates()[ctx.get_candidate_index() as usize].display,
+            "幹事"
+        );
+        ctx.confirm();
+        assert!(ctx.poll_output().is_none());
+        assert!(ctx.flush_last_commit());
+        ctx.poll_output();
+
+        // 2回目: 同じ入力を再変換すると、Kanjiグループ内で「幹事」が先頭に来る
+        確定して選び直す(&mut ctx, "kanji");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays[0], "かんじ",
+            "先頭グループはHiraganaのまま（D-07温存）: {:?}",
+            displays
+        );
+        assert_eq!(
+            displays[4], "幹事",
+            "学習した語がKanjiグループ内で先頭に来るはず: {:?}",
+            displays
+        );
+        assert_eq!(displays.len(), 7);
+    }
+
+    #[test]
+    fn 分岐6は辞書リスト順経由で先頭に学習が効き候補の集合は変わらない() {
+        // D-38中段の機構: sort_candidatesを通らず、辞書リスト順
+        // （lookup_dictionary_exact + merge_candidateの初出順保持）で
+        // 順序が決まる分岐。学習で候補の件数・内容（集合）は変わらないことも
+        // 併せて示す。
+        let mut master = MockDictionary::new();
+        master.add_entry(",", "，");
+        master.add_entry(",", "、");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
+
+        let committed = 確定して選び直す(&mut ctx, ",");
+        assert_eq!(committed, "，");
+        let before: Vec<String> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.clone())
+            .collect();
+
+        ctx.next_candidate();
+        assert_eq!(
+            ctx.get_candidates()[ctx.get_candidate_index() as usize].display,
+            "、"
+        );
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+        ctx.poll_output();
+
+        let recommitted = 確定して選び直す(&mut ctx, ",");
+        assert_eq!(recommitted, "、", "学習した語が先頭に来るはず");
+        let after: Vec<String> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.clone())
+            .collect();
+
+        let mut before_sorted = before.clone();
+        before_sorted.sort();
+        let mut after_sorted = after.clone();
+        after_sorted.sort();
+        assert_eq!(
+            before_sorted, after_sorted,
+            "学習で候補の集合（件数・内容）が変わってはならない: before={:?} after={:?}",
+            before, after
+        );
+    }
+
+    #[test]
+    fn 送りありの学習は送り仮名付加前の生の語を記録し二重付加を起こさない() {
+        // D-33の表の1行目: display（送り仮名付加後の「感じ」）ではなく
+        // learn_pairが持つ生の語「感」が記録されること、および再変換で
+        // 「感じじ」のような二重送り仮名が出ないことを固定する。
+        let mut master = MockDictionary::new();
+        master.add_entry("かんj", "感");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
+
+        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        assert_eq!(committed, "感じ");
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+        ctx.poll_output();
+
+        let entries = user_dict.lookup("かんj").expect("検索に失敗");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0].word, "感",
+            "記録される語は送り仮名付加前の生の語のはず（D-33）"
+        );
+        assert!(entries[0].frequency >= 1);
+
+        // 続けて同じ入力を再変換しても、送り仮名が二重に付いた語は出ない
+        let recommitted = 確定して選び直す(&mut ctx, "kanJi");
+        assert_eq!(recommitted, "感じ");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(
+            !displays.iter().any(|d| d.contains("感じじ")),
+            "送り仮名が二重に付いた語が混入している: {:?}",
+            displays
+        );
+    }
+
+    #[test]
+    fn 分岐4の学習は置換前の生の語を記録しゴミを残さない() {
+        // D-33の表の2行目: display（#置換後の「二千二十三年」）ではなく
+        // learn_pairが持つ生の語「#3年」が記録されること、および
+        // 記録した語で次の数字列（2024nen）を変換しても#置換が成立した
+        // 候補が出ること（ゴミが残っていれば置換に失敗して候補から落ちる）を
+        // 固定する。
+        let mut master = MockDictionary::new();
+        master.add_entry("#ねん", "#3年");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
+
+        let committed = 確定して選び直す(&mut ctx, "2023nen");
+        assert_eq!(committed, "二千二十三年");
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+        ctx.poll_output();
+
+        let entries = user_dict.lookup("#ねん").expect("検索に失敗");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0].word, "#3年",
+            "記録される語は#置換前の生の語のはず（D-33）"
+        );
+        assert!(
+            !entries.iter().any(|e| e.word == "二千二十三年"),
+            "#置換済みの表示文字列が記録されてはならない: {:?}",
+            entries
+        );
+
+        // 続けて2024nenを変換すると、#置換が成立した候補が出る
+        確定して選び直す(&mut ctx, "2024nen");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(
+            displays.contains(&"二千二十四年"),
+            "#置換が成立した候補が出るはず（ゴミが残っていれば置換に失敗して候補から落ちる）: {:?}",
+            displays
+        );
+    }
+
+    #[test]
+    fn 生成候補は記録されない() {
+        // D-32: 辞書を一切引いていない生成候補（ここではひらがなフォールバック）
+        // を確定・flushしても、ユーザー辞書は空のままである。
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![user_dict.clone()]);
+
+        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        assert_eq!(
+            committed, "かんじ",
+            "辞書なしなのでひらがな生成候補が第1候補のはず"
+        );
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+
+        let results = user_dict.prefix_search("").expect("前方一致検索に失敗");
+        assert!(
+            results.is_empty(),
+            "生成候補はユーザー辞書に記録されてはならない（D-32）: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn 数字のみ分岐の候補は記録されない() {
+        // D-32/Pitfall 1: 分岐3（数字のみ）の4候補はCandidateKind::Kanjiに
+        // 分類されるが、辞書を一切引いていないのでlearn_pairはNoneのまま。
+        // 「候補の種類で来歴を判定した実装」だけを落とす唯一のケース。
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict = Arc::new(
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![user_dict.clone()]);
+
+        let committed = 確定して選び直す(&mut ctx, "2023");
+        assert_eq!(committed, "２０２３");
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+
+        let results = user_dict.prefix_search("").expect("前方一致検索に失敗");
+        assert!(
+            results.is_empty(),
+            "分岐3（数字のみ）の候補は辞書を引いていないので記録されてはならない（D-32）: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn 書き込み可能辞書が0件でもコミットは成功する() {
+        // D-37: ReadOnlyのマスタ辞書だけをset_dictionariesに渡した状態（書き込み
+        // 可能辞書0件）で確定しても、flush_last_commitはtrueを返しコミットが
+        // 必ず成功する。
+        let mut master = MockDictionary::new();
+        master.add_entry("かんじ", "漢字");
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![Arc::new(master)]);
+
+        確定して選び直す(&mut ctx, "kanji");
+        ctx.confirm();
+        assert!(ctx.poll_output().is_none());
+
+        assert!(
+            ctx.flush_last_commit(),
+            "書き込み可能辞書が0件でもflushは成功するはず（D-37）"
+        );
+        assert!(ctx.poll_output().is_some());
+    }
+
+    #[test]
+    fn 書き込み可能辞書が複数でも先頭1件だけに記録し記録失敗でもコミットは成功する() {
+        // (a) D-37: 書き込み可能辞書が複数あるとき、先頭1件にだけ記録される
+        let mut master = MockDictionary::new();
+        master.add_entry("かんじ", "漢字");
+        let tmp1 = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict1 = Arc::new(
+            UserDict::open(tmp1.path().join("user_dict1")).expect("ユーザー辞書のオープンに失敗"),
+        );
+        let tmp2 = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict2 = Arc::new(
+            UserDict::open(tmp2.path().join("user_dict2")).expect("ユーザー辞書のオープンに失敗"),
+        );
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![
+            Arc::new(master),
+            user_dict1.clone(),
+            user_dict2.clone(),
+        ]);
+
+        確定して選び直す(&mut ctx, "kanji");
+        assert!(ctx.select_kanji());
+        ctx.confirm();
+        assert!(ctx.flush_last_commit());
+
+        let entries1 = user_dict1.lookup("かんじ").expect("検索に失敗");
+        assert_eq!(
+            entries1.len(),
+            1,
+            "先頭のReadWrite辞書にだけ記録されるはず（D-37）"
+        );
+        assert_eq!(entries1[0].word, "漢字");
+
+        let entries2 = user_dict2.lookup("かんじ").expect("検索に失敗");
+        assert!(
+            entries2.is_empty(),
+            "2つ目のReadWrite辞書には記録されないはず（D-37）: {:?}",
+            entries2
+        );
+
+        // (b) D-35: 先頭のReadWrite辞書のrecord_selectionがErrを返しても、
+        // コミットは必ず成功する
+        let mut ctx2 = SekkaContext::new();
+        let mut master2 = MockDictionary::new();
+        master2.add_entry("かんじ", "漢字");
+        ctx2.set_dictionaries(vec![
+            Arc::new(AlwaysFailingDictionary::new()),
+            Arc::new(master2),
+        ]);
+
+        確定して選び直す(&mut ctx2, "kanji");
+        assert!(ctx2.select_kanji());
+        ctx2.confirm();
+        assert!(
+            ctx2.flush_last_commit(),
+            "record_selectionがErrを返してもflushは成功するはず（D-35）"
+        );
+        assert!(ctx2.poll_output().is_some());
+    }
+
+    #[test]
+    fn set_dictionariesはreadwrite辞書を先頭へ安定並び替えし同mode内の相対順序を保つ() {
+        // D-39: ReadOnly -> ReadWrite -> ReadOnly の3件を渡しても、
+        // ReadWrite辞書が先頭へ移動し（先頭化）、2件のReadOnlyの相対順序は
+        // 渡した順のまま保たれる（stable sort）。分岐6の候補display列で
+        // 両方を同時に観測する。
+        let mut master1 = MockDictionary::new();
+        master1.add_entry("!", "one");
+        let mut master2 = MockDictionary::new();
+        master2.add_entry("!", "two");
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let user_dict =
+            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗");
+        user_dict
+            .record_selection("!", "user_word")
+            .expect("選択の記録に失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![
+            Arc::new(master1),
+            Arc::new(user_dict),
+            Arc::new(master2),
+        ]);
+
+        let committed = 確定して選び直す(&mut ctx, "!");
+        assert_eq!(
+            committed, "user_word",
+            "ReadWrite辞書が先頭へ並び替えられているはず（D-39）"
+        );
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(displays[0], "user_word");
+        let pos_one = displays
+            .iter()
+            .position(|d| *d == "one")
+            .expect("one が見つからない");
+        let pos_two = displays
+            .iter()
+            .position(|d| *d == "two")
+            .expect("two が見つからない");
+        assert!(
+            pos_one < pos_two,
+            "ReadOnly2件の相対順序は渡した順のまま（D-39）: {:?}",
+            displays
+        );
+    }
 }
