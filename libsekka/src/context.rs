@@ -5,7 +5,7 @@
 
 use crate::candidate::{
     alphabet_hankaku_candidate, alphabet_zenkaku_candidate, build_candidates, hiragana_candidate,
-    katakana_candidate, sort_candidates, Candidate, CandidateKind,
+    katakana_candidate, sharp_number, sort_candidates, Candidate, CandidateKind,
 };
 use crate::conversion::{analyze_input, classify_input_shape, split_okuri, InputShape};
 use std::collections::HashMap;
@@ -550,8 +550,50 @@ impl SekkaContext {
                 sort_candidates(&mut list, request.mode);
                 list
             }
+            InputShape::NumberOnly => self.build_number_candidates(&self.romaji_buffer),
             InputShape::Symbol => self.build_symbol_candidates(),
         }
+    }
+
+    /// 分岐3（数字のみ）の候補構築（D-21、本家`emacs/sekka-henkan.el:273-279`）
+    ///
+    /// 辞書は一切引かない。候補は本家と同じ4件固定で、順は`#1`（全角）→素の半角→
+    /// `#2`（各桁漢数字）→`#3`（位取り漢数字）。`CandidateKind`は4件とも`Kanji`
+    /// （既存`classify_dictionary_kind`が漢字もひらがなも含まない語を`Kanji`に
+    /// 分類するのと同じ扱い）。かな候補・カタカナ候補は作らず、`sort_candidates`
+    /// も呼ばない（D-23/D-24）。全角/半角英字候補も**追加しない** — 本家の分岐3
+    /// だけが英字候補を呼んでおらず、分岐4/6とは非対称（RESEARCH.md Pitfall 6）。
+    fn build_number_candidates(&self, digits: &str) -> Vec<Candidate> {
+        vec![
+            Candidate {
+                display: sharp_number("#1", digits),
+                reading: digits.to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: digits.to_string(),
+                reading: digits.to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: sharp_number("#2", digits),
+                reading: digits.to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+            Candidate {
+                display: sharp_number("#3", digits),
+                reading: digits.to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+            },
+        ]
     }
 
     /// 分岐6（記号・その他）の候補構築（D-23/D-25）
@@ -1760,6 +1802,59 @@ mod tests {
             displays,
             vec!["．", "・", "。", "…", "．", "."],
             "キー.の完全一致ぶん(4件)+英字2件の合計6件だけのはず: {:?}",
+            displays
+        );
+    }
+
+    // === 数字のみ分岐（分岐3、D-21） ===
+
+    #[test]
+    fn 数字のみはCtrl_Jで4件固定の候補になる() {
+        // D-21/Pitfall 6: 辞書は一切引かない。候補は#1（全角）→素の半角→
+        // #2（各桁漢数字）→#3（位取り漢数字）の4件ちょうど（全角/半角英字候補は
+        // 足さない。本家emacs/sekka-henkan.el:273-279と同じ非対称）。
+        let mut ctx = SekkaContext::new();
+        let committed = 確定して選び直す(&mut ctx, "2023");
+        assert_eq!(committed, "２０２３");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert_eq!(
+            displays,
+            vec!["２０２３", "2023", "二〇二三", "二千二十三"],
+            "件数はちょうど4のはず（全角/半角英字候補が混ざっていない）: {:?}",
+            displays
+        );
+    }
+
+    #[test]
+    fn 大文字を含む数字始まり入力は分岐2に入る() {
+        // RESEARCH.md Pitfall 1: "2023Nen"は大文字を含むためCaseBased（分岐2）に
+        // 入り、数字分岐には入らない。辞書引き＋かな候補＋英字候補の従来構成になる。
+        assert_eq!(
+            classify_input_shape("2023Nen"),
+            InputShape::CaseBased,
+            "大文字を含む数字始まり入力はCaseBasedのはず"
+        );
+
+        let mut ctx = SekkaContext::new();
+        確定して選び直す(&mut ctx, "2023Nen");
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(
+            displays.contains(&"2023ねん"),
+            "分岐2は辞書に一致がなければひらがな候補（読みそのまま）を出すはず: {:?}",
+            displays
+        );
+        assert!(
+            displays.contains(&"2023Nen"),
+            "分岐2は半角英字候補（入力どおりの大小文字）を出すはず: {:?}",
             displays
         );
     }

@@ -48,18 +48,19 @@ fn is_modifier_keysym(keysym: u32) -> bool {
         || keysym == 0xFF7F
 }
 
-/// ローマ字バッファに溜める対象の文字キーかどうかを判定する（D-03/D-20）
+/// ローマ字バッファに溜める対象の文字キーかどうかを判定する（D-03/D-20/D-21）
 ///
-/// ASCIIの`a`-`z`、`A`-`Z`、長音記号`-`（romaji.rsの規則により`ー`になる）に加え、
-/// 本家`sekka-skip-chars`（`emacs/sekka.el:122`）から本家で別の変換分岐を持つ
-/// 文字（`=`のフレーズ検索、`` ` ``/`+`の送り仮名マーカー、いずれも未実装のため
-/// 今回は受け入れない）を除いた記号`.` `,` `@` `:` `!` `[` `]` `?` `;` `'`が
-/// ローマ字文字（D-20）。数字・上記以外の記号・空白はすべて非文字キー
-/// （数字は01.3-02でD-21の分岐と同時に受け入れる）。
+/// ASCIIの`a`-`z`、`A`-`Z`、`0`-`9`、長音記号`-`（romaji.rsの規則により`ー`になる）
+/// に加え、本家`sekka-skip-chars`（`emacs/sekka.el:122`）から本家で別の変換分岐を
+/// 持つ文字（`=`のフレーズ検索、`` ` ``/`+`の送り仮名マーカー、いずれも未実装の
+/// ため今回は受け入れない）を除いた記号`.` `,` `@` `:` `!` `[` `]` `?` `;` `'`が
+/// ローマ字文字（D-20/D-21）。数字は本家の数字変換分岐（D-21、`InputShape::NumberOnly`
+/// / `NumberPrefixed`）と同時に受け入れる。上記以外の記号・空白はすべて非文字キー。
 fn is_romaji_char(keysym: u32) -> bool {
     matches!(
         keysym,
-        0x41..=0x5A
+        0x30..=0x39 // 0-9
+            | 0x41..=0x5A
             | 0x61..=0x7A
             | 0x2E // .
             | 0x2C // ,
@@ -1003,9 +1004,9 @@ mod tests {
     }
 
     #[test]
-    fn 入力中の数字は非文字キーとして扱う() {
-        // 数字（0-9）はD-21の分岐と同時に01.3-02で受け入れる。本プランでは
-        // まだ非文字キーのまま（現行の期待値を維持）。
+    fn 入力中の数字は文字キーとしてローマ字バッファに溜まる() {
+        // D-21/D-29: 数字（0-9）は本家の数字変換分岐（NumberOnly/NumberPrefixed）
+        // と同時に受け入れる文字キーになった。期待値は反転前のテストの正反対になる。
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1014,12 +1015,22 @@ mod tests {
             let consumed = sekka_context_process_key_event(ctx, b'1' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
-            assert!(!output.is_null());
-            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "ka");
-            sekka_free_string(output);
-            assert_eq!(sekka_context_take_forward_key(ctx), 1);
+            assert!(output.is_null(), "数字キーではコミットされないはず");
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "ka1");
+            sekka_free_string(preedit);
 
             sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn is_romaji_charは数字0から9を受理する() {
+        // D-21: is_romaji_char単体でも0x30('0')〜0x39('9')がtrueであることを固定する。
+        for keysym in 0x30u32..=0x39 {
+            assert!(is_romaji_char(keysym), "keysym={:#x}", keysym);
         }
     }
 
@@ -1654,35 +1665,47 @@ mod tests {
 
     #[test]
     fn 選択モードのその他の文字キーは確定して入力を続ける() {
+        // D-21: 'k'（英字）に加えて'1'（数字）も文字キーとして同じ経路（confirm
+        // してから同じキーをdispatch_inputへ再ディスパッチ）を通ることを確認する。
         unsafe {
-            let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
-            // 次候補へ進めてから'k'を押す（カで確定し、kで新しい入力が始まる）
-            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            for (keysym, expected_preedit) in [(b'k' as u32, "k"), (b'1' as u32, "1")] {
+                let ctx = sekka_context_new();
+                辞書なしのkaで選び直しに入る(ctx);
+                // 次候補へ進めてから文字キーを押す（カで確定し、新しい入力が始まる）
+                sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
-            let consumed = sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
-            assert_eq!(consumed, 1);
+                let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
+                assert_eq!(consumed, 1, "keysym={:#x}", keysym);
 
-            let output = sekka_context_poll_output(ctx);
-            assert!(!output.is_null());
-            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
-            sekka_free_string(output);
+                let output = sekka_context_poll_output(ctx);
+                assert!(!output.is_null(), "keysym={:#x}", keysym);
+                assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "カ");
+                sekka_free_string(output);
 
-            let preedit = sekka_context_get_preedit(ctx);
-            assert!(!preedit.is_null());
-            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "k");
-            sekka_free_string(preedit);
+                let preedit = sekka_context_get_preedit(ctx);
+                assert!(!preedit.is_null(), "keysym={:#x}", keysym);
+                assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), expected_preedit);
+                sekka_free_string(preedit);
 
-            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+                assert_eq!(
+                    sekka_context_take_forward_key(ctx),
+                    0,
+                    "keysym={:#x}",
+                    keysym
+                );
 
-            sekka_context_free(ctx);
+                sekka_context_free(ctx);
+            }
         }
     }
 
     #[test]
     fn 選択モードのその他の非文字キーは確定して転送する() {
+        // D-21: '1'（数字）はD-20/D-21で文字キーになったため、このリストからは
+        // 除いた（上の「選択モードのその他の文字キーは確定して入力を続ける」が
+        // 数字を含む文字キーの経路をカバーする）。
         unsafe {
-            for keysym in [0xFF53u32, 0xFF09, b'1' as u32, 0xFF08] {
+            for keysym in [0xFF53u32, 0xFF09, 0xFF08] {
                 let ctx = sekka_context_new();
                 辞書なしのkaで選び直しに入る(ctx);
                 // 次候補へ進めてから非文字キーを押す（カで確定し転送される）
@@ -1884,6 +1907,33 @@ mod tests {
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
             assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), ".");
+            sekka_free_string(preedit);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn 確定表示状態の数字キーは語を1回だけコミットして転送しない() {
+        // D-20/D-28: 確定表示状態で数字キーを押しても記号キーと同じく、
+        // D-12どおり表示中の語を1回だけコミットし、キー自身はアプリへ転送せず
+        // 新しいローマ字入力の1文字目になる。
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            let consumed = sekka_context_process_key_event(ctx, b'1' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+
+            let output = sekka_context_poll_output(ctx);
+            assert!(!output.is_null());
+            assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
+            sekka_free_string(output);
+
+            assert_eq!(sekka_context_take_forward_key(ctx), 0);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "1");
             sekka_free_string(preedit);
 
             sekka_context_free(ctx);

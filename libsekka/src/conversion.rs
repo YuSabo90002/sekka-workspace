@@ -91,12 +91,14 @@ pub fn analyze_input(raw_input: &str) -> ConversionRequest {
 /// 無改造で実行することでD-24（既存挙動を変えない）を保証する。モードの
 /// 詳細は従来どおり`build_candidate_list`の中で`analyze_input`が決める。
 ///
-/// 数字ぶんの`NumberOnly`/`NumberPrefixed`（本家の分岐3/4）は01.3-02で追加する。
+/// `NumberPrefixed`（本家の分岐4、`#`置換辞書引き）は01.3-02のTask 3で追加する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputShape {
     /// ASCII大文字を1文字以上含む（本家の分岐2。既存`KanjiConvert`/
     /// `KanjiWithOkuri`/`OkuriMarker`経路をそのまま使う）
     CaseBased,
+    /// 大文字を含まず、全文字が数字のみ（1文字以上。本家の分岐3、D-21）
+    NumberOnly,
     /// 大文字を含まず、全文字がローマ字表で変換できる（本家の分岐5。
     /// 既存`HiraganaOnly`経路をそのまま使う）
     HiraganaConvertible,
@@ -109,19 +111,25 @@ pub enum InputShape {
 /// 本家`emacs/sekka-henkan.el:365-414`の`cond`と同じ優先順位（先勝ち）で固定する:
 ///
 /// 1. ASCII大文字を1文字でも含む → `CaseBased`
-/// 2. `is_strictly_convertible`が`true` → `HiraganaConvertible`
-/// 3. それ以外 → `Symbol`
+/// 2. 1文字以上で全文字が数字のみ → `NumberOnly`
+/// 3. `is_strictly_convertible`が`true` → `HiraganaConvertible`
+/// 4. それ以外 → `Symbol`
 ///
 /// 空入力は`HiraganaConvertible`（現行の空入力時デフォルトに合わせる）。
-/// 大文字チェックを最初に置くのは、01.3-02で数字判定が入ったときに
-/// `2023Nen`のような入力が`CaseBased`に入るための前提でもある
-/// （RESEARCH.md Pitfall 1）。
+/// 大文字チェックを数字チェックより先に置くのは必須。入れ替えると
+/// `2023Nen`のような入力が`CaseBased`（分岐2）を素通りして数字分岐に誤って
+/// 入ってしまう（RESEARCH.md Pitfall 1）。数字のみチェックをローマ字変換可否
+/// 判定より先に置くのも必須。入れ替えると`2023`が`HiraganaConvertible`に
+/// 吸われてしまう。
 pub fn classify_input_shape(raw_input: &str) -> InputShape {
     if raw_input.is_empty() {
         return InputShape::HiraganaConvertible;
     }
     if raw_input.chars().any(|c| c.is_ascii_uppercase()) {
         return InputShape::CaseBased;
+    }
+    if raw_input.chars().all(|c| c.is_ascii_digit()) {
+        return InputShape::NumberOnly;
     }
     if crate::romaji::is_strictly_convertible(raw_input) {
         return InputShape::HiraganaConvertible;
@@ -192,10 +200,17 @@ mod tests {
                 input
             );
         }
-        // Symbol（分岐6）: それ以外。"2023"は数字専用分岐（01.3-02のNumberOnly）
-        // をまだ持たないため、この時点ではSymbolに落ちる
-        // （01.3-02でこの期待値はNumberOnlyに変わる）。
-        for input in [".", ",", "nihongodesu.", "2023"] {
+        // NumberOnly（分岐3）: 大文字を含まず、全文字が数字のみ
+        for input in ["2023", "0"] {
+            assert_eq!(
+                classify_input_shape(input),
+                InputShape::NumberOnly,
+                "input={:?}",
+                input
+            );
+        }
+        // Symbol（分岐6）: それ以外
+        for input in [".", ",", "nihongodesu."] {
             assert_eq!(
                 classify_input_shape(input),
                 InputShape::Symbol,
@@ -203,6 +218,13 @@ mod tests {
                 input
             );
         }
+    }
+
+    #[test]
+    fn 大文字を含む数字始まり入力は分岐2になる() {
+        // RESEARCH.md Pitfall 1: "2023Nen"は大文字を含むため分岐2（CaseBased）
+        // に入り、数字分岐（NumberOnly/NumberPrefixed）には入らない。
+        assert_eq!(classify_input_shape("2023Nen"), InputShape::CaseBased);
     }
 
     #[test]
