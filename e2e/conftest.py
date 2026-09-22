@@ -55,7 +55,12 @@ _DBUS_CONF_TEMPLATE = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS B
   <type>session</type>
   <keep_umask/>
   <listen>unix:abstract={bus_name}</listen>
-  <policy context="default">
+  <!-- WR-04: unix:abstract= の抽象ソケットはファイルシステムの
+       パーミッションビットによる保護を受けないため、一意なバス名の
+       推測困難性だけに頼らず、eavesdrop/own="*" をこのプロセスを
+       起動した uid に限定する。<policy context="default"> を持たない
+       ため、他 uid からの接続はどの権限も持たない（暗黙deny）。 -->
+  <policy user="{uid}">
     <allow send_destination="*" eavesdrop="true"/>
     <allow eavesdrop="true"/>
     <allow own="*"/>
@@ -335,7 +340,9 @@ def isolated_bus(tmp_path_factory):
     iso_dir = tmp_path_factory.mktemp("dbus")
     bus_name = f"sekka-e2e-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     conf_path = iso_dir / "dbus.conf"
-    conf_path.write_text(_DBUS_CONF_TEMPLATE.format(bus_name=bus_name), encoding="utf-8")
+    conf_path.write_text(
+        _DBUS_CONF_TEMPLATE.format(bus_name=bus_name, uid=os.getuid()), encoding="utf-8"
+    )
     log_path = iso_dir / "dbus.log"
     address_path = iso_dir / "dbus-address.txt"
 
