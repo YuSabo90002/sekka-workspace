@@ -42,6 +42,9 @@
           # テスト
           gtest
 
+          # E2Eテスト (Python)
+          (python3.withPackages (ps: with ps; [ jeepney pytest ]))
+
           # ユーティリティ
           nkf
         ];
