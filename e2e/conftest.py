@@ -706,7 +706,7 @@ def sekka_session(isolated_env, isolated_fcitx5):
 
 
 @pytest.fixture()
-def sekka_session_factory(isolated_env, isolated_home):
+def sekka_session_factory(isolated_env, isolated_home, sekka_addon_fresh):
     """辞書パスを差し替えられる `SekkaSession` 生成ファクトリ（03-01: フル辞書
     E2E 用に新設。`isolated_fcitx5` は `mini_dict_db` に固定依存しているため、
     その本体には触れない。D-77）。
@@ -719,6 +719,12 @@ def sekka_session_factory(isolated_env, isolated_home):
     内部の手順は既存の `isolated_fcitx5` ＋ `sekka_session` の本体をそのまま
     踏襲する。1テストにつき1回しか呼べない（隔離HOMEとプロファイルを共有する
     ため）。2回目の呼び出しは AssertionError にする。
+
+    `sekka_addon_fresh` への依存は `isolated_fcitx5` と揃えるために必須である
+    （03-REVIEW.md CR-01）。これが無いと、ソースより古い `sekka.so` に対して
+    実機E2Eが緑を返し、検証フェーズの証拠価値が失われる。D-80 で pytest が
+    `workflow.test_command` の自動ゲートに載ったため、抜けていると古いビルドを
+    ゲートが黙って通す。
     """
     stack = contextlib.ExitStack()
     called = False
