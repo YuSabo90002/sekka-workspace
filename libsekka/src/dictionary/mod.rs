@@ -3,7 +3,6 @@
 //! Dictionaryトレイトとファイル辞書・ユーザー辞書の実装を提供する。
 
 pub mod dict_format;
-pub mod file_dict;
 pub mod immutable_dict;
 pub mod user_dict;
 

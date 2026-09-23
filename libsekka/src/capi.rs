@@ -15,9 +15,9 @@ use std::slice;
 use std::sync::Arc;
 
 use crate::context::{ConversionState, SekkaContext};
-use crate::dictionary::file_dict::FileDict;
+use crate::dictionary::immutable_dict::ImmutableFileDict;
 use crate::dictionary::user_dict::UserDict;
-use crate::dictionary::Dictionary;
+use crate::dictionary::{DictError, Dictionary};
 
 /// Ctrl+英字キーの判定ヘルパー
 ///
@@ -479,9 +479,113 @@ pub unsafe extern "C" fn sekka_context_poll_output(ctx: *mut SekkaContextFfi) ->
 // T026c: 辞書管理
 // ---------------------------------------------------------------------------
 
+// --- 辞書エラーコード（D-64） ---
+//
+// `fcitx5-sekka/src/sekka.h` の手書き enum と同じ数値を持つ。片方だけ変えると
+// 古いシグネチャのままコンパイルが通ってしまうため、値を変更する場合は両方を
+// 手で同期すること（02.1-RESEARCH.md Pitfall 1）。
+
+/// 成功
+pub const SEKKA_DICT_OK: c_int = 0;
+/// 引数が不正（NULLパス・非UTF-8パスなど）
+pub const SEKKA_DICT_ERROR_INVALID_ARG: c_int = 1;
+/// 辞書ファイルが見つからない（`DictError::NotFound`）
+pub const SEKKA_DICT_ERROR_NOT_FOUND: c_int = 2;
+/// 辞書ファイルを開けない（権限等、`DictError::IoError`）
+pub const SEKKA_DICT_ERROR_UNREADABLE: c_int = 3;
+/// 辞書ファイルの内容が壊れている（`DictError::CorruptFormat`）
+pub const SEKKA_DICT_ERROR_CORRUPT: c_int = 4;
+/// 上記以外のエラー
+pub const SEKKA_DICT_ERROR_OTHER: c_int = 5;
+
+/// `DictError` をC ABI向けの整数コードへ写す唯一の変換点。
+///
+/// この対応表を`capi.rs`の外に散らさない（C++側は数値を解釈するだけにする）。
+fn dict_error_code(e: &DictError) -> c_int {
+    match e {
+        DictError::NotFound(_) => SEKKA_DICT_ERROR_NOT_FOUND,
+        DictError::IoError(_) => SEKKA_DICT_ERROR_UNREADABLE,
+        DictError::CorruptFormat(_) => SEKKA_DICT_ERROR_CORRUPT,
+        DictError::BackendError(_)
+        | DictError::SerializationError(_)
+        | DictError::ReadOnlyViolation => SEKKA_DICT_ERROR_OTHER,
+    }
+}
+
+/// ファイル辞書（読み取り専用）を開き、失敗時にエラー種別を受け取る
+///
+/// 不変フォーマット（`ImmutableFileDict`）のマスター辞書を指定パスで開く。
+/// 辞書ロード失敗の3種別（存在しない／開けない／壊れている）を`out_error`へ
+/// 書き込む（D-64、SC6の検知側）。
+///
+/// # 引数
+/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
+/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
+/// * `out_error` - エラー種別の書き込み先。NULLなら何も書かない
+///
+/// # 戻り値
+/// 辞書ハンドル。失敗時はNULLを返す。
+/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+///
+/// # Safety
+/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
+/// `out_error` はNULLか、書き込み可能な`c_int`を指していなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_file_dict_new_with_error(
+    path: *const c_char,
+    _encoding: *const c_char,
+    out_error: *mut c_int,
+) -> *mut SekkaDictionaryFfi {
+    // クロージャの外（catch_unwindの外）で書くと、途中でreturnするあらゆる
+    // 失敗経路（NULLチェック・非UTF-8・パニック）でも確実に一箇所で書ける。
+    let write_error = |code: c_int| {
+        if !out_error.is_null() {
+            unsafe {
+                *out_error = code;
+            }
+        }
+    };
+    if path.is_null() {
+        write_error(SEKKA_DICT_ERROR_INVALID_ARG);
+        return ptr::null_mut();
+    }
+    let result = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let path_str = unsafe { CStr::from_ptr(path) };
+        let path_str = match path_str.to_str() {
+            Ok(s) => s,
+            Err(_) => return Err(SEKKA_DICT_ERROR_INVALID_ARG),
+        };
+        match ImmutableFileDict::open(path_str) {
+            Ok(dict) => {
+                let ffi = Box::new(SekkaDictionaryFfi {
+                    dict: Arc::new(dict),
+                });
+                Ok(Box::into_raw(ffi))
+            }
+            Err(e) => Err(dict_error_code(&e)),
+        }
+    }));
+    match result {
+        Ok(Ok(ptr)) => {
+            write_error(SEKKA_DICT_OK);
+            ptr
+        }
+        Ok(Err(code)) => {
+            write_error(code);
+            ptr::null_mut()
+        }
+        Err(_) => {
+            // パニックで`unwrap_or`相当に落ちたときも`out_error`を明示する
+            write_error(SEKKA_DICT_ERROR_OTHER);
+            ptr::null_mut()
+        }
+    }
+}
+
 /// ファイル辞書（読み取り専用）を開く
 ///
-/// sledバックエンドのマスター辞書を指定パスで開く。
+/// 不変フォーマット（`ImmutableFileDict`）のマスター辞書を指定パスで開く。
+/// エラー種別が必要な場合は `sekka_file_dict_new_with_error` を使う。
 ///
 /// # 引数
 /// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
@@ -496,28 +600,9 @@ pub unsafe extern "C" fn sekka_context_poll_output(ctx: *mut SekkaContextFfi) ->
 #[no_mangle]
 pub unsafe extern "C" fn sekka_file_dict_new(
     path: *const c_char,
-    _encoding: *const c_char,
+    encoding: *const c_char,
 ) -> *mut SekkaDictionaryFfi {
-    if path.is_null() {
-        return ptr::null_mut();
-    }
-    catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let path_str = unsafe { CStr::from_ptr(path) };
-        let path_str = match path_str.to_str() {
-            Ok(s) => s,
-            Err(_) => return ptr::null_mut(),
-        };
-        match FileDict::open(path_str) {
-            Ok(dict) => {
-                let ffi = Box::new(SekkaDictionaryFfi {
-                    dict: Arc::new(dict),
-                });
-                Box::into_raw(ffi)
-            }
-            Err(_) => ptr::null_mut(),
-        }
-    }))
-    .unwrap_or(ptr::null_mut())
+    unsafe { sekka_file_dict_new_with_error(path, encoding, ptr::null_mut()) }
 }
 
 /// ユーザー辞書（読み書き可能）を開く
@@ -812,7 +897,9 @@ pub extern "C" fn sekka_context_set_fuzzy_threshold(_ctx: *mut SekkaContextFfi, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dictionary::dict_format;
     use crate::dictionary::DictEntry;
+    use std::collections::BTreeMap;
     use std::ffi::CStr;
 
     #[test]
@@ -1280,6 +1367,71 @@ mod tests {
 
             let dict = sekka_user_dict_new(ptr::null(), ptr::null());
             assert!(dict.is_null());
+        }
+    }
+
+    // === D-64: sekka_file_dict_new_with_error のエラー種別 ===
+
+    #[test]
+    fn 存在しないパスでnot_foundになり何も作られない() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let missing_path = tmp.path().join("does-not-exist.dict");
+            let path_cstr =
+                CString::new(missing_path.to_str().unwrap()).expect("CString生成に失敗");
+
+            let mut out_error: c_int = SEKKA_DICT_OK;
+            let dict =
+                sekka_file_dict_new_with_error(path_cstr.as_ptr(), ptr::null(), &mut out_error);
+
+            assert!(dict.is_null());
+            assert_eq!(out_error, SEKKA_DICT_ERROR_NOT_FOUND);
+            assert!(
+                !missing_path.exists(),
+                "存在しないパスに空の辞書が作られてはならない（sledの旧挙動が消えたことの証明）"
+            );
+        }
+    }
+
+    #[test]
+    fn ヘッダを壊したファイルでcorruptになる() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let path = tmp.path().join("corrupt.dict");
+            std::fs::write(&path, [0u8; 64]).expect("書き込みに失敗");
+            let path_cstr = CString::new(path.to_str().unwrap()).expect("CString生成に失敗");
+
+            let mut out_error: c_int = SEKKA_DICT_OK;
+            let dict =
+                sekka_file_dict_new_with_error(path_cstr.as_ptr(), ptr::null(), &mut out_error);
+
+            assert!(dict.is_null());
+            assert_eq!(out_error, SEKKA_DICT_ERROR_CORRUPT);
+        }
+    }
+
+    #[test]
+    fn out_errorがnullでも落ちない() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let missing_path = tmp.path().join("does-not-exist.dict");
+            let path_cstr =
+                CString::new(missing_path.to_str().unwrap()).expect("CString生成に失敗");
+
+            let dict =
+                sekka_file_dict_new_with_error(path_cstr.as_ptr(), ptr::null(), ptr::null_mut());
+            assert!(dict.is_null());
+        }
+    }
+
+    #[test]
+    fn pathがnullならinvalid_argになる() {
+        unsafe {
+            let mut out_error: c_int = SEKKA_DICT_OK;
+            let dict = sekka_file_dict_new_with_error(ptr::null(), ptr::null(), &mut out_error);
+
+            assert!(dict.is_null());
+            assert_eq!(out_error, SEKKA_DICT_ERROR_INVALID_ARG);
         }
     }
 
@@ -2079,10 +2231,11 @@ mod tests {
         _user_tmp: tempfile::TempDir,
     }
 
-    /// 合成マスタ辞書（sled DBを直接構築、`file_dict.rs`の`create_test_db`と
-    /// 同じ作法だが`mod tests`に閉じているためここに書き写す）＋tempdir上の
-    /// 実`UserDict`を組み合わせ、`sekka_context_set_dictionaries`にマスタを先・
-    /// ユーザー辞書を後の順で渡す（D-39の並び替えが効いていないと落ちる並び）。
+    /// 合成マスタ辞書（`dict_format::write_dict`で不変フォーマットを直接構築、
+    /// `immutable_dict.rs`の`create_test_dict`と同じ作法だが`mod tests`に
+    /// 閉じているためここに書き写す）＋tempdir上の実`UserDict`を組み合わせ、
+    /// `sekka_context_set_dictionaries`にマスタを先・ユーザー辞書を後の順で
+    /// 渡す（D-39の並び替えが効いていないと落ちる並び）。
     unsafe fn 実辞書つきコンテキストを作る(
         entries: &[(&str, Vec<DictEntry>)],
     ) -> 実辞書ハンドル一式 {
@@ -2090,13 +2243,12 @@ mod tests {
             let master_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
             let master_path = master_tmp.path().join("master_dict");
             {
-                let db = sled::open(&master_path).expect("テスト用マスタ辞書の作成に失敗");
+                let mut map: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
                 for (reading, dict_entries) in entries {
-                    let json = serde_json::to_string(dict_entries).expect("シリアライズに失敗");
-                    db.insert(reading.as_bytes(), json.as_bytes())
-                        .expect("テストデータの挿入に失敗");
+                    map.insert(reading.to_string(), dict_entries.clone());
                 }
-                db.flush().expect("フラッシュに失敗");
+                dict_format::write_dict(&master_path, &map)
+                    .expect("テスト用マスタ辞書の作成に失敗");
             }
 
             let user_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
@@ -2212,13 +2364,12 @@ mod tests {
             let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
             let master_path = tmp.path().join("master_dict");
             {
-                let db = sled::open(&master_path).expect("テスト用マスタ辞書の作成に失敗");
+                let mut map: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
                 for (reading, dict_entries) in entries {
-                    let json = serde_json::to_string(dict_entries).expect("シリアライズに失敗");
-                    db.insert(reading.as_bytes(), json.as_bytes())
-                        .expect("テストデータの挿入に失敗");
+                    map.insert(reading.to_string(), dict_entries.clone());
                 }
-                db.flush().expect("フラッシュに失敗");
+                dict_format::write_dict(&master_path, &map)
+                    .expect("テスト用マスタ辞書の作成に失敗");
             }
 
             let master_path_cstr =
