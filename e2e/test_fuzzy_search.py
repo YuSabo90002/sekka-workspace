@@ -18,7 +18,18 @@
 `Konnitiha`（訓令式）だけは`xfail(strict=True)`として**赤いまま**残す
 （D-82）。索引側は正準ヘボン1本なのに入力側（`libsekka/src/romaji.rs`）は
 訓令式を含む複数の綴りを受け付けるため、`ti`/`chi`のように長さが変わる差は
-JW 0.94に届かない。この1本が緑に反転することが03-05の完了条件になる。
+JW 0.94に届かない。
+
+03-05 Task 1の本家調査で判明した理由: 本家はJW層（`sekka-jarowinkler.el`）に
+加えてSymSpell層（`sekka-symspell.el`、かなキー同士の編集距離≤1）を並行して
+呼んでおり、`Konnitiha`のかな変換結果「こんいちは」は辞書キー「こんにちは」
+から編集距離1なので本家ではSymSpell層が拾っている。我々はD-58でSymSpellを
+Deferredとしたためこの安全網を持たず、JW単独では閾値に届かない。03-05
+Task 2で人間はSymSpell第2層をDeferredから引き上げる方針（④）を選んだが、
+スコープが本フェーズ（検証フェーズ）を大きく超えるため実装は独立した
+Phase 3.1へ切り出された。この1本はPhase 3.1でSymSpellが実装されるまで
+`xfail(strict=True)`のまま残る（`skip`にはしない――skipは「測っていない」
+の意味になり、本家非準拠のまま放置しているという事実の記録にならない）。
 
 期待値はすべて`.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`
 §Ⅰの実測（Rust層、`ImmutableFileDict` + `SekkaContext`）を出発点にしている
@@ -104,15 +115,22 @@ def test_撥音重複_Nihonngoの第1候補が日本語になる(sekka_session_f
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "D-82: 索引側は正準ヘボン1本なのに入力側（libsekka/src/romaji.rs）は"
-        "訓令式を含む複数の綴りを受け付けるため、ti/chiのように長さが変わる差は"
-        "JW 0.94に届かない。現状はこんいちはで止まる。03-05で決着させる。"
+        "D-82/03-05 Task1実測: jaro_winkler_similarity(\"konnitiha\","
+        "\"konnichiha\")=0.9333...が閾値0.94に届かない（JW単独では届かない）。"
+        "本家はJW層に加えてSymSpell層（sekka-symspell.el、かなキー編集距離"
+        "≤1）を並行して呼び、「こんいちは」→「こんにちは」をSymSpellで拾って"
+        "いる。我々はD-58でSymSpellをDeferredとしたためこの安全網を持たない。"
+        "Task2で人間はSymSpell第2層の引き上げ（④）を選んだが、スコープが"
+        "本フェーズを超えるためPhase 3.1へ切り出した（03-05 Task3）。"
+        "Phase 3.1でSymSpellが実装されるまで赤いまま残す。"
     ),
 )
 def test_訓令式_Konnitihaの第1候補が今日はになる(sekka_session_factory, fulldict_db):
-    """D-82が見つけた赤いベクタ。strict=Trueなので、03-05の修正が入って
-    第1候補が「今日は」に反転したらこのテストはXPASSで**失敗する**――
-    それが03-05にxfailを外させる仕掛けである。
+    """D-82が見つけた赤いベクタ。03-05 Task1の本家調査で、本家はSymSpell
+    第2層（D-58でDeferred）でこの語を拾っていることが判明した。人間は
+    Task2でSymSpell引き上げ（④）を選んだが、実装はPhase 3.1へ切り出した。
+    strict=Trueは維持する――Phase 3.1の実装でXPASSしたらこのテストが
+    失敗して気づける仕掛けのまま残す。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     assert _ctrl_j_preedit(session, "Konnitiha") == "今日は"
