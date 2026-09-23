@@ -16,11 +16,11 @@ Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` F
 
 ### 辞書・あいまい検索 (Dictionary & Fuzzy Search)
 
-- [ ] **FR-005**: Sekkaオリジナルの KVS形式辞書を読み込み、かな漢字変換に使用する。マスター辞書は読み取り専用の不変フォーマット（単一ファイル、mmap、正準ヘボンローマ字の索引同梱、書き込み権限不要）、ユーザー辞書は読み書き可能なsledのKVSと、フォーマットが分かれる（D-61）
+- [x] **FR-005**: Sekkaオリジナルの KVS形式辞書を読み込み、かな漢字変換に使用する。マスター辞書は読み取り専用の不変フォーマット（単一ファイル、mmap、正準ヘボンローマ字の索引同梱、書き込み権限不要）、ユーザー辞書は読み書き可能なsledのKVSと、フォーマットが分かれる（D-61）
 - [ ] **FR-009**: 辞書ロードエラー時にfcitx5の通知機構でユーザーに伝達する
-- [ ] **FR-010**: libsekkaはすべての変換処理をローカルで完結し、外部サーバーへのネットワーク通信を行わない
-- [ ] **FR-011**: Jaro-Winkler類似度によるあいまい検索を実装し、タイプミス・文字転置にも適切な候補を提示する
-- [ ] **FR-015**: ビルドプロセスはSKK-JISYO.Lからsekka KVS形式のマスター辞書を生成・同梱する
+- [x] **FR-010**: libsekkaはすべての変換処理をローカルで完結し、外部サーバーへのネットワーク通信を行わない
+- [x] **FR-011**: Jaro-Winkler類似度によるあいまい検索を実装し、タイプミス・文字転置にも適切な候補を提示する
+- [x] **FR-015**: ビルドプロセスはSKK-JISYO.Lからsekka KVS形式のマスター辞書を生成・同梱する
 - [ ] ~~**FR-016**: ビルドプロセスはWikipedia日本語コーパス・IPADICからの語彙抽出に対応する（SHOULD）~~ — **v2へ移管**（2026-09-23、Phase 3のdiscuss D-72）。`PROJECT.md`「Out of Scope」が当初から「初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）」と定めており、Phase 3のRequirementsに残っていたのは矛盾だった。下記 v2 Requirements の DICT-V2-01 / DICT-V2-02 が引き継ぐ
 
 ### ユーザー辞書・学習 (User Dictionary & Learning)
@@ -64,11 +64,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FR-002 | Phase 2 | Complete |
 | FR-003 | Phase 2（実装）/ Phase 01.1・01.2・01.3（操作モデル改訂） | Complete |
 | FR-014 | Phase 2 | Complete |
-| FR-005 | Phase 02.1（不変フォーマットへの移行）/ Phase 3（実機検証） | Pending |
+| FR-005 | Phase 02.1（不変フォーマットへの移行）/ Phase 3（実機検証） | Complete |
 | FR-009 | Phase 02.1（3種別の検知）/ Phase 3（検知の実機検証）/ Phase 5（ユーザーへの提示） | Pending |
-| FR-010 | Phase 3 | Pending |
-| FR-011 | Phase 02.1（ローマ字同士のJWへ作り直し）/ Phase 3（実機検証） | Pending |
-| FR-015 | Phase 02.1（CMakeへのビルド統合）/ Phase 3（実機検証） | Pending |
+| FR-010 | Phase 3 | Complete |
+| FR-011 | Phase 02.1（ローマ字同士のJWへ作り直し）/ Phase 3（実機検証） | Complete |
+| FR-015 | Phase 02.1（CMakeへのビルド統合）/ Phase 3（実機検証） | Complete |
 | FR-016 | v2（DICT-V2-01 / DICT-V2-02 へ移管） | Deferred |
 | FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Pending |
 | FR-013 | Phase 4 | Pending |

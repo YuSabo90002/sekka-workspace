@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: 辞書・あいまい検索検証
-status: executing
-stopped_at: Completed 03-05-PLAN.md
-last_updated: "2026-09-23T13:21:03.773Z"
+status: verifying
+stopped_at: Completed 03-06-PLAN.md
+last_updated: "2026-09-23T13:39:02.282Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 03 execution started
-state_head: 048350b6fe54ee9a193119669b8de9686156aaed
+state_head: cf793d8dbcd997364d27fe2890da13d5637336f0
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 36
-  completed_plans: 35
+  completed_plans: 36
   percent: 70
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 Phase: 03 (辞書・あいまい検索検証) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-23 — Phase 03 execution started
 
 Progress: [███████░░░] 70% (7/10 phases complete; 30/30 plans)
@@ -117,6 +117,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03 P03 | single-session | 2 tasks | 2 files |
 | Phase 03 P04 | single-session | 2 tasks | 1 files |
 | Phase 03 P05 | 継続実行(single-session) | 3 tasks | 5 files |
+| Phase 03 P06 | single-session | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -217,6 +218,8 @@ Recent decisions affecting current work:
 - [Phase 03]: [Phase 03-04] 閾値はLATENCY_BUDGET_MS=100.0の1つに統一し、語ごと・テストごとの分岐を作らなかった（D-86: 最悪ケースで満たさないと意味がない）
 - [Phase 03]: [Phase 03-05]: Task 2で人間は④（SymSpell第2層をD-58のDeferredから引き上げる）を選択した。本家はJW層に加えてSymSpell層を並行して呼んでおり、Konnitihaは本家ではSymSpellが拾っているため③（本家準拠として受け入れる）は不採用となった。さらに実装は03-05プラン内で続けず、独立したPhase 3.1へ切り出す追加決定を行った（D-58を覆す設計変更にはdiscuss-phaseからのサイクルが相応しいため）
 - [Phase 03]: [Phase 03-05]: D-82の「Kanziが通るのは長さの変わらない1文字差だから」という記述は誤りだった。実測ではJW(kanzi,kanji)=0.9066666666666667で閾値未満であり、実際の到達経路はromaji.rsのzi/jiルールが同じかな「かんじ」を出すことによる完全一致（JW=1.0相当）である。03-CONTEXT.mdのD-82直後に訂正を追記した
+- [Phase 03]: Phase 3成功基準6（不具合の棚卸しと処置）: 03-01〜03-05が記録した6件（cmake install失敗・straceプレフィックス形式・strace自身wait timeout・Konnitiha未到達・RSS制約超過・codebase-drift）をD-89の境界で処置。うち3件は各プラン内で修正済みを再確認、1件はPhase 3.1へ送付済みを確認、1件をPhase 5へ新規送付（RSS 20MB制約の解釈確定）、1件は本フェーズ内でcommit-validationフックにより自動解消。
+- [Phase 03]: pytest E2Eをworkflow.test_commandへ追加し、cargo test / ctest / pytest e2eの3層を1コマンドで自動ゲート化した（D-80）。フル辞書除外フィルタは埋め込まず、build_commandは無変更。拡張後のtest_commandを1回実行し60秒で3層すべて緑（cargo test 268+17 passed / ctest 100%・21/21 / pytest 80 passed・1 xfailed）を確認した。
 
 ### Pending Todos
 
@@ -251,6 +254,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T13:21:03.723Z
-Stopped at: Completed 03-05-PLAN.md
+Last session: 2026-09-23T13:39:02.231Z
+Stopped at: Completed 03-06-PLAN.md
 Resume file: None

@@ -306,7 +306,7 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72、および D-78〜D-90）
 
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans executed
 
 Plans:
 **Wave 1**
@@ -325,7 +325,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 03-06-PLAN.md — SC6 の締め: 発見した不具合の棚卸しと処置（D-89 の境界）、pytest E2E を自動ゲートへ（D-80）、3層一括グリーン
+- [x] 03-06-PLAN.md — SC6 の締め: 発見した不具合の棚卸しと処置（D-89 の境界）、pytest E2E を自動ゲートへ（D-80）、3層一括グリーン
 
 ### Phase 4: ユーザー辞書・学習機能検証
 
@@ -373,6 +373,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
-| 3. 辞書・あいまい検索検証 | 5/6 | In Progress|  |
+| 3. 辞書・あいまい検索検証 | 6/6 | In Progress|  |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
