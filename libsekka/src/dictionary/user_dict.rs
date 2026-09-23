@@ -1,9 +1,6 @@
 //! ユーザー辞書（読み書き可能）の実装
 //!
 //! sledをバックエンドとしたユーザー辞書。選択頻度の記録・更新に対応する。
-//!
-//! TDD RED note (02.1-02 Task 3): `roman_bucket`はまだスタブ（常に空を返す）。
-//! GREENコミットで`roman_index`フィールドを実際に読む実装へ差し替える。
 
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -167,10 +164,13 @@ impl Dictionary for UserDict {
 
     /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59/D-73）
     ///
-    /// TDD RED note: スタブ（常に空を返す）。GREENコミットで
-    /// `roman_index`を実際に読む実装へ差し替える。
-    fn roman_bucket(&self, _roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
-        Ok(Vec::new())
+    /// ロック取得に失敗した場合（poison）は空ベクタを返し、変換経路を
+    /// 止めない（T-02.1-09のmitigation）。
+    fn roman_bucket(&self, roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
+        match self.roman_index.read() {
+            Ok(index) => Ok(index.bucket(roman_prefix)),
+            Err(_) => Ok(Vec::new()),
+        }
     }
 }
 
