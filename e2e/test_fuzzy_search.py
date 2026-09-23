@@ -29,11 +29,14 @@ E2Eの期待値を弱めることはしない。
 
 from __future__ import annotations
 
+from typing import List
+
 import pytest
 
 from dbus_helpers import (
     CONTROL,
     KEYSYM,
+    candidates_from_client_side_ui,
     drain_all,
     process_key,
     send_text,
@@ -113,3 +116,63 @@ def test_訓令式_Konnitihaの第1候補が今日はになる(sekka_session_fac
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     assert _ctrl_j_preedit(session, "Konnitiha") == "今日は"
+
+
+def _reselect_candidates(session, text: str) -> List[str]:
+    """`text`の全キーを送り1回目のCtrl-Jで確定表示状態に入り（D-48: 候補が
+    0件であることを確認）、続けて2回目のCtrl-Jで選び直しモードへ入って
+    候補列のテキスト一覧を返す（D-84第2段の共通手順）。
+    """
+    conn, addr, queue = session.conn, session.addr, session.queue
+    assert all(send_text(conn, addr, text)), f"{text} の全キーが handled=True であるべき"
+
+    # 1回目のCtrl-J: 確定表示状態。この時点のUpdateClientSideUIがあれば
+    # 候補は0件であるはず（D-48）。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step1 = drain_all(conn, queue, settle=0.1)
+    if "UpdateClientSideUI" in step1:
+        candidates0, _cursor0 = candidates_from_client_side_ui(
+            step1["UpdateClientSideUI"][-1]
+        )
+        assert candidates0 == [], (
+            f"{text}: 確定表示状態で候補ウィンドウの候補が0件でない（D-48）: {candidates0}"
+        )
+    queue.clear()
+
+    # 2回目のCtrl-J: 選び直しモードに入り候補列が届く。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    texts, _cursor = candidates_from_client_side_ui(step2["UpdateClientSideUI"][-1])
+    return texts
+
+
+# --- D-84第2段: 正しい語になりうる綴り（上位5件の包含判定） -----------------
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+def test_脱落_Henkaでは変換が上位5件に含まれる(sekka_session_factory, fulldict_db):
+    """`Henka`→変化 は本当は正しい振る舞いである。第1候補で縛ると、選び直しの
+    打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、Phase 01.2
+    からの申し送り）。03-CONTEXT.md §Ⅰの実測では変換は4番目。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    texts = _reselect_candidates(session, "Henka")
+    assert texts, "選び直しモードの候補列が空だった（UpdateClientSideUIが届いていない可能性）"
+    assert "変換" in texts[:5], f"上位5件に変換が含まれない: {texts[:5]}"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+def test_途中停止_Shizengengosでは自然言語処理が上位5件に含まれる(
+    sekka_session_factory, fulldict_db
+):
+    """入力が途中で止まっただけで綴りとしては正しい。03-CONTEXT.md §Ⅰの
+    実測では自然言語処理は2番目。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    texts = _reselect_candidates(session, "Shizengengos")
+    assert texts, "選び直しモードの候補列が空だった（UpdateClientSideUIが届いていない可能性）"
+    assert "自然言語処理" in texts[:5], f"上位5件に自然言語処理が含まれない: {texts[:5]}"
