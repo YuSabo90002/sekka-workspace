@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "02.1"
 current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
 status: executing
-stopped_at: Completed 02.1-01-PLAN.md
-last_updated: "2026-09-23T07:59:25.982Z"
+stopped_at: Completed 02.1-02-PLAN.md
+last_updated: "2026-09-23T08:23:09.146Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 02.1 execution started
-state_head: c950ffe9e4d227950c5e415f4dce1539223d538f
+state_head: c982705bfa81c63024952c00367143556ccfa05f
 progress:
   total_phases: 10
   completed_phases: 6
   total_plans: 30
-  completed_plans: 25
+  completed_plans: 26
   percent: 60
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 02.1 execution started
 
@@ -99,6 +99,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02 P06 | single-session | 2 tasks | 2 files |
 | Phase 02 P07 | single-session | 2 tasks | 2 files |
 | Phase 02.1 P01 | single-session | 2 tasks | 7 files |
+| Phase 02.1 P02 | 単一セッション | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -169,6 +170,8 @@ Recent decisions affecting current work:
 - [Phase 02]: assigned_handoffに従い、.planning/config.jsonのworkflow.build_commandにcmake --installステップを追加し、02-03由来のdeferred item（fcitx5-sekka/src/変更後にsekka.soが更新されない不備）を解消した
 - [Phase 02.1]: [Phase 02.1] 02.1-01: 不変マスター辞書のオンディスクレイアウト（Task 1 checkpoint、one-way）は人間が sorted-tables を選択（上書き指示なし）。固定長レコード4テーブル構成（ヘッダ40B＋かなキー表16B/レコード＋ローマ字キー表12B/レコード＋文字列・値領域）で実装した
 - [Phase 02.1]: [Phase 02.1] 02.1-01: かな→正準ヘボン変換表は本家emacs/sekka-jarowinkler.elを全文転記（自己流の追加・変更・省略なし）。ローマ字索引の適格性はD-74どおり「正準ローマ字長2以上」かつ「かなキー末尾がASCII英字でない」の両方を満たすキーのみとし、SKK-JISYO.Lのokuri-ari慣習キー（かんj/おこなu）を除外した
+- [Phase 02.1]: D-77実測: かん(kan,3文字)はkanji/Kanji(5文字)に対し長さ差足切りで落ち、缶/勘/間/感/観の5件がゴールデンテストの候補列から消えた（第1候補は不変）
+- [Phase 02.1]: D-77実測（プラン未記載の追加発見）: 行い(okonai)はjaro_winkler(okonau,okonai)=0.9333が閾値0.94未満のため候補から消えた（第1候補は不変、送りありキー非混入の核心は変わらず）
 
 ### Pending Todos
 
@@ -204,6 +207,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T07:59:25.938Z
-Stopped at: Completed 02.1-01-PLAN.md
+Last session: 2026-09-23T08:23:09.104Z
+Stopped at: Completed 02.1-02-PLAN.md
 Resume file: None
