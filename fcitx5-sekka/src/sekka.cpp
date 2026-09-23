@@ -269,9 +269,31 @@ void SekkaEngine::openDictionaries() {
     // マスター辞書を読み込む
     auto dictPath = config_.dictionaryPath.value();
     if (!dictPath.empty()) {
-        masterDict_ = sekka_file_dict_new(dictPath.c_str(), "UTF-8");
+        int dictError = SEKKA_DICT_OK;
+        masterDict_ = sekka_file_dict_new_with_error(dictPath.c_str(), "UTF-8",
+                                                      &dictError);
         if (!masterDict_) {
-            FCITX_WARN() << "マスター辞書のロードに失敗しました: " << dictPath;
+            // D-64/SC6: 辞書ロード失敗の3種別を区別したログを出す。ユーザーへの
+            // 提示（notificationsアドオン連携）はPhase 5の担当（D-65）。
+            switch (dictError) {
+            case SEKKA_DICT_ERROR_NOT_FOUND:
+                FCITX_WARN() << "マスター辞書が見つかりません: " << dictPath;
+                break;
+            case SEKKA_DICT_ERROR_UNREADABLE:
+                FCITX_WARN()
+                    << "マスター辞書を開けません（権限を確認してください）: "
+                    << dictPath;
+                break;
+            case SEKKA_DICT_ERROR_CORRUPT:
+                FCITX_WARN()
+                    << "マスター辞書が壊れています（形式またはバージョンが不正）: "
+                    << dictPath;
+                break;
+            default:
+                FCITX_WARN() << "マスター辞書のロードに失敗しました: "
+                             << dictPath;
+                break;
+            }
         }
     }
 

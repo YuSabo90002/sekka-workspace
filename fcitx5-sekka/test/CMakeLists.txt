@@ -4,6 +4,7 @@ add_executable(sekka_test
     main.cpp
     basic_test.cpp
     focus_policy_test.cpp
+    dict_error_test.cpp
 )
 
 target_link_libraries(sekka_test

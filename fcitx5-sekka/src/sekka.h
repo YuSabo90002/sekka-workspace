@@ -12,9 +12,25 @@
 #include "sekkaconfig.h"
 
 // libsekka C ABI前方宣言
+//
+// このファイルは手書きである。cbindgen生成ヘッダ（`.sekka-prefix/include/sekka/sekka.h`）は
+// C++側が参照せず自動同期もされないため、C ABIを変えたらここを手で直すこと
+// （02.1-RESEARCH.md Pitfall 1）。
 extern "C" {
 struct SekkaContextFfi;
 struct SekkaDictionaryFfi;
+
+// 辞書ロード失敗の3種別（D-64、SC6の検知側）。値はlibsekka/src/capi.rsの
+// SEKKA_DICT_*定数と一致させること（片方だけ変えると古いシグネチャのまま
+// コンパイルが通ってしまう）。
+enum SekkaDictError {
+    SEKKA_DICT_OK = 0,
+    SEKKA_DICT_ERROR_INVALID_ARG = 1,
+    SEKKA_DICT_ERROR_NOT_FOUND = 2,
+    SEKKA_DICT_ERROR_UNREADABLE = 3,
+    SEKKA_DICT_ERROR_CORRUPT = 4,
+    SEKKA_DICT_ERROR_OTHER = 5,
+};
 
 SekkaContextFfi *sekka_context_new(void);
 void sekka_context_free(SekkaContextFfi *ctx);
@@ -37,6 +53,9 @@ const char *sekka_get_version(void);
 
 SekkaDictionaryFfi *sekka_file_dict_new(const char *path,
                                          const char *encoding);
+SekkaDictionaryFfi *sekka_file_dict_new_with_error(const char *path,
+                                                    const char *encoding,
+                                                    int *out_error);
 SekkaDictionaryFfi *sekka_user_dict_new(const char *path,
                                          const char *encoding);
 void sekka_free_dictionary(SekkaDictionaryFfi *dict);
