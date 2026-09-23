@@ -390,7 +390,16 @@ Ctrl-Jで確定した第1候補が意図と異なるとき、ユーザーは確�
 - **FR-006**: システムはfcitx5の標準API（InputContext、CandidateList、
   プリエディット）を通じてUI表示を行わなければならない（MUST）。
 - **FR-007**: 変換トリガーキー（デフォルト: Ctrl-J）は
-  ユーザーが設定で変更できなければならない（MUST）。
+  ユーザーが設定で変更できなければならない（MUST）。本要件は二相から
+  成る。第一段階（実装済み）: `SekkaConfig`（`sekkaconfig.h`）に
+  `TriggerKey`/`FuzzyThreshold`の設定項目と、対応するC ABIセッター
+  （`sekka_context_set_trigger_key`/`sekka_context_set_fuzzy_threshold`）
+  の骨格を用意する。現状はどちらも未配線のno-opスタブであり、設定画面で
+  値を変更しても変換トリガーはCtrl-Jに、あいまい検索閾値は0.94に固定
+  されたままである（`.planning/codebase/CONCERNS.md`に既知の要修正箇所
+  として記録済み）。第二段階（未着手、Phase 5、`.planning/PROJECT.md`の
+  積み残し項目）は、これらのセッターを`SekkaState`/`SekkaEngine`の実際の
+  キー判定・あいまい検索しきい値に配線し、MUSTを実際に満たす。
 - **FR-008**: システムはfcitx5モジュールとして正しく登録され、
   fcitx5の入力メソッド選択画面に表示されなければならない（MUST）。
 - **FR-009**: 辞書ロードエラー時にfcitx5の通知機構を通じて
