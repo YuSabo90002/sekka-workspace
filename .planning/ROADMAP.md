@@ -265,7 +265,7 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72。**本フェーズの決定はすべてここにある**）、`emacs/sekka-jarowinkler.el`、`emacs/sekka-henkan.el`、`emacs/sekka-tests.el`（kiyoka/sekka）
 
-**Plans**: 2/6 plans executed
+**Plans**: 3/6 plans executed
 
 Plans:
 **Wave 1**
@@ -275,7 +275,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 02.1-02-PLAN.md — 変換経路をローマ字クエリへ作り直す（D-57 閾値0.94・長さ差足切り／D-74 送りありはあいまい検索なし／D-73 ユーザー辞書のメモリ索引）
-- [ ] 02.1-03-PLAN.md — `sekka-dict-tool` を EUC-JP 対応＋不変フォーマットのライターへ（FR-015 の生成側）
+- [x] 02.1-03-PLAN.md — `sekka-dict-tool` を EUC-JP 対応＋不変フォーマットのライターへ（FR-015 の生成側）
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -353,7 +353,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | Complete    | 2026-09-22 |
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
-| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 2/6 | In Progress|  |
+| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 3/6 | In Progress|  |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

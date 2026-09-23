@@ -57,6 +57,7 @@ last_mapped_at: 2026-09-19
 - strsim 0.11 - String similarity algorithms (fuzzy candidate matching)
 - serde 1.x with derive feature - Serialization/deserialization framework
 - serde_json 1.x - JSON handling (configuration)
+- encoding_rs 0.8 - EUC-JP→UTF-8 decoding for `sekka-dict-tool`（SKK-JISYO.L入力の自動判別、Phase 02.1）
 - criterion 0.5 - Benchmarking framework with HTML reports
 - tempfile 3.x - Temporary file handling for tests
 
