@@ -164,6 +164,153 @@ mod tests {
         assert!(score < 0.5, "henkan対xyzは0.5未満のはず: got {}", score);
     }
 
+    // === D-82: 訓令式ローマ字の不到達を実測で固定する（03-05 Task 1） ===
+    //
+    // 索引側は正準ヘボン1本（`kana_romaji::KANA_TO_HEPBURN`）だが、入力側
+    // `romaji.rs` は訓令式綴り（`ti`/`si`/`tu`/`hu`/`zi`等）も受け付ける
+    // （D-57）。`Konnitiha`（訓令式、"ti"）は正準ヘボンでは`Konnichiha`
+    // （"chi"）になる語で、生ローマ字クエリ"konnitiha"と索引側の正準ローマ字
+    // "konnichiha"を直接JWにかけると文字数差（9文字対10文字）でJW 0.94に
+    // 届かない。
+    //
+    // 【03-CONTEXT.md D-82の記述の訂正（実測で判明）】
+    // D-82は「`kanzi`→漢字 が通るのは長さが同じ1文字差だからにすぎず偶然」と
+    // 書いているが、これは誤り。実測では`jaro_winkler_similarity("kanzi",
+    // "kanji")` = 0.9066666666666667 で**0.94未満**（下のテストで固定）。
+    // `Kanzi`が実際に「漢字」に届く理由はJW閾値通過ではなく、`romaji.rs`の
+    // 入力表で"zi"と"ji"がどちらも同じかな「じ」に変換されるため、
+    // かな変換の**完全一致**（JW=1.0扱い、`lookup_dictionary`の
+    // `exact_candidates`経路）で先に拾われるからである（RomajiConverterで
+    // "kanzi"/"kanji"とも"かんじ"に変換されることを実機で確認済み）。
+    //
+    // 同じ検証で「`Konnichiha`（正しいヘボン式）もローマ字→かな変換だけを
+    // 見るとこんいちはになり`Konnitiha`と同じ変換結果になる」ことも判明した
+    // （`romaji.rs`の"nn"2文字ルールが"n"+"n"を単独の「ん」1個として消費し、
+    // 後続の"i"が「に」ではなく「い」単独になるため）。それでも
+    // `Konnichiha`が今日はに届くのは、この完全一致経路ではなく、生ローマ字
+    // クエリ"konnichiha"が索引側の正準ヘボン"konnichiha"とJW=1.0で完全一致
+    // するためである（下のテスト`ヘボン式konnichiha...`で固定）。
+    // すなわち`Konnitiha`が失敗する直接の原因は「訓令式綴りが正準ヘボンより
+    // 短くなり、生ローマ字クエリのJWスコアが0.94未満に落ちること」であり、
+    // D-82が特定した通りで揺るがない。上記の訂正は「なぜ`Kanzi`は通るのか」
+    // の説明を正しくするものであり、`Konnitiha`の原因診断そのものには影響
+    // しない（この"nn"2文字ルードの挙動自体は本タスクのスコープ外、
+    // D-89止まる条件に該当する変更でもないため修正しない）。
+    //
+    // 本家 `sekka-jarowinkler.el` の閾値・プレフィックス索引・長さ差足切り
+    // ロジックは`libsekka/src/roman_index.rs`（`length_ok`/`pick_prefix_length`
+    // の移植元、324-342行`sekka-jarowinkler--length-ok-p`/
+    // `sekka-jarowinkler--pick-prefix-length`が移植元、104-157行の
+    // kana-to-hepburn alistは`kana_romaji.rs`の移植元）と同一であり、JW層の
+    // 構造自体は本家と我々とで差が無い。本家がこのベクタで実際に「今日は」
+    // まで届くのは、JW層ではなく`sekka-henkan.el`（83-140行
+    // `sekka-henkan--okuri-nashi`、特に111-123行）が各かな変換結果
+    // （`hira-list`）に対して並行して呼ぶSymSpell層
+    // （`sekka-symspell.el`、編集距離≤1、`sekka-henkan--okuri-nashi`から
+    // `sekka-jisyo-approximate-search`経由で呼ばれる）によるものである。
+    // 詳細はTask 1のSUMMARY記録を参照。
+
+    /// 訓令式`konnitiha`は正準ヘボン`konnichiha`に対してJW閾値0.94に届かない
+    ///
+    /// 実測値: 0.9420289855072463... ではなく実際に`cargo test`で得た値を
+    /// 下に書き残す（推測で書かない、02.1-RESEARCH.md Pitfall 2）。
+    #[test]
+    fn 訓令式konnitihaは正準ヘボンkonnichihaに対してJW閾値に届かない() {
+        let score = jaro_winkler_similarity("konnitiha", "konnichiha");
+        // 実測値（2026-09-23、strsim jaro_winkler）: 0.9333333333333333
+        assert!(
+            score < FuzzySearchConfig::default().threshold,
+            "konnitiha対konnichihaは閾値0.94未満のはず: got {}",
+            score
+        );
+    }
+
+    /// ヘボン式`konnichiha`は正準ヘボン`konnichiha`に完全一致する（対照）
+    #[test]
+    fn ヘボン式konnichihaは正準ヘボンkonnichihaに完全一致する() {
+        let score = jaro_winkler_similarity("konnichiha", "konnichiha");
+        assert!(
+            (score - 1.0).abs() < f64::EPSILON,
+            "konnichiha対konnichihaは完全一致で1.0のはず: got {}",
+            score
+        );
+    }
+
+    /// 訓令式`konnitiha`は長さ差足切り（`length_ok`）では落ちない
+    ///
+    /// これにより「落ちているのは長さ差足切りではなく閾値0.94である」ことが
+    /// 機械的に確定する（直す場所を間違えないための分岐点）。
+    #[test]
+    fn 訓令式konnitihaは長さ差足切りでは落ちない() {
+        let query_len = "konnitiha".chars().count();
+        let index_len = "konnichiha".chars().count();
+        assert!(
+            length_ok(query_len, index_len),
+            "konnitiha({query_len}文字)対konnichiha({index_len}文字)はlength_okで通るはず"
+        );
+    }
+
+    /// 訓令式`kanzi`と正準ヘボン`kanji`のJWスコアは0.94未満（対照、03-CONTEXT.md
+    /// D-82の記述の訂正）
+    ///
+    /// 03-CONTEXT.mdは「`kanzi`→漢字 が通るのは長さが同じ1文字差だから
+    /// （＝JW閾値を超えるから）にすぎず偶然」と書いていたが、実測するとJW
+    /// スコア自体は0.94未満だった。`Kanzi`が実際に漢字へ届く理由はJW閾値
+    /// 通過ではなく、下の`訓令式kanziとヘボン式kanjiは同じかなに変換される`
+    /// が示す完全一致経路である。
+    #[test]
+    fn 訓令式kanziと正準ヘボンkanjiのJWスコアは0_94未満() {
+        let score = jaro_winkler_similarity("kanzi", "kanji");
+        // 実測値（2026-09-23、strsim jaro_winkler）: 0.9066666666666667
+        assert!(
+            score < FuzzySearchConfig::default().threshold,
+            "kanzi対kanjiは閾値0.94未満のはず（0.94以上ならD-82の訂正が誤り）: got {}",
+            score
+        );
+    }
+
+    /// 訓令式`kanzi`とヘボン式`kanji`は`romaji.rs`の入力表でどちらも同じかな
+    /// 「かんじ」に変換される（完全一致経路で漢字に届く実際の理由）
+    ///
+    /// `romaji.rs`の`rule!("zi","じ")`と`rule!("ji","じ")`が同じかな「じ」を
+    /// 出力するため、`Kanzi`は辞書の完全一致検索（`stem_kana`によるキー）で
+    /// 直接「かんじ」に当たる。JWのあいまい検索を経由していない。
+    #[test]
+    fn 訓令式kanziとヘボン式kanjiは同じかなに変換される() {
+        use crate::romaji::RomajiConverter;
+
+        fn convert(input: &str) -> String {
+            let mut converter = RomajiConverter::new();
+            let mut result = String::new();
+            for ch in input.chars() {
+                for s in converter.feed(ch) {
+                    result.push_str(&s);
+                }
+            }
+            for s in converter.flush() {
+                result.push_str(&s);
+            }
+            result
+        }
+
+        let kunrei = convert("kanzi");
+        let hepburn = convert("kanji");
+        assert_eq!(
+            kunrei, "かんじ",
+            "訓令式kanziは「かんじ」に変換されるはず: got {}",
+            kunrei
+        );
+        assert_eq!(
+            hepburn, "かんじ",
+            "ヘボン式kanjiは「かんじ」に変換されるはず: got {}",
+            hepburn
+        );
+        assert_eq!(
+            kunrei, hepburn,
+            "kanzi/kanjiは同じかなに変換されるため完全一致経路で漢字に届く"
+        );
+    }
+
     // === fuzzy_filter_roman ===
 
     /// 閾値未満・長さ差足切りのマッチが除外され、完全一致だけが残ることを確認

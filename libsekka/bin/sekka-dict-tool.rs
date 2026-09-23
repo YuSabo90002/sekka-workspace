@@ -37,9 +37,7 @@ fn print_usage() {
     eprintln!("                         auto:    UTF-8として読めなければEUC-JPとして読む");
     eprintln!("                         utf-8:   UTF-8として厳密に読む（失敗したらエラー）");
     eprintln!("                         euc-jp:  EUC-JPとして読む");
-    eprintln!(
-        "  --force, -f            出力先が既存のディレクトリの場合、再帰削除して上書きする"
-    );
+    eprintln!("  --force, -f            出力先が既存のディレクトリの場合、再帰削除して上書きする");
 }
 
 /// SKK辞書の1行をパースして (読み, 候補リスト) を返す
@@ -157,12 +155,7 @@ fn decode_input(bytes: &[u8], encoding: &str) -> Result<String, String> {
 /// 既存のユーザー辞書ディレクトリを無警告同然（ビルドログに紛れやすい1行警告の
 /// み）で再帰削除してしまう事故を防ぐ）。単一ファイルの上書きは通常のCLI挙動
 /// として引き続き `--force` なしで許可する。
-fn convert(
-    input_path: &str,
-    output_path: &str,
-    encoding: &str,
-    force: bool,
-) -> Result<(), String> {
+fn convert(input_path: &str, output_path: &str, encoding: &str, force: bool) -> Result<(), String> {
     let input = Path::new(input_path);
     if !input.exists() {
         return Err(format!("入力ファイルが見つかりません: {}", input_path));
@@ -252,7 +245,10 @@ fn convert(
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(output, std::fs::Permissions::from_mode(0o444)).map_err(|e| {
-            format!("生成した辞書ファイルを読み取り専用にできませんでした: {}", e)
+            format!(
+                "生成した辞書ファイルを読み取り専用にできませんでした: {}",
+                e
+            )
         })?;
     }
 

@@ -256,7 +256,9 @@ pub fn write_dict(
     // 相対オフセットに key_strings_len を足してstring_region内の相対位置にする。
     for row in roman_table_rows.iter_mut() {
         row.0 = row.0.checked_add(key_strings_len).ok_or_else(|| {
-            DictError::SerializationError("文字列領域オフセットの計算がオーバーフローしました".to_string())
+            DictError::SerializationError(
+                "文字列領域オフセットの計算がオーバーフローしました".to_string(),
+            )
         })?;
     }
 
@@ -270,7 +272,9 @@ pub fn write_dict(
         .checked_mul(KEY_RECORD_LEN as u32)
         .ok_or_else(|| DictError::SerializationError("かなキー表が大きすぎます".to_string()))?;
     let roman_table_offset = key_table_offset.checked_add(key_table_len).ok_or_else(|| {
-        DictError::SerializationError("ローマ字キー表オフセットの計算がオーバーフローしました".to_string())
+        DictError::SerializationError(
+            "ローマ字キー表オフセットの計算がオーバーフローしました".to_string(),
+        )
     })?;
     let roman_table_len = roman_count
         .checked_mul(ROMAN_RECORD_LEN as u32)
@@ -287,7 +291,9 @@ pub fn write_dict(
     let blob_region_offset = string_region_offset
         .checked_add(string_region_len)
         .ok_or_else(|| {
-            DictError::SerializationError("値領域オフセットの計算がオーバーフローしました".to_string())
+            DictError::SerializationError(
+                "値領域オフセットの計算がオーバーフローしました".to_string(),
+            )
         })?;
 
     let mut buf: Vec<u8> = Vec::with_capacity(
@@ -331,11 +337,13 @@ pub fn write_dict(
 
     // --- ローマ字キー表（絶対オフセットに変換して書く） ---
     for (roman_off, roman_len, key_index) in &roman_table_rows {
-        let abs_roman_off = string_region_offset.checked_add(*roman_off).ok_or_else(|| {
-            DictError::SerializationError(
-                "ローマ字の絶対オフセットの計算がオーバーフローしました".to_string(),
-            )
-        })?;
+        let abs_roman_off = string_region_offset
+            .checked_add(*roman_off)
+            .ok_or_else(|| {
+                DictError::SerializationError(
+                    "ローマ字の絶対オフセットの計算がオーバーフローしました".to_string(),
+                )
+            })?;
         buf.extend_from_slice(&abs_roman_off.to_le_bytes());
         buf.extend_from_slice(&roman_len.to_le_bytes());
         buf.extend_from_slice(&key_index.to_le_bytes());
