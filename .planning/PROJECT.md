@@ -57,8 +57,8 @@
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| 辞書KVSバックエンドにsledを採用 | 組み込み・純Rust・BTreeベースで前方一致検索に適する（rocksdb/独自形式/SQLiteを比較検討の上で選定） | — Pending（Phase 3で実機検証） |
-| あいまい検索にstrsim（Jaro-Winkler）を採用 | Rustエコシステムで広く使われる文字列類似度ライブラリ、タイプミス検出に有効 | — Pending（Phase 3, SC-007で検証） |
+| 辞書KVSバックエンドにsledを採用 | 組み込み・純Rust・BTreeベースで前方一致検索に適する（rocksdb/独自形式/SQLiteを比較検討の上で選定） | ⚠️ Phase 02.1で**マスター辞書のみ撤回**。sledは存在しないパスに空DBを黙って作り、読み取り専用ディレクトリでは開けないため、`/usr/share/fcitx5/sekka/` への配布と原理的に両立しなかった（D-61）。ユーザー辞書はsledのまま |
+| あいまい検索にstrsim（Jaro-Winkler）を採用 | Rustエコシステムで広く使われる文字列類似度ライブラリ、タイプミス検出に有効 | ◆ Phase 02.1で比較対象を**かな同士からローマ字同士へ**作り直し（閾値0.8→0.94、長さ差足切り min/max≥0.70）。実機検証はPhase 3 |
 | C ABI公開にcbindgen + cargo-cを採用 | libcskkと同一ツールチェーン、実績あるFFI設計パターン（不透明ポインタ、`sekka_`プレフィックス、`catch_unwind`） | — Pending |
 | C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | — Pending |
 | 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending（例外: 操作モデルの本家準拠化、下記） |
@@ -67,6 +67,11 @@
 | 学習の記録点を確定の唯一の出口`SekkaContext::flush_last_commit`一箇所に置く（D-34 / D-37、Phase 01.4） | 記録点が複数あると分岐ごとに漏れる。遅延コミット（D-08改）で確定の出口がすでに1本化されていたため、そこに相乗りできた | ✓ Phase 01.4 完了。`cargo test --lib` 214/214、隔離fcitx5の実機UATもpass |
 | 記録の失敗はコミットをブロックしない（D-35） | IMEの確定が辞書書き込みの失敗（読み取り専用FS・sledエラー）で止まるのは許容できない。戻り値は`let _ =`で明示的に捨てる | ✓ Phase 01.4 完了。0件・複数・記録失敗の3ケースを回帰テストで固定 |
 | FR-012 は Phase 01.4（記録の配線）と Phase 4（永続化の検証）にまたがる二相要件として扱う | 配線だけでは`sekka_context_save_dictionaries()`が未実装スタブ（D-42）のため、プロセス終了で学習が消える。配線完了をもってFR-012完了とすると実態を偽る | ⚠️ 自動化（`requirements.mark-complete`）が2度この行をCompleteへ書き戻した（2026-09-22）。`REQUIREMENTS.md`の「Note on FR-012」で恒久的に牽制中。Phase 4 完了まで`Pending`が正 |
+| あいまい検索を本家Sekka準拠の**ローマ字同士**のJaro-Winklerへ作り直す（D-57、Phase 02.1） | かな同士の比較では `Nihogno` が「にほgの」という別物になり、意図した「日本語」に戻れなかった（実測）。本家 `sekka-jarowinkler.el` は閾値0.94・2/3/4文字プレフィックス索引・長さ差足切りでローマ字同士を比較している | ✓ Phase 02.1 完了。本家テストベクタ（JW 3件・かな→ヘボン 5件）が `cargo test` で完全一致。実機での候補件数はPhase 3で検証 |
+| マスター辞書を**書き込み権限を要求しない不変フォーマット**（単一ファイル・mmap・二分探索・ローマ字索引同梱）にする（D-61、Phase 02.1） | root所有・読み取り専用の `/usr/share/fcitx5/sekka/` に置けることが配布の前提。sledでは開けない。索引をビルド時に焼き込めばCtrl-Jごとの辞書全走査も消える（D-59） | ✓ Phase 02.1 完了。フル辞書175,789キー→21.7MBの単一ファイル、ローマ字索引133,292件。ユーザー辞書はsledのまま |
+| 辞書生成をCMakeビルドに統合し、SKK-JISYO.Lは固定コミット＋SHA256で取得する（D-62 / D-63、Phase 02.1） | FR-015の実体が無く、62MBの `master-dict.db` は手動の `nkf` ＋ `sekka-dict-tool` で作られたgit管理外の成果物だった | ✓ Phase 02.1 完了。既定OFF（`SEKKA_BUILD_DICT`）でビルドの重さは不変、オフライン逃げ道（`SEKKA_SKKJISYO_SOURCE`）つき |
+| 辞書ロード失敗を「存在しない／開けない／壊れている」の3種別でC ABIへ上げる（D-64、Phase 02.1） | sledが存在しないパスに空DBを黙って作る挙動は、辞書が無いことを利用者にもログにも伝えないまま変換だけが効かない状態を作る | ✓ Phase 02.1 完了。`SekkaDictError` 3値と `openDictionaries` の3分けログ、GTest 3件。ユーザーへの提示（notifications）はPhase 5（D-65） |
+| マスター辞書のパスが実行ユーザーから書き込み可能なら読み込みを拒否する（`02.1-REVIEW` CR-01、Phase 02.1） | mmap中にファイルを切り詰め・書き換えられるとSIGBUSでfcitx5デーモン全体が落ち、`catch_unwind` では捕捉できない。`dictionaryPath` は設定UIから任意のパスに変えられる | ✓ Phase 02.1 のコードレビュー修正で対処（`sekka.cpp` の `access(W_OK)` チェック）。ただしこれだけでは `sekka-dict-tool` が0644で生成する辞書が自分でロード拒否され、pytest E2Eが31/66 failした。生成側を0444にし（`c9bfcda`）、installのPERMISSIONSも読み取り専用に固定して解消 |
 
 ---
-*Last updated: 2026-09-22 after Phase 01.4（学習の記録配線）*
+*Last updated: 2026-09-23 after Phase 02.1（あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す）*

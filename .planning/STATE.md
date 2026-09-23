@@ -20,10 +20,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-22)
+See: .planning/PROJECT.md (updated 2026-09-23)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 02.1 — あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
+**Current focus:** Phase 03 — 辞書・あいまい検索検証
 
 ## Current Position
 
@@ -32,7 +32,7 @@ Plan: Not started
 Status: Ready to plan
 Last activity: 2026-09-23 — Phase 02.1 complete, transitioned to Phase 03
 
-Progress: [███████░░░] 70% (6/10 phases complete; Phase 02.1 以降のplan数は未確定)
+Progress: [███████░░░] 70% (7/10 phases complete; 30/30 plans)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -44,6 +44,13 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 `flush_last_commit` 一箇所から記録され、同一セッション内の再変換で先頭に来る。ただし
 `sekka_context_save_dictionaries()` は未実装スタブ（D-42）のままで、プロセス終了で学習は消える
 —— 永続化の検証は Phase 4 の担当。
+
+Phase 02.1（あいまい検索と辞書フォーマットの本家準拠化）は 6/6 plans 完了・UAT 23/23 pass・
+SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 1件（CR-01: 書き込み可能な
+パスをmmapするとSIGBUSでfcitx5ごと落ちる）と Warning 5件は修正済み（`02.1-REVIEW-FIX.md`、6/6）。
+その修正6コミットが検証後に着地したため `02.1-VERIFICATION.md` は一度 stale になり、
+2026-09-23 に現行コードに対して作り直して passed 8/8 を再確認した（covered_digest 再スタンプ済み）。
+あいまい検索・辞書配置・CMake統合の**実機**検証は Phase 3 の担当。
 
 ## Performance Metrics
 
@@ -186,6 +193,8 @@ Recent decisions affecting current work:
 - [Phase 02.1]: [Phase 02.1] 02.1-06: e2e/conftest.pyは無修正で通った（sekka-dict-tool convert --outputの契約が変わっていないため）
 - [Phase 02.1]: [Phase 02.1] 02.1-06: spec.md/data-model.md/contracts/libsekka-capi.md/REQUIREMENTS.mdをPhase 02.1の実装に合わせて改訂し、ミニ辞書E2E 11件を含むE2E 27件・cargo test 277件・ctest 21件が期待値無変更で全緑であることを確認した（SC8/D-77）
 
+- [Phase 02.1]: 読み取り専用の不変条件は**生成した道具**が担保する。`sekka-dict-tool convert` は辞書を0444で書き、CMakeのinstallもPERMISSIONSを読み取り専用に明示する。CR-01のロード側ガード（書き込み可能パスの拒否）だけだと、自分で生成した辞書が自分でロード拒否される（pytest E2E 31/66 fail で発覚、`c9bfcda` で解消）
+
 ### Pending Todos
 
 None yet.
@@ -197,10 +206,8 @@ None yet.
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [Phase 01.4]: `requirements.mark-complete` による FR-012 の誤った完了書き戻しが**2度**発生した（2026-09-22）。1度目は各プランの `update_requirements`、2度目は `phase.complete 01.4` がフェーズ配下の全PLANの requirements 宣言を集約して発火させた。`01.4-04-PLAN.md` から宣言を外す対策（D-GC-04）はそのプラン自身しか止められない。Phase 4 完了までは `.planning/REQUIREMENTS.md` の FR-012 が `Pending` であることを、フェーズ境界をまたぐたびに確認すること
 - [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
-- [Phase 02.1]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書フォーマットを作り直す Phase 02.1 で塞ぐ（2026-09-23 に Phase 3 から移管。`03-CONTEXT.md` D-56）
 - [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
-- [Phase 02-03] .planning/config.jsonのworkflow.build_commandがcmake --installを含まず、fcitx5-sekka/src/変更後にsekka.soが更新されない不備を発見（deferred-items.md参照、次にfcitx5-sekka/src/を変更するプランで対応要）
-- [Phase 02.1] gsd_run query phase.complete 02.1 実行時、フェーズ配下の全PLAN（02.1-01〜06）のrequirements宣言（FR-005/FR-011/FR-015）を集約してrequirements.mark-completeが誤発火する可能性がある（FR-012で2度発生した事故と同型）。REQUIREMENTS.mdの「Note on FR-005 / FR-011 / FR-015」はPhase 3の実機検証完了までPendingが正である。02.1フェーズの完了処理時にFR-005/FR-011/FR-015が誤ってCompleteへ書き換わっていないか確認し、書き換わっていた場合は手動でPendingへ戻すこと
+- [全フェーズ] `gsd_run query phase.complete <phase>` は二相要件を勝手に `Complete` へ書き戻す。2026-09-23 の Phase 02.1 完了時に FR-005 / FR-009 / FR-011 が書き換わり（3度目）、同日の stale 検証やり直しで `phase.complete 02.1` を再実行した際にも**同じ3件が再度**書き換わった（4度目）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に `.planning/REQUIREMENTS.md` を退避し、実行後に diff を取って FR-005 / FR-009 / FR-011 / FR-012 / FR-015 が `Pending` のままであることを確認し、書き換わっていたら差し戻すこと**（再実行時も毎回発火する）。経緯は REQUIREMENTS.md 末尾の再発記録
 
 ### Roadmap Evolution
 
