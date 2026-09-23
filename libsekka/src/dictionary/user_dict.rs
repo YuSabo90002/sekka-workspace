@@ -1,10 +1,15 @@
 //! ユーザー辞書（読み書き可能）の実装
 //!
 //! sledをバックエンドとしたユーザー辞書。選択頻度の記録・更新に対応する。
+//!
+//! TDD RED note (02.1-02 Task 3): `roman_bucket`はまだスタブ（常に空を返す）。
+//! GREENコミットで`roman_index`フィールドを実際に読む実装へ差し替える。
 
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
-use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode};
+use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanKey};
+use crate::roman_index::MemoryRomanIndex;
 
 /// ユーザー辞書
 ///
@@ -16,16 +21,39 @@ pub struct UserDict {
     path: PathBuf,
     /// sledデータベースインスタンス
     db: sled::Db,
+    /// ローマ字メモリ索引（D-73）。`Dictionary`のメソッドが`&self`なので
+    /// 内部可変性が要る（sledの内部可変性と同じ理由）。
+    roman_index: RwLock<MemoryRomanIndex>,
 }
 
 impl UserDict {
     /// 指定されたパスでユーザー辞書を開く
     ///
-    /// パスが存在しない場合は新規作成される。
+    /// パスが存在しない場合は新規作成される。`db.iter()`の全キーをUTF-8として
+    /// 読み、`MemoryRomanIndex::insert`する。UTF-8でないキー（または読み取り
+    /// エラー）は黙って飛ばす（壊れたユーザー辞書で`open`全体を失敗させない）。
+    ///
+    /// ユーザー辞書は千のオーダーなので起動時の一括構築で足りる。本家が2000
+    /// キーずつタイマー分割しているのはEmacsをブロックしないためで、我々は
+    /// SC-006（起動を遅らせない）に抵触しない見込み（02.1-CONTEXT.md
+    /// Claude's Discretion）。
     pub fn open(path: impl AsRef<Path>) -> Result<Self, DictError> {
         let path = path.as_ref().to_path_buf();
         let db = sled::open(&path)?;
-        Ok(Self { path, db })
+
+        let mut roman_index = MemoryRomanIndex::new();
+        for item in db.iter().flatten() {
+            let (key, _) = item;
+            if let Ok(reading) = std::str::from_utf8(&key) {
+                roman_index.insert(reading);
+            }
+        }
+
+        Ok(Self {
+            path,
+            db,
+            roman_index: RwLock::new(roman_index),
+        })
     }
 
     /// sledデータベースをディスクにフラッシュする
@@ -121,7 +149,28 @@ impl Dictionary for UserDict {
         }
 
         self.store_entries(reading, &entries)?;
+
+        // D-73のフック点: store_entriesが成功した直後にローマ字メモリ索引へ
+        // 増分追加する。この読み書きは`record-selection-lost-update`
+        // （Phase 4でsledの`fetch_and_update`によりこのread-modify-writeを
+        // 原子化する予定）が書き換える対象になるため、修正の際は索引追加の
+        // フックを落とさないこと。D-73の効果は現時点でゼロ（`learn_pair`は
+        // `candidate.rs`の`build_candidates`でしか`Some`にならず、libsekkaに
+        // 単語登録機能が無いため、ユーザー辞書のキーは必ずマスター辞書にも
+        // 存在する。将来の単語登録機能の土台として本家と同じ構造を置いている）。
+        if let Ok(mut idx) = self.roman_index.write() {
+            idx.insert(reading);
+        }
+
         Ok(())
+    }
+
+    /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59/D-73）
+    ///
+    /// TDD RED note: スタブ（常に空を返す）。GREENコミットで
+    /// `roman_index`を実際に読む実装へ差し替える。
+    fn roman_bucket(&self, _roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
+        Ok(Vec::new())
     }
 }
 
@@ -251,5 +300,60 @@ mod tests {
         dict.record_selection("てすと", "テスト")
             .expect("選択の記録に失敗");
         dict.save().expect("フラッシュに失敗");
+    }
+
+    // === D-73: ローマ字メモリ索引 ===
+
+    /// RED target: `roman_bucket`はまだスタブ（常に空）なので、
+    /// `record_selection`で書いたキーがopen直後の索引に見つからず失敗する。
+    #[test]
+    fn 既存キーを持つ辞書をopenすると索引に載っている() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let dict_path = tmp.path().join("test_user_dict");
+
+        {
+            let dict = UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗");
+            dict.record_selection("にほんご", "日本語")
+                .expect("選択の記録に失敗");
+            dict.save().expect("フラッシュに失敗");
+        }
+
+        // 開き直して索引がopen時に再構築されることを確認する
+        let reopened = UserDict::open(&dict_path).expect("ユーザー辞書の再オープンに失敗");
+        let bucket = reopened.roman_bucket("ni").expect("roman_bucketに失敗");
+        assert!(
+            bucket.iter().any(|rk| rk.reading == "にほんご"),
+            "openし直した直後、にほんごがroman_bucketに含まれるはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn record_selectionで新規読みが索引へ増分追加される() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("あたらしいよみ", "新語")
+            .expect("選択の記録に失敗");
+
+        let bucket = dict.roman_bucket("ata").expect("roman_bucketに失敗");
+        assert!(
+            bucket.iter().any(|rk| rk.reading == "あたらしいよみ"),
+            "record_selection直後、あたらしいよみがroman_bucketに含まれるはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn 同じ読みを2回record_selectionしても索引に重複が増えない() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("かんじ", "漢字")
+            .expect("選択の記録に失敗");
+        dict.record_selection("かんじ", "幹事")
+            .expect("選択の記録に失敗");
+
+        let bucket = dict.roman_bucket("ka").expect("roman_bucketに失敗");
+        let count = bucket.iter().filter(|rk| rk.reading == "かんじ").count();
+        assert_eq!(count, 1, "かんじの重複が増えないはず: {:?}", bucket);
     }
 }
