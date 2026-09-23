@@ -185,13 +185,23 @@ fn is_roman_index_eligible(kana_key: &str, roman: &str) -> bool {
     roman_len_ok && !last_char_is_ascii_alpha
 }
 
+/// `usize` の長さ・件数を`u32`へチェック付きで変換する。`write_dict`のオフセット・
+/// 長さ計算はすべてこの関数と`checked_add`/`checked_mul`を通す（02.1-REVIEW WR-01:
+/// リリースビルドでは`as u32`はパニックせず黙ってラップするため、`DictView`の読み取り
+/// 側が徹底している`checked_add`/`checked_mul`との非対称を埋め、4GiB境界を超えた場合に
+/// ラップした不正オフセットのファイルを黙って書き出すのではなくエラーを返す）。
+fn u32_from_len(n: usize, what: &str) -> Result<u32, DictError> {
+    u32::try_from(n)
+        .map_err(|_| DictError::SerializationError(format!("{what}が大きすぎます（4GiB上限超過）")))
+}
+
 /// 不変マスター辞書を書き出す。かなキーは `entries`（`BTreeMap`、UTF-8バイト列
 /// 昇順）の順でキー表に並べる。一時パスへ書いてから `rename` する（原子的置き換え）。
 pub fn write_dict(
     path: &Path,
     entries: &BTreeMap<String, Vec<DictEntry>>,
 ) -> Result<(), DictError> {
-    let entry_count = entries.len() as u32;
+    let entry_count = u32_from_len(entries.len(), "エントリ数")?;
 
     let mut key_strings: Vec<u8> = Vec::new();
     let mut blob_bytes: Vec<u8> = Vec::new();
@@ -205,14 +215,14 @@ pub fn write_dict(
     let mut roman_rows: Vec<RomanRow> = Vec::new();
 
     for (idx, (kana_key, dict_entries)) in entries.iter().enumerate() {
-        let key_off = key_strings.len() as u32;
+        let key_off = u32_from_len(key_strings.len(), "かな文字列領域オフセット")?;
         key_strings.extend_from_slice(kana_key.as_bytes());
-        let key_len = kana_key.len() as u32;
+        let key_len = u32_from_len(kana_key.len(), "かなキー長")?;
 
         let blob = serde_json::to_vec(dict_entries)?;
-        let blob_off = blob_bytes.len() as u32;
+        let blob_off = u32_from_len(blob_bytes.len(), "値領域オフセット")?;
         blob_bytes.extend_from_slice(&blob);
-        let blob_len = blob.len() as u32;
+        let blob_len = u32_from_len(blob.len(), "値のバイト長")?;
 
         key_rows.push((key_off, key_len, blob_off, blob_len));
 
@@ -220,7 +230,7 @@ pub fn write_dict(
         if is_roman_index_eligible(kana_key, &roman) {
             roman_rows.push(RomanRow {
                 roman,
-                key_index: idx as u32,
+                key_index: u32_from_len(idx, "ローマ字が指すキーインデックス")?,
             });
         }
     }
@@ -235,35 +245,50 @@ pub fn write_dict(
     // (roman_off, roman_len, key_index) — roman_strings内の相対オフセット
     let mut roman_table_rows: Vec<(u32, u32, u32)> = Vec::with_capacity(roman_rows.len());
     for row in &roman_rows {
-        let roman_off = roman_strings.len() as u32;
+        let roman_off = u32_from_len(roman_strings.len(), "ローマ字文字列領域オフセット")?;
         roman_strings.extend_from_slice(row.roman.as_bytes());
-        let roman_len = row.roman.len() as u32;
+        let roman_len = u32_from_len(row.roman.len(), "ローマ字キー長")?;
         roman_table_rows.push((roman_off, roman_len, row.key_index));
     }
 
-    let key_strings_len = key_strings.len() as u32;
+    let key_strings_len = u32_from_len(key_strings.len(), "かな文字列領域長")?;
     // string_region = key_strings ++ roman_strings なので、roman_strings側の
     // 相対オフセットに key_strings_len を足してstring_region内の相対位置にする。
     for row in roman_table_rows.iter_mut() {
-        row.0 += key_strings_len;
+        row.0 = row.0.checked_add(key_strings_len).ok_or_else(|| {
+            DictError::SerializationError("文字列領域オフセットの計算がオーバーフローしました".to_string())
+        })?;
     }
 
     let mut string_region = key_strings;
     string_region.extend_from_slice(&roman_strings);
 
-    let roman_count = roman_table_rows.len() as u32;
+    let roman_count = u32_from_len(roman_table_rows.len(), "ローマ字エントリ数")?;
 
-    let key_table_offset = HEADER_LEN as u32;
+    let key_table_offset = u32_from_len(HEADER_LEN, "ヘッダ長")?;
     let key_table_len = entry_count
         .checked_mul(KEY_RECORD_LEN as u32)
         .ok_or_else(|| DictError::SerializationError("かなキー表が大きすぎます".to_string()))?;
-    let roman_table_offset = key_table_offset + key_table_len;
+    let roman_table_offset = key_table_offset.checked_add(key_table_len).ok_or_else(|| {
+        DictError::SerializationError("ローマ字キー表オフセットの計算がオーバーフローしました".to_string())
+    })?;
     let roman_table_len = roman_count
         .checked_mul(ROMAN_RECORD_LEN as u32)
         .ok_or_else(|| DictError::SerializationError("ローマ字キー表が大きすぎます".to_string()))?;
-    let string_region_offset = roman_table_offset + roman_table_len;
-    let string_region_len = string_region.len() as u32;
-    let blob_region_offset = string_region_offset + string_region_len;
+    let string_region_offset =
+        roman_table_offset
+            .checked_add(roman_table_len)
+            .ok_or_else(|| {
+                DictError::SerializationError(
+                    "文字列領域オフセットの計算がオーバーフローしました".to_string(),
+                )
+            })?;
+    let string_region_len = u32_from_len(string_region.len(), "文字列領域長")?;
+    let blob_region_offset = string_region_offset
+        .checked_add(string_region_len)
+        .ok_or_else(|| {
+            DictError::SerializationError("値領域オフセットの計算がオーバーフローしました".to_string())
+        })?;
 
     let mut buf: Vec<u8> = Vec::with_capacity(
         HEADER_LEN
@@ -288,15 +313,30 @@ pub fn write_dict(
 
     // --- かなキー表（絶対オフセットに変換して書く） ---
     for (key_off, key_len, blob_off, blob_len) in &key_rows {
-        buf.extend_from_slice(&(string_region_offset + key_off).to_le_bytes());
+        let abs_key_off = string_region_offset.checked_add(*key_off).ok_or_else(|| {
+            DictError::SerializationError(
+                "かなキーの絶対オフセットの計算がオーバーフローしました".to_string(),
+            )
+        })?;
+        buf.extend_from_slice(&abs_key_off.to_le_bytes());
         buf.extend_from_slice(&key_len.to_le_bytes());
-        buf.extend_from_slice(&(blob_region_offset + blob_off).to_le_bytes());
+        let abs_blob_off = blob_region_offset.checked_add(*blob_off).ok_or_else(|| {
+            DictError::SerializationError(
+                "値の絶対オフセットの計算がオーバーフローしました".to_string(),
+            )
+        })?;
+        buf.extend_from_slice(&abs_blob_off.to_le_bytes());
         buf.extend_from_slice(&blob_len.to_le_bytes());
     }
 
     // --- ローマ字キー表（絶対オフセットに変換して書く） ---
     for (roman_off, roman_len, key_index) in &roman_table_rows {
-        buf.extend_from_slice(&(string_region_offset + roman_off).to_le_bytes());
+        let abs_roman_off = string_region_offset.checked_add(*roman_off).ok_or_else(|| {
+            DictError::SerializationError(
+                "ローマ字の絶対オフセットの計算がオーバーフローしました".to_string(),
+            )
+        })?;
+        buf.extend_from_slice(&abs_roman_off.to_le_bytes());
         buf.extend_from_slice(&roman_len.to_le_bytes());
         buf.extend_from_slice(&key_index.to_le_bytes());
     }
