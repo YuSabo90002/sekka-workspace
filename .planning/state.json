@@ -34,6 +34,11 @@
       "status": "complete"
     },
     {
+      "number": "2.1",
+      "name": "あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)",
+      "status": "pending"
+    },
+    {
       "number": "3",
       "name": "辞書・あいまい検索検証",
       "status": "pending"
@@ -51,8 +56,8 @@
   ],
   "next": {
     "command": "/gsd:progress --next",
-    "label": "Advance to the next step (plan phase 3)",
-    "reason": "Phase 3 of 9 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 02.1 of 10 · 60% · executing"
   },
-  "updated_at": "2026-09-23T06:00:08.974Z"
+  "updated_at": "2026-09-23T07:59:12.198Z"
 }

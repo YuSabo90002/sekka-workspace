@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "02.1"
-current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す
+current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
 status: executing
-stopped_at: Phase 02.1 context gathered
-last_updated: "2026-09-23T07:29:11.599Z"
+stopped_at: Completed 02.1-01-PLAN.md
+last_updated: "2026-09-23T07:59:25.982Z"
 last_activity: 2026-09-23
-last_activity_desc: Phase 3 discuss で Phase 02.1 を挿入
-state_head: e54b873264ca55f0860f1f76e87c28ba71d6df24
+last_activity_desc: Phase 02.1 execution started
+state_head: c950ffe9e4d227950c5e415f4dce1539223d538f
 progress:
   total_phases: 10
   completed_phases: 6
   total_plans: 30
-  completed_plans: 24
+  completed_plans: 25
   percent: 60
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-22)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 02.1 — あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す
+**Current focus:** Phase 02.1 — あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
 
 ## Current Position
 
-Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す) — READY TO EXECUTE
-Plan: Not started
+Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-09-23 — Phase 3 discuss で Phase 02.1 を挿入
+Last activity: 2026-09-23 — Phase 02.1 execution started
 
 Progress: [██████░░░░] 60% (6/10 phases complete; Phase 02.1 以降のplan数は未確定)
 
@@ -98,6 +98,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02 P05 | single-session | 2 tasks | 1 files |
 | Phase 02 P06 | single-session | 2 tasks | 2 files |
 | Phase 02 P07 | single-session | 2 tasks | 2 files |
+| Phase 02.1 P01 | single-session | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -166,6 +167,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 辞書に一致がない語・未変換ローマ字・記号のみバッファ・空バッファの4種のエッジケースをE2Eで固定した（e2e/test_edge_cases.py、5件）。11件すべて実装変更なしで初回緑になった。
 - [Phase 02]: Wave 3が記録した不具合はゼロ件であることを確認し、修正を捏造せずその事実をそのまま記録した。SC1〜SC5とテスト関数の対応表を作成し、3層（cargo test/ctest/pytest e2e）を同一の再ビルド成果物に対して一括グリーンにしてSC6を充足した
 - [Phase 02]: assigned_handoffに従い、.planning/config.jsonのworkflow.build_commandにcmake --installステップを追加し、02-03由来のdeferred item（fcitx5-sekka/src/変更後にsekka.soが更新されない不備）を解消した
+- [Phase 02.1]: [Phase 02.1] 02.1-01: 不変マスター辞書のオンディスクレイアウト（Task 1 checkpoint、one-way）は人間が sorted-tables を選択（上書き指示なし）。固定長レコード4テーブル構成（ヘッダ40B＋かなキー表16B/レコード＋ローマ字キー表12B/レコード＋文字列・値領域）で実装した
+- [Phase 02.1]: [Phase 02.1] 02.1-01: かな→正準ヘボン変換表は本家emacs/sekka-jarowinkler.elを全文転記（自己流の追加・変更・省略なし）。ローマ字索引の適格性はD-74どおり「正準ローマ字長2以上」かつ「かなキー末尾がASCII英字でない」の両方を満たすキーのみとし、SKK-JISYO.Lのokuri-ari慣習キー（かんj/おこなu）を除外した
 
 ### Pending Todos
 
@@ -201,6 +204,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T06:28:18.480Z
-Stopped at: Phase 02.1 context gathered
-Resume file: .planning/phases/02.1-fuzzy-search-dictionary-format/02.1-CONTEXT.md
+Last session: 2026-09-23T07:59:25.938Z
+Stopped at: Completed 02.1-01-PLAN.md
+Resume file: None
