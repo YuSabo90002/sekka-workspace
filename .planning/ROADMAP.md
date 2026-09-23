@@ -265,7 +265,7 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72。**本フェーズの決定はすべてここにある**）、`emacs/sekka-jarowinkler.el`、`emacs/sekka-henkan.el`、`emacs/sekka-tests.el`（kiyoka/sekka）
 
-**Plans**: 4/6 plans executed
+**Plans**: 5/6 plans executed
 
 Plans:
 **Wave 1**
@@ -280,7 +280,7 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [x] 02.1-04-PLAN.md — 辞書エラー3種別の C ABI（D-64）と候補リストの count/free 契約（SC7、folded todo）
-- [ ] 02.1-05-PLAN.md — 辞書生成の CMake ビルド統合（D-62 / D-63 / D-76、既定OFF）
+- [x] 02.1-05-PLAN.md — 辞書生成の CMake ビルド統合（D-62 / D-63 / D-76、既定OFF）
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -353,7 +353,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | Complete    | 2026-09-22 |
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
-| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 4/6 | In Progress|  |
+| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 5/6 | In Progress|  |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

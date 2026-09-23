@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "02.1"
 current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
 status: executing
-stopped_at: Completed 02.1-04-PLAN.md
-last_updated: "2026-09-23T08:48:09.884Z"
+stopped_at: Completed 02.1-05-PLAN.md
+last_updated: "2026-09-23T08:56:52.068Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 02.1 execution started
-state_head: 9ec9f98eb6647e976d06e2948e318813a7b3bafc
+state_head: 9e2e3e838933812ed748ec5656216b50597afce6
 progress:
   total_phases: 10
   completed_phases: 6
   total_plans: 30
-  completed_plans: 28
+  completed_plans: 29
   percent: 60
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 02.1 execution started
 
@@ -102,6 +102,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02.1 P02 | 単一セッション | 3 tasks | 4 files |
 | Phase 02.1 P03 | 単一セッション | 2 tasks | 3 files |
 | Phase 02.1 P04 | single-session | 3 tasks | 7 files |
+| Phase 02.1 P05 | 単一セッション | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -178,6 +179,7 @@ Recent decisions affecting current work:
 - [Phase 02.1]: [Phase 02.1]: 02.1-03: sekka-dict-tool convertの出力先削除ロジックはファイル・ディレクトリ両対応のまま維持した（旧sled形式ディレクトリを新形式の単一ファイルで上書きできる必要があるため）
 - [Phase 02.1]: [Phase 02.1]: 02.1-04: Task 1のverify negative-grepが自己矛盾していた（新設必須の関数名sekka_file_dict_new_with_error自体が'file_dict'を含む）ため、file_dict::のモジュールパス一致へPLAN.mdを修正した
 - [Phase 02.1]: [Phase 02.1]: 02.1-04: sekka_context_get_candidatesのcount/free契約不一致（01.2-REVIEW WR-01 → 01.4-REVIEW WR-01で2度指摘）をNULLスロットも含めた書き込みスロット数を返す形に統一して解消した
+- [Phase 02.1]: 固定コミットのSKK-JISYO.LのSHA256を実装時点で実測し直したところ既存の実測値と完全一致（4,489,815バイト）。値の更新は不要だった
 
 ### Pending Todos
 
@@ -213,6 +215,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T08:48:09.846Z
-Stopped at: Completed 02.1-04-PLAN.md
+Last session: 2026-09-23T08:56:49.232Z
+Stopped at: Completed 02.1-05-PLAN.md
 Resume file: None
