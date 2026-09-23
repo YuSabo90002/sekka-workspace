@@ -16,23 +16,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-extern "C" {
-struct SekkaDictionaryFfi;
-
-enum SekkaDictErrorForTest {
-    TEST_SEKKA_DICT_OK = 0,
-    TEST_SEKKA_DICT_ERROR_INVALID_ARG = 1,
-    TEST_SEKKA_DICT_ERROR_NOT_FOUND = 2,
-    TEST_SEKKA_DICT_ERROR_UNREADABLE = 3,
-    TEST_SEKKA_DICT_ERROR_CORRUPT = 4,
-    TEST_SEKKA_DICT_ERROR_OTHER = 5,
-};
-
-SekkaDictionaryFfi *sekka_file_dict_new_with_error(const char *path,
-                                                    const char *encoding,
-                                                    int *out_error);
-void sekka_free_dictionary(SekkaDictionaryFfi *dict);
-}
+// 02.1-REVIEW WR-04: 手書きの並行コピーではなく実ヘッダを直接includeする。
+// これで`SekkaDictError`/`SEKKA_DICT_ERROR_*`とFFI宣言（`sekka_file_dict_new_with_error`
+// 等）は`capi.rs`/`sekka.h`と常に一致し、値やシグネチャがずれてもリンクエラーでは
+// なくコンパイルエラーになる（02.1-RESEARCH.md Pitfall 1の対象が2箇所から
+// 1箇所に減る）。
+#include "sekka.h"
 
 namespace {
 
@@ -54,12 +43,12 @@ TEST(SekkaDictErrorTest, NotFoundPath) {
     auto path = uniqueTempPath("does-not-exist.dict");
     ASSERT_FALSE(std::filesystem::exists(path));
 
-    int outError = TEST_SEKKA_DICT_OK;
+    int outError = SEKKA_DICT_OK;
     auto *dict =
         sekka_file_dict_new_with_error(path.c_str(), "UTF-8", &outError);
 
     EXPECT_EQ(dict, nullptr);
-    EXPECT_EQ(outError, TEST_SEKKA_DICT_ERROR_NOT_FOUND);
+    EXPECT_EQ(outError, SEKKA_DICT_ERROR_NOT_FOUND);
     EXPECT_FALSE(std::filesystem::exists(path));
 
     if (dict) {
@@ -82,12 +71,12 @@ TEST(SekkaDictErrorTest, UnreadableFile) {
     }
     ASSERT_EQ(::chmod(path.c_str(), 0), 0);
 
-    int outError = TEST_SEKKA_DICT_OK;
+    int outError = SEKKA_DICT_OK;
     auto *dict =
         sekka_file_dict_new_with_error(path.c_str(), "UTF-8", &outError);
 
     EXPECT_EQ(dict, nullptr);
-    EXPECT_EQ(outError, TEST_SEKKA_DICT_ERROR_UNREADABLE);
+    EXPECT_EQ(outError, SEKKA_DICT_ERROR_UNREADABLE);
 
     if (dict) {
         sekka_free_dictionary(dict);
@@ -108,12 +97,12 @@ TEST(SekkaDictErrorTest, CorruptHeader) {
         out.write(garbage.data(), static_cast<std::streamsize>(garbage.size()));
     }
 
-    int outError = TEST_SEKKA_DICT_OK;
+    int outError = SEKKA_DICT_OK;
     auto *dict =
         sekka_file_dict_new_with_error(path.c_str(), "UTF-8", &outError);
 
     EXPECT_EQ(dict, nullptr);
-    EXPECT_EQ(outError, TEST_SEKKA_DICT_ERROR_CORRUPT);
+    EXPECT_EQ(outError, SEKKA_DICT_ERROR_CORRUPT);
 
     if (dict) {
         sekka_free_dictionary(dict);
