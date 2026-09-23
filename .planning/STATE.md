@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: 辞書・あいまい検索検証
 status: executing
-stopped_at: Phase 3 context gathered
-last_updated: "2026-09-23T12:17:35.164Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-09-23T12:35:28.857Z"
 last_activity: 2026-09-23
-last_activity_desc: Phase 02.1 complete, transitioned to Phase 03
-state_head: 7855b1795f6edcc7825150133e9c87bfe942fab0
+last_activity_desc: Phase 03 execution started
+state_head: 397ae66c0e1ce51847e0bef7184c0d71bce42608
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 36
-  completed_plans: 30
+  completed_plans: 31
   percent: 70
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 ## Current Position
 
-Phase: 03 (辞書・あいまい検索検証) — READY TO EXECUTE
-Plan: Not started
+Phase: 03 (辞書・あいまい検索検証) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-09-23 — Phase 02.1 complete, transitioned to Phase 03
+Last activity: 2026-09-23 — Phase 03 execution started
 
 Progress: [███████░░░] 70% (7/10 phases complete; 30/30 plans)
 
@@ -112,6 +112,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 02.1 P04 | single-session | 3 tasks | 7 files |
 | Phase 02.1 P05 | 単一セッション | 2 tasks | 2 files |
 | Phase 02.1 P06 | 単一セッション | 3 tasks | 5 files |
+| Phase 03 P01 | single-session | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -194,6 +195,11 @@ Recent decisions affecting current work:
 - [Phase 02.1]: [Phase 02.1] 02.1-06: spec.md/data-model.md/contracts/libsekka-capi.md/REQUIREMENTS.mdをPhase 02.1の実装に合わせて改訂し、ミニ辞書E2E 11件を含むE2E 27件・cargo test 277件・ctest 21件が期待値無変更で全緑であることを確認した（SC8/D-77）
 
 - [Phase 02.1]: 読み取り専用の不変条件は**生成した道具**が担保する。`sekka-dict-tool convert` は辞書を0444で書き、CMakeのinstallもPERMISSIONSを読み取り専用に明示する。CR-01のロード側ガード（書き込み可能パスの拒否）だけだと、自分で生成した辞書が自分でロード拒否される（pytest E2E 31/66 fail で発覚、`c9bfcda` で解消）
+- [Phase 03]: [Phase 03-01]: fulldict_db/cmake_master_dict/sekka_session_factoryは既存のisolated_fcitx5/sekka_session/mini_dict_dbに一切触れず別名で新設した（D-77継承）
+- [Phase 03]: [Phase 03-01]: 期待SHA256はFetchSkkJisyo.cmakeから読み取り、e2e/conftest.pyには64桁ハッシュ文字列を直書きしていない（D-79）
+- [Phase 03]: [Phase 03-01]: cmake_master_dictはgit worktreeを切らず、tmp_path_factory.mktempの空ビルドディレクトリへ構成し直す方式にした（Claude's Discretion）
+- [Phase 03]: [Phase 03-01]: [Rule 1] cmake --installがCOMPONENT指定のないinstall()ルールを全件対象にするため、sekka-dictだけでなくsekka-moduleも明示的にビルドするよう修正した（未修正だとaddon未ビルドでinstallが失敗し、CMake統合の問題ではない偽陽性が出ていた）
+- [Phase 03]: [Phase 03-01]: FR-005/FR-015はshared-idゲート（requirements.ready-ids、0/2 ready）により本プランではrequirements.mark-completeを実行しなかった。両者を宣言する03-04/03-06の完了を待つ
 
 ### Pending Todos
 
@@ -228,6 +234,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T11:29:50.526Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md
+Last session: 2026-09-23T12:35:28.806Z
+Stopped at: Completed 03-01-PLAN.md
+Resume file: None

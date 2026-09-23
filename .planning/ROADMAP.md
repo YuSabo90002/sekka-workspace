@@ -306,12 +306,12 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72、および D-78〜D-90）
 
-**Plans**: 6 plans
+**Plans**: 1/6 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 03-01-PLAN.md — フル辞書 E2E の土台とロード検証（tracer: SKK-JISYO.L 探索＋SHA256 照合 → `sekka-dict-tool` 生成 → 隔離 fcitx5 → Ctrl-J。SC1 は `-DSEKKA_BUILD_DICT=ON` の CMake 生成物で固める）
+- [x] 03-01-PLAN.md — フル辞書 E2E の土台とロード検証（tracer: SKK-JISYO.L 探索＋SHA256 照合 → `sekka-dict-tool` 生成 → 隔離 fcitx5 → Ctrl-J。SC1 は `-DSEKKA_BUILD_DICT=ON` の CMake 生成物で固める）
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -373,6 +373,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
-| 3. 辞書・あいまい検索検証 | 0/6 | Not started | - |
+| 3. 辞書・あいまい検索検証 | 1/6 | In Progress|  |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
