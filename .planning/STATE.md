@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: 辞書・あいまい検索検証
-status: verifying
-stopped_at: Completed 03-06-PLAN.md
-last_updated: "2026-09-23T13:39:02.282Z"
+current_phase: "03.1"
+current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す
+status: planning
+stopped_at: Phase 03 complete, ready to plan Phase 03.1
+last_updated: "2026-09-23T14:34:32.217Z"
 last_activity: 2026-09-23
-last_activity_desc: Phase 03 execution started
-state_head: cf793d8dbcd997364d27fe2890da13d5637336f0
+last_activity_desc: Phase 03 complete, transitioned to Phase 03.1
+state_head: cd9196ed07e9c934deac2530b9925f32e202ed3f
 progress:
-  total_phases: 10
-  completed_phases: 7
+  total_phases: 11
+  completed_phases: 8
   total_plans: 36
   completed_plans: 36
-  percent: 70
+  percent: 73
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 ## Current Position
 
-Phase: 03 (辞書・あいまい検索検証) — EXECUTING
-Plan: 6 of 6
-Status: Phase complete — ready for verification
-Last activity: 2026-09-23 — Phase 03 execution started
+Phase: 03.1 — 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-09-23 — Phase 03 complete, transitioned to Phase 03.1
 
-Progress: [███████░░░] 70% (7/10 phases complete; 30/30 plans)
+Progress: [███████░░░] 73% (7/10 phases complete; 30/30 plans)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -56,7 +56,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 
 **Velocity:**
 
-- Total plans completed: 30
+- Total plans completed: 36
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -71,6 +71,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | 01.4 | 4 | - | - |
 | 02 | 7 | - | - |
 | 02.1 | 6 | - | - |
+| 03 | 6 | - | - |
 
 **Recent Trend:**
 
@@ -255,5 +256,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-23T13:39:02.231Z
-Stopped at: Completed 03-06-PLAN.md
+Stopped at: Phase 03 complete, ready to plan Phase 03.1
 Resume file: None

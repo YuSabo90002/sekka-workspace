@@ -101,6 +101,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 この回で確定した重要な事実: **FR-009 はこのフェーズのどのPLANの frontmatter にも `requirements: [FR-009]` を持っていなかったにもかかわらず書き換わった。** つまり上の「Note on FR-009」が前提にしていた予防策（宣言を frontmatter から外す）も、D-GC-04（該当PLANから宣言を外す）も、**この書き換えを止められない**。発火源は PLAN frontmatter の集約だけではない。
 
+**再発記録（2026-09-23、4度目 — 検出と差し戻しが実際に機能した回）:** Phase 3 完了時の `gsd_run query phase.complete 03` が、**FR-009 / FR-011** の2件をチェックボックス行・Status セルとも `Complete` へ書き換えた（FR-005 / FR-010 / FR-015 は正しく `Complete`、FR-012 は無変更）。オーケストレータが実行前に REQUIREMENTS.md を退避し、実行後に `diff` を取って検出、両件を `Pending` へ差し戻した。
+
+この回で分かった追加の事実: **FR-011 は直前に人間の判断で `Complete` から `Pending` へ意図的に差し戻したばかりだった**（Phase 03.1 に未解決の `Konnitiha` が残るため。03-VERIFICATION.md の指摘による）。`phase.complete` はその意図的な差し戻しを無視して再び `Complete` にした。つまり「直前に人間が明示的に設定した値」であっても保護されない。FR-009 は相変わらずどの PLAN の frontmatter にも宣言が無いまま書き換わっており、3度目の観測と一致する。
+
 したがって当面の唯一有効な防御は**検出と差し戻し**である。フェーズ境界をまたぐたびに、`phase.complete` の実行**前**に `.planning/REQUIREMENTS.md` を退避し、実行**後**に `diff` を取り、二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）が `Pending` のままであることを確認すること。書き換わっていたら退避から戻す。
 
 **再発記録（2026-09-23、4度目 — stale検証の再生成でも同じ書き換えが起きる）:** `02.1-VERIFICATION.md` が stale（検証後に着地した code-review 修正6コミットが covered_files を書き換えたため）になり、`/gsd-execute-phase 02.1` の末尾ゲートから検証を作り直した。その `update_roadmap` で再度 `gsd_run query phase.complete 02.1` が走り、**FR-005 / FR-009 / FR-011** の3件が再びチェックボックス行・Statusセルとも `Complete` になった（今回も FR-015 は無傷）。`roadmap_updated: false`（ROADMAP は既にチェック済み）で**実質やることが無い再実行だったにもかかわらず** requirements への書き戻しだけは発火している。実行前の退避との `diff` で検出し、退避から差し戻した。
