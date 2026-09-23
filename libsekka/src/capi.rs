@@ -2496,6 +2496,116 @@ mod tests {
         }
     }
 
+    // === D-64/SC7: sekka_context_get_candidates の count/free 契約（folded todo） ===
+
+    #[test]
+    fn nulバイトを含む候補があっても戻り値と解放範囲が一致する() {
+        unsafe {
+            let entries = vec![
+                DictEntry::new("候補1"),
+                DictEntry::new("候補2"),
+                DictEntry::new("候補3\u{0}"),
+                DictEntry::new("候補4"),
+            ];
+            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            // 記号分岐（build_symbol_candidates）は辞書エントリの後ろに全角/半角
+            // 英字候補を2件追加する（D-05）ため、総数は辞書エントリ数固定ではない。
+            // 実際の総数は`get_candidate_count`から取り、辞書エントリの並び
+            // （インデックス2がNULバイト、3が「候補4」）だけを固定して検証する。
+            let expected_total = sekka_context_get_candidate_count(ctx);
+            assert!(
+                expected_total >= 4,
+                "辞書エントリ4件は少なくとも候補に含まれるはず: {}",
+                expected_total
+            );
+
+            let mut buf: [*mut c_char; 16] = [ptr::null_mut(); 16];
+            let count = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 16, 0);
+
+            assert_eq!(
+                count, expected_total,
+                "書き込んだスロット数（NULLを含む）が返るはず"
+            );
+            assert!(
+                buf[2].is_null(),
+                "NULバイトを含む候補のスロットはNULLになるはず"
+            );
+            assert!(
+                !buf[3].is_null(),
+                "NULスロットより後ろのスロットは書き込まれているはず"
+            );
+            assert_eq!(CStr::from_ptr(buf[3]).to_str().unwrap(), "候補4");
+
+            // 戻り値どおりの範囲で解放してもクラッシュしない（NULスロットより
+            // 後ろの確保済みポインタが取り残されないことの確認そのもの）
+            sekka_free_candidate_list(buf.as_mut_ptr(), count);
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn offsetが候補数以上なら戻り値は0になる() {
+        unsafe {
+            let entries = vec![DictEntry::new("候補1"), DictEntry::new("候補2")];
+            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            let total = sekka_context_get_candidate_count(ctx);
+            let mut buf: [*mut c_char; 8] = [ptr::null_mut(); 8];
+            let count = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 8, total);
+            assert_eq!(count, 0);
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn max_countが候補数より大きければ書いたスロット数だけを返す() {
+        unsafe {
+            let entries = vec![DictEntry::new("候補1"), DictEntry::new("候補2")];
+            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let ctx = handles.ctx;
+
+            let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            assert_eq!(consumed, 1);
+
+            let total = sekka_context_get_candidate_count(ctx);
+            let mut buf: [*mut c_char; 32] = [ptr::null_mut(); 32];
+            let count = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 32, 0);
+            assert_eq!(
+                count, total,
+                "配列の残りには触れず書いたスロット数だけを返す"
+            );
+            sekka_free_candidate_list(buf.as_mut_ptr(), count);
+
+            sekka_free_dictionary(handles.master_dict);
+            sekka_context_free(ctx);
+        }
+    }
+
     // === SC5: 現行 / 学習前 / 学習後 の打鍵数を実測する（01.4-03 Task 1） ===
 
     /// `sekka_context_process_key_event`を呼びながら回数を数える。
