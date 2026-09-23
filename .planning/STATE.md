@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "02.1"
 current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
 status: executing
-stopped_at: Completed 02.1-03-PLAN.md
-last_updated: "2026-09-23T08:33:07.207Z"
+stopped_at: Completed 02.1-04-PLAN.md
+last_updated: "2026-09-23T08:48:09.884Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 02.1 execution started
-state_head: 73f19df8a5deda9e4da26bb7af897eebe5a30bf8
+state_head: 9ec9f98eb6647e976d06e2948e318813a7b3bafc
 progress:
   total_phases: 10
   completed_phases: 6
   total_plans: 30
-  completed_plans: 27
+  completed_plans: 28
   percent: 60
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 ## Current Position
 
 Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 02.1 execution started
 
@@ -101,6 +101,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02.1 P01 | single-session | 2 tasks | 7 files |
 | Phase 02.1 P02 | 単一セッション | 3 tasks | 4 files |
 | Phase 02.1 P03 | 単一セッション | 2 tasks | 3 files |
+| Phase 02.1 P04 | single-session | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -175,6 +176,8 @@ Recent decisions affecting current work:
 - [Phase 02.1]: D-77実測（プラン未記載の追加発見）: 行い(okonai)はjaro_winkler(okonau,okonai)=0.9333が閾値0.94未満のため候補から消えた（第1候補は不変、送りありキー非混入の核心は変わらず）
 - [Phase 02.1]: [Phase 02.1]: 02.1-03: write_dictの戻り値型は広げず、書き出し後にファイルを読み直してDictView::new(&bytes).roman_count()でローマ字索引件数を取得する方式にした（files_modified境界がdict_format.rsを含まないため）
 - [Phase 02.1]: [Phase 02.1]: 02.1-03: sekka-dict-tool convertの出力先削除ロジックはファイル・ディレクトリ両対応のまま維持した（旧sled形式ディレクトリを新形式の単一ファイルで上書きできる必要があるため）
+- [Phase 02.1]: [Phase 02.1]: 02.1-04: Task 1のverify negative-grepが自己矛盾していた（新設必須の関数名sekka_file_dict_new_with_error自体が'file_dict'を含む）ため、file_dict::のモジュールパス一致へPLAN.mdを修正した
+- [Phase 02.1]: [Phase 02.1]: 02.1-04: sekka_context_get_candidatesのcount/free契約不一致（01.2-REVIEW WR-01 → 01.4-REVIEW WR-01で2度指摘）をNULLスロットも含めた書き込みスロット数を返す形に統一して解消した
 
 ### Pending Todos
 
@@ -210,6 +213,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T08:33:07.161Z
-Stopped at: Completed 02.1-03-PLAN.md
+Last session: 2026-09-23T08:48:09.846Z
+Stopped at: Completed 02.1-04-PLAN.md
 Resume file: None
