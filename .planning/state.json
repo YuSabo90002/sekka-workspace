@@ -36,7 +36,7 @@
     {
       "number": "2.1",
       "name": "あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "3",
@@ -56,8 +56,8 @@
   ],
   "next": {
     "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 02.1 of 10 · 60% · ready to verify"
+    "label": "Advance to the next step (plan phase 03)",
+    "reason": "Phase 03 of 10 — needs a plan"
   },
-  "updated_at": "2026-09-23T09:07:08.922Z"
+  "updated_at": "2026-09-23T09:24:24.474Z"
 }

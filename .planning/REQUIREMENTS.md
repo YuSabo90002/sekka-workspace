@@ -95,6 +95,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 **再発記録（2026-09-22、2度目）:** `01.4-04-PLAN.md`からrequirements宣言を外す対策（D-GC-04）は、そのプラン自身の`update_requirements`しか止められなかった。フェーズ完了時の`gsd_run query phase.complete 01.4`が**フェーズ配下の全PLANのrequirements宣言を集約して**`requirements.mark-complete`を呼ぶため、宣言を残している01.4-01/02/03経由で同じ書き換えが再び発火し、チェックボックス行とStatusセルの両方がCompleteになった。手動で`Pending`へ戻した。恒久的に塞ぐには、Phase 4完了まで01.4-01/02/03のPLAN frontmatterからも`requirements: [FR-012]`を外すか、FR-012をフェーズ横断要件として扱える仕組みが要る。
 
+**再発記録（2026-09-23、3度目 — frontmatter を外す対策は効かないことが確定）:** Phase 02.1 完了時の `gsd_run query phase.complete 02.1` が、**FR-005 / FR-009 / FR-011** の3件をチェックボックス行・Statusセルとも `Complete` へ書き換えた（FR-015 だけは書き換わらなかった）。オーケストレータが実行前後で差分を取って検出し、`Pending` へ差し戻した。
+
+この回で確定した重要な事実: **FR-009 はこのフェーズのどのPLANの frontmatter にも `requirements: [FR-009]` を持っていなかったにもかかわらず書き換わった。** つまり上の「Note on FR-009」が前提にしていた予防策（宣言を frontmatter から外す）も、D-GC-04（該当PLANから宣言を外す）も、**この書き換えを止められない**。発火源は PLAN frontmatter の集約だけではない。
+
+したがって当面の唯一有効な防御は**検出と差し戻し**である。フェーズ境界をまたぐたびに、`phase.complete` の実行**前**に `.planning/REQUIREMENTS.md` を退避し、実行**後**に `diff` を取り、二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）が `Pending` のままであることを確認すること。書き換わっていたら退避から戻す。
+
 ---
 *Requirements defined: 2026-09-19*
 *Last updated: 2026-09-19 after ingest of specs/001-fcitx5-sekka-impl*
