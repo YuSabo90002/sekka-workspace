@@ -101,6 +101,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 したがって当面の唯一有効な防御は**検出と差し戻し**である。フェーズ境界をまたぐたびに、`phase.complete` の実行**前**に `.planning/REQUIREMENTS.md` を退避し、実行**後**に `diff` を取り、二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）が `Pending` のままであることを確認すること。書き換わっていたら退避から戻す。
 
+**再発記録（2026-09-23、4度目 — stale検証の再生成でも同じ書き換えが起きる）:** `02.1-VERIFICATION.md` が stale（検証後に着地した code-review 修正6コミットが covered_files を書き換えたため）になり、`/gsd-execute-phase 02.1` の末尾ゲートから検証を作り直した。その `update_roadmap` で再度 `gsd_run query phase.complete 02.1` が走り、**FR-005 / FR-009 / FR-011** の3件が再びチェックボックス行・Statusセルとも `Complete` になった（今回も FR-015 は無傷）。`roadmap_updated: false`（ROADMAP は既にチェック済み）で**実質やることが無い再実行だったにもかかわらず** requirements への書き戻しだけは発火している。実行前の退避との `diff` で検出し、退避から差し戻した。
+
+この回で足された知見: 書き換えは「フェーズを初めて完了させる時」だけの現象ではない。**`phase.complete` を呼ぶたびに毎回**発火するので、再検証・再開・やり直しのように同じフェーズで2度目以降に呼ぶ場合も、必ず退避と diff を取ること。
+
 ---
 *Requirements defined: 2026-09-19*
 *Last updated: 2026-09-19 after ingest of specs/001-fcitx5-sekka-impl*
