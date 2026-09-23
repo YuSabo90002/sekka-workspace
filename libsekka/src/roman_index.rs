@@ -1,12 +1,23 @@
-//! ローマ字索引の引き当て規則（純粋関数のみ）
+//! ローマ字索引の引き当て規則（純粋関数）と、ユーザー辞書用のメモリ索引
 //!
 //! ビルド時のローマ字索引構築（`dictionary::dict_format::write_dict`）と、
 //! 実行時のバケット引き当て（`dictionary::immutable_dict::ImmutableFileDict::roman_bucket`）
-//! が共有する、適応プレフィックス長・長さ差足切りの規則だけを持つモジュール。
+//! が共有する、適応プレフィックス長・長さ差足切りの規則を持つ。
 //! バケットそのものの構築・保持は行わない（D-59: 実行時はバケットを引くだけ）。
 //!
 //! 本家 kiyoka/sekka `emacs/sekka-jarowinkler.el` の
 //! `sekka-jarowinkler--pick-prefix-length` / `sekka-jarowinkler--length-ok-p` の移植。
+//!
+//! `MemoryRomanIndex`（D-73）はこの規則を使ってユーザー辞書用のオンメモリ索引を
+//! 構築する唯一の例外（バケットを保持する側）。マスター辞書（不変・ビルド時索引）
+//! とは異なり、ユーザー辞書は実行時に増分追加が必要なため、専用のメモリ構造を持つ。
+//!
+//! TDD RED note (02.1-02 Task 3): `MemoryRomanIndex::insert`/`bucket`はまだ
+//! スタブ。GREENコミットで本実装に差し替える。
+
+use std::collections::BTreeMap;
+
+use crate::dictionary::RomanKey;
 
 /// 正準ローマ字長がこれ未満のキーは索引に入れない（本家準拠）。
 pub const MIN_INDEX_ROMAN_LEN: usize = 2;
@@ -48,6 +59,44 @@ pub fn length_ok(a_len: usize, b_len: usize) -> bool {
     mn > 0 && 100 * mn >= 70 * mx
 }
 
+/// ユーザー辞書用のローマ字メモリ索引（D-73）
+///
+/// キー = 正準ヘボンローマ字、値 = そのローマ字になるかなキー群（D-75: 同音
+/// ローマ字の衝突は全部拾う。本家の roman→かな 1対1ハッシュの欠落は移植しない）。
+#[derive(Debug, Default)]
+pub struct MemoryRomanIndex {
+    buckets: BTreeMap<String, Vec<String>>,
+}
+
+impl MemoryRomanIndex {
+    /// 空の索引を作る
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// かなキー`reading`を索引へ追加する。
+    ///
+    /// TDD RED note: スタブ（常に何もしない）。GREENコミットで本実装へ差し替える。
+    pub fn insert(&mut self, _reading: &str) {}
+
+    /// ローマ字プレフィックス`roman_prefix`に一致する`RomanKey`を返す。
+    ///
+    /// TDD RED note: スタブ（常に空を返す）。GREENコミットで本実装へ差し替える。
+    pub fn bucket(&self, _roman_prefix: &str) -> Vec<RomanKey> {
+        Vec::new()
+    }
+
+    /// 索引に入っている（ローマ字, かなキー）の組の総数
+    pub fn len(&self) -> usize {
+        self.buckets.values().map(Vec::len).sum()
+    }
+
+    /// 索引が空かどうか
+    pub fn is_empty(&self) -> bool {
+        self.buckets.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +131,59 @@ mod tests {
     #[test]
     fn length_okが070未満で落ちる() {
         assert!(!length_ok(6, 10));
+    }
+
+    // === MemoryRomanIndex（D-73、RED対象） ===
+
+    /// RED target: スタブは常に空を返すため、挿入したキーが見つからず失敗する。
+    #[test]
+    fn 挿入した読みがbucketで引ける() {
+        let mut index = MemoryRomanIndex::new();
+        index.insert("にほんご");
+
+        let results = index.bucket("nih");
+        assert!(
+            results.contains(&RomanKey {
+                reading: "にほんご".to_string(),
+                roman: "nihongo".to_string(),
+            }),
+            "挿入したにほんごがbucketに現れるはず: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn 同じローマ字になる2つの読みが両方返る() {
+        // D-75: かんい/かに はどちらも正準ローマ字 kani（kana_romaji.rs参照）
+        let mut index = MemoryRomanIndex::new();
+        index.insert("かんい");
+        index.insert("かに");
+
+        let results = index.bucket("ka");
+        let readings: Vec<&str> = results.iter().map(|rk| rk.reading.as_str()).collect();
+        assert!(readings.contains(&"かんい"), "{:?}", readings);
+        assert!(readings.contains(&"かに"), "{:?}", readings);
+    }
+
+    #[test]
+    fn 同じ読みを2回挿入しても重複しない() {
+        let mut index = MemoryRomanIndex::new();
+        index.insert("にほんご");
+        index.insert("にほんご");
+
+        assert_eq!(index.len(), 1, "2回挿入しても索引の総件数は1のはず");
+    }
+
+    #[test]
+    fn 短い読みと送りあり慣習キーは索引に入らない() {
+        let mut index = MemoryRomanIndex::new();
+        index.insert("あ"); // 正準ローマ字"a"は1文字（MIN_INDEX_ROMAN_LEN未満）
+        index.insert("かんj"); // 末尾がASCII英字（送りあり慣習キー）
+
+        assert!(
+            index.is_empty(),
+            "短い読みと送りあり慣習キーはどちらも索引に入らないはず: len={}",
+            index.len()
+        );
     }
 }
