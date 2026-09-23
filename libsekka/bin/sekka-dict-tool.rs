@@ -1,6 +1,7 @@
 //! 辞書変換CLIツール
 //!
-//! SKK-JISYO.LからSekka KVS形式（sled）への変換を行う。
+//! SKK-JISYO.Lから不変マスター辞書フォーマット（単一ファイル、mmap読み取り、
+//! ローマ字索引同梱）への変換を行う。
 //!
 //! # 使い方
 //! ```sh
@@ -15,8 +16,9 @@
 //! EUC-JPデコードで置換文字が出た場合（`had_errors`）はエラーとして
 //! 非ゼロ終了する。
 
+use sekka::dictionary::dict_format;
 use sekka::dictionary::DictEntry;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process;
 
@@ -27,10 +29,10 @@ fn print_usage() {
     );
     eprintln!();
     eprintln!("サブコマンド:");
-    eprintln!("  convert    SKK-JISYO形式からsled辞書データベースへ変換する");
+    eprintln!("  convert    SKK-JISYO形式から不変マスター辞書フォーマットへ変換する");
     eprintln!();
     eprintln!("オプション:");
-    eprintln!("  --output, -o <パス>    出力先のsledデータベースパス");
+    eprintln!("  --output, -o <パス>    出力先の辞書ファイルパス");
     eprintln!("  --encoding <指定>      入力ファイルのエンコーディング（既定: auto）");
     eprintln!("                         auto:    UTF-8として読めなければEUC-JPとして読む");
     eprintln!("                         utf-8:   UTF-8として厳密に読む（失敗したらエラー）");
@@ -145,14 +147,15 @@ fn decode_input(bytes: &[u8], encoding: &str) -> Result<String, String> {
     }
 }
 
-/// SKK辞書ファイルを読み込み、sledデータベースに変換する
+/// SKK辞書ファイルを読み込み、不変マスター辞書フォーマットへ変換する
 fn convert(input_path: &str, output_path: &str, encoding: &str) -> Result<(), String> {
     let input = Path::new(input_path);
     if !input.exists() {
         return Err(format!("入力ファイルが見つかりません: {}", input_path));
     }
 
-    // 出力先が既に存在する場合は警告して削除する
+    // 出力先が既に存在する場合は警告して削除する。ファイル（不変フォーマット）・
+    // ディレクトリ（旧sled形式）のどちらでも上書きできるように両対応を残す。
     let output = Path::new(output_path);
     if output.exists() {
         eprintln!(
@@ -173,9 +176,10 @@ fn convert(input_path: &str, output_path: &str, encoding: &str) -> Result<(), St
         .map_err(|e| format!("入力ファイルを開けません: {}: {}", input_path, e))?;
     let text = decode_input(&bytes, encoding)?;
 
-    // まず全行をパースしてメモリ上に蓄積する
-    // 同じ読みが複数行に分かれている場合に対応するため
-    let mut dict_map: HashMap<String, Vec<DictEntry>> = HashMap::new();
+    // まず全行をパースしてメモリ上に蓄積する。BTreeMapはwrite_dictが要求する
+    // キー順ソート済み中間表現をそのまま兼ねる（同じ読みが複数行に分かれている
+    // 場合への対応も兼ねる）
+    let mut dict_map: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
     let mut line_count: u64 = 0;
     // デコードはすでに完了しているため、行読み込み自体のI/Oエラーは起きない。
     // error_countは「パースに失敗した行」だけを数える。
@@ -203,38 +207,32 @@ fn convert(input_path: &str, output_path: &str, encoding: &str) -> Result<(), St
         }
     }
 
-    // sledデータベースを作成する
-    let db = sled::open(output_path)
-        .map_err(|e| format!("sledデータベースの作成に失敗しました: {}", e))?;
+    let entry_count = dict_map.len() as u64;
+    let candidate_count: u64 = dict_map.values().map(|entries| entries.len() as u64).sum();
 
-    let mut entry_count: u64 = 0;
-    let mut candidate_count: u64 = 0;
+    // 不変マスター辞書フォーマットで書き出す。ヘッダ・オフセット表・ローマ字索引
+    // の構築はすべてwrite_dictの責務であり、ここでフォーマットを再実装しない。
+    dict_format::write_dict(output, &dict_map)
+        .map_err(|e| format!("辞書ファイルの書き出しに失敗しました: {}", e))?;
 
-    // 各読みに対してエントリをJSON形式でsledに書き込む
-    for (reading, entries) in &dict_map {
-        let json = serde_json::to_vec(entries)
-            .map_err(|e| format!("JSONシリアライズに失敗しました (読み: {}): {}", reading, e))?;
-
-        db.insert(reading.as_bytes(), json)
-            .map_err(|e| format!("sledへの書き込みに失敗しました (読み: {}): {}", reading, e))?;
-
-        entry_count += 1;
-        candidate_count += entries.len() as u64;
-    }
-
-    // データベースをフラッシュして確実に永続化する
-    db.flush()
-        .map_err(|e| format!("sledデータベースのフラッシュに失敗しました: {}", e))?;
+    // write_dictは索引件数を返さないため、書き出したファイルを開き直して
+    // ヘッダのroman_countとファイルサイズを読む（02.1-03-PLAN.md action item 2）。
+    let written_bytes = std::fs::read(output)
+        .map_err(|e| format!("生成した辞書ファイルの読み込みに失敗しました: {}", e))?;
+    let file_size = written_bytes.len() as u64;
+    let roman_count = dict_format::DictView::new(&written_bytes).roman_count() as u64;
 
     // 統計情報を表示する
     println!("=== 変換完了 ===");
-    println!("入力ファイル:   {}", input_path);
-    println!("出力先:         {}", output_path);
-    println!("総行数:         {}", line_count);
-    println!("スキップ行数:   {}", skip_count);
-    println!("エラー行数:     {}", error_count);
-    println!("見出し語数:     {}", entry_count);
-    println!("候補総数:       {}", candidate_count);
+    println!("入力ファイル:         {}", input_path);
+    println!("出力先:               {}", output_path);
+    println!("総行数:               {}", line_count);
+    println!("スキップ行数:         {}", skip_count);
+    println!("エラー行数:           {}", error_count);
+    println!("見出し語数:           {}", entry_count);
+    println!("候補総数:             {}", candidate_count);
+    println!("辞書ファイルサイズ:   {} バイト", file_size);
+    println!("ローマ字索引件数:     {}", roman_count);
 
     Ok(())
 }
@@ -466,5 +464,80 @@ mod tests {
             result.is_err(),
             "不正なバイト列がデコードに成功してしまった"
         );
+    }
+
+    /// convertがSKKソースから不変フォーマットの単一ファイルを生成し、
+    /// ImmutableFileDictで開き直すと元の読み・候補・並びが戻ること（主verify）。
+    /// D-74の前提（送りあり慣習キーは索引に入らない）とD-75（同音ローマ字の
+    /// 衝突は全部拾う）も合わせて確認する。
+    #[test]
+    fn convertが不変フォーマットの単一ファイルを生成し往復できる() {
+        use sekka::dictionary::immutable_dict::ImmutableFileDict;
+        use sekka::dictionary::Dictionary;
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let input_path = tmp.path().join("input.skk");
+        std::fs::write(
+            &input_path,
+            "にほんご /日本語/\nかんじ /漢字/幹事/\nかんい /簡易/\nかに /蟹/\nかんj /感/\nおこなu /行/\n",
+        )
+        .expect("入力ファイルの書き込みに失敗");
+        let output_path = tmp.path().join("output.dict");
+
+        convert(
+            input_path.to_str().unwrap(),
+            output_path.to_str().unwrap(),
+            "auto",
+        )
+        .expect("convertに失敗");
+
+        assert!(
+            output_path.is_file(),
+            "生成物はディレクトリではなく単一ファイルのはず"
+        );
+
+        let dict = ImmutableFileDict::open(&output_path).expect("辞書のオープンに失敗");
+
+        let nihongo = dict.lookup("にほんご").expect("lookupに失敗");
+        assert!(nihongo.iter().any(|e| e.word == "日本語"));
+
+        // SKKソースの並びが保たれる(漢字→幹事の順)
+        let kanji = dict.lookup("かんじ").expect("lookupに失敗");
+        assert_eq!(kanji.len(), 2);
+        assert_eq!(kanji[0].word, "漢字");
+        assert_eq!(kanji[1].word, "幹事");
+
+        // D-75: かんい/かに はどちらも正準ローマ字kaniで両方拾える
+        let bucket_ka = dict.roman_bucket("ka").expect("roman_bucketに失敗");
+        let ka_readings: Vec<&str> = bucket_ka.iter().map(|rk| rk.reading.as_str()).collect();
+        assert!(ka_readings.contains(&"かんい"), "{:?}", ka_readings);
+        assert!(ka_readings.contains(&"かに"), "{:?}", ka_readings);
+        // D-74の前提: 送りあり慣習キー(かんj)は索引に入らない
+        assert!(!ka_readings.contains(&"かんj"), "{:?}", ka_readings);
+
+        let bucket_ok = dict.roman_bucket("ok").expect("roman_bucketに失敗");
+        let ok_readings: Vec<&str> = bucket_ok.iter().map(|rk| rk.reading.as_str()).collect();
+        assert!(!ok_readings.contains(&"おこなu"), "{:?}", ok_readings);
+    }
+
+    /// EUC-JPフィクスチャからconvertした生成物で、にほんごが引けることを確認する
+    /// （EUC-JP→UTF-8→パース→不変フォーマット書き出し→mmap読み出しの通し）。
+    #[test]
+    fn eucjpフィクスチャからconvertした辞書でにほんごが引ける() {
+        use sekka::dictionary::immutable_dict::ImmutableFileDict;
+        use sekka::dictionary::Dictionary;
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let output_path = tmp.path().join("eucjp-output.dict");
+        let input_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../e2e/fixtures/mini-dict-eucjp.skk"
+        );
+
+        convert(input_path, output_path.to_str().unwrap(), "auto").expect("convertに失敗");
+
+        let dict = ImmutableFileDict::open(&output_path).expect("辞書のオープンに失敗");
+        let nihongo = dict.lookup("にほんご").expect("lookupに失敗");
+        assert!(nihongo.iter().any(|e| e.word == "日本語"));
     }
 }
