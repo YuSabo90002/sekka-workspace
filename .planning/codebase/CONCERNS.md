@@ -142,6 +142,7 @@ last_mapped_at: 2026-09-19
 - Files: `libsekka/src/context.rs:270-342`
 - Impact: Pathological input could generate thousands of candidates, causing memory spike and slow rendering
 - Scaling path: Implement candidate pagination or max-candidates limit with configurable threshold
+- **Phase 3実測（2026-09-23、`03-CONTEXT.md` §Ⅰ / `03-06-SUMMARY.md`）:** フル辞書（175,789キー、正準ヘボンJW閾値0.94・長さ差足切りmin/max≥0.70）での実測では、16ベクタ中最多でも`Kanji`の54件に留まった（他は5〜34件）。JW閾値と長さ差足切りがすでに強く絞り込んでいるため、通常の日本語ローマ字入力で「数千件」のシナリオは本フェーズでは再現していない。ただしこれは実測範囲内の観測であり、上限を置かない設計判断（D-60）自体は変えていない——病的な入力（極端に長いローマ字列等）までは検証していない
 
 **sled Database Lock Contention:**
 
