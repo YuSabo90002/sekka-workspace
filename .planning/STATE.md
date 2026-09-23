@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: 辞書・あいまい検索検証
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-09-23T12:43:11.739Z"
+stopped_at: Completed 03-03-PLAN.md
+last_updated: "2026-09-23T12:51:33.985Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 03 execution started
-state_head: 7414c7da216422b0ed42063cd56aecc4d1e48068
+state_head: f3f3841eb2357092d0977854fc7366135e525da2
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 36
-  completed_plans: 32
+  completed_plans: 33
   percent: 70
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 03 (辞書・あいまい検索検証) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 03 execution started
 
@@ -114,6 +114,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 02.1 P06 | 単一セッション | 3 tasks | 5 files |
 | Phase 03 P01 | single-session | 2 tasks | 3 files |
 | Phase 03-dictionary-fuzzy-search P02 | single-session | 2 tasks | 1 files |
+| Phase 03 P03 | single-session | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -203,6 +204,12 @@ Recent decisions affecting current work:
 - [Phase 03]: [Phase 03-01]: FR-005/FR-015はshared-idゲート（requirements.ready-ids、0/2 ready）により本プランではrequirements.mark-completeを実行しなかった。両者を宣言する03-04/03-06の完了を待つ
 - [Phase 03-02]: 実機観測は03-CONTEXT.md §Ⅰの実測値と全6本で一致したため、Rust層とfcitx5層の差分記録は不要だった
 - [Phase 03-02]: 6本すべてにfulldict/slowマーカーを付け、sekka_session_factory(dict_path=fulldict_db)のみを使い、既存のミニ辞書E2Eのfixture解決・期待値に触れなかった（D-77継承）
+- [Phase 03]: 壊れた辞書ファイルのケースはchmod 0444してから渡した（CR-01のaccess(W_OK)ガードを先に踏まないため）
+- [Phase 03]: 静的監査の禁止クレート判定は行頭トークンの集合一致にし、部分文字列一致（serde_json⊃serde）による偽陽性を避けた
+- [Phase 03]: strace動的確認はlaunch_prefix経由の配下起動のみを使い、-pアタッチは使わなかった（D-88の1項）
+- [Phase 03]: FR-010はshared-idゲート（03-06と共有宣言、0/1 ready）により本プランではrequirements.mark-completeを実行しなかった
+- [Phase 03]: [Rule 1] straceのPIDプレフィックス形式が実機観測（strace 7.2）で[pid NNNN]ではなく裸のNNNN形式だったため両形式を許容する正規表現に修正した
+- [Phase 03]: [Rule 1] launch_prefix起動時のsession.procはstrace自身のプロセスであり、terminate()直後waitがタイムアウトすることがあったためterminate→wait→kill→waitの順に修正した
 
 ### Pending Todos
 
@@ -237,6 +244,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T12:43:11.690Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-09-23T12:51:33.934Z
+Stopped at: Completed 03-03-PLAN.md
 Resume file: None
