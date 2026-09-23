@@ -137,9 +137,11 @@ Phase 2.1 へ送った実装側の決定（D-55〜D-66）は完了済みなの�
 - **D-71（FR-010 の検証方法）:** 依存クレートの静的監査＋E2E 実行中の動的確認（`strace`）の
   二段。**→ D-88 が具体化し、本決定を置き換える。**
 
-- **D-72（FR-016 の扱い）:** Phase 3 では実装しない。`REQUIREMENTS.md` のトレーサビリティ表の
+- **D-72 [informational]（FR-016 の扱い）:** Phase 3 では実装しない。`REQUIREMENTS.md` のトレーサビリティ表の
   FR-016 を v2 へ移し、Phase 3 の Requirements 行からも外す。**実施済み**（REQUIREMENTS.md
   24行・72行、DICT-V2-01 / DICT-V2-02 が引き継ぐ）。Phase 3 に残作業は無い。
+  `[informational]` は plan-phase の決定カバレッジゲート向けの注記であり、この決定は discuss 時点で
+  既に完了しているため、どのプランからも参照されないのが正である（追跡対象外）。
 
 ---
 
