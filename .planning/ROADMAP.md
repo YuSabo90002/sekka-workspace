@@ -304,9 +304,28 @@ Plans:
 
 **検証経路**: Phase 2のE2Eハーネス（`e2e/`、隔離dbus-daemon＋ヘッドレスfcitx5）を拡張する。Phase 2が固定したミニ辞書テスト11件はそのまま回帰として残し、Phase 3が追加するテストだけフル辞書を使う（pytestマーカーで分離。03-CONTEXT.md D-67。D-52の「期待値がミニ辞書に紐づく」costly評価を尊重し、既存11件の期待値は書き換えない）。候補列の期待値はD-49の粒度（第1候補とグループ順の性質のみ）を維持する（D-70）。
 
-**Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72）
+**Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72、および D-78〜D-90）
 
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 03-01-PLAN.md — フル辞書 E2E の土台とロード検証（tracer: SKK-JISYO.L 探索＋SHA256 照合 → `sekka-dict-tool` 生成 → 隔離 fcitx5 → Ctrl-J。SC1 は `-DSEKKA_BUILD_DICT=ON` の CMake 生成物で固める）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 03-02-PLAN.md — SC2: D-83 の6類型のタイプミスベクタを D-84 の2段粒度で固める（`Konnitiha` は `xfail(strict=True)` で赤スタート）
+- [ ] 03-03-PLAN.md — SC3 / SC4: 辞書が無い・壊れている2ケースで入力がブロックされないこと（D-90）と、`cargo tree` 静的監査＋`strace` 動的確認による FR-010（D-88）
+- [ ] 03-04-PLAN.md — SC5: フル辞書でのウォーム定常遅延（`Nihongo` / `Kanji`、D-86）とコールド初回遅延（D-85）、RSS の記録（D-87）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03-05-PLAN.md — SC6: D-82（訓令式 `Konnitiha` の不到達）を本家調査 → 人間の方針決定（checkpoint）→ 実装 → 6類型の緑化で決着させる
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03-06-PLAN.md — SC6 の締め: 発見した不具合の棚卸しと処置（D-89 の境界）、pytest E2E を自動ゲートへ（D-80）、3層一括グリーン
 
 ### Phase 4: ユーザー辞書・学習機能検証
 
@@ -354,6 +373,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
-| 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
+| 3. 辞書・あいまい検索検証 | 0/6 | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
