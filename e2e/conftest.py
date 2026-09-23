@@ -15,15 +15,18 @@ fcitx5 が起動した実績があるため。
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import pytest
 from jeepney import MatchRule
@@ -237,6 +240,54 @@ def _wait_for_fcitx5_name(bus_address: str, timeout: float = 10.0) -> None:
         conn.close()
 
 
+def _expected_skkjisyo_sha256() -> str:
+    """`fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の `SEKKA_SKKJISYO_SHA256` から
+    期待ハッシュを読む（D-79: 期待値をテスト側へ直書きしない。CMake側で固定
+    コミットを更新したときにE2Eが黙って古い版を使う状態を構造的に防ぐ）。
+    """
+    cmake_path = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
+    text = cmake_path.read_text(encoding="utf-8")
+    match = re.search(r'set\(SEKKA_SKKJISYO_SHA256\s+"([0-9a-fA-F]{64})"', text)
+    if not match:
+        pytest.fail(
+            f"{cmake_path} から SEKKA_SKKJISYO_SHA256 を取り出せませんでした"
+        )
+    return match.group(1).lower()
+
+
+def _skkjisyo_candidates() -> List[Path]:
+    """SKK-JISYO.L の探索候補を順に返す（D-79）。
+
+    探索順: (a) 環境変数 SEKKA_SKKJISYO_SOURCE、(b) nix store 内の全候補
+    （複数版が同居しうるため glob の全件）、(c) CMake が取得済みのローカルコピー。
+    `/nix/store` が存在しない環境でも例外にせず空リストとして扱う。
+    """
+    candidates: List[Path] = []
+    env_source = os.environ.get("SEKKA_SKKJISYO_SOURCE")
+    if env_source:
+        candidates.append(Path(env_source))
+    nix_store = Path("/nix/store")
+    if nix_store.is_dir():
+        candidates.extend(sorted(nix_store.glob("*-skk-jisyo-l-*/share/skk/SKK-JISYO.L")))
+    candidates.append(REPO_ROOT / "fcitx5-sekka" / "build" / "SKK-JISYO.L")
+    return candidates
+
+
+def _find_skkjisyo() -> Optional[Path]:
+    """候補を順に見て、存在しSHA256が一致する最初のものを返す（D-79）。
+
+    一致しない候補は使わずに次へ進む。全滅なら None を返す。
+    """
+    expected = _expected_skkjisyo_sha256()
+    for candidate in _skkjisyo_candidates():
+        if not candidate.is_file():
+            continue
+        digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if digest == expected:
+            return candidate
+    return None
+
+
 # --- フィクスチャ ---------------------------------------------------------
 
 
@@ -264,6 +315,52 @@ def mini_dict_db(tmp_path_factory) -> Path:
         ],
         check=True,
     )
+    return db_path
+
+
+@pytest.fixture(scope="session")
+def fulldict_db(tmp_path_factory) -> Path:
+    """フル辞書（SKK-JISYO.L由来、175,789キー）を生成する（D-78/D-79/D-81）。
+
+    ローカル候補をSHA256照合つきで探し（`_find_skkjisyo`）、見つからなければ
+    ネットワークへは出ずに `pytest.skip` する。見つかった場合は
+    `sekka-dict-tool convert` で単一ファイルの辞書を生成し、生成直後に
+    書き込みビットが1つも立っていないこと（CR-01）をその場で固める。
+    """
+    source = _find_skkjisyo()
+    if source is None:
+        candidates = _skkjisyo_candidates()
+        candidate_list = "\n".join(f"  - {c}" for c in candidates)
+        pytest.skip(
+            "フル辞書テストをskipした: SKK-JISYO.L がどの候補にも見つからないか、"
+            "SHA256が一致しませんでした。探した候補:\n"
+            f"{candidate_list}\n"
+            "SEKKA_SKKJISYO_SOURCE 環境変数でローカルパスを直接指定できます。"
+        )
+
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+    out_dir = tmp_path_factory.mktemp("full-dict")
+    db_path = out_dir / "master-dict.db"
+
+    start = time.monotonic()
+    subprocess.run(
+        [str(tool), "convert", str(source), "--output", str(db_path)],
+        check=True,
+    )
+    elapsed = time.monotonic() - start
+
+    mode = db_path.stat().st_mode
+    assert mode & 0o222 == 0, (
+        f"生成された辞書に書き込みビットが立っています（CR-01違反）: {oct(mode)}"
+    )
+    size = db_path.stat().st_size
+    print(f"[fulldict_db] 生成: {elapsed:.2f}秒 / {size}バイト（source={source}）")
+
     return db_path
 
 
@@ -467,11 +564,19 @@ def isolated_fcitx5(isolated_env, isolated_home, mini_dict_db, sekka_addon_fresh
 
 @dataclasses.dataclass
 class SekkaSession:
-    """1テスト分の DBus 接続ハンドル（Pattern 3）。"""
+    """1テスト分の DBus 接続ハンドル（Pattern 3）。
+
+    `proc` / `dict_path` / `log_path` は `sekka_session_factory`（03-01）が
+    strace起動やRSS計測のために使う。既定値つきなので、キーワード引数だけで
+    構築している既存の `sekka_session` fixture は無変更で通る。
+    """
 
     conn: object
     addr: object
     queue: object
+    proc: Optional[subprocess.Popen] = None
+    dict_path: Optional[Path] = None
+    log_path: Optional[Path] = None
 
 
 @pytest.fixture()
@@ -497,3 +602,110 @@ def sekka_session(isolated_env, isolated_fcitx5):
             yield SekkaSession(conn=conn, addr=addr, queue=queue)
     finally:
         conn.close()
+
+
+@pytest.fixture()
+def sekka_session_factory(isolated_env, isolated_home):
+    """辞書パスを差し替えられる `SekkaSession` 生成ファクトリ（03-01: フル辞書
+    E2E 用に新設。`isolated_fcitx5` は `mini_dict_db` に固定依存しているため、
+    その本体には触れない。D-77）。
+
+    呼び出し可能オブジェクトを yield する。キーワード引数 `dict_path`（必須）、
+    `user_dict_path`（省略時は隔離HOME配下の既定パス）、`launch_prefix`
+    （既定 ()。fcitx5起動argvの前に差し込むコマンド列。03-03のstrace起動が使う）、
+    `startup_timeout`（既定10.0秒）を取り、`SekkaSession` を返す。
+
+    内部の手順は既存の `isolated_fcitx5` ＋ `sekka_session` の本体をそのまま
+    踏襲する。1テストにつき1回しか呼べない（隔離HOMEとプロファイルを共有する
+    ため）。2回目の呼び出しは AssertionError にする。
+    """
+    stack = contextlib.ExitStack()
+    called = False
+
+    def _factory(
+        *,
+        dict_path: Path,
+        user_dict_path: Optional[Path] = None,
+        launch_prefix: tuple = (),
+        startup_timeout: float = 10.0,
+    ) -> SekkaSession:
+        nonlocal called
+        assert not called, "sekka_session_factory は1テストにつき1回しか呼べません"
+        called = True
+
+        # T-03-01-03: fcitx5 を起動する前に必ず隔離不変条件を検査する。
+        assert_isolation_invariants(isolated_env)
+
+        xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
+        _write_profile(xdg_config_home)
+        resolved_user_dict_path = user_dict_path or (
+            isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
+        )
+        _write_sekka_conf(
+            xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
+        )
+
+        fcitx5_bin = shutil.which("fcitx5")
+        if fcitx5_bin is None:
+            pytest.fail("fcitx5 が PATH に見つからない")
+
+        log_path = isolated_home / "fcitx5.log"
+        log_fh = open(log_path, "wb")
+        try:
+            proc = subprocess.Popen(
+                [
+                    *launch_prefix,
+                    fcitx5_bin,
+                    "--enable=sekka,keyboard,dbus,dbusfrontend",
+                    "--disable=all",
+                    "-D",
+                ],
+                env=isolated_env,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+            )
+        finally:
+            log_fh.close()
+        # 起動後のどの段階で失敗しても必ずfcitx5を終了させる。
+        stack.callback(_terminate_process, proc, name="fcitx5", log_path=log_path)
+
+        try:
+            _wait_for_fcitx5_name(
+                isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=startup_timeout
+            )
+        except TimeoutError:
+            log_text = (
+                log_path.read_text(encoding="utf-8", errors="replace")
+                if log_path.exists()
+                else ""
+            )
+            pytest.fail(
+                "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
+            )
+
+        bus_address = isolated_env["DBUS_SESSION_BUS_ADDRESS"]
+        conn = open_dbus_connection(bus=bus_address)
+        stack.callback(conn.close)
+
+        ic_path = create_input_context(conn, "sekka-e2e-test")
+        addr = ic_addr(ic_path)
+        rule: MatchRule = match_rule_for(ic_path)
+
+        queue = stack.enter_context(conn.filter(rule, bufsize=64))
+        conn.send_and_get_reply(new_method_call(addr, "SetCapability", "t", (CAPS_FOR_E2E,)))
+        conn.send_and_get_reply(new_method_call(addr, "FocusIn", "", ()))
+        queue.clear()
+
+        return SekkaSession(
+            conn=conn,
+            addr=addr,
+            queue=queue,
+            proc=proc,
+            dict_path=dict_path,
+            log_path=log_path,
+        )
+
+    try:
+        yield _factory
+    finally:
+        stack.close()
