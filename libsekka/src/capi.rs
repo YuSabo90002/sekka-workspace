@@ -735,6 +735,13 @@ pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContex
 
 /// 候補リストを取得する
 ///
+/// # 戻り値
+/// `candidates` に書き込んだスロット数。NUL バイトを含む候補（`CString::new`
+/// が失敗する）のスロットには NULL が書かれるが、その分も数に含む
+/// （folded todo / 01.2-REVIEW WR-01 → 01.4-REVIEW WR-01）。呼び出し側は
+/// この数をそのまま `sekka_free_candidate_list` に渡すこと。`sekka_context_get_candidate_count`
+/// （候補の総数、`offset`/`max_count` を考慮しない）とは意味が異なる。
+///
 /// # Safety
 /// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 /// `candidates` はNULLか、`max_count` 個以上の書き込み可能な要素を持つ配列を指していなければならない。
@@ -763,7 +770,11 @@ pub unsafe extern "C" fn sekka_context_get_candidates(
                 out[i] = cstr.into_raw();
                 count += 1;
             } else {
+                // NULバイトを含む候補はNULLを書くが、書き込んだスロットである
+                // ことに変わりはないためcountに含める（sekka_free_candidate_list
+                // の走査範囲と一致させる。折り込みtodo / SC7）。
                 out[i] = ptr::null_mut();
+                count += 1;
             }
         }
         count as c_int
@@ -846,6 +857,10 @@ pub unsafe extern "C" fn sekka_context_get_candidate_index(ctx: *mut SekkaContex
 }
 
 /// 候補リストのメモリを解放する
+///
+/// `count` は `sekka_context_get_candidates` の戻り値をそのまま渡すこと。NULL
+/// スロットは読み飛ばす（NULバイトを含む候補で書かれたNULLも安全にスキップ
+/// される。折り込みtodo / SC7）。
 ///
 /// # Safety
 /// `candidates` はNULLか、`sekka_context_get_candidates` が書き込んだ `count` 個の要素を持つ配列を指していなければならない。
