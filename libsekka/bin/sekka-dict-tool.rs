@@ -242,6 +242,20 @@ fn convert(
     dict_format::write_dict(output, &dict_map)
         .map_err(|e| format!("辞書ファイルの書き出しに失敗しました: {}", e))?;
 
+    // 生成した辞書を読み取り専用（0444）にする。マスター辞書はfcitx5側でmmapされ、
+    // マップ中に書き換えられるとSIGBUSでプロセスごと落ちるため、02.1-REVIEW CR-01の
+    // 修正で `openDictionaries` は「実行ユーザーが書き込めるパス」のロードを拒否する。
+    // その不変条件を満たす責務は、辞書を生成したこのツール自身が負う——生成物が
+    // 0644のままだと、自分で変換して ~/.local/share などに置いたユーザーの辞書が
+    // ロード拒否され、変換が黙ってひらがなのままになる。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(output, std::fs::Permissions::from_mode(0o444)).map_err(|e| {
+            format!("生成した辞書ファイルを読み取り専用にできませんでした: {}", e)
+        })?;
+    }
+
     // write_dictは索引件数を返さないため、書き出したファイルを開き直して
     // ヘッダのroman_countとファイルサイズを読む（02.1-03-PLAN.md action item 2）。
     let written_bytes = std::fs::read(output)
@@ -633,5 +647,43 @@ mod tests {
         let dict = ImmutableFileDict::open(&output_path).expect("辞書のオープンに失敗");
         let nihongo = dict.lookup("にほんご").expect("lookupに失敗");
         assert!(nihongo.iter().any(|e| e.word == "日本語"));
+    }
+
+    /// 生成した辞書が読み取り専用（0444）で、実行ユーザーから書き込めないことを
+    /// 確認する。fcitx5側の `openDictionaries` は書き込み可能なパスをロード拒否する
+    /// （02.1-REVIEW CR-01）ため、0644のまま生成すると生成物がそのままでは使えない。
+    #[cfg(unix)]
+    #[test]
+    fn convertの生成物は読み取り専用になる() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let output_path = tmp.path().join("readonly-output.dict");
+        let input_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../e2e/fixtures/mini-dict-eucjp.skk"
+        );
+
+        convert(input_path, output_path.to_str().unwrap(), "auto", false).expect("convertに失敗");
+
+        let mode = std::fs::metadata(&output_path)
+            .expect("生成物のmetadata取得に失敗")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(
+            mode, 0o444,
+            "生成した辞書は0444であるべき（実測: {:o}）",
+            mode
+        );
+
+        // 実行ユーザーから書き込めないこと自体を、開けるかどうかで直接確かめる。
+        assert!(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&output_path)
+                .is_err(),
+            "生成した辞書が実行ユーザーから書き込めてはいけない（fcitx5がロードを拒否する）"
+        );
     }
 }

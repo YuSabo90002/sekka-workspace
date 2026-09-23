@@ -78,6 +78,13 @@ if(SEKKA_BUILD_DICT)
     # install(FILES ...)と同じ規約（${FCITX_INSTALL_PKGDATADIR}/sekka）を踏襲する。
     # このinstallルールもif(SEKKA_BUILD_DICT)の内側にあるため、生成していないファイルを
     # installしようとして既定ビルドのcmake --installが壊れることはない。
+    # PERMISSIONSを明示するのは、installの既定（0644）だと**インストールした
+    # ユーザー自身から書き込み可能なパス**に辞書が置かれるためである。fcitx5側の
+    # openDictionaries は書き込み可能な辞書パスのロードを拒否する（02.1-REVIEW CR-01、
+    # mmap中の書き換えによるSIGBUS対策）ので、rootでない prefix（開発用の
+    # .sekka-prefix など）へインストールした辞書が0644だと、そのまま読み込まれない。
+    # sekka-dict-tool の生成物が0444であることと同じ不変条件をinstall側でも保つ。
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db"
-        DESTINATION "${FCITX_INSTALL_PKGDATADIR}/sekka")
+        DESTINATION "${FCITX_INSTALL_PKGDATADIR}/sekka"
+        PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
 endif()
