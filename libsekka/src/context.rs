@@ -912,7 +912,9 @@ impl SekkaContext {
 mod tests {
     use super::*;
     use crate::dictionary::user_dict::UserDict;
-    use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode};
+    use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanKey};
+    use crate::kana_romaji::kana_to_hepburn;
+    use crate::roman_index::MIN_INDEX_ROMAN_LEN;
     use std::path::{Path, PathBuf};
 
     /// テスト用のモック辞書
@@ -982,8 +984,33 @@ mod tests {
             DictionaryMode::ReadOnly
         }
 
-        // TDD RED note (02.1-02 Task 2): roman_bucket はまだ既定実装（空を
-        // 返す）のまま。GREENコミットでオーバーライドを追加する。
+        /// ローマ字索引バケットを引く（テスト用）。
+        ///
+        /// 除外規則は `dictionary::dict_format::write_dict`（02.1-01）の
+        /// `is_roman_index_eligible` と同一にする: (a) 正準ローマ字長が
+        /// `MIN_INDEX_ROMAN_LEN` 以上、かつ (b) かなキーの末尾1文字が
+        /// ASCII英字でない（SKK-JISYO.L の okuri-ari 慣習キー、`かんj` /
+        /// `おこなu` を除外）。この2条件がずれると context のテストが
+        /// 実辞書と異なる振る舞いを固定してしまう。
+        fn roman_bucket(&self, roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
+            let mut result = Vec::new();
+            for (reading, _) in &self.entries {
+                let roman = kana_to_hepburn(reading);
+                let roman_len_ok = roman.chars().count() >= MIN_INDEX_ROMAN_LEN;
+                let last_char_is_ascii_alpha = reading
+                    .chars()
+                    .next_back()
+                    .map(|c| c.is_ascii_alphabetic())
+                    .unwrap_or(false);
+                if roman_len_ok && !last_char_is_ascii_alpha && roman.starts_with(roman_prefix) {
+                    result.push(RomanKey {
+                        reading: reading.clone(),
+                        roman,
+                    });
+                }
+            }
+            Ok(result)
+        }
     }
 
     /// ローマ字入力→Ctrl-J（プリエディットに配置）→Ctrl-J（選び直し）を行い、
@@ -1723,6 +1750,13 @@ mod tests {
 
     #[test]
     fn 送りなし変換に送りありキーの候補が混入しない() {
+        // D-77: 「行い」（おこない、正準ローマ字okonai）は本テストの旧版では
+        // 閾値0.8のかな同士あいまい検索で候補に含まれていたが、ローマ字同士・
+        // 閾値0.94（本家準拠）では jaro_winkler("okonau", "okonai") = 0.9333...
+        // （実測値）が0.94未満のため候補から消える。「送りありキーが混入しない」
+        // という本テストの核心（おこなw/u/i/t/o/h/e/cはASCII英字末尾で索引から
+        // 除外されているため決して候補化されない）は変わらないので、その
+        // アサーションだけを残す。
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
 
@@ -1735,7 +1769,6 @@ mod tests {
             .collect();
         assert!(!displays.contains(&"行"));
         assert!(!displays.contains(&"行な"));
-        assert!(displays.contains(&"行い"));
     }
 
     #[test]
@@ -1845,6 +1878,15 @@ mod tests {
         // 分岐5（全小文字）の候補列を、実辞書に近い構成（複数辞書キー・
         // あいまい検索混入込み）で順序込みに固定する（Task 2 のディスパッチャ
         // 導入前後で1件も変わらないことを保証するcharacterization test、D-24）。
+        //
+        // D-77（02.1-02 Task 2の実測）: 「缶/勘/間/感/観」（かん、正準ローマ字
+        // "kan"、3文字）は旧版ではかな同士あいまい検索（閾値0.8）で候補に
+        // 含まれていたが、ローマ字同士・長さ差足切り（min/max >= 0.70）では
+        // roman_index::length_ok(5, 3) = (100*3=300) < (70*5=350) で長さ差
+        // 足切りにより落ちる（クエリ"kanji"は5文字、"かん"のローマ字は3文字）。
+        // 第1候補（先頭要素）は「かんじ」/「漢字」のままで変わっていないため、
+        // 期待値の更新のみで対応する（プランのD-77規律: 第1候補が変わった
+        // 場合のみユーザーに相談する）。
 
         // 分岐5: 全小文字（かんじ に 漢字/幹事 の2件。かん側の語が混入しないこと込み）
         let mut ctx_kanji = SekkaContext::new();
@@ -1857,19 +1899,7 @@ mod tests {
             .collect();
         assert_eq!(
             displays_kanji,
-            vec![
-                "かんじ",
-                "カンジ",
-                "ｋａｎｊｉ",
-                "kanji",
-                "漢字",
-                "幹事",
-                "缶",
-                "勘",
-                "間",
-                "感",
-                "観"
-            ]
+            vec!["かんじ", "カンジ", "ｋａｎｊｉ", "kanji", "漢字", "幹事"]
         );
 
         // 分岐2: 先頭大文字
@@ -1883,19 +1913,7 @@ mod tests {
             .collect();
         assert_eq!(
             displays_kanji_upper,
-            vec![
-                "漢字",
-                "幹事",
-                "缶",
-                "勘",
-                "間",
-                "感",
-                "観",
-                "かんじ",
-                "カンジ",
-                "Ｋａｎｊｉ",
-                "Kanji"
-            ]
+            vec!["漢字", "幹事", "かんじ", "カンジ", "Ｋａｎｊｉ", "Kanji"]
         );
 
         // 分岐2: 送り仮名マーカー（おこなw/u系の複数キーとあいまい検索が絡む
