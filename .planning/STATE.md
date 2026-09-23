@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: "02.1"
 current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す
 status: planning
-stopped_at: Phase 3 context gathered; Phase 02.1 inserted
-last_updated: "2026-09-23T06:02:40.177Z"
+stopped_at: Phase 02.1 context gathered
+last_updated: "2026-09-23T06:28:18.522Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 3 discuss で Phase 02.1 を挿入
-state_head: b36524f5a7fa8678b96a00a250adba0464f60375
+state_head: fd6eabc504c4316c4948def55391ef3c6bf78338
 progress:
   total_phases: 10
   completed_phases: 6
@@ -201,6 +201,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T05:58:28.106Z
-Stopped at: Phase 3 context gathered; Phase 02.1 inserted
-Resume file: .planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md
+Last session: 2026-09-23T06:28:18.480Z
+Stopped at: Phase 02.1 context gathered
+Resume file: .planning/phases/02.1-fuzzy-search-dictionary-format/02.1-CONTEXT.md
