@@ -11,9 +11,10 @@ use crate::conversion::{analyze_input, classify_input_shape, split_okuri, InputS
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::dictionary::{Dictionary, DictionaryMode};
-use crate::fuzzy::{fuzzy_search, FuzzySearchConfig};
+use crate::dictionary::{Dictionary, DictionaryMode, RomanKey};
+use crate::fuzzy::{fuzzy_filter_roman, FuzzySearchConfig};
 use crate::romaji::RomajiConverter;
+use crate::roman_index;
 
 /// 変換状態 — 入力コンテキストの現在の状態を表す列挙型
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,17 +45,6 @@ fn okuri_key_suffix(okuri_romaji: &str) -> Option<char> {
     } else {
         None
     }
-}
-
-/// 辞書キーが送りありキー（SKK-JISYO.L の okuri-ari 慣習）かどうかを判定する
-///
-/// 送りありキーは語幹読み＋送り仮名ローマ字の先頭1文字（ASCII英字）で終わる
-/// （例: かんj、おこなu）。送りなし読みキーはすべてかな（非ASCII）で終わる
-/// ため、末尾1文字がASCII英字かどうかで判別できる。
-fn is_okuri_ari_key(key: &str) -> bool {
-    key.chars()
-        .next_back()
-        .is_some_and(|c| c.is_ascii_alphabetic())
 }
 
 /// 辞書由来の候補を表示文字列でマージする（display をキーに重複除去）
@@ -649,7 +639,8 @@ impl SekkaContext {
                 };
                 let full_kana = format!("{}{}", stem_kana, okuri_kana);
 
-                let mut list = self.lookup_dictionary(&stem_kana, &okuri_kana, &okuri_romaji);
+                let mut list =
+                    self.lookup_dictionary(&stem_romaji, &stem_kana, &okuri_kana, &okuri_romaji);
                 list.push(hiragana_candidate(&full_kana));
                 list.push(katakana_candidate(&full_kana));
                 list.push(alphabet_zenkaku_candidate(&self.romaji_buffer));
@@ -733,7 +724,7 @@ impl SekkaContext {
         let (replaced, num_runs) = replace_digit_runs_with_hash(raw_input);
         let reading = self.romaji_to_kana(&replaced);
 
-        let dict_candidates = self.lookup_dictionary(&reading, "", "");
+        let dict_candidates = self.lookup_dictionary(&replaced, &reading, "", "");
 
         let mut list: Vec<Candidate> = dict_candidates
             .into_iter()
@@ -790,25 +781,39 @@ impl SekkaContext {
         candidates
     }
 
-    /// 語幹の読み（と送り仮名があれば付加して）で辞書検索・あいまい検索を行う
+    /// 語幹のローマ字クエリと語幹のかな（と送り仮名があれば付加して）で
+    /// 辞書検索・あいまい検索を行う（D-57/D-59/D-74）
     ///
     /// 全小文字モードでも送りなしで辞書を引く（D-07「小文字の読みで送りなし検索した結果」）。
     ///
-    /// 送りあり変換（`okuri_romaji`が非空）では、完全一致検索のキーを
-    /// SKK-JISYO.L の okuri-ari 慣習（stem_kana + 送り仮名ローマ字の先頭1文字。
-    /// `okuri_key_suffix`）に合わせて構築し、あいまい検索の対象キーも同じ
-    /// サフィックスを持つものだけに絞る。送りなし変換では送りありキー
-    /// （末尾がASCII英字のキー）をあいまい検索の対象から除外する
-    /// （`is_okuri_ari_key`）。SKK-JISYO.L では かん（送りなし名詞、先頭は缶）
-    /// と かんj（送りあり、感のみ）が別エントリであり、これを区別しないと
-    /// 送り仮名モードで無関係な名詞候補が score=1.0 で第1候補を奪う
-    /// （G-01.1-6b）。
+    /// **完全一致部分（変更なし）:** 送りあり変換（`okuri_romaji`が非空）では、
+    /// 完全一致検索のキーをSKK-JISYO.Lのokuri-ari慣習（stem_kana + 送り仮名
+    /// ローマ字の先頭1文字。`okuri_key_suffix`）に合わせて構築する。
+    /// SKK-JISYO.Lでは かん（送りなし名詞、先頭は缶）と かんj（送りあり、
+    /// 感のみ）が別エントリであり、これを区別しないと送り仮名モードで
+    /// 無関係な名詞候補が score=1.0 で第1候補を奪う（G-01.1-6b）。
     ///
-    /// 辞書由来の候補は`merge_candidate`で表示文字列ごとに重複除去する。
-    /// 送りあり動詞が活用子音ごとに複数キーを持つこと、複数辞書に同じ語が
-    /// あることのどちらでも同一表記が複数回生成されるため（G-01.1-6a）。
+    /// **あいまい検索部分（D-57/D-59/D-74で作り直し）:** 送りあり変換
+    /// （`okuri_romaji`が非空）はここで完全一致だけで終える（D-74。ローマ字
+    /// 空間での送りありキーの正準化規則を自前定義することになるため、対象外
+    /// とする）。送りなし変換は`stem_romaji`を小文字化したものをクエリとし
+    /// （本家`sekka-henkan--okuri-nashi`の`raw-roman = (sekka-downcase keyword)`
+    /// に対応。索引側が小文字の正準ヘボンなので小文字化を忘れると`Nihongo`が
+    /// 一切当たらない）、`roman_index::query_prefix`で適応プレフィックス長を
+    /// 切り出して各辞書の`roman_bucket`を1回ずつ引く（Ctrl-Jごとの辞書全走査は
+    /// 行わない、D-59）。集めたバケットから完全一致で処理済みのキーを除き、
+    /// `fuzzy::fuzzy_filter_roman`（閾値0.94、長さ差足切り）に通して候補化する。
+    ///
+    /// 辞書由来の候補は`merge_candidate`で表示文字列ごとに重複除去する
+    /// （G-01.1-6a: 送りあり動詞が活用子音ごとに複数キーを持つこと、複数辞書に
+    /// 同じ語があることのどちらでも同一表記が複数回生成されるため）。
+    ///
+    /// 並び順: 完全一致（score 1.0）を先に積んであるので、JW=1.0の完全一致は
+    /// 先頭に残り、JW<1.0のあいまい一致はそのあとに続く。本家の「完全一致 →
+    /// JW=1.0 → SymSpell → JW<1.0」からSymSpellを除いた3段と一致する（D-58）。
     fn lookup_dictionary(
         &self,
+        stem_romaji: &str,
         stem_kana: &str,
         okuri_kana: &str,
         okuri_romaji: &str,
@@ -822,7 +827,7 @@ impl SekkaContext {
             None => stem_kana.to_string(),
         };
 
-        // 辞書検索（完全一致）
+        // 辞書検索（完全一致）— 変更なし
         let mut exact_candidates = self.lookup_dictionary_exact(&exact_key);
         // 送り仮名がある場合は表示文字列に付加
         if !okuri_kana.is_empty() {
@@ -834,46 +839,38 @@ impl SekkaContext {
             merge_candidate(&mut all_candidates, &mut seen, c);
         }
 
-        // あいまい検索: 辞書キーを前方一致で取得し、送りあり／送りなしを
-        // フィルタしたうえでJaro-Winkler類似度で検索
-        let mut dict_keys: Vec<String> = Vec::new();
+        // D-74: 送りあり変換はあいまい検索を一切行わず、完全一致だけで終える
+        if !okuri_romaji.is_empty() {
+            return all_candidates;
+        }
+
+        // D-57/D-59: ローマ字同士のあいまい検索。クエリは生ローマ字を
+        // 小文字化したもの（本家 sekka-henkan--okuri-nashi の raw-roman）
+        let query = stem_romaji.to_lowercase();
+        let Some(prefix) = roman_index::query_prefix(&query) else {
+            return all_candidates;
+        };
+
+        let mut bucket: Vec<RomanKey> = Vec::new();
         for dict in &self.dictionaries {
-            // 語幹読みの先頭1文字をプレフィクスとして使用
-            let prefix = stem_kana
-                .chars()
-                .next()
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-            if let Ok(results) = dict.prefix_search(&prefix) {
-                for (key, _) in &results {
-                    let matches_okuri = match suffix {
-                        Some(c) => key.ends_with(c),
-                        None => !is_okuri_ari_key(key),
-                    };
-                    if matches_okuri && key != &exact_key && !dict_keys.contains(key) {
-                        dict_keys.push(key.clone());
+            if let Ok(results) = dict.roman_bucket(&prefix) {
+                for rk in results {
+                    // 完全一致ですでに処理済みのキーは除く
+                    if rk.reading != exact_key {
+                        bucket.push(rk);
                     }
                 }
             }
         }
 
-        let config = FuzzySearchConfig::default();
-        let fuzzy_matches = fuzzy_search(&exact_key, &dict_keys, &config);
+        let fuzzy_matches = fuzzy_filter_roman(&query, &bucket, &FuzzySearchConfig::default());
 
+        // okuri_kana はここでは必ず空（okuri_romajiが空のときだけここへ来るため、D-74）
         for fm in &fuzzy_matches {
-            // 完全一致はすでに処理済みなのでスキップ（フィルタ済みなので防御的な残置）
-            if fm.key == exact_key {
-                continue;
-            }
             for dict in &self.dictionaries {
                 if let Ok(entries) = dict.lookup(&fm.key) {
                     if !entries.is_empty() {
-                        let mut candidates = build_candidates(&fm.key, &entries, fm.score);
-                        if !okuri_kana.is_empty() {
-                            for c in &mut candidates {
-                                c.display = format!("{}{}", c.display, okuri_kana);
-                            }
-                        }
+                        let candidates = build_candidates(&fm.key, &entries, fm.score);
                         for c in candidates {
                             merge_candidate(&mut all_candidates, &mut seen, c);
                         }
@@ -984,6 +981,9 @@ mod tests {
         fn mode(&self) -> DictionaryMode {
             DictionaryMode::ReadOnly
         }
+
+        // TDD RED note (02.1-02 Task 2): roman_bucket はまだ既定実装（空を
+        // 返す）のまま。GREENコミットでオーバーライドを追加する。
     }
 
     /// ローマ字入力→Ctrl-J（プリエディットに配置）→Ctrl-J（選び直し）を行い、
@@ -1586,6 +1586,36 @@ mod tests {
         assert_eq!(&displays[len - 2..], ["ＯｋｏｎａＵ", "OkonaU"]);
     }
 
+    // === D-57/D-59: ローマ字同士のあいまい検索回帰（ROADMAP Background実測） ===
+
+    /// RED target（02.1-02 Task 2）: タイプミス`Nihogno`から`にほんご`の
+    /// `日本語`エントリへ到達する回帰テスト。ROADMAP Backgroundが実測した
+    /// 「タイプミスNihogno→二歩（意図した日本語に戻れない）」の再発防止。
+    ///
+    /// `MockDictionary`が`Dictionary::roman_bucket`をオーバーライドするまでは
+    /// 既定実装（空を返す）のままなので、あいまい検索経路が静かに何も
+    /// 検証しなくなり、このテストは失敗する（02.1-01 key_links の警告どおり）。
+    #[test]
+    fn タイプミスnihognoから日本語に到達する() {
+        let mut ctx = SekkaContext::new();
+        let mut dict = MockDictionary::new();
+        dict.add_entry("にほんご", "日本語");
+        ctx.add_dictionary(Arc::new(dict));
+
+        確定して選び直す(&mut ctx, "Nihogno");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        assert!(
+            displays.contains(&"日本語"),
+            "タイプミスNihognoの候補列に日本語が含まれるはず: {:?}",
+            displays
+        );
+    }
+
     // === 実SKK-JISYO.L構成の回帰テスト（G-01.1-6a / G-01.1-6b） ===
 
     /// SKK-JISYO.L の実データ構成を再現したモック辞書
@@ -1658,6 +1688,33 @@ mod tests {
             assert!(
                 !displays.contains(&forbidden),
                 "{} が混入している: {:?}",
+                forbidden,
+                displays
+            );
+        }
+    }
+
+    /// D-74: 送りあり変換（`KanJi`）はあいまい検索を一切行わないため、
+    /// かん由来の候補（缶/勘/間/感/観）が1件も現れない。既存の
+    /// `送りあり変換に送りなし読みキーの候補が混入しない`は「じ」付加後の
+    /// 表記だけを確認しているのに対し、本テストはD-74の早期returnによって
+    /// バケット探索自体が一度も走らないことを、かんの素の表記でも確認する。
+    #[test]
+    fn 送りあり変換はかん由来の候補が一切現れない() {
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+
+        確定して選び直す(&mut ctx, "KanJi");
+
+        let displays: Vec<&str> = ctx
+            .get_candidates()
+            .iter()
+            .map(|c| c.display.as_str())
+            .collect();
+        for forbidden in ["缶", "勘", "間", "感", "観"] {
+            assert!(
+                !displays.contains(&forbidden),
+                "{} が混入している（D-74違反）: {:?}",
                 forbidden,
                 displays
             );
