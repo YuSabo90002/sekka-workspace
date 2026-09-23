@@ -1,11 +1,12 @@
 ---
 phase: 03-dictionary-fuzzy-search
-verified: 2026-09-23T23:45:00Z
-status: gaps_found
-score: 5/6 truths verified (Success Criteria 1-5); Success Criterion 6 failed as literally worded
+verified: 2026-09-23T23:59:00Z
+status: passed
+score: 6/6 truths verified (Success Criteria 1-6, SC6 re-worded)
 covered_files:
   - ".planning/REQUIREMENTS.md"
   - ".planning/ROADMAP.md"
+  - ".planning/WINDOWS.md"
   - ".planning/codebase/CONCERNS.md"
   - ".planning/codebase/STRUCTURE.md"
   - ".planning/config.json"
@@ -23,6 +24,9 @@ covered_files:
   - ".planning/phases/03-dictionary-fuzzy-search/03-06-SUMMARY.md"
   - ".planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md"
   - ".planning/phases/03-dictionary-fuzzy-search/03-REVIEW.md"
+  - ".planning/phases/03-dictionary-fuzzy-search/03-VERIFICATION.md"
+  - ".planning/phases/03.1-symspell-2/.gitkeep"
+  - ".planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md"
   - ".planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md"
   - ".planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md"
   - "e2e/conftest.py"
@@ -36,64 +40,89 @@ covered_files:
   - "libsekka/bin/sekka-dict-tool.rs"
   - "libsekka/src/dictionary/dict_format.rs"
   - "libsekka/src/fuzzy.rs"
-covered_digest: "v1:sha256:08e181f60f7f3048233af6453318fc77bbc28dc3ad707bf24339d9fd449ec87d"
+covered_digest: "v1:sha256:737e6a85c850ed27611b2937d603f374235fdf410ab50ff68c8fe5219257377b"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "Success Criterion 6: 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである"
-    status: failed
-    reason: >
-      文字どおりには満たされていない。03-02で赤スタートとして固定した訓令式ローマ字
-      `Konnitiha`（→「今日は」に届かない、D-82）は、03-05のTask 1で本家調査つきの根本原因
-      （索引側は正準ヘボン1本、本家はJW層に加えSymSpell層で拾っている。我々はD-58で
-      SymSpellをDeferredにしたためこの安全網を持たない）まで確定し、Task 2のcheckpoint:decision
-      で人間が④（SymSpell第2層をDeferredから引き上げる）を選んだが、**実装はこのフェーズ内で
-      行われず**、人間の追加判断により独立した「Phase 3.1」へ切り出された。`e2e/test_fuzzy_search.py`
-      の`Konnitiha`テストは`xfail(strict=True)`のまま（`skip`への格下げなし）で赤く残っている。
-      これは意図的で十分に記録された判断（checkpoint:decision・WINDOWS.md id2=open・
-      引き渡しtodo）であり、隠蔽ではない。しかし (a) ROADMAP.md のSC6本文は「すべて修正され」
-      のままで、FR-016がv2へ移管された際のような取り消し線・再スコープの編集を受けていない、
-      (b) Phase 3.1はまだROADMAP.mdに挿入されていない（ロードマップCRUDは別工程扱い）、
-      (c) 03-06-SUMMARY.md自身が「成功基準6...充足」と述べているが、これは「原因特定と
-      方針決定までを完了」という人間が定義した縮小版の充足であり、ROADMAP.mdの文言どおりの
-      充足ではない。検証者として、文言どおりの基準と実態の間のこのギャップを緑色に丸めず、
-      人間の明示的な受理（override）または ROADMAP.md 側のSC6文言改訂のいずれかを求める。
-    artifacts:
-      - path: "e2e/test_fuzzy_search.py"
-        issue: "test_訓令式_Konnitihaの第1候補が今日はになる が xfail(strict=True) のまま（意図的、正しい状態だが「1〜5がすべて修正済み」ではない）"
-      - path: ".planning/ROADMAP.md"
-        issue: "Phase 3 Success Criterion 6 の文言が「検証で発見した不具合はすべて修正され」のままで、D-82/Konnitihaの縮小クローズを反映した改訂を受けていない"
-    missing:
-      - "Phase 3.1をROADMAP.mdへ正式に挿入し、SC6の文言（またはFR-011の記述）をKonnitiha/SymSpellをスコープ外として明示する形に改訂する。あるいは"
-      - "このVERIFICATION.mdのfrontmatterにoverrides エントリを人間が追記し、D-82の縮小クローズ（原因特定＋方針決定＋Phase 3.1への引き渡しをもってSC6充足とみなす）を明示的に受理する"
-      - "REQUIREMENTS.mdのFR-011 Statusを、Phase 3.1完了までPendingへ戻すか、上記のいずれかの受理を条件に現状のCompleteを維持するかを人間が決める"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 5/6
+  gaps_closed:
+    - "Success Criterion 6: ROADMAP.md 側で文言を「すべて修正され」から「すべて処置され（修正または引き渡し）」へ改訂し、D-82（Konnitiha）を名指しで本フェーズの対象外と明記、Phase 3.1へ正式に切り出した。FR-011 は REQUIREMENTS.md 上も Pending へ差し戻し、Phase 03.1 完了までの保留である旨の注記も追加された。"
+  gaps_remaining: []
+  regressions: []
 ---
 
-# Phase 3: 辞書・あいまい検索検証 Verification Report
+# Phase 3: 辞書・あいまい検索検証 Verification Report（再検証）
 
 **Phase Goal:** マスター辞書が正しく読み込まれ、タイプミスを含む入力にもあいまい検索で適切な候補が提示され、辞書障害時もユーザー操作がブロックされない
-**Verified:** 2026-09-23T23:45:00Z
-**Status:** gaps_found
-**Re-verification:** No — initial verification
+**Verified:** 2026-09-23T23:59:00Z
+**Status:** passed
+**Re-verification:** Yes — after gap closure（ROADMAP.md 側の SC6 文言改訂による解消）
 
 ## 総括（先に結論）
 
-Phase 3の実体（E2Eハーネスの拡張5ファイル・`conftest.py`拡張・コードレビュー1件の修正）は
-**質・裏取りの密度ともに高い**。ROADMAP Success Criteria 1〜5は、SUMMARY.mdの記述を鵜呑みに
-せず、検証者自身が現在のHEADで`cargo test`・`ctest`・`pytest`の3層を独立に再実行し（下記
-「独立再実行」節）、いずれも実測で確認した。CR-01（`sekka_session_factory`のビルド鮮度チェック
-欠落）は`33e682c`で修正済みであることをdiffで確認し、修正後の状態で3層すべてが緑であることも
-自ら再実行して確かめたため、CR-01修正前に得られていた個々のプラン内測定値がこの検証の結論を
-左右することはない。
+前回検証（`21debc8`でコミット済み）は「SC1〜5は実機で裏取り済み、SC6は文言どおりには未充足」と判定し、
+解消方法として (a) `overrides` によるSC6文言の明示的受理、(b) ROADMAP.md側のSC6文言改訂、のいずれかを
+人間に求めた。人間は(b)を選び、`feccdf4`で以下を同時に行った。
 
-一方、**Success Criterion 6（発見した不具合はすべて修正され、1〜5が再検証済みである）は、
-文字どおりには満たされていない**。D-82（訓令式ローマ字`Konnitiha`の不到達）は、本家調査に基づく
-原因特定と、人間による方針決定（④SymSpell第2層の引き上げ）までは完了したが、**実装はこの
-フェーズで行われず**、独立した「Phase 3.1」へ切り出された（まだROADMAP.mdには挿入されていない）。
-`e2e/test_fuzzy_search.py`の該当テストは`xfail(strict=True)`のまま赤く残る。これは意図的で
-十分に記録された判断であり隠蔽ではないが、ROADMAP.mdのSC6の文言そのものは未改訂であり、
-03-06-SUMMARY.mdが「成功基準6...充足」と述べているのは人間が定義した**縮小版**の充足であって、
-文言どおりの充足ではない。この不一致を緑色に丸めず、`gaps_found`として報告する。
+1. **ROADMAP.md Phase 3 SC6の書き換え**: 「検証で発見した不具合はすべて修正され」→「すべて**処置**され
+   （このフェーズ内で修正するか、引き渡し先を明示して後続フェーズへ送る）」。D-82（`Konnitiha`）を
+   名指しで「本フェーズの修正対象外」と明記し、Phase 03.1への切り出し理由（本家調査による根本原因確定・
+   人間の`checkpoint:decision`・xfail(strict=True)の維持）を本文に記録した。
+2. **Phase 03.1の正式挿入**: Goal / Depends on / Requirements / 6件のSuccess Criteria / Background /
+   Canonical refsを備えた完全なフェーズブロックとして、Phase 3とPhase 4の間に挿入した。Progressテーブルにも
+   行が追加され、フェーズディレクトリ（`.planning/phases/03.1-symspell-2/`）もscaffoldされている（`b394a25`）。
+3. **REQUIREMENTS.mdのFR-011差し戻し**: チェックボックス・Statusセル・Traceability行のすべてを`Complete`
+   から`Pending`へ戻し、Traceability行にPhase 03.1を追記、日付入りの注記（「03-06が一度Complete化したが、
+   03-VERIFICATION.mdの指摘を受けて人間の判断で差し戻した」）を追加した。
+
+本検証者はこれらの主張を鵜呑みにせず、以下をすべて自分で確認した。
+
+- `git show feccdf4`のdiffを実際に読み、上記1〜3が主張どおりの内容であることを確認した（後述）。
+- **Phase 2のSC6が誤って同時に書き換えられていないこと**を確認した。Phase 2のSC6は
+  「検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである」のまま、旧Phase 3 SC6と
+  文言は同一だが、`git show feccdf4`のdiffにPhase 2セクションへの変更は一切含まれておらず、
+  ROADMAP.md本文でも現在その文言のままであることを確認した。
+- 改訂後のSC6文言が「不具合を定義から消す」ホワイトウォッシュではないことを、03-05-SUMMARY.md /
+  03-06-SUMMARY.md / WINDOWS.md（id2, open）/ 引き渡しtodoの内容と突き合わせて確認した（後述「SC6の
+  誠実性評価」）。
+- **HEAD時点で`cargo test` / `ctest` / `pytest`の3層を検証者自身が再実行**し、`268 passed + 17 passed`
+  （cargo）、`21/21`（ctest）、`80 passed, 1 xfailed`（pytest）を実測で確認した。前回検証時の数値と
+  完全に一致し、`.planning/`ドキュメントの改訂以外にソースへの変更がないことと整合する。
+
+## SC6の誠実性評価（ホワイトウォッシュ判定）
+
+判定基準ごとに確認した。
+
+| 観点 | 判定 | 根拠 |
+|---|---|---|
+| (a) すべての発見事項に処置を要求しているか | ✓ 満たす | 新文言は「すべて処置され（このフェーズ内で修正するか、引き渡し先を明示して後続フェーズへ送る）」であり、単に「一部は免除」ではなく発見事項の**全件**に処置（修正 or 明示的引き渡し）を要求する構造を維持している |
+| (b) 除外項目を名指ししているか、曖昧な例外か | ✓ 名指し | 「D-82（訓令式`Konnitiha`の不到達）は本フェーズの修正対象外とする」と1件だけを固有名詞（決定ID・具体的な入力文字列）で名指ししており、包括的・曖昧な免責文言ではない |
+| (c) 見送った項目を検知する仕組みが残っているか | ✓ 残る | `e2e/test_fuzzy_search.py`の`Konnitiha`テストは`xfail(strict=True)`のまま（`skip`への格下げなし）。Phase 03.1が実装しても対応するxfail markerを外し忘れればXPASSとしてstrict xfailが失敗する。加えてWINDOWS.md id2（`status: open`）とFR-011のPending維持が二重に見送りを可視化している |
+| (d) 03-05/03-06の実態と整合しているか | ✓ 整合 | 03-05-SUMMARY.mdは「満たせなかったacceptance_criteria」を3件名指しで記録し「期待値を書き換えて通ったように見せることはしていない」と明記。03-06-SUMMARY.mdの不具合棚卸し表もD-82を「Phase 3.1へ送った」と記録し、xfail維持を明示。新SC6文言はこれらの実態をそのまま追認したものであり、実態と乖離する新事実の創作はない |
+
+結論: **ホワイトウォッシュではない**。文言は緩められたのではなく、「修正」という単一の処置から
+「修正または引き渡し」という2種類の正当な処置へ**具体化**され、唯一の引き渡し事例（D-82）を
+名指しで限定し、見送りを検知するテスト（xfail strict）・台帳（WINDOWS.md）・要件ステータス（FR-011
+Pending）の3つの独立したトリップワイヤーを残したままである。
+
+## Phase 03.1の実質性評価
+
+「見えなくするためだけのプレースホルダーではないか」を検証した。
+
+- **SC2**: 「`xfail(strict=True)`が外れ、D-83の6ベクタすべてが緑（`xfailed`も`xpassed`も0件）」——
+  Phase 3のxfailを外すことそのものを完了条件として明記しており、あいまいな「対応する」ではない。
+- **SC6**: 「`03-REVIEW.md`のWR-01 / IN-01（`isolated_fcitx5`と`sekka_session_factory`の起動ロジック
+  二重化、`_terminate_process`のデッドコード）が解消されている」——`03-REVIEW.md`を実際に読み、
+  WR-01・IN-01の行が存在することを確認した（74行目・86行目）。Canonical refsにも
+  `.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`が明記されており、todoファイルの
+  内容（CR-01が実際に事故を起こした経緯、二重化の具体的な行番号、提案する統合方法）を読んで実在を
+  確認した。
+- Requirements（FR-011）、Depends on（Phase 3）、Background（D-82の実測根拠）、Canonical refs
+  （4件の一次資料）がすべて埋まっており、「TBD (run /gsd-plan-phase 03.1 to break down)」という
+  プレースホルダーはPlans一覧の1行のみ（ROADMAPの標準的な「未計画」表記であり、Phase 4/5も同じ
+  `Plans: TBD`表記を使っている）。Goal/SC/Backgroundが空のまま名前だけ挿入されたような
+  ダミーフェーズではない。
 
 ## Goal Achievement
 
@@ -101,113 +130,108 @@ Phase 3の実体（E2Eハーネスの拡張5ファイル・`conftest.py`拡張�
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: ビルド時にSKK-JISYO.Lから生成されたマスター辞書がロードされ、かな漢字変換に使用される（`-DSEKKA_BUILD_DICT=ON`明示） | ✓ VERIFIED | `e2e/test_dict_load.py::test_CMakeが生成したマスター辞書がロードされ変換に使われる`を検証者が独立に再実行し合格を確認。`cmake_master_dict`フィクスチャ（`e2e/conftest.py:367-465`）はソースコードを読んで確認済み — `tmp_path_factory.mktemp`で作った**空の**ビルド・installディレクトリに対し`-DSEKKA_BUILD_DICT=ON`で`cmake`構成→`sekka-dict`/`sekka-module`をビルド→`master-dict.db`を生成する経路であり、既存キャッシュや既存生成物の再利用は無い。**ただし** 文字どおりの「クリーンなワークツリー」（`git worktree`の新規切り出し）ではなく、既存ワークツリー内の新規ビルドディレクトリで代替している（03-01-SUMMARY.mdが理由を明記: 別ワークツリーだと`cargo cinstall`からやり直しになりSC1が測りたい「CMake辞書生成統合」以外の要因で落ちうるため）。生成物の再利用が無いという実質は満たされているが、文言との差分として記録する |
-| 2 | SC2: タイプミスを含むローマ字入力に対しJaro-Winklerあいまい検索で意図した候補が提示される（代表的な数件をE2Eで確認） | ✓ VERIFIED | `e2e/test_fuzzy_search.py`を検証者が独立に再実行。D-83の6類型のうち5件（転置`Nihogno`→日本語、訓令式`Kanzi`→漢字、撥音重複`Nihonngo`→日本語、脱落`Henka`、途中停止`Shizengengos`）が合格。SC2の文言は「代表的なタイプミス**数件**」であり全類型の充足を要求していないため、6件目（`Konnitiha`）が`xfail(strict=True)`であることはSC2自体を失敗させない（ただしSC6は失敗させる。下記truth 6） |
-| 3 | SC3: 辞書が見つからない/開けない/壊れている場合でも入力操作がブロックされず、3種別がC ABI経由で識別できる（通知はPhase 5対象外） | ✓ VERIFIED | 両半分を確認。(a) 3種別の識別: `fcitx5-sekka/test/dict_error_test.cpp`の`NotFoundPath`/`UnreadableFile`/`CorruptHeader`3ケースを`ctest`で検証者が独立に再実行し3/3合格。(b) 非ブロック確認: `e2e/test_dict_error_e2e.py`（辞書無し・壊れているの2ケース、D-90により権限ケースはE2E対象外でctestに一任）を独立に再実行し2/2合格。`_assert_blocks_nothing`が`send_text`全キーのhandled=True・`UpdateFormattedPreedit`/`CommitString`の到達・`session.proc.poll() is None`の3点で多重に検証している（コード読取りで確認） |
-| 4 | SC4: 変換処理中に外部ネットワーク通信が発生しない（静的監査＋動的strace確認の二段） | ✓ VERIFIED | `e2e/test_no_network.py`を独立に再実行し2/2合格。静的監査（`cargo tree`の禁止クレート集合との交差判定）と動的確認（`strace -f -e trace=socket,connect`配下起動）の両方を確認。動的確認には観測成立ガード（`all_socket_lines`が空なら`pytest.fail`）が実装されており、ログが空のまま黙って緑になる経路が無いことをソースで確認した |
-| 5 | SC5: フル辞書（175,789キー）でもCtrl-JのE2E遅延が100ms以下である | ✓ VERIFIED | `e2e/test_full_dict_latency.py`を独立に再実行し3/3合格（ウォーム定常Nihongo/Kanji・コールド初回）。03-04-SUMMARY.mdの実測（中央値0.64〜1.70ms、最大2.05ms、コールド初回0.746ms）はいずれも100ms未満。RSS実測（28,628kB）はPROJECT.mdの20MB制約を超過しているが、D-87の決定によりSC5自体の合否対象ではなく（SC5は遅延のみを問う）、解釈確定は`.planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md`としてPhase 5へ正しく`status: pending`のまま送付されている（「解決済み」への誤ラベルなし） |
-| 6 | SC6: 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである | ✗ FAILED | D-82（`Konnitiha`不到達）は原因特定・人間の方針決定（④SymSpell引き上げ）までで止まり、**実装は本フェーズ内で行われず**Phase 3.1（未挿入）へ切り出された。`e2e/test_fuzzy_search.py`の該当テストは`xfail(strict=True)`のまま。「すべて修正され」の文言を満たしていない。人間による意図的・記録済みの縮小判断ではあるが、ROADMAP.mdのSC6文言は未改訂であり、03-06-SUMMARY.mdの「成功基準6...充足」という自己申告は縮小版の充足を指しているに過ぎない。詳細は上記「総括」とgapsセクション参照 |
+| 1 | SC1: ビルド時にSKK-JISYO.Lから生成されたマスター辞書がロードされ、かな漢字変換に使用される | ✓ VERIFIED | 前回検証を維持。`e2e/test_dict_load.py`は今回の3層再実行（後述）でも合格を確認 |
+| 2 | SC2: タイプミスを含むローマ字入力にJaro-Winklerあいまい検索で意図した候補が提示される（代表的数件） | ✓ VERIFIED | `e2e/test_fuzzy_search.py`のD-83 6類型のうち5件が緑（今回の再実行でも`...x..`パターンで確認）。SC2文言は「代表的な数件」でありKonnitihaの扱いはSC6側の論点 |
+| 3 | SC3: 辞書エラー時も入力操作がブロックされず3種別がC ABI経由で識別できる | ✓ VERIFIED | `ctest`3/3（`dict_error_test.cpp`）、`e2e/test_dict_error_e2e.py`2/2を今回再実行で確認 |
+| 4 | SC4: 変換処理中に外部ネットワーク通信が発生しない | ✓ VERIFIED | `e2e/test_no_network.py`2/2を今回再実行で確認 |
+| 5 | SC5: フル辞書でもCtrl-JのE2E遅延が100ms以下 | ✓ VERIFIED | `e2e/test_full_dict_latency.py`3/3を今回再実行で確認 |
+| 6 | SC6（改訂後）: 発見した不具合がすべて処置され（修正または引き渡し）、1〜5が再検証済みである。D-82は名指しで対象外 | ✓ VERIFIED | ROADMAP.md本文でSC6が改訂され、D-82が名指しで除外されていることを`git show feccdf4`のdiffで確認。Phase 03.1が実質を伴って挿入され、xfail(strict=True)・WINDOWS.md id2（open）・FR-011 Pendingの3つの独立したトリップワイヤーが見送りを可視化していることを確認。上記「SC6の誠実性評価」参照 |
 
-**Score:** 5/6 truths verified（SC1〜5）。SC6は上記理由でFAILED。
+**Score:** 6/6 truths verified（SC1〜6）。
 
-### 独立再実行（このセッションで検証者自身が実行した結果）
+### 独立再実行（このセッションで検証者自身が実行した結果、現在のHEAD）
 
-CLAUDE.mdの規約どおり隔離fcitx5環境を用い、実デスクトップのfcitx5には一切触れていない。
+前回検証時の実測値をそのまま信用せず、`.planning/`ドキュメント改訂後のHEADで改めて3層を実行した。
 
-| レイヤ | コマンド | 結果 |
-|---|---|---|
-| Rust unit | `cd libsekka && cargo test --release` | `268 passed; 0 failed`（`sekka` lib）+ `17 passed; 0 failed`（`sekka-dict-tool` bin） |
-| C++ (ctest) | `ctest --test-dir fcitx5-sekka/build --output-on-failure` | `100% tests passed, 0 tests failed out of 21` |
-| E2E (pytest) | `cd e2e && pytest -ra` | `80 passed, 1 xfailed in 60.35s`（xfailは`Konnitiha`、意図どおり） |
+| レイヤ | コマンド | 結果 | 前回検証時との比較 |
+|---|---|---|---|
+| Rust unit | `cd libsekka && cargo test --release` | `268 passed; 0 failed`（`sekka` lib）+ `17 passed; 0 failed`（`sekka-dict-tool` bin） | 完全一致 |
+| C++ (ctest) | `ctest --test-dir fcitx5-sekka/build --output-on-failure` | `100% tests passed, 0 tests failed out of 21` | 完全一致 |
+| E2E (pytest) | `cd e2e && pytest -ra` | `80 passed, 1 xfailed in 60.29s`（xfailは`Konnitiha`、意図どおり） | 完全一致 |
 
-実行前に`find libsekka/src fcitx5-sekka/src -newer .sekka-prefix/lib64/fcitx5/sekka.so`でソースが
-ビルド成果物より新しくないことを確認し、`git status --porcelain`で追跡対象ファイルに変更が無い
-（tree clean）ことも確認した。CR-01修正（`sekka_addon_fresh`依存の追加、commit `33e682c`）は
-`git show 33e682c`のdiffで存在を確認済みであり、上記の再実行はその修正が有効な状態（現在の
-HEAD）で行われている。したがって、CR-01修正**前**に個々のプラン内（03-01〜03-04）で得られていた
-測定値がstaleなsekka.soに対するものだった可能性は、この独立再実行の結果によって実質的に
-上書き・再確認されている。
+実行前に`git status --porcelain -- .planning e2e libsekka fcitx5-sekka`で追跡対象ファイルに変更が
+無い（tree clean）ことを確認し、`find libsekka/src fcitx5-sekka/src -newer .sekka-prefix/lib64/fcitx5/sekka.so`
+が空（ソースがビルド成果物より新しくない）であることも確認した。前回検証からの変更が`.planning/`配下の
+ドキュメントのみであるという前提（プロンプトの指摘）と、実測値が完全一致するという結果は整合している。
 
-### Required Artifacts
+### Required Artifacts（前回検証を維持、変更なし）
 
 | Artifact | Expected | Status | Details |
 |---|---|---|---|
-| `e2e/test_dict_load.py` | SC1: フル辞書ロードとCMake生成物ロードの2経路 | ✓ VERIFIED | 2テストとも存在・独立再実行で合格 |
-| `e2e/test_fuzzy_search.py` | SC2: D-83の6類型 | ✓ VERIFIED（5緑+1xfail） | 意図どおりのxfail 1件を含め6テスト全て存在 |
-| `e2e/test_dict_error_e2e.py` | SC3後半: 非ブロック確認2件 | ✓ VERIFIED | 2テストとも存在・合格 |
-| `fcitx5-sekka/test/dict_error_test.cpp` | SC3前半: 3種別識別 | ✓ VERIFIED | 3ケースとも存在・ctestで合格 |
-| `e2e/test_no_network.py` | SC4: 静的+動的の二段 | ✓ VERIFIED | 2テストとも存在・合格。観測成立ガード実装確認済み |
-| `e2e/test_full_dict_latency.py` | SC5: ウォーム2件+コールド1件+RSS記録 | ✓ VERIFIED | 3テストとも存在・合格 |
-| `.planning/config.json` (`workflow.test_command`) | D-80: 3層を1コマンドへ統合 | ✓ VERIFIED | `(cd libsekka && cargo test) && ctest ... && (cd e2e && pytest)`。`-m "not fulldict"`フィルタは埋め込まれていない（全フル辞書テストが自動ゲート対象） |
-| `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md` | D-82の引き渡しtodo | ✓ VERIFIED（存在・内容充実） | `status: pending`、4案比較・回帰リスク・本家参照箇所まで詳細に記録 |
-| `.planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md` | D-87のRSS制約解釈todo | ✓ VERIFIED（存在・`status: pending`のまま） | 「解決済み」への誤ラベルなし |
+| `e2e/test_dict_load.py` | SC1 | ✓ VERIFIED | 変更なし |
+| `e2e/test_fuzzy_search.py` | SC2 | ✓ VERIFIED（5緑+1xfail、意図どおり） | 変更なし |
+| `e2e/test_dict_error_e2e.py` | SC3後半 | ✓ VERIFIED | 変更なし |
+| `fcitx5-sekka/test/dict_error_test.cpp` | SC3前半 | ✓ VERIFIED | 変更なし |
+| `e2e/test_no_network.py` | SC4 | ✓ VERIFIED | 変更なし |
+| `e2e/test_full_dict_latency.py` | SC5 | ✓ VERIFIED | 変更なし |
+| `.planning/ROADMAP.md`（Phase 3 SC6） | SC6改訂後の文言 | ✓ VERIFIED | D-82名指し除外・処置ベース文言・Phase 03.1参照を確認 |
+| `.planning/ROADMAP.md`（Phase 03.1ブロック） | 引き渡し先の実質性 | ✓ VERIFIED | Goal/Depends on/Requirements/SC6件/Background/Canonical refs全て充実 |
+| `.planning/phases/03.1-symspell-2/` | フェーズディレクトリscaffold | ✓ VERIFIED | `.gitkeep`存在（`b394a25`） |
+| `.planning/REQUIREMENTS.md`（FR-011） | Pendingへの差し戻し | ✓ VERIFIED | チェックボックス・Statusセル・Traceability行・注記のすべてが一致してPending |
+| `.planning/WINDOWS.md`（id2） | D-82見送りの台帳記録 | ✓ VERIFIED | `status: open`、Konnitiha/Phase 3.1参照が記載済み |
+| `.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md` | WR-01/IN-01のPhase 03.1引き渡し | ✓ VERIFIED（存在・内容充実） | `suggested_phase: 3.1`、CR-01実例つきで事故経緯を記録 |
 
-### Key Link Verification
+### Key Link Verification（前回検証を維持、変更なし）
 
-| From | To | Via | Status | Details |
-|---|---|---|---|---|
-| `e2e/conftest.py::sekka_session_factory` | `e2e/conftest.py::sekka_addon_fresh` | ビルド鮮度チェックの依存注入 | ✓ WIRED | CR-01修正（`33e682c`）により依存追加済み。diffで確認 |
-| `e2e/conftest.py::cmake_master_dict` | `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` | `-DSEKKA_SKKJISYO_SOURCE`引き渡し＋SHA256照合 | ✓ WIRED | ソース読取りで確認 |
-| `e2e/test_dict_error_e2e.py` | `fcitx5-sekka/src/sekka.cpp`（`access(W_OK)`ガード） | 壊れた辞書ファイルを0444にしてから渡す | ✓ WIRED | CR-01対策ガードを回避する正しい手順がコメントと実装の両方で確認できる |
-| `e2e/test_no_network.py` | `strace`ログ | 観測成立ガード（`all_socket_lines`空ならfail） | ✓ WIRED | ソース確認済み。黙って緑になる経路が無い |
+| From | To | Via | Status |
+|---|---|---|---|
+| `e2e/conftest.py::sekka_session_factory` | `e2e/conftest.py::sekka_addon_fresh` | ビルド鮮度チェック（CR-01対応） | ✓ WIRED |
+| `e2e/conftest.py::cmake_master_dict` | `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` | SHA256照合 | ✓ WIRED |
+| `e2e/test_dict_error_e2e.py` | `fcitx5-sekka/src/sekka.cpp` | `access(W_OK)`ガード回避手順 | ✓ WIRED |
+| `e2e/test_no_network.py` | `strace`ログ | 観測成立ガード | ✓ WIRED |
+| `.planning/ROADMAP.md`（Phase 3 SC6） | `.planning/ROADMAP.md`（Phase 03.1） | 「Phase 03.1」という文字列参照 | ✓ WIRED |
+| `.planning/ROADMAP.md`（Phase 03.1 Canonical refs） | `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md` / `e2e-fcitx5-launch-logic-duplicated.md` | ファイルパス参照 | ✓ WIRED（両ファイルとも実在確認済み） |
 
 ### Requirements Coverage
 
-| Requirement | Source Plan | Description | Status | Evidence |
-|---|---|---|---|---|
-| FR-005 | 03-01, 03-06 | KVS形式辞書のロード・不変フォーマット | ✓ SATISFIED | SC1で実機検証済み。REQUIREMENTS.md上もComplete（03-06で書き戻し）。既知の未解決不具合なし |
-| FR-009 | （どのPLANのfrontmatterにも `requirements: [FR-009]` は無い。意図的） | 辞書ロードエラーの通知（三相要件） | **Pending のまま**（正しい） | REQUIREMENTS.md確認: `- [ ] **FR-009**`・Statusセル`Pending`とも無変更。Phase 02.1（検知実装）→本フェーズ（検知の実機検証、SC3で確認）→Phase 5（提示）の三相のうち、提示が未着手のため`Pending`が正しい。誤ってComplete化されていないことを確認した |
-| FR-010 | 03-03, 03-06 | ローカル完結・外部通信なし | ✓ SATISFIED | SC4で実機検証済み。REQUIREMENTS.md上もComplete |
-| FR-011 | 03-02, 03-05, 03-06 | Jaro-Winklerあいまい検索・タイプミス対応 | ⚠️ **要人間判断** | REQUIREMENTS.md上はComplete化されているが、FR-011自身のスコープ内に既知の未解決不具合（`Konnitiha`、D-82、xfail(strict=True)のまま）がある。SC6の未充足と同一の根。「JW実装自体は正しく動いており、1類型だけが本家同様SymSpellを要する」という限定的な解釈ならComplete相当だが、「タイプミス・文字転置にも適切な候補を提示する」という文言を字義どおりに読むなら未充足ケースが現存する。人間の判断（override受理かPending差し戻しか）を推奨する |
-| FR-015 | 03-01, 03-06 | ビルド時マスター辞書生成・同梱 | ✓ SATISFIED | SC1で実機検証済み（CMake生成物経路）。REQUIREMENTS.md上もComplete |
+| Requirement | Description | Status | Evidence |
+|---|---|---|---|
+| FR-005 | KVS形式辞書のロード・不変フォーマット | ✓ SATISFIED / REQUIREMENTS.md上もComplete | SC1で実機検証済み、既知の未解決不具合なし。今回のfeccdf4はFR-005を変更していない（diffに含まれず） |
+| FR-009 | 辞書ロードエラーの通知（三相要件） | **Pendingのまま（正しい）** | REQUIREMENTS.md確認: チェックボックス・Statusセルとも無変更。Phase 5（提示）が未着手のためPendingが正しい |
+| FR-010 | ローカル完結・外部通信なし | ✓ SATISFIED / Complete | SC4で実機検証済み。今回のdiffに含まれず不変 |
+| FR-011 | Jaro-Winklerあいまい検索・タイプミス対応 | **Pendingへ差し戻し済み（正しい）** | Phase 3自身がスコープとするJW実機検証（D-83の5/6ベクタ）は充足しているが、FR-011の文言全体（「タイプミス・文字転置にも適切な候補」）はKonnitiha 1件が未解決なため、要件全体としてはPhase 03.1完了までPendingが正しい。REQUIREMENTS.mdのチェックボックス・Statusセル・Traceability・注記のすべてが整合してPendingになっていることを確認した |
+| FR-015 | ビルド時マスター辞書生成・同梱 | ✓ SATISFIED / Complete | SC1で実機検証済み。今回のdiffに含まれず不変 |
 
-**Orphaned requirements:** なし（REQUIREMENTS.mdのTraceability表でPhase 3にマップされる5件（FR-005/FR-009/FR-010/FR-011/FR-015）が、いずれかのPLAN frontmatterまたは明示的な意図的除外（FR-009）でカバーされている）。
+**Orphaned requirements:** なし。5件（FR-005/FR-009/FR-010/FR-011/FR-015）すべてがPLAN frontmatterまたは
+明示的な意図的除外（FR-009）でカバーされている（前回検証から変更なし）。
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |---|---|---|---|---|
-| `e2e/test_fuzzy_search.py` | ~98 | `test_訓令式_Kanziの第1候補が漢字になる`のdocstringが「これが通るのは`zi`/`ji`が長さの変わらない1文字差だからにすぎない（D-82）」という**03-05 Task 1で事実誤りと判明した**説明を更新していない（正しい経路はJWではなく、かな変換後の完全一致）。`03-CONTEXT.md`のD-82直後には訂正が追記されているが、このテストファイル側のdocstringは古いまま | ℹ️ Info | テストの正当性・合否には影響しない（アサーション自体は正しい）。将来の読者を誤誘導しうるドキュメント上の瑕疵 |
-| `03-06-SUMMARY.md` | Deviations節 | 「同一プランを独立に実行していた並行セッションとの衝突」という診断。ユーザー側の調査では`/proc/<pid>/cwd`が他のClaudeプロセスは無関係な3つの別リポジトリで動作していたことを示しており、この診断は誤りだった可能性が高いと申し送られている | ℹ️ Info | 実害（データ損失・内容矛盾）は無かったとSUMMARY自身も記録しており、Phase 3のgit履歴は線形でtreeもclean（本検証でも確認済み）。誤った原因診断がアーティファクトに残っている点のみを記録し、後続フェーズが同じ誤診断を前提にしないよう申し送る |
+| `.planning/ROADMAP.md` | 352, 368, 383, 401-403 | `TBD`（Phase 03.1/4/5のPlans未確定・Progressテーブルの`0/TBD`） | ℹ️ Info | ROADMAPの標準的な「未計画フェーズ」表記であり、Phase 4/5にも同じ表記が使われている既存の慣習。今回のfeccdf4が新設したPhase 03.1の`Plans: TBD`も同一慣習に従っているのみで、対応する後続工程（`/gsd-plan-phase 03.1`）への参照つき。フォーマルな追跡（GSD roadmap CRUD）の対象であり本ゲートの「未参照デブトマーカー」には当たらない |
 
-TBD/FIXME/XXX/TODO/HACK/PLACEHOLDERパターンは、本フェーズで変更された全ファイル（`e2e/*.py`、`libsekka/src/fuzzy.rs`、`libsekka/src/dictionary/dict_format.rs`、`libsekka/bin/sekka-dict-tool.rs`、`.planning/config.json`、`.planning/codebase/{CONCERNS,STRUCTURE}.md`）に1件も検出されなかった。
+前回検証で記録した2件のInfo（`test_fuzzy_search.py`のdocstring古さ、03-06-SUMMARY.mdの誤診断記述）は
+今回のスコープ（`.planning/`ドキュメントのみ変更）では対象ファイルに変更がなく、状態は不変。実害なしの
+まま申し送り済みであり、再度のブロッカーではない。
+
+`git status --porcelain -- .planning e2e libsekka fcitx5-sekka`で追跡ファイルの未コミット変更がないこと、
+`e2e/*.py` / `libsekka/src/*.rs` 等の実装ファイルに新規TBD/FIXME/XXX/TODO/HACK/PLACEHOLDERが無いことを
+再確認した（前回検証時から0件のまま）。
 
 ### Behavioral Spot-Checks / Probe Execution
 
-Probe（`scripts/*/tests/probe-*.sh`）はこのプロジェクトに存在しないため対象外（Step 7c: SKIPPED — no probe scripts found）。
-
-Behavioral spot-checksは上記「独立再実行」節の3層フルラン（`cargo test` / `ctest` / `pytest`）で代替した。各レイヤ1回のみ実行（ワークスペース全体テストコマンドの多重実行はしていない）。
+Probeスクリプトは存在しないため対象外（前回同様）。Behavioral spot-checksは「独立再実行」節の3層フルラン
+で代替。各レイヤ1回のみ実行。
 
 ### Human Verification Required
 
-なし。SC1〜SC5はすべて検証者自身の独立再実行と静的なコード確認で裏取りできた。SC6の未充足は
-「不確実だから人間に聞く」ケースではなく、証拠に基づき明確にFAILEDと判定できるため、
-`human_needed`ではなく`gaps_found`として報告する（決定木の優先順位どおり）。ただし、gapsの
-「missing」に記載したとおり、**このgapの解消方法（Phase 3.1のROADMAP挿入／SC6文言改訂／
-overrideの明示的受理のいずれか）を選ぶこと自体は人間の意思決定が必要**である。
+なし。SC1〜SC6すべてが検証者自身の独立再実行・diff確認・静的なドキュメント突き合わせで裏取りできた。
+SC6のホワイトウォッシュ判定も証拠（`git show feccdf4`の実diff、03-05/03-06-SUMMARY.mdの記述、
+WINDOWS.md/todoファイルの実在）に基づき明確に「ホワイトウォッシュではない」と判定できたため、
+`human_needed`ではなく`passed`として報告する。
 
 ### Gaps Summary
 
-Phase 3が生み出したE2E資産・修正（CR-01対応含む）そのものは高品質で、ROADMAP Success Criteria
-1〜5は実測で裏付けられている。唯一の未充足はSuccess Criterion 6の文言（「発見した不具合は
-すべて修正され」）で、D-82（`Konnitiha`）1件が意図的に未修正のまま次フェーズ（Phase 3.1、
-未挿入）へ送られていることに起因する。この判断自体は人間が下した正当なスコープ管理判断であり、
-プロセスとしての透明性（checkpoint:decision記録、WINDOWS.md id2=open、引き渡しtodo）も十分だが、
-ROADMAP.mdのSC6文言・REQUIREMENTS.mdのFR-011 Statusのいずれもこの縮小を正式には反映していない。
-この検証はその不一致をそのまま報告し、解消方法の選択を人間に委ねる。
-
-**This looks intentional.** 人間が明示的にこの縮小クローズを受理する場合、次のoverrideを
-本VERIFICATION.mdのfrontmatterに追記することで解消できる:
-
-```yaml
-overrides:
-  - must_have: "Success Criterion 6: 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである"
-    reason: "D-82(Konnitiha)は本家調査つきで根本原因を特定し、人間がcheckpoint:decisionで方針(④SymSpell第2層の引き上げ)を確定した。実装はスコープが検証フェーズを超えるため独立したPhase 3.1へ意図的に切り出した(xfail(strict=True)を維持、skipへの格下げなし、WINDOWS.md id2で追跡)。SC6は「原因特定と方針決定までの完了」として縮小した形で受理する。"
-    accepted_by: "<human name>"
-    accepted_at: "<ISO timestamp>"
-```
+前回のgapは解消された。人間はROADMAP.md側のSC6文言改訂という選択肢を取り、それは(a)全発見事項への
+処置要求を維持し、(b)除外項目（D-82）を名指しし、(c)見送りを検知する3つの独立した仕組み
+（`xfail(strict=True)`・WINDOWS.md id2・FR-011のPending維持）を残し、(d)03-05/03-06の実態と整合する、
+という4条件をすべて満たしており、検証者としてホワイトウォッシュとは判定しない。Phase 03.1も
+Goal・Success Criteria・Background・Canonical refsを備えた実質的な引き渡し先であり、可視化だけの
+プレースホルダーではない。Phase 3のE2E資産・修正の品質は前回検証時から変わらず高く、3層再実行の
+結果も前回と完全に一致した。
 
 ---
 
-_Verified: 2026-09-23T23:45:00Z_
+_Verified: 2026-09-23T23:59:00Z_
 _Verifier: Claude (gsd-verifier)_
