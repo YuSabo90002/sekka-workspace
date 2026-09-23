@@ -4,47 +4,37 @@
 //!
 //! # 使い方
 //! ```sh
-//! sekka-dict-tool convert <入力ファイル> --output <出力パス>
+//! sekka-dict-tool convert <入力ファイル> --output <出力パス> [--encoding <auto|utf-8|euc-jp>]
 //! ```
 //!
 //! # 注意
-//! 現時点ではUTF-8エンコーディングのみ対応。
-//! SKK-JISYO.Lは通常EUC-JPでエンコードされているため、
-//! 事前に `nkf -w` 等でUTF-8に変換しておく必要がある。
+//! 入力ファイルのエンコーディングは `--encoding` で指定する（既定 `auto`）。
+//! `auto` はUTF-8として読めればそのまま使い、読めなければEUC-JPとして
+//! デコードする。SKK-JISYO.Lは通常EUC-JPでエンコードされているため、
+//! 外部コマンドによる手動のエンコーディング変換前処理は不要になった。
+//! EUC-JPデコードで置換文字が出た場合（`had_errors`）はエラーとして
+//! 非ゼロ終了する。
 
-use serde::{Deserialize, Serialize};
+use sekka::dictionary::DictEntry;
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process;
 
-/// 辞書エントリ
-///
-/// ライブラリ側の DictEntry と同一のフォーマット。
-/// バイナリからライブラリクレートへの循環依存を避けるためローカルに定義する。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct DictEntry {
-    /// 変換結果の文字列
-    word: String,
-    /// 注釈（任意）
-    annotation: Option<String>,
-    /// 選択頻度（辞書変換時は常に0）
-    frequency: u32,
-}
-
 /// 使い方を表示して終了する
 fn print_usage() {
-    eprintln!("使い方: sekka-dict-tool convert <入力ファイル> --output <出力パス>");
+    eprintln!(
+        "使い方: sekka-dict-tool convert <入力ファイル> --output <出力パス> [--encoding <auto|utf-8|euc-jp>]"
+    );
     eprintln!();
     eprintln!("サブコマンド:");
     eprintln!("  convert    SKK-JISYO形式からsled辞書データベースへ変換する");
     eprintln!();
     eprintln!("オプション:");
     eprintln!("  --output, -o <パス>    出力先のsledデータベースパス");
-    eprintln!();
-    eprintln!("注意: 入力ファイルはUTF-8エンコーディングである必要があります。");
-    eprintln!("      EUC-JPの場合は事前に nkf -w 等で変換してください。");
+    eprintln!("  --encoding <指定>      入力ファイルのエンコーディング（既定: auto）");
+    eprintln!("                         auto:    UTF-8として読めなければEUC-JPとして読む");
+    eprintln!("                         utf-8:   UTF-8として厳密に読む（失敗したらエラー）");
+    eprintln!("                         euc-jp:  EUC-JPとして読む");
 }
 
 /// SKK辞書の1行をパースして (読み, 候補リスト) を返す
@@ -112,8 +102,51 @@ fn parse_skk_line(line: &str) -> Option<(String, Vec<DictEntry>)> {
     Some((reading.to_string(), entries))
 }
 
+/// 入力バイト列を `encoding` の指定に従ってテキストへデコードする。
+///
+/// - `"utf-8"`: 厳密なUTF-8デコード。失敗したらエラー。
+/// - `"euc-jp"`: `encoding_rs::EUC_JP` でデコード。`had_errors` が真なら
+///   置換文字が混じったということなのでエラー（02.1-RESEARCH.md Pitfall 4）。
+/// - `"auto"`: まずUTF-8として試し、成功すればそのまま使う。失敗したら
+///   EUC-JPとしてデコードする（`had_errors` が真ならエラー）。
+/// - それ以外の文字列: 不明なエンコーディング指定としてエラー。
+fn decode_input(bytes: &[u8], encoding: &str) -> Result<String, String> {
+    match encoding {
+        "utf-8" => std::str::from_utf8(bytes)
+            .map(|s| s.to_string())
+            .map_err(|e| format!("入力ファイルがUTF-8として不正です: {}", e)),
+        "euc-jp" => {
+            let (text, _, had_errors) = encoding_rs::EUC_JP.decode(bytes);
+            if had_errors {
+                Err(
+                    "入力ファイルをEUC-JPとしてデコードできませんでした（不正なバイト列が含まれています）"
+                        .to_string(),
+                )
+            } else {
+                Ok(text.into_owned())
+            }
+        }
+        "auto" => {
+            if let Ok(s) = std::str::from_utf8(bytes) {
+                Ok(s.to_string())
+            } else {
+                let (text, _, had_errors) = encoding_rs::EUC_JP.decode(bytes);
+                if had_errors {
+                    Err("入力ファイルはUTF-8でもEUC-JPでもないバイト列です".to_string())
+                } else {
+                    Ok(text.into_owned())
+                }
+            }
+        }
+        other => Err(format!(
+            "不明なエンコーディング指定です: {} (auto/utf-8/euc-jp のいずれかを指定してください)",
+            other
+        )),
+    }
+}
+
 /// SKK辞書ファイルを読み込み、sledデータベースに変換する
-fn convert(input_path: &str, output_path: &str) -> Result<(), String> {
+fn convert(input_path: &str, output_path: &str, encoding: &str) -> Result<(), String> {
     let input = Path::new(input_path);
     if !input.exists() {
         return Err(format!("入力ファイルが見つかりません: {}", input_path));
@@ -135,28 +168,21 @@ fn convert(input_path: &str, output_path: &str) -> Result<(), String> {
         }
     }
 
-    // 入力ファイルを開く
-    let file = File::open(input)
+    // 入力ファイルをバイト列として読み、指定されたエンコーディングでテキストへ落とす
+    let bytes = std::fs::read(input)
         .map_err(|e| format!("入力ファイルを開けません: {}: {}", input_path, e))?;
-    let reader = BufReader::new(file);
+    let text = decode_input(&bytes, encoding)?;
 
     // まず全行をパースしてメモリ上に蓄積する
     // 同じ読みが複数行に分かれている場合に対応するため
     let mut dict_map: HashMap<String, Vec<DictEntry>> = HashMap::new();
     let mut line_count: u64 = 0;
+    // デコードはすでに完了しているため、行読み込み自体のI/Oエラーは起きない。
+    // error_countは「パースに失敗した行」だけを数える。
     let mut skip_count: u64 = 0;
     let mut error_count: u64 = 0;
 
-    for (line_num, line_result) in reader.lines().enumerate() {
-        let line = match line_result {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("警告: {}行目の読み込みに失敗しました: {}", line_num + 1, e);
-                error_count += 1;
-                continue;
-            }
-        };
-
+    for (line_num, line) in text.lines().enumerate() {
         line_count += 1;
 
         // コメント行や空行はスキップ
@@ -165,7 +191,7 @@ fn convert(input_path: &str, output_path: &str) -> Result<(), String> {
             continue;
         }
 
-        match parse_skk_line(&line) {
+        match parse_skk_line(line) {
             Some((reading, entries)) => {
                 dict_map.entry(reading).or_default().extend(entries);
             }
@@ -224,7 +250,7 @@ fn main() {
 
     match args[1].as_str() {
         "convert" => {
-            // "convert <入力ファイル> --output <出力パス>" の形式をパースする
+            // "convert <入力ファイル> --output <出力パス> [--encoding <指定>]" の形式をパースする
             if args.len() < 3 {
                 eprintln!("エラー: 入力ファイルが指定されていません。");
                 print_usage();
@@ -233,8 +259,9 @@ fn main() {
 
             let input_file = &args[2];
             let mut output_path: Option<&str> = None;
+            let mut encoding: &str = "auto";
 
-            // --output / -o オプションを探す
+            // --output / -o / --encoding オプションを探す
             let mut i = 3;
             while i < args.len() {
                 match args[i].as_str() {
@@ -244,6 +271,22 @@ fn main() {
                             process::exit(1);
                         }
                         output_path = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--encoding" => {
+                        if i + 1 >= args.len() {
+                            eprintln!("エラー: --encoding オプションに値が指定されていません。");
+                            process::exit(1);
+                        }
+                        let value = args[i + 1].as_str();
+                        if !matches!(value, "auto" | "utf-8" | "euc-jp") {
+                            eprintln!(
+                                "エラー: --encoding には auto/utf-8/euc-jp のいずれかを指定してください: {}",
+                                value
+                            );
+                            process::exit(1);
+                        }
+                        encoding = value;
                         i += 2;
                     }
                     _ => {
@@ -264,7 +307,7 @@ fn main() {
             };
 
             // 変換を実行する
-            if let Err(e) = convert(input_file, output_path) {
+            if let Err(e) = convert(input_file, output_path, encoding) {
                 eprintln!("エラー: {}", e);
                 process::exit(1);
             }
@@ -370,5 +413,58 @@ mod tests {
         let (_, entries) = result.unwrap();
         assert_eq!(entries[0].word, "亜");
         assert_eq!(entries[0].annotation, None);
+    }
+
+    /// EUC-JPフィクスチャを自動判別で読み、にほんごの候補に日本語が入ることを確認する。
+    #[test]
+    fn eucjpフィクスチャを自動判別で読める() {
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../e2e/fixtures/mini-dict-eucjp.skk"
+        ))
+        .expect("EUC-JPフィクスチャの読み込みに失敗");
+        let text = decode_input(&bytes, "auto").expect("自動判別デコードに失敗");
+
+        let mut found_nihongo = false;
+        for line in text.lines() {
+            if let Some((reading, entries)) = parse_skk_line(line) {
+                if reading == "にほんご" {
+                    found_nihongo = entries.iter().any(|e| e.word == "日本語");
+                }
+            }
+        }
+        assert!(found_nihongo, "にほんごの候補に日本語が入っていない");
+    }
+
+    /// UTF-8のミニ辞書を自動判別で読んでも壊れないことを確認する。
+    #[test]
+    fn utf8ミニ辞書を自動判別で読んでも壊れない() {
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../e2e/fixtures/mini-dict.skk"
+        ))
+        .expect("UTF-8ミニ辞書の読み込みに失敗");
+        let text = decode_input(&bytes, "auto").expect("自動判別デコードに失敗");
+
+        let mut found_nihongo = false;
+        for line in text.lines() {
+            if let Some((reading, entries)) = parse_skk_line(line) {
+                if reading == "にほんご" {
+                    found_nihongo = entries.iter().any(|e| e.word == "日本語");
+                }
+            }
+        }
+        assert!(found_nihongo, "にほんごの候補に日本語が入っていない");
+    }
+
+    /// UTF-8でもEUC-JPでもないバイト列はエラーになることを確認する。
+    #[test]
+    fn utf8でもeucjpでもないバイト列はエラーになる() {
+        let bytes: &[u8] = &[0xFF, 0xFE, 0x00];
+        let result = decode_input(bytes, "auto");
+        assert!(
+            result.is_err(),
+            "不正なバイト列がデコードに成功してしまった"
+        );
     }
 }
