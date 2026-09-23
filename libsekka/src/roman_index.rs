@@ -11,13 +11,11 @@
 //! `MemoryRomanIndex`（D-73）はこの規則を使ってユーザー辞書用のオンメモリ索引を
 //! 構築する唯一の例外（バケットを保持する側）。マスター辞書（不変・ビルド時索引）
 //! とは異なり、ユーザー辞書は実行時に増分追加が必要なため、専用のメモリ構造を持つ。
-//!
-//! TDD RED note (02.1-02 Task 3): `MemoryRomanIndex::insert`/`bucket`はまだ
-//! スタブ。GREENコミットで本実装に差し替える。
 
 use std::collections::BTreeMap;
 
 use crate::dictionary::RomanKey;
+use crate::kana_romaji::kana_to_hepburn;
 
 /// 正準ローマ字長がこれ未満のキーは索引に入れない（本家準拠）。
 pub const MIN_INDEX_ROMAN_LEN: usize = 2;
@@ -76,14 +74,49 @@ impl MemoryRomanIndex {
 
     /// かなキー`reading`を索引へ追加する。
     ///
-    /// TDD RED note: スタブ（常に何もしない）。GREENコミットで本実装へ差し替える。
-    pub fn insert(&mut self, _reading: &str) {}
+    /// `kana_to_hepburn(reading)`を求め、(a) 文字数が`MIN_INDEX_ROMAN_LEN`未満、
+    /// または (b) `reading`の末尾1文字がASCII英字（SKK-JISYO.Lのokuri-ari慣習
+    /// キー）なら何もしない。除外規則は`dict_format::write_dict`（02.1-01）・
+    /// `MockDictionary::roman_bucket`（Task 2）と同一にする。既に同じ`reading`
+    /// が入っていれば何もしない（本家`sekka-jisyo--register-jarowinkler-key`の
+    /// 先勝ちガード相当。D-75: 同じローマ字に複数のかなキーが対応する場合は
+    /// 両方保持する）。
+    pub fn insert(&mut self, reading: &str) {
+        let roman = kana_to_hepburn(reading);
+        let roman_len_ok = roman.chars().count() >= MIN_INDEX_ROMAN_LEN;
+        let last_char_is_ascii_alpha = reading
+            .chars()
+            .next_back()
+            .map(|c| c.is_ascii_alphabetic())
+            .unwrap_or(false);
+        if !roman_len_ok || last_char_is_ascii_alpha {
+            return;
+        }
+
+        let readings = self.buckets.entry(roman).or_default();
+        if !readings.iter().any(|r| r == reading) {
+            readings.push(reading.to_string());
+        }
+    }
 
     /// ローマ字プレフィックス`roman_prefix`に一致する`RomanKey`を返す。
     ///
-    /// TDD RED note: スタブ（常に空を返す）。GREENコミットで本実装へ差し替える。
-    pub fn bucket(&self, _roman_prefix: &str) -> Vec<RomanKey> {
-        Vec::new()
+    /// `BTreeMap::range(roman_prefix..)`を`starts_with`が成り立つ間だけ走査する
+    /// （`BTreeMap`のキー昇順反復により、プレフィックス一致範囲は連続する）。
+    pub fn bucket(&self, roman_prefix: &str) -> Vec<RomanKey> {
+        let mut result = Vec::new();
+        for (roman, readings) in self.buckets.range(roman_prefix.to_string()..) {
+            if !roman.starts_with(roman_prefix) {
+                break;
+            }
+            for reading in readings {
+                result.push(RomanKey {
+                    reading: reading.clone(),
+                    roman: roman.clone(),
+                });
+            }
+        }
+        result
     }
 
     /// 索引に入っている（ローマ字, かなキー）の組の総数
