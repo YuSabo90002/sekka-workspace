@@ -365,6 +365,107 @@ def fulldict_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def cmake_master_dict(tmp_path_factory) -> Path:
+    """`-DSEKKA_BUILD_DICT=ON` を明示した新規ビルドディレクトリから生成された
+    `master-dict.db` を返す（D-78、SC1）。
+
+    `git worktree` は切らず、`tmp_path_factory.mktemp` で作った空のビルド
+    ディレクトリへ構成し直す方式を採る（Claude's Discretion）。理由:
+    (a) 既存のCMakeキャッシュも既存の生成済み辞書も一切再利用されないので
+    「クリーン」の実質（stale な生成物で緑になることが無い）は満たされる、
+    (b) 辞書の素材はSHA256照合済みのSKK-JISYO.Lであり由来が一意に特定できる、
+    (c) 別ワークツリーを切ると`cargo cinstall`からやり直すことになり、SC1が
+    測りたい「CMakeの辞書生成統合」以外の要因で落ちうる。
+    """
+    source = _find_skkjisyo()
+    if source is None:
+        candidates = _skkjisyo_candidates()
+        candidate_list = "\n".join(f"  - {c}" for c in candidates)
+        pytest.skip(
+            "フル辞書テストをskipした: SKK-JISYO.L がどの候補にも見つからないか、"
+            "SHA256が一致しませんでした。探した候補:\n"
+            f"{candidate_list}\n"
+            "SEKKA_SKKJISYO_SOURCE 環境変数でローカルパスを直接指定できます。"
+        )
+
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    dict_tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+
+    build_dir = tmp_path_factory.mktemp("cmake-build")
+    install_prefix = tmp_path_factory.mktemp("cmake-install")
+
+    # Phase 01.1で踏んだ罠: 周囲のPKG_CONFIG_PATHが別ワークツリーのprefixを
+    # 指していることがあるため、自分の.sekka-prefixを必ず先頭に置く
+    # （.planning/config.json workflow.build_commandと同じ作法）。
+    env = os.environ.copy()
+    sekka_pkgconfig = REPO_ROOT / ".sekka-prefix" / "lib" / "pkgconfig"
+    existing_pkg_config_path = env.get("PKG_CONFIG_PATH", "")
+    env["PKG_CONFIG_PATH"] = (
+        f"{sekka_pkgconfig}:{existing_pkg_config_path}"
+        if existing_pkg_config_path
+        else str(sekka_pkgconfig)
+    )
+
+    configure_cmd = [
+        "cmake",
+        "-S",
+        str(REPO_ROOT / "fcitx5-sekka"),
+        "-B",
+        str(build_dir),
+        "-DSEKKA_BUILD_DICT=ON",
+        f"-DSEKKA_SKKJISYO_SOURCE={source}",
+        f"-DSEKKA_DICT_TOOL={dict_tool}",
+        f"-DCMAKE_INSTALL_PREFIX={install_prefix}",
+    ]
+    configure_result = subprocess.run(
+        configure_cmd, env=env, capture_output=True, text=True
+    )
+    if configure_result.returncode != 0:
+        pytest.fail(
+            "CMake構成が失敗しました（CMake統合の問題。変換の問題ではない）:\n"
+            f"stdout:\n{configure_result.stdout}\n"
+            f"stderr:\n{configure_result.stderr}"
+        )
+
+    # sekka-dict（辞書生成）に加えて sekka-module（アドオン本体）も明示的に
+    # ビルドする。`cmake --install` はCOMPONENT指定の無いinstall()ルールを
+    # 全件対象にするため、addonモジュールを未ビルドのまま`cmake --install`を
+    # 呼ぶと install(TARGETS sekka-module ...) がファイル欠落で失敗し、
+    # 「CMake統合の問題」ではなく「テストのビルド範囲の狭さ」に起因する
+    # 偽陽性になる（D-78が避けたい取り違えそのもの）。
+    build_cmd = [
+        "cmake",
+        "--build",
+        str(build_dir),
+        "--target",
+        "sekka-dict",
+        "--target",
+        "sekka-module",
+    ]
+    build_result = subprocess.run(build_cmd, env=env, capture_output=True, text=True)
+    if build_result.returncode != 0:
+        pytest.fail(
+            "CMakeビルド（sekka-dict/sekka-moduleターゲット）が失敗しました"
+            "（CMake統合の問題。変換の問題ではない）:\n"
+            f"stdout:\n{build_result.stdout}\n"
+            f"stderr:\n{build_result.stderr}"
+        )
+
+    generated = build_dir / "master-dict.db"
+    assert generated.exists(), f"master-dict.db が生成されていません: {generated}"
+    mode = generated.stat().st_mode
+    assert mode & 0o222 == 0, (
+        f"CMake生成物に書き込みビットが立っています（CR-01違反）: {oct(mode)}"
+    )
+
+    return generated
+
+
+@pytest.fixture(scope="session")
 def sekka_addon_fresh() -> Path:
     """`.sekka-prefix/lib64/fcitx5/sekka.so` が libsekka/fcitx5-sekka のソースより
     新しいかを確認する。自動で重いフルビルドは走らせず、古ければ
