@@ -2,8 +2,13 @@
 //!
 //! 入力ミスや綴り違いがあっても、辞書エントリを近似的に検索するためのモジュール。
 //! `strsim`クレートのJaro-Winkler実装を利用する。
+//!
+//! TDD RED note (02.1-02 Task 1): `fuzzy_filter_roman`はまだスタブ（常に空を返す）。
+//! GREENコミットで本実装に差し替える。
 
 use strsim::jaro_winkler;
+
+use crate::dictionary::RomanKey;
 
 /// あいまい検索の設定
 pub struct FuzzySearchConfig {
@@ -78,9 +83,28 @@ pub fn fuzzy_search(query: &str, keys: &[String], config: &FuzzySearchConfig) ->
     matches
 }
 
+/// ローマ字クエリと`RomanKey`バケットに対してあいまい検索を行う（D-57/D-59）
+///
+/// TDD RED note: スタブ実装（常に空のベクタを返す）。GREENコミットで
+/// 長さ差足切り→JW計算→閾値判定の順に本実装へ差し替える。
+pub fn fuzzy_filter_roman(
+    _query: &str,
+    _bucket: &[RomanKey],
+    _config: &FuzzySearchConfig,
+) -> Vec<FuzzyMatch> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn key(reading: &str, roman: &str) -> RomanKey {
+        RomanKey {
+            reading: reading.to_string(),
+            roman: roman.to_string(),
+        }
+    }
 
     /// 完全一致の場合、スコアが1.0になることを確認
     #[test]
@@ -145,5 +169,110 @@ mod tests {
         // 最初の結果が完全一致であることを確認
         assert_eq!(results[0].key, "nihongo");
         assert!((results[0].score - 1.0).abs() < f64::EPSILON);
+    }
+
+    // === D-68: 本家 emacs/sekka-tests.el のJW類似度ベクタ3件 ===
+    // jaro_winkler_similarityは既存関数（本タスクで変更しない）なのでこれらは
+    // 新規実装のRED対象ではないが、本家準拠を固定するゴールデンテストとして
+    // Task 1のacceptance_criteriaが要求する形で先に足す。
+
+    #[test]
+    fn henka対henkanは閾値0_94以上() {
+        let score = jaro_winkler_similarity("henka", "henkan");
+        assert!(score >= 0.94, "henka対henkanは0.94以上のはず: got {}", score);
+    }
+
+    #[test]
+    fn shizengengos対shizengengoshoriは閾値0_94以上() {
+        let score = jaro_winkler_similarity("shizengengos", "shizengengoshori");
+        assert!(
+            score >= 0.94,
+            "shizengengos対shizengengoshoriは0.94以上のはず: got {}",
+            score
+        );
+    }
+
+    #[test]
+    fn henkan対xyzは0_5未満() {
+        let score = jaro_winkler_similarity("henkan", "xyz");
+        assert!(score < 0.5, "henkan対xyzは0.5未満のはず: got {}", score);
+    }
+
+    // === fuzzy_filter_roman（新API、RED対象） ===
+
+    /// RED target: スタブは常に空を返すため、この完全一致1件が消えて失敗する。
+    #[test]
+    fn 完全一致キーが結果に含まれる() {
+        let bucket = vec![
+            key("にほんご", "nihongo"),
+            key("あいうえおかきくけこ", "aiueokakikukeko"), // 長さ差足切りで落ちるはずの無関係キー
+        ];
+        let config = FuzzySearchConfig::default();
+        let results = fuzzy_filter_roman("nihongo", &bucket, &config);
+
+        assert_eq!(results.len(), 1, "閾値未満・長さ差足切りのマッチは除外されるべき");
+        assert_eq!(results[0].key, "にほんご");
+    }
+
+    #[test]
+    fn 結果はスコア降順で同点はかなキー昇順() {
+        let bucket = vec![
+            key("にほんご", "nihongo"), // 完全一致
+            key("にほんぎ", "nihongi"), // 高い類似度
+            key("にほんざ", "nihonza"), // やや低い類似度
+        ];
+        let config = FuzzySearchConfig { threshold: 0.7 };
+        let results = fuzzy_filter_roman("nihongo", &bucket, &config);
+
+        for window in results.windows(2) {
+            assert!(
+                window[0].score >= window[1].score,
+                "結果はスコア降順であるべき: {} >= {} が失敗",
+                window[0].score,
+                window[1].score
+            );
+        }
+        assert_eq!(results[0].key, "にほんご");
+        assert!((results[0].score - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn 同点はかなキー昇順で並ぶ() {
+        let bucket = vec![key("ぶ", "nihongo"), key("あ", "nihongo")];
+        let config = FuzzySearchConfig { threshold: 0.0 };
+        let results = fuzzy_filter_roman("nihongo", &bucket, &config);
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].key, "あ");
+        assert_eq!(results[1].key, "ぶ");
+    }
+
+    /// 境界: 長さ比ちょうど0.70（クエリ7文字・キー10文字）は足切りされずJW判定へ進む
+    #[test]
+    fn 長さ比ちょうど070は足切りされない() {
+        let bucket = vec![key("かな1", "abcdefghij")];
+        let config = FuzzySearchConfig { threshold: 0.0 };
+        let results = fuzzy_filter_roman("abcdefg", &bucket, &config);
+
+        assert_eq!(
+            results.len(),
+            1,
+            "長さ比ちょうど0.70は足切りされないはず: {:?}",
+            results.iter().map(|m| &m.key).collect::<Vec<_>>()
+        );
+    }
+
+    /// 境界: 長さ比0.70未満（クエリ6文字・キー10文字）はJWの値によらず結果に現れない
+    #[test]
+    fn 長さ比070未満は結果に現れない() {
+        let bucket = vec![key("かな2", "abcdefghij")];
+        let config = FuzzySearchConfig { threshold: 0.0 };
+        let results = fuzzy_filter_roman("abcdef", &bucket, &config);
+
+        assert!(
+            results.is_empty(),
+            "長さ比0.70未満は結果に現れないはず: {:?}",
+            results.iter().map(|m| &m.key).collect::<Vec<_>>()
+        );
     }
 }
