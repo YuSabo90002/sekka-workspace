@@ -220,3 +220,15 @@ None - no external service configuration required.
 ---
 *Phase: 03-dictionary-fuzzy-search*
 *Completed: 2026-09-23*
+
+## Self-Check: PASSED
+
+- FOUND: .planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md
+- FOUND: .planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md
+- FOUND commit: 0915e8d (Task 1)
+- FOUND commit: 92fe581 (Task 3)
+- FOUND commit: 21b65a0 (SUMMARY metadata)
+- pytest e2e/test_fuzzy_search.py: 5 passed, 1 xfailed (re-verified)
+- pytest e2e全体: 80 passed, 1 xfailed (re-verified)
+- cargo test --lib: 268 passed; clippy clean; fmt clean (re-verified)
+- ctest: 100% tests passed, 21/21 (re-verified)
