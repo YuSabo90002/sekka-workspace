@@ -36,6 +36,48 @@ install(FILES data/dictionary_list.in
 # 明示してビルドしたうえで検証すること（クリーンなワークツリーからのSC1検証時も同様）。
 option(SEKKA_BUILD_DICT "SKK-JISYO.Lからマスター辞書をビルドする（D-76: 既定OFF）" OFF)
 if(SEKKA_BUILD_DICT)
+    # Phase 3への申し送り: フル辞書（175,789キー）はビルド時生成物であり、git管理外である。
+    # クリーンなワークツリーから検証するとき（SC1）は、-DSEKKA_BUILD_DICT=ON を明示して
+    # ビルドしたうえで、生成された master-dict.db を対象に検証すること。
     list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
     include(FetchSkkJisyo)
+
+    # sekka-dict-tool（Rust側、libsekka/bin/sekka-dict-tool.rs）の場所を解決する（D-62）。
+    # CMakeはlibsekkaをビルドしないため、見つからない場合はcargoでのビルド方法を案内する。
+    set(SEKKA_DICT_TOOL "" CACHE FILEPATH
+        "sekka-dict-toolバイナリのパス（未設定なら自動検出を試みる）")
+    if(NOT SEKKA_DICT_TOOL)
+        find_program(_sekka_dict_tool_found sekka-dict-tool
+            HINTS
+                "${CMAKE_CURRENT_SOURCE_DIR}/../libsekka/target/release"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../libsekka/target/debug"
+                "${CMAKE_INSTALL_PREFIX}/bin")
+        if(_sekka_dict_tool_found)
+            set(SEKKA_DICT_TOOL "${_sekka_dict_tool_found}" CACHE FILEPATH
+                "sekka-dict-toolバイナリのパス" FORCE)
+        endif()
+    endif()
+    if(NOT SEKKA_DICT_TOOL)
+        message(FATAL_ERROR
+            "sekka-dict-tool が見つかりません。CMakeはlibsekka（Rust側）をビルドしないため、"
+            "先に `cd libsekka && cargo build --release --bin sekka-dict-tool` を実行するか、"
+            "-DSEKKA_DICT_TOOL=<パス> でバイナリの場所を指定してから構成し直してください。")
+    endif()
+
+    # マスター辞書の生成ターゲット（D-62）。ALLを付けているのはこのif(SEKKA_BUILD_DICT)
+    # ブロックの内側だけなので、オプションOFF時（既定）はビルドに一切乗らない（D-76）。
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db"
+        COMMAND "${SEKKA_DICT_TOOL}" convert "${_skkjisyo_raw}"
+                --output "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db"
+        DEPENDS "${_skkjisyo_raw}" "${SEKKA_DICT_TOOL}"
+        COMMENT "SKK-JISYO.L からマスター辞書を生成しています（数分かかります）"
+        VERBATIM)
+    add_custom_target(sekka-dict ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db")
+
+    # 生成したマスター辞書のインストール（D-62）。既存のdata/dictionary_list.inの
+    # install(FILES ...)と同じ規約（${FCITX_INSTALL_PKGDATADIR}/sekka）を踏襲する。
+    # このinstallルールもif(SEKKA_BUILD_DICT)の内側にあるため、生成していないファイルを
+    # installしようとして既定ビルドのcmake --installが壊れることはない。
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db"
+        DESTINATION "${FCITX_INSTALL_PKGDATADIR}/sekka")
 endif()
