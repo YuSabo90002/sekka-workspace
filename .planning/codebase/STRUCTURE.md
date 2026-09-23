@@ -53,6 +53,14 @@ sekka-fcitx5/
 ├── specs/
 │   └── 001-fcitx5-sekka-impl/     # Feature specification and checklists
 │
+├── e2e/                              # Isolated-fcitx5 E2E test harness (pytest, added Phase 2)
+│   ├── pytest.ini                  # Markers (e2e/slow/fulldict), addopts = -ra
+│   ├── conftest.py                 # Isolated dbus-daemon + headless fcitx5 fixtures (mini/full dict)
+│   ├── dbus_helpers.py             # DBus signal drain/observe helpers, latency measurement
+│   ├── fixtures/                   # Mini SKK dictionary sources (UTF-8 / EUC-JP)
+│   └── test_*.py                   # Test modules (conversion flow, fuzzy search, dict errors,
+│                                    #   no-network audit, full-dict latency, key operations, …)
+│
 ├── .sekka-prefix/                  # Local libsekka install prefix (dev)
 ├── .planning/
 │   └── codebase/                   # This documentation
@@ -109,6 +117,14 @@ sekka-fcitx5/
 - Purpose: Feature specifications, acceptance criteria, task checklists
 - 001-fcitx5-sekka-impl: Main implementation phase spec
 - Non-executable documentation
+
+**e2e/**
+
+- Purpose: Real-process E2E verification against an isolated fcitx5 (own dbus-daemon, own HOME/XDG_*, no Wayland/X11) — never touches the developer's real desktop fcitx5 (see `PROJECT.md` §Context「検証環境の制約」)
+- Contains: `conftest.py`/`dbus_helpers.py` fixtures (mini-dict and full-dict sessions), `pytest.ini` marker definitions, `test_*.py` modules covering conversion flow, key operations, fuzzy search, dictionary load/error, network isolation, and full-dictionary latency
+- Language: Python (pytest), driving the addon over `org.fcitx.Fcitx.InputContext1` via jeepney
+- Run: `cd e2e && pytest -ra` (full, includes `fulldict`-marked tests) or `pytest -m "not fulldict" -ra` (mini-dict subset only); wired into `workflow.test_command` as the third gate layer since Phase 3 (D-80)
+- Added: Phase 2 (02-02-PLAN.md); extended through Phase 2.1 and Phase 3
 
 **.sekka-prefix/**
 

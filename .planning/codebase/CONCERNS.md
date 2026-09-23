@@ -135,6 +135,7 @@ last_mapped_at: 2026-09-19
 - Files: `libsekka/src/dictionary/file_dict.rs:29-33`, `libsekka/src/dictionary/user_dict.rs:25-29`
 - Impact: Opening a 1GB dictionary file will consume that much memory
 - Scaling path: Add soft/hard limits on dictionary size, implement streaming search for large dictionaries, or implement dictionary compression
+- **Phase 3実測（2026-09-23、`03-04-SUMMARY.md`）:** フル辞書（21,741,302バイト、単一ファイルmmap）をロードしたfcitx5プロセスのRSSは合計28,628kB（file-backed 12,924kB / anonymous 15,704kB）で、`PROJECT.md`の「RSS 20MB以下」制約を合計値では超過する。`03-CONTEXT.md` D-87により本フェーズでは合否判定に加えず記録のみとしたが、「合計RSSとanonymous RSSのどちらを制約の対象とするか」という解釈自体が未確定のため、`.planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md`としてPhase 5（起動時間検証、SC-006）へ送った
 
 **Candidate List Unbounded:**
 
