@@ -265,7 +265,7 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72。**本フェーズの決定はすべてここにある**）、`emacs/sekka-jarowinkler.el`、`emacs/sekka-henkan.el`、`emacs/sekka-tests.el`（kiyoka/sekka）
 
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans executed
 
 Plans:
 **Wave 1**
@@ -284,7 +284,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 02.1-06-PLAN.md — `spec.md` / `data-model.md` / `contracts/libsekka-capi.md` の改訂と、ミニ辞書 E2E 11件を含む全テストの回帰（SC8 / D-77）
+- [x] 02.1-06-PLAN.md — `spec.md` / `data-model.md` / `contracts/libsekka-capi.md` の改訂と、ミニ辞書 E2E 11件を含む全テストの回帰（SC8 / D-77）
 
 *注: FR-009 は Phase 5（ユーザーへの提示）まで二相要件のため、本フェーズのどの PLAN の frontmatter にも `requirements: [FR-009]` を置いていない（REQUIREMENTS.md「Note on FR-009」）。実装（3種別の検知）は 02.1-01 と 02.1-04 が行う。*
 
@@ -353,7 +353,7 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 1.3. 句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED) | 3/3 | Complete    | 2026-09-22 |
 | 1.4. 候補選択の学習をユーザー辞書へ配線する (INSERTED) | 4/4 | Complete    | 2026-09-22 |
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
-| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 5/6 | In Progress|  |
+| 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | In Progress|  |
 | 3. 辞書・あいまい検索検証 | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

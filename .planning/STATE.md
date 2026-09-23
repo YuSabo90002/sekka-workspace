@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "02.1"
 current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)
-status: executing
-stopped_at: Completed 02.1-05-PLAN.md
-last_updated: "2026-09-23T08:56:52.068Z"
+status: verifying
+stopped_at: Completed 02.1-06-PLAN.md (Phase 02.1 全plan完了、verification待ち)
+last_updated: "2026-09-23T09:07:28.451Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 02.1 execution started
-state_head: 9e2e3e838933812ed748ec5656216b50597afce6
+state_head: 88422f1b2ce3df2111443beee76026cad19dfe29
 progress:
   total_phases: 10
   completed_phases: 6
   total_plans: 30
-  completed_plans: 29
+  completed_plans: 30
   percent: 60
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-22)
 
 Phase: 02.1 (あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-23 — Phase 02.1 execution started
 
 Progress: [██████░░░░] 60% (6/10 phases complete; Phase 02.1 以降のplan数は未確定)
@@ -103,6 +103,7 @@ SECURITY threats_open 0（18脅威すべて closed）・VALIDATION nyquist-compl
 | Phase 02.1 P03 | 単一セッション | 2 tasks | 3 files |
 | Phase 02.1 P04 | single-session | 3 tasks | 7 files |
 | Phase 02.1 P05 | 単一セッション | 2 tasks | 2 files |
+| Phase 02.1 P06 | 単一セッション | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -180,6 +181,9 @@ Recent decisions affecting current work:
 - [Phase 02.1]: [Phase 02.1]: 02.1-04: Task 1のverify negative-grepが自己矛盾していた（新設必須の関数名sekka_file_dict_new_with_error自体が'file_dict'を含む）ため、file_dict::のモジュールパス一致へPLAN.mdを修正した
 - [Phase 02.1]: [Phase 02.1]: 02.1-04: sekka_context_get_candidatesのcount/free契約不一致（01.2-REVIEW WR-01 → 01.4-REVIEW WR-01で2度指摘）をNULLスロットも含めた書き込みスロット数を返す形に統一して解消した
 - [Phase 02.1]: 固定コミットのSKK-JISYO.LのSHA256を実装時点で実測し直したところ既存の実測値と完全一致（4,489,815バイト）。値の更新は不要だった
+- [Phase 02.1]: [Phase 02.1] 02.1-06: REQUIREMENTS.mdのFR-005/FR-009/FR-011/FR-015はチェックボックス・Statusとも無変更のまま維持。shared-ID gateがPhase 3という未来のフェーズを考慮できずreadyと誤判定するため、update_requirementsのrequirements.mark-complete呼び出しを本プランでは意図的にスキップした（FR-012と同型の事故を予防）
+- [Phase 02.1]: [Phase 02.1] 02.1-06: e2e/conftest.pyは無修正で通った（sekka-dict-tool convert --outputの契約が変わっていないため）
+- [Phase 02.1]: [Phase 02.1] 02.1-06: spec.md/data-model.md/contracts/libsekka-capi.md/REQUIREMENTS.mdをPhase 02.1の実装に合わせて改訂し、ミニ辞書E2E 11件を含むE2E 27件・cargo test 277件・ctest 21件が期待値無変更で全緑であることを確認した（SC8/D-77）
 
 ### Pending Todos
 
@@ -195,6 +199,7 @@ None yet.
 - [Phase 02.1]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書フォーマットを作り直す Phase 02.1 で塞ぐ（2026-09-23 に Phase 3 から移管。`03-CONTEXT.md` D-56）
 - [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
 - [Phase 02-03] .planning/config.jsonのworkflow.build_commandがcmake --installを含まず、fcitx5-sekka/src/変更後にsekka.soが更新されない不備を発見（deferred-items.md参照、次にfcitx5-sekka/src/を変更するプランで対応要）
+- [Phase 02.1] gsd_run query phase.complete 02.1 実行時、フェーズ配下の全PLAN（02.1-01〜06）のrequirements宣言（FR-005/FR-011/FR-015）を集約してrequirements.mark-completeが誤発火する可能性がある（FR-012で2度発生した事故と同型）。REQUIREMENTS.mdの「Note on FR-005 / FR-011 / FR-015」はPhase 3の実機検証完了までPendingが正である。02.1フェーズの完了処理時にFR-005/FR-011/FR-015が誤ってCompleteへ書き換わっていないか確認し、書き換わっていた場合は手動でPendingへ戻すこと
 
 ### Roadmap Evolution
 
@@ -215,6 +220,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T08:56:49.232Z
-Stopped at: Completed 02.1-05-PLAN.md
+Last session: 2026-09-23T09:07:28.407Z
+Stopped at: Completed 02.1-06-PLAN.md (Phase 02.1 全plan完了、verification待ち)
 Resume file: None
