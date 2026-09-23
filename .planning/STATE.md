@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: 辞書・あいまい検索検証
 status: executing
-stopped_at: Completed 03-04-PLAN.md
-last_updated: "2026-09-23T12:58:57.875Z"
+stopped_at: Completed 03-05-PLAN.md
+last_updated: "2026-09-23T13:21:03.773Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 03 execution started
-state_head: 355c1337eb48309c198911d1db69db383bec4a5f
+state_head: 048350b6fe54ee9a193119669b8de9686156aaed
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 36
-  completed_plans: 34
+  completed_plans: 35
   percent: 70
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 03 (辞書・あいまい検索検証) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 03 execution started
 
@@ -116,6 +116,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03-dictionary-fuzzy-search P02 | single-session | 2 tasks | 1 files |
 | Phase 03 P03 | single-session | 2 tasks | 2 files |
 | Phase 03 P04 | single-session | 2 tasks | 1 files |
+| Phase 03 P05 | 継続実行(single-session) | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -214,6 +215,8 @@ Recent decisions affecting current work:
 - [Phase 03]: [Phase 03-04] sekka_session_factoryがFocusInまで済ませてqueueをクリア済みの状態を返す設計を確認したうえで、コールド初回テストはsend_text以外の操作を挟まずmeasure_ctrl_j_latencyを1回だけ呼ぶ設計にした
 - [Phase 03]: [Phase 03-04] RSS内訳はsmaps_rollup優先・statusフォールバックとし、取得失敗時も例外にせず空辞書を返すことでD-87（RSSは合否ではない）の性質をコード構造でも保った
 - [Phase 03]: [Phase 03-04] 閾値はLATENCY_BUDGET_MS=100.0の1つに統一し、語ごと・テストごとの分岐を作らなかった（D-86: 最悪ケースで満たさないと意味がない）
+- [Phase 03]: [Phase 03-05]: Task 2で人間は④（SymSpell第2層をD-58のDeferredから引き上げる）を選択した。本家はJW層に加えてSymSpell層を並行して呼んでおり、Konnitihaは本家ではSymSpellが拾っているため③（本家準拠として受け入れる）は不採用となった。さらに実装は03-05プラン内で続けず、独立したPhase 3.1へ切り出す追加決定を行った（D-58を覆す設計変更にはdiscuss-phaseからのサイクルが相応しいため）
+- [Phase 03]: [Phase 03-05]: D-82の「Kanziが通るのは長さの変わらない1文字差だから」という記述は誤りだった。実測ではJW(kanzi,kanji)=0.9066666666666667で閾値未満であり、実際の到達経路はromaji.rsのzi/jiルールが同じかな「かんじ」を出すことによる完全一致（JW=1.0相当）である。03-CONTEXT.mdのD-82直後に訂正を追記した
 
 ### Pending Todos
 
@@ -248,6 +251,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T12:58:51.438Z
-Stopped at: Completed 03-04-PLAN.md
+Last session: 2026-09-23T13:21:03.723Z
+Stopped at: Completed 03-05-PLAN.md
 Resume file: None
