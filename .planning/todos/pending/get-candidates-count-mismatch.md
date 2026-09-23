@@ -4,7 +4,7 @@ created: 2026-09-20
 source: code-review-01.2
 severity: minor
 status: pending
-suggested_phase: 3
+suggested_phase: 02.1
 origin: "01.2-REVIEW.md WR-01"
 ---
 
@@ -21,7 +21,8 @@ origin: "01.2-REVIEW.md WR-01"
 
 辞書エントリに NUL バイトが混入している場合。通常の SKK-JISYO 由来の
 `master-dict.db` では起きないが、ユーザー辞書や細工された辞書ファイルでは起こりうる。
-Phase 3「辞書・あいまい検索検証」が辞書ロードとエラー通知を扱うので、そこで併せて塞ぐ。
+Phase 02.1「あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す」が辞書フォーマットと
+候補生成経路を触るので、そこで併せて塞ぐ（2026-09-23 に Phase 3 から移管。`03-CONTEXT.md` D-56）。
 
 ## 直し方の方針
 

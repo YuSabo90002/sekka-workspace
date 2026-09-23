@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 3
-current_phase_name: 辞書・あいまい検索検証
+current_phase: "02.1"
+current_phase_name: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す
 status: planning
-stopped_at: Phase 3 context gathered
-last_updated: "2026-09-23T05:58:28.141Z"
+stopped_at: Phase 3 context gathered; Phase 02.1 inserted
+last_updated: "2026-09-23T06:02:40.177Z"
 last_activity: 2026-09-23
-last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 04fcb3f9f2297007f87c636f2f0a16cb7759962f
+last_activity_desc: Phase 3 discuss で Phase 02.1 を挿入
+state_head: b36524f5a7fa8678b96a00a250adba0464f60375
 progress:
-  total_phases: 9
+  total_phases: 10
   completed_phases: 6
   total_plans: 24
   completed_plans: 24
-  percent: 67
+  percent: 60
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-22)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 02 — コア変換フロー検証
+**Current focus:** Phase 02.1 — あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す
 
 ## Current Position
 
-Phase: 3 — 辞書・あいまい検索検証
+Phase: 02.1 — あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す（INSERTED）
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-09-23 — Phase 02 complete, transitioned to Phase 3
+Last activity: 2026-09-23 — Phase 3 discuss で Phase 02.1 を挿入
 
-Progress: [███████░░░] 67% (5/9 phases complete; Phase 2 以降のplan数は未確定)
+Progress: [██████░░░░] 60% (6/10 phases complete; Phase 02.1 以降のplan数は未確定)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -178,7 +178,7 @@ None yet.
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [Phase 01.4]: `requirements.mark-complete` による FR-012 の誤った完了書き戻しが**2度**発生した（2026-09-22）。1度目は各プランの `update_requirements`、2度目は `phase.complete 01.4` がフェーズ配下の全PLANの requirements 宣言を集約して発火させた。`01.4-04-PLAN.md` から宣言を外す対策（D-GC-04）はそのプラン自身しか止められない。Phase 4 完了までは `.planning/REQUIREMENTS.md` の FR-012 が `Pending` であることを、フェーズ境界をまたぐたびに確認すること
 - [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
-- [Phase 3]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書ロードを扱う Phase 3 で塞ぐ
+- [Phase 02.1]: `sekka_context_get_candidates` の `count` が「書き込んだ要素数」ではなく「変換に成功した要素数」で、NUL 入り辞書エントリがあると `sekka_free_candidate_list` がポインタを解放し損ねてリークする（`get-candidates-count-mismatch`、未着手）。`01.2-REVIEW` WR-01 → `01.4-REVIEW` WR-01 で2度指摘。辞書フォーマットを作り直す Phase 02.1 で塞ぐ（2026-09-23 に Phase 3 から移管。`03-CONTEXT.md` D-56）
 - [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
 - [Phase 02-03] .planning/config.jsonのworkflow.build_commandがcmake --installを含まず、fcitx5-sekka/src/変更後にsekka.soが更新されない不備を発見（deferred-items.md参照、次にfcitx5-sekka/src/を変更するプランで対応要）
 
@@ -188,6 +188,7 @@ None yet.
 - Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
 - Phase 01.3 inserted after Phase 1.2: 句読点・ASCII記号の変換を本家Sekka準拠にする。Phase 2 の discuss で、検証フェーズの前に仕様を固める方針から分離した (URGENT)
 - Phase 01.4 inserted after Phase 01.3: 候補選択の学習をユーザー辞書へ配線する（01.3-UAT テスト2で学習が同一セッション内でも効かないと判明。D-25 の前提が崩れていたため Phase 2 の前に挿入） (URGENT)
+- Phase 02.1 inserted after Phase 2: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す（Phase 3 のdiscussで、本家はローマ字同士のJW 0.94・我々はかな同士のJW 0.8で実測タイプミス復帰が効かないこと、sledが読み取り専用ディレクトリを開けず既定の/usr/share配布先が原理的に動かないこと、FR-015のビルド統合が存在しないことが判明） (URGENT)
 
 ## Deferred Items
 
@@ -201,5 +202,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-23T05:58:28.106Z
-Stopped at: Phase 3 context gathered
+Stopped at: Phase 3 context gathered; Phase 02.1 inserted
 Resume file: .planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md
