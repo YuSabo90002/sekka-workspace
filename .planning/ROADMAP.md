@@ -300,7 +300,7 @@ Plans:
   3. 辞書ファイルが見つからない、開けない、破損している場合でも**入力操作がブロックされず**（ローマ字入力と確定が平常どおり動く）、その**3種別がC ABI経由で識別できる**（SC-003の前半、FR-009の検知側）。ユーザーへの提示（fcitx5の通知機構）はPhase 5の担当であり本フェーズでは測らない（03-CONTEXT.md D-64 / D-65 / D-66）
   4. 変換処理中に外部ネットワーク通信が発生しないことを確認する（FR-010）。依存クレートの静的監査とE2E実行中の動的確認（`strace` で `connect` / `socket` を観測）の二段で行う。ビルド時のSKK-JISYO.L取得はランタイム要件ではないため対象外（03-CONTEXT.md D-71）
   5. **フル辞書（175,789キー）でも** Ctrl-Jの `ProcessKeyEvent` 送信から `UpdateFormattedPreedit` 受信までのE2E遅延が100ms以下である（SC-001）。Phase 2はミニ辞書でしか測れておらず、SC-001は本来フル辞書での要件である（03-CONTEXT.md D-69）
-  6. 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである
+  6. 検証で発見した不具合がすべて**処置**され（このフェーズ内で修正するか、引き渡し先を明示して後続フェーズへ送る）、上記1〜5が再検証済みである。**D-82（訓令式 `Konnitiha` の不到達）は本フェーズの修正対象外**とする —— 03-05 が本家調査つきで根本原因（本家は SymSpell 第2層で拾っており、我々は D-58 でそれを Deferred にしている）まで特定し、人間が `checkpoint:decision` で方針④（SymSpell 第2層の引き上げ）を採ったうえで、実装は **Phase 03.1** へ切り出した。`e2e/test_fuzzy_search.py` の当該テストは `xfail(strict=True)` のまま残し、Phase 03.1 が緑化した瞬間に XPASS で検知できる状態を維持する
 
 **検証経路**: Phase 2のE2Eハーネス（`e2e/`、隔離dbus-daemon＋ヘッドレスfcitx5）を拡張する。Phase 2が固定したミニ辞書テスト11件はそのまま回帰として残し、Phase 3が追加するテストだけフル辞書を使う（pytestマーカーで分離。03-CONTEXT.md D-67。D-52の「期待値がミニ辞書に紐づく」costly評価を尊重し、既存11件の期待値は書き換えない）。候補列の期待値はD-49の粒度（第1候補とグループ順の性質のみ）を維持する（D-70）。
 
@@ -326,6 +326,30 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [x] 03-06-PLAN.md — SC6 の締め: 発見した不具合の棚卸しと処置（D-89 の境界）、pytest E2E を自動ゲートへ（D-80）、3層一括グリーン
+
+### Phase 03.1: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
+
+**Goal**: 訓令式ローマ字を含むタイプミスから意図した語に戻れるようになる。本家と同じ「完全一致 → JW=1.0 → SymSpell → JW<1.0」の4段構造へ戻し、D-58 で Deferred にした第2層を埋める
+**Depends on**: Phase 3
+**Requirements**: FR-011（Phase 02.1 が JW を実装、Phase 3 が実機検証、本フェーズが SymSpell 第2層。Phase 03.1 完了まで FR-011 は `Pending`）
+**Success Criteria** (what must be TRUE):
+
+  1. かなキー同士の編集距離1以内を引く SymSpell 第2層が `libsekka/src/context.rs` の `lookup_dictionary` に入り、本家 `emacs/sekka-symspell.el` と同じ「完全一致 → JW=1.0 → SymSpell → JW<1.0」の4段になる（D-58 の Deferred を解除。03-05 Task 2 で人間が選んだ方針④）
+  2. `e2e/test_fuzzy_search.py` の `Konnitiha` テストから `xfail(strict=True)` が外れ、D-83 の6ベクタすべてが緑（`xfailed` も `xpassed` も0件）
+  3. 03-02 が固定した他5ベクタ（`Nihogno` / `Kanzi` / `Nihonngo` / `Henka` / `Shizengengos`）の第1候補と上位5件包含が無変更
+  4. ミニ辞書 E2E 69件と `libsekka/src/context.rs` のゴールデンテストが期待値無変更で緑。候補の並びが変わった場合は、変化した候補が1件ずつ理由（長さ差足切り／閾値未満／新しく索引に当たるようになった）つきで記録されている。**第1候補が変わったベクタが1つでもあれば打鍵数が変わるため人間に相談する**
+  5. SC-001（フル辞書での Ctrl-J E2E 遅延 100ms 以下）が SymSpell 索引の追加後も維持される。Phase 3 の実測ベースライン（`Nihongo` 中央値 0.64〜0.67ms / `Kanji` 中央値 1.55〜1.70ms）と比較して記録する
+  6. `03-REVIEW.md` の WR-01 / IN-01（`isolated_fcitx5` と `sekka_session_factory` の起動ロジック二重化、`_terminate_process` のデッドコード）が解消されている
+
+**Background**: Phase 3 の 03-05 が D-82（訓令式 `Konnitiha` → `今日は` の不到達）を調査し、原因が JW 閾値の調整不足ではなく **D-58 で SymSpell 第2層を Deferred にした設計判断**そのものであることを実測で確定させた（`jaro_winkler_similarity("konnitiha","konnichiha")` = 0.9333 < 0.94。本家も JW 層だけなら同じく届かないが、本家は SymSpell 層で「こんいちは」→「こんにちは」を編集距離1で拾っている）。人間が方針④を選んだうえで、設計変更には discuss-phase からのサイクルが相応しいとして本フェーズへ切り出した。
+
+**Canonical refs**: `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md`（調査結果・4案比較・回帰リスク）、`.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`（SC6 の対象）、`.planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md`、`03-CONTEXT.md` D-58 / D-82 とその訂正
+
+**Plans:** 0 plans
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 03.1 to break down)
 
 ### Phase 4: ユーザー辞書・学習機能検証
 
@@ -374,5 +398,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | In Progress|  |
+| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 0/TBD | Not started | - |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

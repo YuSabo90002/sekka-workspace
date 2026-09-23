@@ -19,7 +19,7 @@ Sekka入力メソッドの中核機能（`specs/001-fcitx5-sekka-impl/spec.md` F
 - [x] **FR-005**: Sekkaオリジナルの KVS形式辞書を読み込み、かな漢字変換に使用する。マスター辞書は読み取り専用の不変フォーマット（単一ファイル、mmap、正準ヘボンローマ字の索引同梱、書き込み権限不要）、ユーザー辞書は読み書き可能なsledのKVSと、フォーマットが分かれる（D-61）
 - [ ] **FR-009**: 辞書ロードエラー時にfcitx5の通知機構でユーザーに伝達する
 - [x] **FR-010**: libsekkaはすべての変換処理をローカルで完結し、外部サーバーへのネットワーク通信を行わない
-- [x] **FR-011**: Jaro-Winkler類似度によるあいまい検索を実装し、タイプミス・文字転置にも適切な候補を提示する
+- [ ] **FR-011**: Jaro-Winkler類似度によるあいまい検索を実装し、タイプミス・文字転置にも適切な候補を提示する
 - [x] **FR-015**: ビルドプロセスはSKK-JISYO.Lからsekka KVS形式のマスター辞書を生成・同梱する
 - [ ] ~~**FR-016**: ビルドプロセスはWikipedia日本語コーパス・IPADICからの語彙抽出に対応する（SHOULD）~~ — **v2へ移管**（2026-09-23、Phase 3のdiscuss D-72）。`PROJECT.md`「Out of Scope」が当初から「初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）」と定めており、Phase 3のRequirementsに残っていたのは矛盾だった。下記 v2 Requirements の DICT-V2-01 / DICT-V2-02 が引き継ぐ
 
@@ -67,7 +67,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FR-005 | Phase 02.1（不変フォーマットへの移行）/ Phase 3（実機検証） | Complete |
 | FR-009 | Phase 02.1（3種別の検知）/ Phase 3（検知の実機検証）/ Phase 5（ユーザーへの提示） | Pending |
 | FR-010 | Phase 3 | Complete |
-| FR-011 | Phase 02.1（ローマ字同士のJWへ作り直し）/ Phase 3（実機検証） | Complete |
+| FR-011 | Phase 02.1（ローマ字同士のJWへ作り直し）/ Phase 3（実機検証）/ Phase 03.1（SymSpell第2層） | Pending |
 | FR-015 | Phase 02.1（CMakeへのビルド統合）/ Phase 3（実機検証） | Complete |
 | FR-016 | v2（DICT-V2-01 / DICT-V2-02 へ移管） | Deferred |
 | FR-012 | Phase 01.4（学習の記録配線）/ Phase 4（永続化検証） | Pending |
@@ -92,6 +92,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 **Note on FR-009（FR-012と同じ二相要件）:** FR-009は Phase 02.1（辞書ロード失敗の3種別をC ABIへ上げる）、Phase 3（検知の実機検証）、Phase 5（notificationsアドオン経由でユーザーへ提示）にまたがる。したがって **Phase 5 の成功基準**が満たされるまで、この行のStatusは`Pending`が正である（`03-CONTEXT.md` D-64 / D-65 / D-66）。FR-012で2度起きたのと同じ`requirements.mark-complete`による誤った完了書き戻しを避けるため、**Phase 5完了までFR-009を宣言するPLANのfrontmatterに`requirements: [FR-009]`を持たせないこと**。理由は下記の再発記録と同じで、`phase.complete`がフェーズ配下の全PLANのrequirements宣言を集約して発火させるためである。
 
 **Note on FR-005 / FR-011 / FR-015（実装と検証の分離）:** これら3件はPhase 02.1が実装し、Phase 3が実機で検証する。Phase 02.1の完了だけでは検証が済んでいないため、同様に Phase 3 完了まで`Pending`が正である。
+
+**FR-011 の追記（2026-09-23、Phase 3 検証の結果）:** FR-011 だけは Phase 3 完了でも `Pending` が正である。Phase 3 の検証で、訓令式ローマ字 `Konnitiha` → `今日は` が届かない1類型が残ることが確定した（D-82）。原因は JW の調整不足ではなく、D-58 で本家の SymSpell 第2層を Deferred にした設計判断そのものである（実測 `jaro_winkler_similarity("konnitiha","konnichiha")` = 0.9333 < 0.94。本家も JW 層だけなら届かないが、本家は SymSpell 層で「こんいちは」→「こんにちは」を編集距離1で拾っている）。FR-011 の文言「タイプミス・文字転置にも適切な候補を提示する」を字義どおり読むと未充足ケースが現存するため、**Phase 03.1（SymSpell 第2層）の完了まで `Pending` を維持する**。03-06 が一度 `Complete` 化したが、03-VERIFICATION.md の指摘を受けて人間の判断で差し戻した。
 
 **再発記録（2026-09-22、2度目）:** `01.4-04-PLAN.md`からrequirements宣言を外す対策（D-GC-04）は、そのプラン自身の`update_requirements`しか止められなかった。フェーズ完了時の`gsd_run query phase.complete 01.4`が**フェーズ配下の全PLANのrequirements宣言を集約して**`requirements.mark-complete`を呼ぶため、宣言を残している01.4-01/02/03経由で同じ書き換えが再び発火し、チェックボックス行とStatusセルの両方がCompleteになった。手動で`Pending`へ戻した。恒久的に塞ぐには、Phase 4完了まで01.4-01/02/03のPLAN frontmatterからも`requirements: [FR-012]`を外すか、FR-012をフェーズ横断要件として扱える仕組みが要る。
 
