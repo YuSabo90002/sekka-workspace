@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace fcitx {
@@ -268,6 +269,19 @@ void SekkaEngine::reloadDictionaries() {
 void SekkaEngine::openDictionaries() {
     // マスター辞書を読み込む
     auto dictPath = config_.dictionaryPath.value();
+    if (!dictPath.empty() && ::access(dictPath.c_str(), W_OK) == 0) {
+        // 02.1-REVIEW CR-01: マスター辞書はmmapされ、マップ中にファイルが
+        // 書き換えられるとSIGBUSでfcitx5プロセス全体が落ちる（catch_unwindでは
+        // 捕捉できない）。この安全性はコメント上「root所有644・パッケージ管理下」
+        // という運用に依存しているが、`dictionaryPath`は設定UIから一般ユーザーが
+        // 任意のパスへ変更できるため、実行中のユーザー自身が書き込み可能な
+        // パスは最低限ここで拒否する（起動プロセスの実UIDで書き込み可能 =
+        // そのユーザーがマップ中に再書き込みしてSIGBUSを誘発できる）。
+        FCITX_WARN() << "マスター辞書パスが書き込み可能なため安全のためロードを"
+                        "拒否します（root所有・644での配置を推奨）: "
+                     << dictPath;
+        dictPath.clear();
+    }
     if (!dictPath.empty()) {
         int dictError = SEKKA_DICT_OK;
         masterDict_ = sekka_file_dict_new_with_error(dictPath.c_str(), "UTF-8",
