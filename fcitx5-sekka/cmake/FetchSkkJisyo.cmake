@@ -48,6 +48,7 @@ else()
         "${SEKKA_SKKJISYO_URL_BASE}/${SEKKA_SKKJISYO_COMMIT}/SKK-JISYO.L"
         "${_skkjisyo_raw}"
         EXPECTED_HASH "SHA256=${SEKKA_SKKJISYO_SHA256}"
+        TLS_VERIFY ON
         STATUS _download_status)
     list(GET _download_status 0 _download_code)
     if(NOT _download_code EQUAL 0)
