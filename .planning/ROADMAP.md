@@ -265,7 +265,28 @@ Plans:
 
 **Canonical refs**: `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`（D-55〜D-72。**本フェーズの決定はすべてここにある**）、`emacs/sekka-jarowinkler.el`、`emacs/sekka-henkan.el`、`emacs/sekka-tests.el`（kiyoka/sekka）
 
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 02.1-01-PLAN.md — 不変辞書フォーマットとローマ字索引（one-way のレイアウト決定チェックポイント＋tracer: ミニ辞書1本を書き出し→mmap→索引→`nihogno` から `にほんご` へ端から端まで。D-68 のかな→正準ヘボン変換ベクタ5件と `DictError` 3種別を含む）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 02.1-02-PLAN.md — 変換経路をローマ字クエリへ作り直す（D-57 閾値0.94・長さ差足切り／D-74 送りありはあいまい検索なし／D-73 ユーザー辞書のメモリ索引）
+- [ ] 02.1-03-PLAN.md — `sekka-dict-tool` を EUC-JP 対応＋不変フォーマットのライターへ（FR-015 の生成側）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 02.1-04-PLAN.md — 辞書エラー3種別の C ABI（D-64）と候補リストの count/free 契約（SC7、folded todo）
+- [ ] 02.1-05-PLAN.md — 辞書生成の CMake ビルド統合（D-62 / D-63 / D-76、既定OFF）
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 02.1-06-PLAN.md — `spec.md` / `data-model.md` / `contracts/libsekka-capi.md` の改訂と、ミニ辞書 E2E 11件を含む全テストの回帰（SC8 / D-77）
+
+*注: FR-009 は Phase 5（ユーザーへの提示）まで二相要件のため、本フェーズのどの PLAN の frontmatter にも `requirements: [FR-009]` を置いていない（REQUIREMENTS.md「Note on FR-009」）。実装（3種別の検知）は 02.1-01 と 02.1-04 が行う。*
 
 ### Phase 3: 辞書・あいまい検索検証
 
@@ -274,7 +295,7 @@ Plans:
 **Requirements**: FR-005, FR-009, FR-010, FR-011, FR-015（いずれも実機検証。実装はPhase 2.1。FR-009は検知のみで提示はPhase 5）
 **Success Criteria** (what must be TRUE):
 
-  1. ビルド時にSKK-JISYO.Lから生成されたマスター辞書がロードされ、かな漢字変換に使用される（FR-015）。クリーンなワークツリーからビルドして生成された辞書で検証する
+  1. ビルド時にSKK-JISYO.Lから生成されたマスター辞書がロードされ、かな漢字変換に使用される（FR-015）。クリーンなワークツリーからビルドして生成された辞書で検証する。**フル辞書はビルド時生成物であり、Phase 2.1 D-76 により辞書生成は既定OFFなので、生成オプション（`-DSEKKA_BUILD_DICT=ON`）を明示してビルドしたうえで検証すること**
   2. タイプミスを含むローマ字入力に対し、Jaro-Winklerあいまい検索により意図した候補が提示される（SC-007）。合否はPhase 2.1が `cargo test` に移植した本家 `emacs/sekka-tests.el` のテストベクタで固定したうえで、E2Eでは代表的なタイプミス数件が実機で意図した語に戻れることを確認する（03-CONTEXT.md D-68）
   3. 辞書ファイルが見つからない、開けない、破損している場合でも**入力操作がブロックされず**（ローマ字入力と確定が平常どおり動く）、その**3種別がC ABI経由で識別できる**（SC-003の前半、FR-009の検知側）。ユーザーへの提示（fcitx5の通知機構）はPhase 5の担当であり本フェーズでは測らない（03-CONTEXT.md D-64 / D-65 / D-66）
   4. 変換処理中に外部ネットワーク通信が発生しないことを確認する（FR-010）。依存クレートの静的監査とE2E実行中の動的確認（`strace` で `connect` / `socket` を観測）の二段で行う。ビルド時のSKK-JISYO.L取得はランタイム要件ではないため対象外（03-CONTEXT.md D-71）
