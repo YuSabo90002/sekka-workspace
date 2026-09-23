@@ -1,0 +1,115 @@
+"""SC-007（FR-011）のあいまい検索を、フル辞書を載せた隔離fcitx5の**実機**で
+検証するE2E（03-02-PLAN.md）。
+
+合否の本体（本家kiyoka/sekkaのJaro-Winklerテストベクタ・かな→正準ヘボンの
+テストベクタ）はPhase 2.1が`cargo test`へ移植して完全一致で固定済み（D-68）。
+このファイルの役割はそこに乗らない実機側の1点――「代表的なタイプミスが
+実機で意図した語に戻れること」の確認――だけであり、D-83が定めた6類型を
+代表として拾う。
+
+粒度はD-84のとおりベクタの性質で2段に分ける:
+- 誤りが明らかな綴り（`Nihogno` / `Kanzi` / `Nihonngo` / `Konnitiha`）は
+  Ctrl-J直後のプリエディット第1候補の**等値**判定で固める
+- 正しい語になりうる綴り（`Henka` / `Shizengengos`）は第1候補を縛らず、
+  再Ctrl-Jで入る選び直しモードの候補列の**上位5件**に期待語が含まれることで
+  固める（第1候補を縛ると選び直しの打鍵数が増える方向の修正を呼び込むため、
+  D-89止まる条件③）
+
+`Konnitiha`（訓令式）だけは`xfail(strict=True)`として**赤いまま**残す
+（D-82）。索引側は正準ヘボン1本なのに入力側（`libsekka/src/romaji.rs`）は
+訓令式を含む複数の綴りを受け付けるため、`ti`/`chi`のように長さが変わる差は
+JW 0.94に届かない。この1本が緑に反転することが03-05の完了条件になる。
+
+期待値はすべて`.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`
+§Ⅰの実測（Rust層、`ImmutableFileDict` + `SekkaContext`）を出発点にしている
+が、E2E（fcitx5経由）の観測とは経路が違うため、実行して得た値が表と
+食い違う場合はSUMMARYにどちらの層で差が出たかを記録する。表に合わせて
+E2Eの期待値を弱めることはしない。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from dbus_helpers import (
+    CONTROL,
+    KEYSYM,
+    drain_all,
+    process_key,
+    send_text,
+)
+
+
+def _ctrl_j_preedit(session, text: str) -> str:
+    """`text`の全キーを送りCtrl-Jを押して、プリエディット第1候補の文字列を
+    返す（D-84第1段の共通手順）。
+
+    Ctrl-J直後にCommitStringが出ていないこと（D-47: あいまい検索経路でも
+    遅延コミットは変わらない）も合わせて確認する。
+    """
+    conn, addr, queue = session.conn, session.addr, session.queue
+    assert all(send_text(conn, addr, text)), f"{text} の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert "CommitString" not in step, (
+        f"{text}: Ctrl-J直後にCommitStringが出てはいけない（D-47）"
+    )
+
+    body = step["UpdateFormattedPreedit"][-1].body[0]
+    assert len(body) == 1, f"{text}: プリエディットのセグメント数が1でない: {body}"
+    return body[0][0]
+
+
+# --- D-84第1段: 誤りが明らかな綴り（第1候補の等値判定） --------------------
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+def test_転置_Nihognoの第1候補が日本語になる(sekka_session_factory, fulldict_db):
+    """03-CONTEXT.md §Ⅰの実測（95µs / 7候補 / 先頭 日本語）。Phase 2.1以前は
+    `二歩`が第1候補だった（§Ⅰの対比表、4.0ms / 二歩 / 6候補）。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    assert _ctrl_j_preedit(session, "Nihogno") == "日本語"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+def test_訓令式_Kanziの第1候補が漢字になる(sekka_session_factory, fulldict_db):
+    """これが通るのは`zi`/`ji`が長さの変わらない1文字差だからにすぎない
+    （D-82）。`Konnitiha`のように長さが変わる訓令式の差はJW 0.94に届かない。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    assert _ctrl_j_preedit(session, "Kanzi") == "漢字"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+def test_撥音重複_Nihonngoの第1候補が日本語になる(sekka_session_factory, fulldict_db):
+    """03-CONTEXT.md §Ⅰの実測（98µs / 6候補 / 先頭 日本語）。"""
+    session = sekka_session_factory(dict_path=fulldict_db)
+    assert _ctrl_j_preedit(session, "Nihonngo") == "日本語"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "D-82: 索引側は正準ヘボン1本なのに入力側（libsekka/src/romaji.rs）は"
+        "訓令式を含む複数の綴りを受け付けるため、ti/chiのように長さが変わる差は"
+        "JW 0.94に届かない。現状はこんいちはで止まる。03-05で決着させる。"
+    ),
+)
+def test_訓令式_Konnitihaの第1候補が今日はになる(sekka_session_factory, fulldict_db):
+    """D-82が見つけた赤いベクタ。strict=Trueなので、03-05の修正が入って
+    第1候補が「今日は」に反転したらこのテストはXPASSで**失敗する**――
+    それが03-05にxfailを外させる仕掛けである。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    assert _ctrl_j_preedit(session, "Konnitiha") == "今日は"
