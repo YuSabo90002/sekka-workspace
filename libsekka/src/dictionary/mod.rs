@@ -2,7 +2,9 @@
 //!
 //! Dictionaryトレイトとファイル辞書・ユーザー辞書の実装を提供する。
 
+pub mod dict_format;
 pub mod file_dict;
+pub mod immutable_dict;
 pub mod user_dict;
 
 use serde::{Deserialize, Serialize};
@@ -69,6 +71,9 @@ pub enum DictError {
     SerializationError(String),
     /// 読み取り専用辞書への書き込みを試みた
     ReadOnlyViolation,
+    /// 辞書ファイルの内容が壊れている（マジック不一致・バージョン不一致・
+    /// ヘッダCRC32不一致・テーブルがファイル長を超えている等、D-64③）
+    CorruptFormat(String),
 }
 
 impl fmt::Display for DictError {
@@ -79,6 +84,7 @@ impl fmt::Display for DictError {
             DictError::BackendError(e) => write!(f, "データベースエラー: {}", e),
             DictError::SerializationError(msg) => write!(f, "直列化エラー: {}", msg),
             DictError::ReadOnlyViolation => write!(f, "読み取り専用辞書への書き込みはできません"),
+            DictError::CorruptFormat(msg) => write!(f, "辞書ファイルが壊れています: {}", msg),
         }
     }
 }
@@ -111,6 +117,19 @@ impl From<serde_json::Error> for DictError {
     }
 }
 
+/// ローマ字索引バケットの1件
+///
+/// `reading` はかなキー、`roman` はその正準ヘボンローマ字。同じ `roman` を持つ
+/// `RomanKey` が複数返りうる（D-75: 同音ローマ字の衝突は全部拾う。本家の
+/// roman→かな 1対1ハッシュの欠落は移植しない）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RomanKey {
+    /// かなキー（辞書の読み）
+    pub reading: String,
+    /// `reading` の正準ヘボンローマ字
+    pub roman: String,
+}
+
 /// 辞書トレイト
 ///
 /// マスター辞書・ユーザー辞書に共通する検索インターフェースを定義する。
@@ -140,6 +159,16 @@ pub trait Dictionary {
     /// 共有のまま呼べるようにするため。
     fn record_selection(&self, _reading: &str, _word: &str) -> Result<(), DictError> {
         Err(DictError::ReadOnlyViolation)
+    }
+
+    /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59）
+    ///
+    /// 既定実装は空を返す。索引を持たない実装（テスト用モック、ローマ字索引を
+    /// 持たないユーザー辞書）はあいまい検索から静かに外れる（意図した設計。
+    /// 02.1-01-PLAN.md `<assumption_delta_decision>` 参照）。索引を持つ実装
+    /// （`ImmutableFileDict`）はこのメソッドをオーバーライドすること。
+    fn roman_bucket(&self, _roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
+        Ok(Vec::new())
     }
 }
 
