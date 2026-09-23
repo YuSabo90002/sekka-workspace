@@ -131,7 +131,12 @@ int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
 // candidates: char*配列へのポインタ（呼び出し側が確保）
 // max_count: 配列の最大要素数
 // offset: 取得開始オフセット
-// 戻り値: 実際に格納した候補数
+// 戻り値: candidatesに書き込んだスロット数。NULバイトを含む候補
+// （CStringに変換できない）のスロットにはNULLが書かれるが、その分も
+// 数に含む（folded todo / 01.2-REVIEW WR-01 → 01.4-REVIEW WR-01）。
+// sekka_context_get_candidate_count（候補の総数、offset/max_countを
+// 考慮しない）とは意味が異なる。呼び出し側はこの戻り値をそのまま
+// sekka_free_candidate_list に渡すこと
 int sekka_context_get_candidates(
     SekkaContextFfi *ctx,
     char **candidates,
@@ -153,17 +158,51 @@ void sekka_context_confirm_candidate(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_index(SekkaContextFfi *ctx);
 
 // 候補リストのメモリを解放する
+// count は sekka_context_get_candidates の戻り値をそのまま渡すこと。
+// NULLスロットは読み飛ばす
 void sekka_free_candidate_list(char **candidates, int count);
 ```
 
 ## 辞書管理
 
 ```c
-// ファイル辞書（マスター辞書）を読み込む
+// 不変フォーマットのマスター辞書を開く
 // 戻り値: 辞書ハンドル。失敗時はNULL
+// エラー種別が必要な場合は sekka_file_dict_new_with_error を使う
 SekkaDictionaryFfi *sekka_file_dict_new(
     const char *path,
     const char *encoding
+);
+
+// 辞書ロード失敗の3種別（存在しない／開けない／壊れている）を
+// out_error 経由で識別できる sekka_file_dict_new の拡張版（D-64）。
+// out_error は NULL でもよい（その場合は何も書かない）。
+//
+// 各エラーコードが返る状況:
+// - SEKKA_DICT_OK           = 0: 成功
+// - SEKKA_DICT_ERROR_INVALID_ARG = 1: path が NULL、または非UTF-8パス
+// - SEKKA_DICT_ERROR_NOT_FOUND   = 2: 指定パスにファイルが存在しない
+//   （存在しないパスに対して空の辞書を新規作成することはしない）
+// - SEKKA_DICT_ERROR_UNREADABLE  = 3: ファイルは存在するが開けない
+//   （権限不足など）
+// - SEKKA_DICT_ERROR_CORRUPT     = 4: マジック・バージョン・ヘッダCRC・
+//   レコード範囲のいずれかが不正
+// - SEKKA_DICT_ERROR_OTHER       = 5: 上記以外のエラー
+//
+// 戻り値: 辞書ハンドル。失敗時はNULL（out_errorに種別が書かれる）
+enum SekkaDictError {
+    SEKKA_DICT_OK = 0,
+    SEKKA_DICT_ERROR_INVALID_ARG = 1,
+    SEKKA_DICT_ERROR_NOT_FOUND = 2,
+    SEKKA_DICT_ERROR_UNREADABLE = 3,
+    SEKKA_DICT_ERROR_CORRUPT = 4,
+    SEKKA_DICT_ERROR_OTHER = 5,
+};
+
+SekkaDictionaryFfi *sekka_file_dict_new_with_error(
+    const char *path,
+    const char *encoding,
+    int *out_error
 );
 
 // ユーザー辞書を読み込む（読み書き可能）
@@ -236,7 +275,9 @@ const char *sekka_get_version(void);
 - `sekka_*_new()`が返したポインタは対応する`sekka_*_free()`で解放する
 - `char*`を返す関数の戻り値は`sekka_free_string()`で解放する
 - `sekka_context_get_candidates()`が書き込んだ`char**`配列の各要素は
-  `sekka_free_candidate_list()`でまとめて解放する
+  `sekka_free_candidate_list()`でまとめて解放する。この`count`は
+  `sekka_context_get_candidates()`が書き込んだスロット数（NULLスロット
+  を含む）と常に一致する契約で、解放の走査範囲はその数に従う
 - NULL引数に対してはすべての関数が安全に動作する（no-op）
 
 ## エラーハンドリング
