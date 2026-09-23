@@ -141,7 +141,11 @@ mod tests {
     #[test]
     fn henka対henkanは閾値0_94以上() {
         let score = jaro_winkler_similarity("henka", "henkan");
-        assert!(score >= 0.94, "henka対henkanは0.94以上のはず: got {}", score);
+        assert!(
+            score >= 0.94,
+            "henka対henkanは0.94以上のはず: got {}",
+            score
+        );
     }
 
     #[test]
@@ -172,7 +176,11 @@ mod tests {
         let config = FuzzySearchConfig::default();
         let results = fuzzy_filter_roman("nihongo", &bucket, &config);
 
-        assert_eq!(results.len(), 1, "閾値未満・長さ差足切りのマッチは除外されるべき");
+        assert_eq!(
+            results.len(),
+            1,
+            "閾値未満・長さ差足切りのマッチは除外されるべき"
+        );
         assert_eq!(results[0].key, "にほんご");
     }
 
