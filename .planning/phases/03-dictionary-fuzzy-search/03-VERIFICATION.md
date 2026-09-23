@@ -24,7 +24,6 @@ covered_files:
   - ".planning/phases/03-dictionary-fuzzy-search/03-06-SUMMARY.md"
   - ".planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md"
   - ".planning/phases/03-dictionary-fuzzy-search/03-REVIEW.md"
-  - ".planning/phases/03-dictionary-fuzzy-search/03-VERIFICATION.md"
   - ".planning/phases/03.1-symspell-2/.gitkeep"
   - ".planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md"
   - ".planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md"
@@ -40,7 +39,7 @@ covered_files:
   - "libsekka/bin/sekka-dict-tool.rs"
   - "libsekka/src/dictionary/dict_format.rs"
   - "libsekka/src/fuzzy.rs"
-covered_digest: "v1:sha256:737e6a85c850ed27611b2937d603f374235fdf410ab50ff68c8fe5219257377b"
+covered_digest: "v1:sha256:2654a0a6faacf6566bdb4e9c769bb11b77d8aa8b2f3cf349c8ae0130e2316c33"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
