@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: 辞書・あいまい検索検証
 status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-09-23T12:51:33.985Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-09-23T12:58:57.875Z"
 last_activity: 2026-09-23
 last_activity_desc: Phase 03 execution started
-state_head: f3f3841eb2357092d0977854fc7366135e525da2
+state_head: 355c1337eb48309c198911d1db69db383bec4a5f
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 36
-  completed_plans: 33
+  completed_plans: 34
   percent: 70
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 03 (辞書・あいまい検索検証) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-09-23 — Phase 03 execution started
 
@@ -115,6 +115,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03 P01 | single-session | 2 tasks | 3 files |
 | Phase 03-dictionary-fuzzy-search P02 | single-session | 2 tasks | 1 files |
 | Phase 03 P03 | single-session | 2 tasks | 2 files |
+| Phase 03 P04 | single-session | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -210,6 +211,9 @@ Recent decisions affecting current work:
 - [Phase 03]: FR-010はshared-idゲート（03-06と共有宣言、0/1 ready）により本プランではrequirements.mark-completeを実行しなかった
 - [Phase 03]: [Rule 1] straceのPIDプレフィックス形式が実機観測（strace 7.2）で[pid NNNN]ではなく裸のNNNN形式だったため両形式を許容する正規表現に修正した
 - [Phase 03]: [Rule 1] launch_prefix起動時のsession.procはstrace自身のプロセスであり、terminate()直後waitがタイムアウトすることがあったためterminate→wait→kill→waitの順に修正した
+- [Phase 03]: [Phase 03-04] sekka_session_factoryがFocusInまで済ませてqueueをクリア済みの状態を返す設計を確認したうえで、コールド初回テストはsend_text以外の操作を挟まずmeasure_ctrl_j_latencyを1回だけ呼ぶ設計にした
+- [Phase 03]: [Phase 03-04] RSS内訳はsmaps_rollup優先・statusフォールバックとし、取得失敗時も例外にせず空辞書を返すことでD-87（RSSは合否ではない）の性質をコード構造でも保った
+- [Phase 03]: [Phase 03-04] 閾値はLATENCY_BUDGET_MS=100.0の1つに統一し、語ごと・テストごとの分岐を作らなかった（D-86: 最悪ケースで満たさないと意味がない）
 
 ### Pending Todos
 
@@ -244,6 +248,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-23T12:51:33.934Z
-Stopped at: Completed 03-03-PLAN.md
+Last session: 2026-09-23T12:58:51.438Z
+Stopped at: Completed 03-04-PLAN.md
 Resume file: None
