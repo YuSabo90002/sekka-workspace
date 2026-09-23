@@ -37,6 +37,9 @@ fn print_usage() {
     eprintln!("                         auto:    UTF-8として読めなければEUC-JPとして読む");
     eprintln!("                         utf-8:   UTF-8として厳密に読む（失敗したらエラー）");
     eprintln!("                         euc-jp:  EUC-JPとして読む");
+    eprintln!(
+        "  --force, -f            出力先が既存のディレクトリの場合、再帰削除して上書きする"
+    );
 }
 
 /// SKK辞書の1行をパースして (読み, 候補リスト) を返す
@@ -148,24 +151,48 @@ fn decode_input(bytes: &[u8], encoding: &str) -> Result<String, String> {
 }
 
 /// SKK辞書ファイルを読み込み、不変マスター辞書フォーマットへ変換する
-fn convert(input_path: &str, output_path: &str, encoding: &str) -> Result<(), String> {
+///
+/// `force` が偽で出力先が既存の**ディレクトリ**（旧sled形式など）の場合はエラーで
+/// 中断する（02.1-REVIEW WR-05: `-o`/`--output` の指定ミスでホームディレクトリや
+/// 既存のユーザー辞書ディレクトリを無警告同然（ビルドログに紛れやすい1行警告の
+/// み）で再帰削除してしまう事故を防ぐ）。単一ファイルの上書きは通常のCLI挙動
+/// として引き続き `--force` なしで許可する。
+fn convert(
+    input_path: &str,
+    output_path: &str,
+    encoding: &str,
+    force: bool,
+) -> Result<(), String> {
     let input = Path::new(input_path);
     if !input.exists() {
         return Err(format!("入力ファイルが見つかりません: {}", input_path));
     }
 
     // 出力先が既に存在する場合は警告して削除する。ファイル（不変フォーマット）・
-    // ディレクトリ（旧sled形式）のどちらでも上書きできるように両対応を残す。
+    // ディレクトリ（旧sled形式）のどちらでも上書きできるように両対応を残すが、
+    // ディレクトリの再帰削除だけは明示的な --force を要求する。
     let output = Path::new(output_path);
     if output.exists() {
-        eprintln!(
-            "警告: 出力先 {} は既に存在します。上書きします。",
-            output_path
-        );
         if output.is_dir() {
+            if !force {
+                return Err(format!(
+                    "出力先 {} は既存のディレクトリです。誤って重要なディレクトリを\
+                     再帰削除する事故を防ぐため、削除して上書きするには --force/-f を\
+                     明示的に指定してください。",
+                    output_path
+                ));
+            }
+            eprintln!(
+                "警告: 出力先 {} は既存のディレクトリです。--force が指定されたため再帰削除して上書きします。",
+                output_path
+            );
             std::fs::remove_dir_all(output)
                 .map_err(|e| format!("既存の出力先の削除に失敗しました: {}", e))?;
         } else {
+            eprintln!(
+                "警告: 出力先 {} は既に存在します。上書きします。",
+                output_path
+            );
             std::fs::remove_file(output)
                 .map_err(|e| format!("既存の出力先の削除に失敗しました: {}", e))?;
         }
@@ -258,8 +285,9 @@ fn main() {
             let input_file = &args[2];
             let mut output_path: Option<&str> = None;
             let mut encoding: &str = "auto";
+            let mut force = false;
 
-            // --output / -o / --encoding オプションを探す
+            // --output / -o / --encoding / --force / -f オプションを探す
             let mut i = 3;
             while i < args.len() {
                 match args[i].as_str() {
@@ -287,6 +315,10 @@ fn main() {
                         encoding = value;
                         i += 2;
                     }
+                    "--force" | "-f" => {
+                        force = true;
+                        i += 1;
+                    }
                     _ => {
                         eprintln!("エラー: 不明なオプション: {}", args[i]);
                         print_usage();
@@ -305,7 +337,7 @@ fn main() {
             };
 
             // 変換を実行する
-            if let Err(e) = convert(input_file, output_path, encoding) {
+            if let Err(e) = convert(input_file, output_path, encoding, force) {
                 eprintln!("エラー: {}", e);
                 process::exit(1);
             }
@@ -488,6 +520,7 @@ mod tests {
             input_path.to_str().unwrap(),
             output_path.to_str().unwrap(),
             "auto",
+            false,
         )
         .expect("convertに失敗");
 
@@ -520,6 +553,67 @@ mod tests {
         assert!(!ok_readings.contains(&"おこなu"), "{:?}", ok_readings);
     }
 
+    /// 02.1-REVIEW WR-05: 出力先が既存のディレクトリの場合、`force: false`では
+    /// 削除されずにエラーになり、ディレクトリとその中身が無傷で残ることを確認する。
+    #[test]
+    fn 出力先が既存ディレクトリだとforce無しではエラーで中身が消えない() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let input_path = tmp.path().join("input.skk");
+        std::fs::write(&input_path, "にほんご /日本語/\n").expect("入力ファイルの書き込みに失敗");
+
+        let output_dir = tmp.path().join("existing-dir");
+        std::fs::create_dir(&output_dir).expect("既存ディレクトリの作成に失敗");
+        let sentinel = output_dir.join("do-not-delete.txt");
+        std::fs::write(&sentinel, "大事なファイル").expect("番人ファイルの書き込みに失敗");
+
+        let result = convert(
+            input_path.to_str().unwrap(),
+            output_dir.to_str().unwrap(),
+            "auto",
+            false,
+        );
+
+        assert!(
+            result.is_err(),
+            "既存ディレクトリへのforce無し変換は失敗するはず"
+        );
+        assert!(
+            output_dir.is_dir(),
+            "force無しでは既存ディレクトリは削除されないはず"
+        );
+        assert!(
+            sentinel.exists(),
+            "force無しでは既存ディレクトリの中身は無傷のはず"
+        );
+    }
+
+    /// 同じ状況で `force: true` を渡すと既存ディレクトリが削除され、
+    /// 変換が成功することを確認する。
+    #[test]
+    fn 出力先が既存ディレクトリでもforce指定なら削除して変換できる() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let input_path = tmp.path().join("input.skk");
+        std::fs::write(&input_path, "にほんご /日本語/\n").expect("入力ファイルの書き込みに失敗");
+
+        let output_dir = tmp.path().join("existing-dir");
+        std::fs::create_dir(&output_dir).expect("既存ディレクトリの作成に失敗");
+        std::fs::write(output_dir.join("stale.txt"), "古いファイル")
+            .expect("番人ファイルの書き込みに失敗");
+
+        convert(
+            input_path.to_str().unwrap(),
+            output_dir.to_str().unwrap(),
+            "auto",
+            true,
+        )
+        .expect("force指定時のconvertは成功するはず");
+
+        assert!(
+            output_dir.is_file(),
+            "force指定時は既存ディレクトリが削除され、単一ファイルに置き換わるはず"
+        );
+    }
+
     /// EUC-JPフィクスチャからconvertした生成物で、にほんごが引けることを確認する
     /// （EUC-JP→UTF-8→パース→不変フォーマット書き出し→mmap読み出しの通し）。
     #[test]
@@ -534,7 +628,7 @@ mod tests {
             "/../e2e/fixtures/mini-dict-eucjp.skk"
         );
 
-        convert(input_path, output_path.to_str().unwrap(), "auto").expect("convertに失敗");
+        convert(input_path, output_path.to_str().unwrap(), "auto", false).expect("convertに失敗");
 
         let dict = ImmutableFileDict::open(&output_path).expect("辞書のオープンに失敗");
         let nihongo = dict.lookup("にほんご").expect("lookupに失敗");
