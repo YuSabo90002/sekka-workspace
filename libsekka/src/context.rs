@@ -827,17 +827,23 @@ impl SekkaContext {
     /// tierの昇順は`sort_candidates`（D-96）が保証するため、ここでの積む順序は
     /// 同一tier内でのみ意味を持つ。
     ///
-    /// **SymSpell部分（tier1、03.1-01で新設。経路4のみ）:** `stem_kana`の
-    /// 削除バリアントを`symspell::delete_variants`で作り、各辞書の
-    /// `symspell_bucket`（D-91/92）に投げて索引にヒットしたかなキー群を得る
-    /// （本家`sekka-symspell-search`の経路4: クエリの削除バリアントが索引に
-    /// ヒット）。得たキーは`strsim::levenshtein`で距離を再検算し、距離が
+    /// **SymSpell部分（tier1、03.1-01/03.1-02、4経路すべて）:** 本家
+    /// `sekka-symspell-search`（181-238行目）の4経路をすべて踏む:
+    /// 経路2（`stem_kana`の削除バリアントが辞書キーそのもの、距離1固定・
+    /// 再検算なし）・経路3（`stem_kana`自身が索引にヒット＝辞書キーが1文字
+    /// 長い）・経路4（`stem_kana`の削除バリアントが索引にヒット＝置換）。
+    /// 索引ヒット（経路3/4）は`strsim::levenshtein`で距離を再検算し、
     /// `0 < dist <= 1`のものだけ採用する（ハッシュ衝突による偽陽性はここで
     /// 落ちる。距離0は完全一致で処理済みという本家`sekka-henkan--okuri-nashi`
-    /// の`(> dist 0)`に対応）。経路2（クエリの削除バリアントが辞書キーに
-    /// 直接一致）・経路3（クエリ自身が索引にヒット）・本家準拠の送りありキー
-    /// 後回しソート・ユーザー辞書索引（D-95）は03.1-02以降の担当であり、
-    /// ここでは行わない。
+    /// の`(> dist 0)`に対応）。4経路を通して**かなキー1本の集合**で先勝ち
+    /// 重複除去し（本家の`seen`ハッシュ1本に対応）、全経路が終わってから
+    /// 本家`sekka-jisyo-approximate-search`（403-434行目）準拠のソート
+    /// （距離昇順→送りありキー後回し→クエリとの長さ差昇順→かなキー昇順、
+    /// 最後の1段はfuzzy.rsの流儀に合わせた決定的タイブレーク）で1回だけ
+    /// 並べてから候補化する（同じキーを複数経路から二度辞書引きしない、
+    /// D-97の件数上限なしと両立させる）。ユーザー辞書索引（D-95）は
+    /// `Dictionary::symspell_bucket`の実装側（`UserDict`）の責務であり、
+    /// ここでは呼び出し元を区別しない。
     fn lookup_dictionary(
         &self,
         stem_romaji: &str,
@@ -871,30 +877,92 @@ impl SekkaContext {
             return all_candidates;
         }
 
-        // tier1: SymSpell（03.1-01、経路4のみ）。stem_kanaの削除バリアントが
-        // 索引にヒットしたかなキーを、レーベンシュタイン距離で再検算してから
-        // 候補化する。
-        let mut symspell_keys: Vec<String> = Vec::new();
+        // tier1: SymSpell（03.1-02、4経路すべて）。かなキー1本の集合
+        // （symspell_seen）で先勝ち重複除去し、全経路が終わってから1回だけ
+        // ソート・候補化する（同じキーを複数経路から二度辞書引きしない）。
+        let mut symspell_hits: Vec<(String, usize)> = Vec::new(); // (かなキー, 距離)
         let mut symspell_seen: HashMap<String, ()> = HashMap::new();
+
+        // 経路2: stem_kanaの削除バリアントが辞書キーそのもの（距離1固定、
+        // 本家はここで再検算しない。1文字削除の結果なので距離1が自明）。
+        for variant in symspell::delete_variants(stem_kana) {
+            if variant == exact_key || symspell_seen.contains_key(&variant) {
+                continue;
+            }
+            for dict in &self.dictionaries {
+                if let Ok(entries) = dict.lookup(&variant) {
+                    if !entries.is_empty() {
+                        symspell_seen.insert(variant.clone(), ());
+                        symspell_hits.push((variant.clone(), 1));
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 経路3: stem_kana自身が「誰かの削除バリアント」として索引にヒット
+        // （辞書キーがstem_kanaより1文字長いケース）。
+        for dict in &self.dictionaries {
+            for key in dict.symspell_bucket(stem_kana).unwrap_or_default() {
+                if key == exact_key || symspell_seen.contains_key(&key) {
+                    continue;
+                }
+                // ハッシュ衝突による偽陽性はここで落ちる（D-92）。距離0は
+                // 完全一致で処理済み（本家sekka-henkan--okuri-nashiの
+                // (> dist 0)に対応）。
+                let dist = strsim::levenshtein(stem_kana, &key);
+                if dist == 0 || dist > 1 {
+                    continue;
+                }
+                symspell_seen.insert(key.clone(), ());
+                symspell_hits.push((key, dist));
+            }
+        }
+
+        // 経路4: stem_kanaの削除バリアントが索引にヒット（置換のケース。
+        // 両者から1文字削除すると同じ削除バリアントを共有する）。
         for variant in symspell::delete_variants(stem_kana) {
             for dict in &self.dictionaries {
                 for key in dict.symspell_bucket(&variant).unwrap_or_default() {
                     if key == exact_key || symspell_seen.contains_key(&key) {
                         continue;
                     }
-                    // ハッシュ衝突による偽陽性はここで落ちる（D-92）。距離0は
-                    // 完全一致で処理済み（本家sekka-henkan--okuri-nashiの
-                    // (> dist 0)に対応）。
                     let dist = strsim::levenshtein(stem_kana, &key);
                     if dist == 0 || dist > 1 {
                         continue;
                     }
                     symspell_seen.insert(key.clone(), ());
-                    symspell_keys.push(key);
+                    symspell_hits.push((key, dist));
                 }
             }
         }
-        for key in &symspell_keys {
+
+        // 本家準拠のソート（`sekka-jisyo-approximate-search`403-434行目の
+        // `(or (< da db) (and (= da db) (< oa ob)))`＋
+        // `sekka-symspell-search`222-233行目のクエリとの長さ差昇順）:
+        // 距離昇順 → 送りありキー後回し（この関数へ来るstem_kanaは常に
+        // かな側なので`query-is-kana`の条件分岐は置かない）→
+        // クエリとの長さ差昇順 → かなキー昇順（最後の1段は本家には無いが、
+        // fuzzy.rsが既に採っている「同点はかなキー昇順」の流儀に揃えた
+        // 決定的タイブレーク。CONTEXT.md Claude's Discretion）。
+        let stem_kana_len = stem_kana.chars().count() as isize;
+        symspell_hits.sort_by(|(a_key, a_dist), (b_key, b_dist)| {
+            a_dist
+                .cmp(b_dist)
+                .then_with(|| {
+                    roman_index::ends_with_ascii_alpha(a_key)
+                        .cmp(&roman_index::ends_with_ascii_alpha(b_key))
+                })
+                .then_with(|| {
+                    let a_len_diff = (a_key.chars().count() as isize - stem_kana_len).abs();
+                    let b_len_diff = (b_key.chars().count() as isize - stem_kana_len).abs();
+                    a_len_diff.cmp(&b_len_diff)
+                })
+                .then_with(|| a_key.cmp(b_key))
+        });
+
+        // D-97: 件数上限を置かない。ソート後の全キーを候補化する。
+        for (key, _dist) in &symspell_hits {
             for dict in &self.dictionaries {
                 if let Ok(entries) = dict.lookup(key) {
                     if !entries.is_empty() {
@@ -1949,11 +2017,20 @@ mod tests {
         // 含まれていたが、ローマ字同士・長さ差足切り（min/max >= 0.70）では
         // roman_index::length_ok(5, 3) = (100*3=300) < (70*5=350) で長さ差
         // 足切りにより落ちる（クエリ"kanji"は5文字、"かん"のローマ字は3文字）。
-        // 第1候補（先頭要素）は「かんじ」/「漢字」のままで変わっていないため、
-        // 期待値の更新のみで対応する（プランのD-77規律: 第1候補が変わった
-        // 場合のみユーザーに相談する）。
+        //
+        // 03.1-02（本プラン、D-89②実測記録）: SymSpell経路2
+        // （`symspell::delete_variants("かんじ")`の1つ「かん」が実在の辞書キー
+        // にヒット、距離1）により「缶/勘/間/感/観」がtier1候補として復活した。
+        // D-77がローマ字同士のJW（tier2）で落としたのと同じ語group_rankが、
+        // かな同士の編集距離を見るSymSpell（tier1）では本家準拠で拾われる
+        // ためで、本家`sekka-symspell-search`の経路2をMockDictionaryが
+        // 忠実にexerciseした結果である（RESEARCH.md Pitfall 1が予測した
+        // とおり）。第1候補（先頭要素、kanji→「かんじ」/Kanji→「漢字」)は
+        // どちらも変わっていないため、期待値の更新のみで対応する（D-89③:
+        // 第1候補が変わった場合のみユーザーに相談する。ここでは非該当）。
+        // 実測値は`cargo test`の実際の出力をそのまま採用した（推測で書かない）。
 
-        // 分岐5: 全小文字（かんじ に 漢字/幹事 の2件。かん側の語が混入しないこと込み）
+        // 分岐5: 全小文字（かんじ に 漢字/幹事 の2件＋SymSpell経路2由来のかん5件）
         let mut ctx_kanji = SekkaContext::new();
         ctx_kanji.add_dictionary(Arc::new(実辞書構成のモック辞書()));
         確定して選び直す(&mut ctx_kanji, "kanji");
@@ -1964,10 +2041,23 @@ mod tests {
             .collect();
         assert_eq!(
             displays_kanji,
-            vec!["かんじ", "カンジ", "ｋａｎｊｉ", "kanji", "漢字", "幹事"]
+            vec![
+                "かんじ",
+                "カンジ",
+                "ｋａｎｊｉ",
+                "kanji",
+                "漢字",
+                "幹事",
+                "缶",
+                "勘",
+                "間",
+                "感",
+                "観"
+            ]
         );
 
-        // 分岐2: 先頭大文字
+        // 分岐2: 先頭大文字（同じくSymSpell経路2由来のかん5件が辞書グループ
+        // 内でtier0の漢字/幹事の直後・フォールバック候補群の手前に入る）
         let mut ctx_kanji_upper = SekkaContext::new();
         ctx_kanji_upper.add_dictionary(Arc::new(実辞書構成のモック辞書()));
         確定して選び直す(&mut ctx_kanji_upper, "Kanji");
@@ -1978,7 +2068,19 @@ mod tests {
             .collect();
         assert_eq!(
             displays_kanji_upper,
-            vec!["漢字", "幹事", "かんじ", "カンジ", "Ｋａｎｊｉ", "Kanji"]
+            vec![
+                "漢字",
+                "幹事",
+                "缶",
+                "勘",
+                "間",
+                "感",
+                "観",
+                "かんじ",
+                "カンジ",
+                "Ｋａｎｊｉ",
+                "Kanji"
+            ]
         );
 
         // 分岐2: 送り仮名マーカー（おこなw/u系の複数キーとあいまい検索が絡む
@@ -2049,6 +2151,198 @@ mod tests {
             candidates.is_empty(),
             "送りあり変換ではSymSpellが走らずcandidatesは空のはず: {:?}",
             candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
+        );
+    }
+
+    // === SymSpell 4経路と本家準拠ソート（03.1-02） ===
+    //
+    // ローマ字クエリには常に"zzz"を使う。BTreeMap::range("zz"..)は辞書索引の
+    // すべての正準ヘボンローマ字（アルファベット小文字先頭）より辞書順で
+    // 後ろになるため、`roman_index::query_prefix`によるローマ字あいまい検索
+    // （tier2）は必ず空バケットを返し、SymSpell（tier1）の検証をローマ字層の
+    // 混入なしに行える。
+
+    /// 経路2: `stem_kana`の削除バリアントが辞書キーそのもの（距離1固定）。
+    /// クエリ「かんじ」の削除バリアント「かん」が辞書キーそのものなので、
+    /// 索引ヒットの再検算を経ずに距離1として拾われる。
+    #[test]
+    fn symspell経路2_クエリの削除バリアントが辞書キーのとき距離1で拾う() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "かんじ", "", "");
+        let displays: Vec<&str> = candidates.iter().map(|c| c.display.as_str()).collect();
+        assert_eq!(
+            displays,
+            vec!["缶"],
+            "経路2（削除バリアントが辞書キーそのもの）で距離1として拾われるはず: {:?}",
+            displays
+        );
+    }
+
+    /// 経路3: `stem_kana`自身が「誰かの削除バリアント」として索引にヒット
+    /// （辞書キーがクエリより1文字長いケース）。クエリ「とうきょ」に対し
+    /// 辞書キー「とうきょう」が索引経由で拾われる。
+    #[test]
+    fn symspell経路3_辞書キーが1文字長いとき索引経由で拾う() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("とうきょう".to_string(), vec![DictEntry::new("東京")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "とうきょ", "", "");
+        let displays: Vec<&str> = candidates.iter().map(|c| c.display.as_str()).collect();
+        assert_eq!(
+            displays,
+            vec!["東京"],
+            "経路3（クエリが索引にヒット）で拾われるはず: {:?}",
+            displays
+        );
+    }
+
+    /// 経路4: `stem_kana`の削除バリアントが索引にヒット（置換のケース）。
+    /// クエリ「かんじ」と辞書キー「かんj」は削除バリアント「かん」を共有する。
+    #[test]
+    fn symspell経路4_一文字置換のとき索引経由で拾う() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "かんじ", "", "");
+        let displays: Vec<&str> = candidates.iter().map(|c| c.display.as_str()).collect();
+        assert_eq!(
+            displays,
+            vec!["感"],
+            "経路4（削除バリアントが索引にヒット、置換）で拾われるはず: {:?}",
+            displays
+        );
+    }
+
+    /// 転置は索引に当たるが編集距離が2のため採用されない。クエリ「あいう」と
+    /// 辞書キー「あうい」は削除バリアント「あい」「あう」を共有し索引には
+    /// 当たるが、`strsim::levenshtein`の再検算で距離2と判定され落ちる。
+    #[test]
+    fn symspell距離2のキーは拾わない() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("あうい".to_string(), vec![DictEntry::new("試")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "あいう", "", "");
+        assert!(
+            candidates.is_empty(),
+            "距離2のキーは索引に当たっても再検算で落ちるはず: {:?}",
+            candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
+        );
+    }
+
+    /// D-94: 同じ距離（1）の中では送りあり慣習キー（末尾ASCII英字）が
+    /// 後回しになる。クエリ「かんじ」に対し、経路2で拾う「かん」（非送り
+    /// あり）が、経路4で拾う「かんj」（送りあり）より先に来る。
+    #[test]
+    fn symspell送りありキーは同距離内で後回しになる() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
+        entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "かんじ", "", "");
+        let displays: Vec<&str> = candidates.iter().map(|c| c.display.as_str()).collect();
+        assert_eq!(
+            displays,
+            vec!["缶", "感"],
+            "非送りありキー由来の候補が送りありキー由来より前に来るはず: {:?}",
+            displays
+        );
+    }
+
+    /// D-97: SymSpell層に件数上限を置かない。距離1のキーを10件持つ辞書で
+    /// 10件すべてが候補化される。10件は経路4（削除バリアント「い」を共有）
+    /// 経由でクエリ「あい」から距離1として拾われる。
+    #[test]
+    fn symspell件数上限を置かない() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        let first_chars = ["い", "う", "え", "お", "か", "き", "く", "け", "こ", "さ"];
+        for c in first_chars.iter() {
+            let key = format!("{}い", c);
+            let display = format!("{}い_候補", c);
+            entries.insert(key, vec![DictEntry::new(display)]);
+        }
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("zzz", "あい", "", "");
+        assert_eq!(
+            candidates.len(),
+            10,
+            "距離1の10件すべてが上限なしで候補化されるはず: {:?}",
+            candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
+        );
+    }
+
+    /// 決定性: 同じ辞書・同じ入力で`lookup_dictionary`を2回呼んでも、
+    /// SymSpell由来の候補列が完全に同じ並びで返る。
+    #[test]
+    fn symspellの並びが決定的である() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
+        entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
+        entries.insert("かんじゃ".to_string(), vec![DictEntry::new("患者")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let displays_of = |ctx: &SekkaContext| -> Vec<String> {
+            ctx.lookup_dictionary("zzz", "かんじ", "", "")
+                .iter()
+                .map(|c| c.display.clone())
+                .collect()
+        };
+
+        let first = displays_of(&ctx);
+        let second = displays_of(&ctx);
+        assert_eq!(
+            first, second,
+            "同じ入力で2回引くと完全に同じ並びが返るはず: {:?} vs {:?}",
+            first, second
         );
     }
 

@@ -20,6 +20,29 @@ use crate::kana_romaji::kana_to_hepburn;
 /// 正準ローマ字長がこれ未満のキーは索引に入れない（本家準拠）。
 pub const MIN_INDEX_ROMAN_LEN: usize = 2;
 
+/// かなキー`kana_key`が送りあり慣習キー（SKK-JISYO.Lのokuri-ari慣習キー、
+/// 例: `かんj`・`おこなu`）かどうかを、末尾1文字がASCII英字かどうかで判定する。
+///
+/// 本家 kiyoka/sekka `emacs/sekka-jisyo.el` の `sekka-jisyo--okuri-key-p`
+/// （511-515行目）の移植。
+///
+/// この判定は2箇所で非対称に使われる（D-94の意図された非対称）:
+/// (a) ローマ字索引（`MemoryRomanIndex::insert`・`dict_format::write_dict`の
+/// `is_roman_index_eligible`）は**入口除外**にこれを使う。ローマ字索引は
+/// ローマ字空間での正準化が必要なため、送りあり慣習キーを索引に入れると
+/// 誤ったローマ字プレフィックスヒットを生むため除外が要る。
+/// (b) SymSpell（`context::lookup_dictionary`のtier1）は**入口除外には
+/// 使わない**（D-94: 全キーを索引に入れる）。かな空間で編集距離を見るため
+/// 除外の必要がなく、代わりに同じ距離内での**後回しソート**にだけ使う
+/// （本家 `sekka-jisyo--okuri-key-score` 相当）。
+pub fn ends_with_ascii_alpha(kana_key: &str) -> bool {
+    kana_key
+        .chars()
+        .next_back()
+        .map(|c| c.is_ascii_alphabetic())
+        .unwrap_or(false)
+}
+
 /// クエリ長 `query_len` に応じた適応型プレフィックス長を返す。
 ///
 /// 本家 `sekka-jarowinkler--pick-prefix-length` の移植: 11以上→4、7以上→3、それ以外→2。
@@ -133,6 +156,14 @@ impl MemoryRomanIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ends_with_ascii_alphaが送りありキーを検出する() {
+        assert!(ends_with_ascii_alpha("かんj"));
+        assert!(ends_with_ascii_alpha("おこなu"));
+        assert!(!ends_with_ascii_alpha("かん"));
+        assert!(!ends_with_ascii_alpha(""));
+    }
 
     #[test]
     fn pick_prefix_lengthの境界() {
