@@ -345,13 +345,13 @@ Plans:
 
 **Canonical refs**: `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md`（調査結果・4案比較・回帰リスク）、`.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`（SC6 の対象）、`.planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md`、`03-CONTEXT.md` D-58 / D-82 とその訂正
 
-**Plans:** 5 plans
+**Plans:** 1/5 plans executed
 
 Plans:
 
 **Wave 1**
 
-- [ ] 03.1-01-PLAN.md — SymSpell 索引を辞書ファイルへ同梱し「こんいちは」→「こんにちは」を1本通す（tracer: フォーマット v2 確定の checkpoint → `symspell.rs` 新設 → CSR 索引の書き込みと mmap 読み取り → `Candidate.tier` → `lookup_dictionary` の第2層。D-91〜D-94 / D-96）
+- [x] 03.1-01-PLAN.md — SymSpell 索引を辞書ファイルへ同梱し「こんいちは」→「こんにちは」を1本通す（tracer: フォーマット v2 確定の checkpoint → `symspell.rs` 新設 → CSR 索引の書き込みと mmap 読み取り → `Candidate.tier` → `lookup_dictionary` の第2層。D-91〜D-94 / D-96）
 - [ ] 03.1-03-PLAN.md — SC6: `e2e/conftest.py` の fcitx5 起動ロジックを共通フィクスチャへ寄せ、`_terminate_process` の実体のないストリームクローズ節を落とす（03-REVIEW.md WR-01 / IN-01）
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -413,6 +413,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
-| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 0/TBD | Not started | - |
+| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 1/5 | In Progress|  |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

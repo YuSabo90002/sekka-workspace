@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: "03.1"
-current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す
+current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
 status: executing
-stopped_at: Phase 03.1 context gathered
-last_updated: "2026-09-24T14:49:57.553Z"
-last_activity: 2026-09-23
-last_activity_desc: Phase 03 complete, transitioned to Phase 03.1
-state_head: 3c938ac3580b3de25552cb5599d6bb7b8a2d4e82
+stopped_at: Completed 03.1-01-PLAN.md
+last_updated: "2026-09-24T15:26:55.405Z"
+last_activity: 2026-09-25
+last_activity_desc: Phase 03.1 execution started
+state_head: 97652858d1b437f72d85c65f083402874602e047
 progress:
   total_phases: 11
   completed_phases: 8
   total_plans: 41
-  completed_plans: 36
+  completed_plans: 37
   percent: 73
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-23)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 03 — 辞書・あいまい検索検証
+**Current focus:** Phase 03.1 — 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
 
 ## Current Position
 
-Phase: 03.1 (訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す) — READY TO EXECUTE
-Plan: Not started
+Phase: 03.1 (訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)) — EXECUTING
+Plan: 2 of 5
 Status: Ready to execute
-Last activity: 2026-09-23 — Phase 03 complete, transitioned to Phase 03.1
+Last activity: 2026-09-25 — Phase 03.1 execution started
 
 Progress: [███████░░░] 73% (7/10 phases complete; 30/30 plans)
 
@@ -119,6 +119,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03 P04 | single-session | 2 tasks | 1 files |
 | Phase 03 P05 | 継続実行(single-session) | 3 tasks | 5 files |
 | Phase 03 P06 | single-session | 2 tasks | 4 files |
+| Phase 03.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -221,6 +222,10 @@ Recent decisions affecting current work:
 - [Phase 03]: [Phase 03-05]: D-82の「Kanziが通るのは長さの変わらない1文字差だから」という記述は誤りだった。実測ではJW(kanzi,kanji)=0.9066666666666667で閾値未満であり、実際の到達経路はromaji.rsのzi/jiルールが同じかな「かんじ」を出すことによる完全一致（JW=1.0相当）である。03-CONTEXT.mdのD-82直後に訂正を追記した
 - [Phase 03]: Phase 3成功基準6（不具合の棚卸しと処置）: 03-01〜03-05が記録した6件（cmake install失敗・straceプレフィックス形式・strace自身wait timeout・Konnitiha未到達・RSS制約超過・codebase-drift）をD-89の境界で処置。うち3件は各プラン内で修正済みを再確認、1件はPhase 3.1へ送付済みを確認、1件をPhase 5へ新規送付（RSS 20MB制約の解釈確定）、1件は本フェーズ内でcommit-validationフックにより自動解消。
 - [Phase 03]: pytest E2Eをworkflow.test_commandへ追加し、cargo test / ctest / pytest e2eの3層を1コマンドで自動ゲート化した（D-80）。フル辞書除外フィルタは埋め込まず、build_commandは無変更。拡張後のtest_commandを1回実行し60秒で3層すべて緑（cargo test 268+17 passed / ctest 100%・21/21 / pytest 80 passed・1 xfailed）を確認した。
+- [Phase 03.1]: [Phase 03.1] 03.1-01: Task 1 checkpointで人間がcsr-fnv1a（推奨案）をそのまま承認。ヘッダ40→48バイト、CSR 12バイト行+番兵、FNV-1a 64bit自前実装（one-way確定）
+- [Phase 03.1]: [Phase 03.1] 03.1-01: 本プランの担当範囲はSymSpell経路4（クエリの削除バリアントが索引にヒット）のみ。経路2・経路3・本家準拠の送りありキー後回しソート・ユーザー辞書索引は03.1-02以降
+- [Phase 03.1]: [Phase 03.1] 03.1-01: MockDictionaryにはsymspell_bucketを実装せず、トレイト既定実装（空）に任せる。ゴールデンテストの期待値を1文字も動かさない（SC4/D-89①）
+- [Phase 03.1]: [Phase 03.1] 03.1-01: SymSpell tier1候補のscoreは定数1.0（SYMSPELL_TIER_SCORE）。merge_candidateの最大値束ねでtier2との衝突時に並びが崩れるのを防ぐ
 
 ### Pending Todos
 
@@ -235,6 +240,7 @@ None yet.
 - [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
 - [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
 - [全フェーズ] `gsd_run query phase.complete <phase>` は二相要件を勝手に `Complete` へ書き戻す。2026-09-23 の Phase 02.1 完了時に FR-005 / FR-009 / FR-011 が書き換わり（3度目）、同日の stale 検証やり直しで `phase.complete 02.1` を再実行した際にも**同じ3件が再度**書き換わった（4度目）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に `.planning/REQUIREMENTS.md` を退避し、実行後に diff を取って FR-005 / FR-009 / FR-011 / FR-012 / FR-015 が `Pending` のままであることを確認し、書き換わっていたら差し戻すこと**（再実行時も毎回発火する）。経緯は REQUIREMENTS.md 末尾の再発記録
+- [Phase 03.1] 03.1-01: 辞書FORMAT_VERSIONを2へ上げたため、sekka-dict-toolが生成する既存の辞書ファイル・e2eフィクスチャ（ミニ辞書・フル辞書、すべてv1）はCorruptFormatで読めなくなった。CMake統合ビルドとe2eフィクスチャの再生成は本プランのスコープ外。ctest/pytestは03.1-01時点では未実行（実行してもv1フィクスチャに対してはCorruptFormatで失敗する見込み）。後続プランで再生成が必要
 
 ### Roadmap Evolution
 
@@ -255,6 +261,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-24T12:50:07.440Z
-Stopped at: Phase 03.1 context gathered
-Resume file: .planning/phases/03.1-symspell-2/03.1-CONTEXT.md
+Last session: 2026-09-24T15:26:55.362Z
+Stopped at: Completed 03.1-01-PLAN.md
+Resume file: None
