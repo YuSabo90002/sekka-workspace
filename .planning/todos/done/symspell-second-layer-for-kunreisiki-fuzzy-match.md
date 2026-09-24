@@ -3,10 +3,12 @@ id: symspell-second-layer-for-kunreisiki-fuzzy-match
 created: 2026-09-23
 source: 03-05
 severity: major
-status: pending
+status: resolved
 suggested_phase: 3.1
 origin: "03-05-PLAN.md Task 2（checkpoint:decision, D-82の①②③④）/ Task 3（03-05-SUMMARY.md）"
 related_threat: "03-05-PLAN.md T-03-05-05（Elevation of Privilege: 修正がスコープ外へ広がる）"
+resolved: 2026-09-25
+resolved_in: 03.1-symspell-2
 ---
 
 # SymSpell第2層をD-58のDeferredから引き上げ、訓令式ローマ字のあいまい検索不到達を解消する
@@ -90,3 +92,32 @@ Task 2のcheckpoint:decisionで人間に提示した4案:
 - 完全一致→JW→SymSpell→JW<1.0という本家の順序を`lookup_dictionary`にどう組み込むか
   （既存のJW呼び出しの前か後か、候補の重複排除をどう行うか）は本家`sekka-henkan--okuri-nashi`
   を読んでから決める
+
+## 決着（Phase 03.1、2026-09-25）
+
+SymSpell第2層は本家`sekka-symspell.el`からの移植として、ビルド時mmap索引（辞書
+FORMAT_VERSION=2、CSRハッシュ表＋ポスティング配列、D-91/D-92）の形で入った。
+本家と意図的に違えたのは**索引の置き場所（ビルド時mmap vs 本家の実行時構築）と
+その表現（ハッシュのみ vs 文字列保持）だけ**であり、索引構造・4経路の検索
+（完全一致／削除バリアントが辞書キー／クエリが索引にヒット／削除バリアントが
+索引にヒット）・組み立て順序（完全一致→JW=1.0→SymSpell→JW<1.0、D-96）は
+すべて本家`sekka-symspell.el`/`sekka-henkan.el`の移植である（03.1-01〜03.1-02）。
+
+`e2e/test_fuzzy_search.py`の`test_訓令式_Konnitihaの第1候補が今日はになる`から
+`xfail(strict=True)`が外れ、実機で「こんいちは」→「今日は」（経路4）に到達
+することを確認した（03.1-05 Task 1）。フル辞書での実測（03.1-04）で、増えた
+候補はすべて本家4経路のいずれかで説明可能、第1候補は本ベクタ以外で完全不変、
+消えた候補は0件であることを確認し、`checkpoint:decision`で人間が`proceed`を
+選択して進行を承認した。
+
+副作用として`Henka`の`変換`が候補数膨張（14→270件）でtier1ブロックの奥
+（rank262、0始まり）へ沈んだが、これはD-96のtier順序が本家
+`sekka-henkan--okuri-nashi`の組み立て順そのままであることの帰結であり、本家
+でも同じ埋没が起きる（移植ミスではない）。`変換`は消えていないため、
+`e2e/test_fuzzy_search.py`のテストは上位5件包含から到達可能性判定へ改めた
+（03.1-05 Task 1）。
+
+SC5（フル辞書でのCtrl-J遅延）は中央値・最大値ともに100ms予算に対し十分な
+余裕を保ったまま緑（`Nihongo`中央値0.779ms/`Kanji`中央値1.921ms、いずれも
+Phase 3ベースラインの2〜3倍程度の増加に留まる）。詳細は`03.1-05-SUMMARY.md`
+を参照。

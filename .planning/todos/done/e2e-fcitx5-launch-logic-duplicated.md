@@ -3,9 +3,11 @@ id: e2e-fcitx5-launch-logic-duplicated
 created: 2026-09-23
 source: code-review-03
 severity: warning
-status: pending
+status: resolved
 suggested_phase: 3.1
 origin: "03-REVIEW.md WR-01 / IN-01（CR-01 の再発源）"
+resolved: 2026-09-25
+resolved_in: 03.1-symspell-2
 ---
 
 # `isolated_fcitx5` と `sekka_session_factory` で fcitx5 起動ロジックが二重化している
@@ -54,3 +56,24 @@ D-80 で pytest が `workflow.test_command` の自動ゲートに載ったため
 
 Phase 3.1 は `libsekka/` のあいまい検索に手を入れて E2E の期待値が動きうるフェーズ
 なので、E2E ハーネスを触るついでに済ませるのが都合がよい。
+
+## 決着（03.1-03、2026-09-25）
+
+提案どおり、起動・待機・teardownを共通フィクスチャ`fcitx5_launcher`
+（`isolated_env`, `isolated_home`, `sekka_addon_fresh`に依存）へ1箇所へ集約した。
+`isolated_fcitx5`（`mini_dict_db`固定）と`sekka_session_factory`（`dict_path`引数）
+はどちらも`fcitx5_launcher`へ依存する薄いラッパに縮小し、`sekka_addon_fresh`
+（鮮度検査）とD-46隔離不変条件の検査は共通側の1箇所だけに宣言された。どちらの
+入口から起動しても両方の検査を必ず通る構造になり、CR-01と同種の再発
+（片方の入口だけ検査が漏れる）が構造的に起きなくなった。
+
+`_terminate_process`については、grepで実際の呼び出し箇所を数えたところ
+（`isolated_bus`の起動失敗時・teardown、`fcitx5_launcher`のteardown登録の
+計3箇所）関数そのものは生きたコードであることが確認され、削除しなかった。
+デッドだったのは`finally`節の実体のないストリームクローズループ
+（`subprocess.PIPE`を使う呼び出し元が既に1つも無いため常に`None`を見ていた）
+とその説明コメントのみで、そこだけを削除した。「関数がデッドコード」という
+元の記述は不正確であり、実測（呼び出し箇所を数える）に基づいて訂正された。
+
+ミニ辞書E2Eの件数・期待値（81件収集、`pytest -m "not fulldict"`で69 passed /
+12 deselected）は無変更のまま。詳細は`03.1-03-SUMMARY.md`を参照。
