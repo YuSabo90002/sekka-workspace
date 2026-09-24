@@ -13,14 +13,18 @@
 - 正しい語になりうる綴り（`Henka` / `Shizengengos`）は第1候補を縛らない
   （第1候補を縛ると選び直しの打鍵数が増える方向の修正を呼び込むため、
   D-89止まる条件③）。`Shizengengos`は再Ctrl-Jで入る選び直しモードの
-  候補列の**上位5件**に期待語が含まれることで固める。`Henka`はPhase 03.1
-  でSymSpell第2層が追加された結果、`変換`の候補が本家準拠のtier順序
-  （D-96）のもとtier1ブロック内で候補数膨張（270件）に埋もれ、上位5件では
-  固定できなくなった（`.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md`
-  「Henkaの変換埋没」節、03.1-04のcheckpoint:decisionで人間が`proceed`を
-  選択）。D-89止まる条件①が守る不変条件「消えていないこと」を、選び直し
-  カーソルを1歩ずつ進めて実際に辿り着けることで確認する判定に改めた
-  （詳細は該当テストのdocstring）
+  候補列の**上位5件**に期待語が含まれることで固める。`Henka`も同じ判定を
+  1文字も変えずに残してあるが、Phase 03.1でSymSpell第2層が追加された結果、
+  `変換`が本家準拠のtier順序（D-96）のもとtier1ブロック内で候補数膨張
+  （270件）に埋もれて赤に転じたため、`xfail(strict=True)`を付けて赤いまま
+  残している（D-82 / `Konnitiha`と同じ扱い。埋没が解消された瞬間にXPASSで
+  検知できる）。判定を弱めなかったのは、このテストが守るのが「`変換`が
+  存在すること」ではなく「選び直しで`変換`へ到達する**打鍵数**が実用的な
+  範囲に収まること」だからである（D-84 / D-89止まる条件③）。
+  候補が消えていないこと自体（D-89止まる条件①）は、選び直しカーソルを
+  1歩ずつ進めて実際に辿り着けることを確認する別テストで固める
+  （`.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md`「Henkaの変換埋没」節、
+  03.1-04のcheckpoint:decisionで人間が`proceed`を選択。詳細は各テストのdocstring）
 
 `Konnitiha`（訓令式）はPhase 3では`xfail(strict=True)`として赤いまま残って
 いた（D-82）。03-05 Task 1の本家調査で判明した理由: 本家はJW層
@@ -168,6 +172,44 @@ def _reselect_candidates(session, text: str) -> List[str]:
 
 # --- D-84第2段: 正しい語になりうる綴り（`Shizengengos`は上位5件の包含判定、
 # `Henka`は候補列内での到達可能性判定） ---------------------------------------
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.slow
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Phase 03.1でSymSpell第2層が入った結果、`変換`はtier1へ昇格したうえで"
+        "270件に膨らんだtier1ブロックの後方（rank262）へ沈み、上位5件から外れた。"
+        "候補は消えておらず閾値でも弾かれていない（到達可能性は下の"
+        "test_埋没_Henkaでは変換がSymSpellブロックの奥に存在するが実測で固定する）。"
+        "tier順序（D-96）は本家sekka-henkan--okuri-nashiの組み立て順そのままで、"
+        "D-97のとおり本家も件数無制限なので、本家でも同じ埋没が起きる。"
+        "03.1-04のcheckpoint:decision（gate=blocking-human）で人間が`proceed`を選び、"
+        "この振る舞い自体は是認済み（.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md"
+        "「Henkaの変換埋没」節）。"
+        "ただしこのテストが守っていた不変条件――選び直しで`変換`へ到達する打鍵数が"
+        "実用的な範囲に収まること（D-84 / D-89止まる条件③、Phase 01.2からの申し送り）――"
+        "は今も有効なので、判定を弱めるのではなくD-82 / `Konnitiha`と同じ"
+        "xfail(strict=True)で赤いまま残す。埋没が解消された瞬間にXPASSで検知できる。"
+        "解消の方向はD-97のDeferred Idea（SymSpell層の件数上限）か"
+        "tier1内ソート基準の見直し（D-96のtier設計に触れるため別途検討が要る）。"
+    ),
+)
+def test_脱落_Henkaでは変換が上位5件に含まれる(sekka_session_factory, fulldict_db):
+    """`Henka`→変化 は本当は正しい振る舞いである。第1候補で縛ると、選び直しの
+    打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、Phase 01.2
+    からの申し送り）。03-CONTEXT.md §Ⅰの実測では変換は4番目。
+
+    Phase 03.1のSymSpell第2層導入で赤に転じた。判定は当時のまま1文字も変えず、
+    xfailマーカーと理由のみを足してある（03.1-05-PLAN.md「表に合わせてE2Eの
+    期待値を弱めない」／T-03.1-05-01）。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    texts = _reselect_candidates(session, "Henka")
+    assert texts, "選び直しモードの候補列が空だった（UpdateClientSideUIが届いていない可能性）"
+    assert "変換" in texts[:5], f"上位5件に変換が含まれない: {texts[:5]}"
 
 
 @pytest.mark.e2e
