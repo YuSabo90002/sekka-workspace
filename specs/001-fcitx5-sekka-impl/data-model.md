@@ -81,8 +81,9 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | display | String | 表示用文字列（例: "漢字"） |
 | reading | String | 読み仮名（例: "かんじ"） |
 | kind | CandidateKind | 候補の種類 |
-| score | f64 | Jaro-Winkler類似度スコア（0.0〜1.0） |
+| score | f64 | tier0/tier2ではJaro-Winkler類似度そのもの（0.0〜1.0）。tier1（SymSpell）では層内のタイブレークにしか使われない定数（`SYMSPELL_TIER_SCORE = 1.0`）であり、類似度としての意味は持たない（D-96、A4） |
 | frequency | u32 | ユーザー辞書における選択頻度 |
+| tier | u8 | 候補の層（D-96）。0 = 完全一致 と Jaro-Winkler類似度1.0、1 = SymSpell（かなキー編集距離1）、2 = Jaro-Winkler類似度1.0未満。値が小さいほど優先 |
 | learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None` |
 
 `learn_pair`は候補の**来歴**そのものである。`kind`（`CandidateKind`）では
@@ -104,7 +105,7 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | 大文字あり（KanjiConvert / KanjiWithOkuri / OkuriMarker） | 辞書由来（Kanji, KanjiWithOkuri）→ Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku |
 | 全小文字（HiraganaOnly） | Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku → 辞書由来（Kanji, KanjiWithOkuri） |
 
-同じグループ内はfrequency降順→score降順→辞書の登録順の優先度で並ぶ。
+同じグループ内はfrequency降順→tier昇順→score降順→辞書の登録順の優先度で並ぶ（D-96。tierはSymSpell第2層の導入により追加された段で、tierが異なればscoreは比較されない）。
 
 ### Dictionary（辞書）
 
