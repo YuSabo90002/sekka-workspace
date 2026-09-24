@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "03.1"
 current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
 status: executing
-stopped_at: Completed 03.1-02-PLAN.md
-last_updated: "2026-09-24T21:33:01.228Z"
+stopped_at: Completed 03.1-04-PLAN.md
+last_updated: "2026-09-24T22:01:31.199Z"
 last_activity: 2026-09-25
 last_activity_desc: Phase 03.1 execution started
-state_head: af3adbc6c4b177b439b0c069f752e33c0dcec734
+state_head: d19b95573ba28dfa9e22aaba09bcf0dc92190cb3
 progress:
   total_phases: 11
   completed_phases: 8
   total_plans: 41
-  completed_plans: 39
+  completed_plans: 40
   percent: 73
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 03.1 (訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-09-25 — Phase 03.1 execution started
 
@@ -122,6 +122,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 | Phase 03.1 P03 | single-session | 2 tasks | 1 files |
 | Phase 03.1 P02 | single-session | 3 tasks | 5 files |
+| Phase 03.1 P04 | N/A | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -233,6 +234,8 @@ Recent decisions affecting current work:
 - [Phase 03.1]: 03.1-02: SymSpell経路2をdict.lookup()の直接引き当てとして本家準拠で実装した結果、ゴールデンテスト「実辞書に近い構成での分岐2と分岐5の候補列固定」がMockDictionaryの実在キー「かん」経由で新候補（缶/勘/間/感/観）を得た。第1候補は不変のため実測値で期待値を更新した（D-89②、RESEARCH.md Pitfall 1が予測済み）
 - [Phase 03.1]: 03.1-02: UserDictにMemorySymSpellIndex（D-95）を配線。除外規則を持たずMemoryRomanIndexと非対称。ends_with_ascii_alphaをroman_index.rsへ共有述語として切り出しSymSpellの後回しソートから呼ぶ
 - [Phase 03.1]: 03.1-02: Wave1後のtest_脱落_Henkaでは変換が上位5件に含まれる はSymSpell4経路実装後も戻らず。候補列は実装前と完全一致['変化','返歌','安価','行火','案下']。原因切り分けと可否判断は03.1-04のcheckpoint:decisionへ委譲、e2e/test_fuzzy_search.pyは無変更
+- [Phase 03.1]: checkpoint:decision(03.1-04 Task2)を人間がproceedで解決。第1候補はKonnitiha以外で不変、消えた候補0件、増えた候補は本家4経路で説明可能、候補数はD-97の桁に収まることを確認して03.1-05へ進行を承認 — 第1候補が変わると打鍵数が変わるためD-89③は人間の判断を要求する。実測（inspect-candidatesツール、フル辞書9入力）がすべての承認条件を満たしたためproceedを選択した
+- [Phase 03.1]: Henkaの変換埋没は候補数膨張による埋没で確定（tier2閾値問題ではない）。D-96のtier順序は本家sekka-henkan--okuri-nashi準拠の帰結であり移植ミスではないが、tier1内ソートキーは本家（distance/送りありキーの2キー）より多い（長さ差・かなキーを加えた4キー、D-89③の決定性要件による） — 本家ソースとの照合により、埋もれること自体は本家準拠の帰結だが、埋もれた正確な位置（rank）までは本家と一致するとは限らないことを明確化するため
 
 ### Pending Todos
 
@@ -268,6 +271,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-24T21:33:01.176Z
-Stopped at: Completed 03.1-02-PLAN.md
+Last session: 2026-09-24T22:01:31.145Z
+Stopped at: Completed 03.1-04-PLAN.md
 Resume file: None
