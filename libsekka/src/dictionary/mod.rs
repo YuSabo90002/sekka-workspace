@@ -169,6 +169,21 @@ pub trait Dictionary {
     fn roman_bucket(&self, _roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
         Ok(Vec::new())
     }
+
+    /// 削除バリアント文字列`variant`を（内部でハッシュ化して）引き、その削除
+    /// バリアントを持つ元のかなキー群を返す（SymSpell、D-91/92/94、03.1-01）。
+    ///
+    /// 既定実装は空を返す。索引を持たない実装（テスト用モック、SymSpell索引を
+    /// 持たないユーザー辞書）はあいまい検索から静かに外れる（意図した設計。
+    /// `roman_bucket`と同じ流儀）。索引を持つ実装（`ImmutableFileDict`）は
+    /// このメソッドをオーバーライドすること。
+    ///
+    /// 引数は文字列（ハッシュではない）にする。ハッシュ化は`ImmutableFileDict`
+    /// 内部の実装詳細に閉じ込め、トレイト境界には出さない。これにより
+    /// ユーザー辞書側は素直に文字列キーの構造で実装できる。
+    fn symspell_bucket(&self, _variant: &str) -> Result<Vec<String>, DictError> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(test)]

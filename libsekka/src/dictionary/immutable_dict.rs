@@ -12,6 +12,7 @@ use memmap2::Mmap;
 
 use crate::dictionary::dict_format::{self, DictView};
 use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanKey};
+use crate::symspell;
 
 /// mmap + 二分探索の読み取り専用辞書
 pub struct ImmutableFileDict {
@@ -119,6 +120,22 @@ impl Dictionary for ImmutableFileDict {
         }
         Ok(results)
     }
+
+    fn symspell_bucket(&self, variant: &str) -> Result<Vec<String>, DictError> {
+        let view = self.view();
+        let hash = symspell::symspell_hash(variant);
+        let mut results = Vec::new();
+        for key_index in view.symspell_postings(hash) {
+            let reading = view.key_at(key_index).ok_or_else(|| {
+                DictError::CorruptFormat(format!(
+                    "SymSpellが指すキーインデックス{}が範囲外です",
+                    key_index
+                ))
+            })?;
+            results.push(reading.to_string());
+        }
+        Ok(results)
+    }
 }
 
 #[cfg(test)]
@@ -194,6 +211,38 @@ mod tests {
         assert!(looked_up.iter().any(|e| e.word == "日本語"));
     }
 
+    /// D-91/92/94: `symspell_bucket`はmmap越しにハッシュ表を二分探索し、
+    /// 削除バリアントを共有する元のかなキー群を返す。「こんちは」は
+    /// 「こんにちは」の削除バリアント（「に」を削除）なので引ける。
+    #[test]
+    fn symspell_bucketでこんちはからこんにちはが引ける() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("こんにちは".to_string(), vec![DictEntry::new("今日は")]);
+        let path = create_test_dict(tmp.path(), &entries);
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let bucket = dict.symspell_bucket("こんちは").expect("symspell_bucketに失敗");
+        assert!(
+            bucket.contains(&"こんにちは".to_string()),
+            "「こんちは」のバケットに「こんにちは」が含まれるはず: {:?}",
+            bucket
+        );
+    }
+
+    /// 索引に無いバリアントを引くと空を返す（見つからなければ空、D-91の仕様）。
+    #[test]
+    fn symspell_bucketで存在しないバリアントは空を返す() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let path = create_test_dict(tmp.path(), &mini_dict_entries());
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let bucket = dict
+            .symspell_bucket("ぜんぜんちがうもじれつ")
+            .expect("symspell_bucketに失敗");
+        assert!(bucket.is_empty());
+    }
+
     #[test]
     fn 存在しないパスでnotfoundを返しファイルもディレクトリも作られない() {
         let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
@@ -235,7 +284,8 @@ mod tests {
         let path = create_test_dict(tmp.path(), &mini_dict_entries());
         let mut bytes = std::fs::read(&path).expect("読み込みに失敗");
         let bad_crc = 0xDEAD_BEEFu32.to_le_bytes();
-        bytes[36..40].copy_from_slice(&bad_crc);
+        // OFF_HEADER_CRC32 = 44（HEADER_LEN=48へ拡張されたv2フォーマット、03.1-01）
+        bytes[44..48].copy_from_slice(&bad_crc);
         std::fs::write(&path, &bytes).expect("書き戻しに失敗");
 
         let result = ImmutableFileDict::open(&path);
