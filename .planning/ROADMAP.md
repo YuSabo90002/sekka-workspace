@@ -345,7 +345,7 @@ Plans:
 
 **Canonical refs**: `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md`（調査結果・4案比較・回帰リスク）、`.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`（SC6 の対象）、`.planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md`、`03-CONTEXT.md` D-58 / D-82 とその訂正
 
-**Plans:** 4/5 plans executed
+**Plans:** 5/5 plans executed
 
 Plans:
 
@@ -364,7 +364,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 03.1-05-PLAN.md — `Konnitiha` の赤いベクタを外して6ベクタを実機で緑にし（SC2 / SC3）、SC-001 の遅延・RSS 内訳・辞書サイズを実測記録してフェーズゲートを通す（SC5）
+- [x] 03.1-05-PLAN.md — `Konnitiha` の赤いベクタを外して6ベクタを実機で緑にし（SC2 / SC3）、SC-001 の遅延・RSS 内訳・辞書サイズを実測記録してフェーズゲートを通す（SC5）
 
 ### Phase 4: ユーザー辞書・学習機能検証
 
@@ -413,6 +413,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
-| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 4/5 | In Progress|  |
+| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | In Progress|  |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

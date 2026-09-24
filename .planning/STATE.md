@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "03.1"
 current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
-status: executing
-stopped_at: Completed 03.1-04-PLAN.md
-last_updated: "2026-09-24T22:01:31.199Z"
+status: verifying
+stopped_at: Completed 03.1-05-PLAN.md
+last_updated: "2026-09-24T22:23:34.521Z"
 last_activity: 2026-09-25
 last_activity_desc: Phase 03.1 execution started
-state_head: d19b95573ba28dfa9e22aaba09bcf0dc92190cb3
+state_head: 3d8bb8dabfe946bf2a750564701692b0b298396c
 progress:
   total_phases: 11
   completed_phases: 8
   total_plans: 41
-  completed_plans: 40
+  completed_plans: 41
   percent: 73
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 Phase: 03.1 (訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-25 — Phase 03.1 execution started
 
 Progress: [███████░░░] 73% (7/10 phases complete; 30/30 plans)
@@ -123,6 +123,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03.1 P03 | single-session | 2 tasks | 1 files |
 | Phase 03.1 P02 | single-session | 3 tasks | 5 files |
 | Phase 03.1 P04 | N/A | 2 tasks | 1 files |
+| Phase 03.1 P05 | single-session | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -236,6 +237,8 @@ Recent decisions affecting current work:
 - [Phase 03.1]: 03.1-02: Wave1後のtest_脱落_Henkaでは変換が上位5件に含まれる はSymSpell4経路実装後も戻らず。候補列は実装前と完全一致['変化','返歌','安価','行火','案下']。原因切り分けと可否判断は03.1-04のcheckpoint:decisionへ委譲、e2e/test_fuzzy_search.pyは無変更
 - [Phase 03.1]: checkpoint:decision(03.1-04 Task2)を人間がproceedで解決。第1候補はKonnitiha以外で不変、消えた候補0件、増えた候補は本家4経路で説明可能、候補数はD-97の桁に収まることを確認して03.1-05へ進行を承認 — 第1候補が変わると打鍵数が変わるためD-89③は人間の判断を要求する。実測（inspect-candidatesツール、フル辞書9入力）がすべての承認条件を満たしたためproceedを選択した
 - [Phase 03.1]: Henkaの変換埋没は候補数膨張による埋没で確定（tier2閾値問題ではない）。D-96のtier順序は本家sekka-henkan--okuri-nashi準拠の帰結であり移植ミスではないが、tier1内ソートキーは本家（distance/送りありキーの2キー）より多い（長さ差・かなキーを加えた4キー、D-89③の決定性要件による） — 本家ソースとの照合により、埋もれること自体は本家準拠の帰結だが、埋もれた正確な位置（rank）までは本家と一致するとは限らないことを明確化するため
+- [Phase 03.1]: [Phase 03.1] 03.1-05: HenkaテストをSymSpell実測（270件中rank262埋没）に基づき上位5件包含から選び直しカーソルでの到達可能性判定へ改めた。03.1-04のcheckpoint:decisionでproceedを選んだ人間の承認を反映するdispatch指示によるスコープ追加
+- [Phase 03.1]: [Phase 03.1] 03.1-05: DBusのUpdateClientSideUIカーソル値はページ内相対位置（pageStart_からのオフセット）であり絶対rankではないと判明。絶対rank一致ではなく絶対rank%pageSize(10)との一致で判定する設計にした
 
 ### Pending Todos
 
@@ -271,6 +274,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-24T22:01:31.145Z
-Stopped at: Completed 03.1-04-PLAN.md
+Last session: 2026-09-24T22:23:34.462Z
+Stopped at: Completed 03.1-05-PLAN.md
 Resume file: None
