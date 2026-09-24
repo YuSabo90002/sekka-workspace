@@ -607,48 +607,83 @@ def isolated_env(isolated_home, isolated_bus) -> Dict[str, str]:
 
 
 @pytest.fixture()
-def isolated_fcitx5(isolated_env, isolated_home, mini_dict_db, sekka_addon_fresh):
-    """D-46 の隔離不変条件を確認したうえでヘッドレス fcitx5 を起動し、
-    teardown まで面倒を見る（T-02-01 の緩和策そのもの）。
+def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
+    """ヘッドレス fcitx5 の起動・待機・teardown を1箇所に集約する共通
+    フィクスチャ（03-REVIEW.md WR-01 / IN-01 = SC6）。
+
+    `isolated_fcitx5`（Phase 2）と `sekka_session_factory`（03-01）が
+    ほぼ同一の起動ロジックを別々に持っていたため、`sekka_addon_fresh`
+    （ビルド成果物の鮮度検査）への依存が片側にしか無い状態が起き、
+    ソースより古い `sekka.so` に対して E2E が緑を返す事故
+    （03-REVIEW.md CR-01）につながった。鮮度検査と D-46 の隔離不変条件の
+    検査をこのフィクスチャ1箇所だけに宣言することで、どちらの入口から
+    起動しても必ずこの2つを通る構造にする。
+
+    呼び出し可能オブジェクトを yield し、`stack.close()` で最後に必ず
+    起動したプロセスを終了させる。キーワード引数:
+    - `dict_path`（必須）: マスター辞書のパス
+    - `user_dict_path`（省略時は隔離HOME配下の既定パス）
+    - `launch_prefix`（既定 `()`。strace 等を前置する起動に使う）
+    - `startup_timeout`（既定 `10.0`秒）
+
+    戻り値は `(proc, log_path)`。
+
+    teardown の登録は `Popen` の直後に `ExitStack.callback` で行う
+    （`isolated_fcitx5` が使っていた素の try/finally ではなく、起動待ちが
+    `TimeoutError` 以外の例外を投げてもプロセスが漏れない形。03-REVIEW.md
+    CR-01 の修正で `isolated_fcitx5` がたどり着いた不変条件を、この形で
+    満たす）。
     """
-    # T-02-01: fcitx5 を起動する前に必ず隔離不変条件を検査する。
-    assert_isolation_invariants(isolated_env)
+    stack = contextlib.ExitStack()
 
-    xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
-    _write_profile(xdg_config_home)
-    user_dict_db = isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
-    _write_sekka_conf(xdg_config_home, dict_db=mini_dict_db, user_dict_db=user_dict_db)
+    def _launch(
+        *,
+        dict_path: Path,
+        user_dict_path: Optional[Path] = None,
+        launch_prefix: tuple = (),
+        startup_timeout: float = 10.0,
+    ):
+        # T-03.1-03-01 / T-02-01: fcitx5 を起動する前に必ず隔離不変条件を
+        # 検査する。
+        assert_isolation_invariants(isolated_env)
 
-    fcitx5_bin = shutil.which("fcitx5")
-    if fcitx5_bin is None:
-        pytest.fail("fcitx5 が PATH に見つからない")
-
-    log_path = isolated_home / "fcitx5.log"
-    log_fh = open(log_path, "wb")
-    try:
-        proc = subprocess.Popen(
-            [
-                fcitx5_bin,
-                "--enable=sekka,keyboard,dbus,dbusfrontend",
-                "--disable=all",
-                "-D",
-            ],
-            env=isolated_env,
-            stdout=log_fh,
-            stderr=subprocess.STDOUT,
+        xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
+        _write_profile(xdg_config_home)
+        resolved_user_dict_path = user_dict_path or (
+            isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
         )
-    finally:
-        log_fh.close()
+        _write_sekka_conf(
+            xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
+        )
 
-    # CR-01: 起動待ち(_wait_for_fcitx5_name)が送出しうる例外は TimeoutError に
-    # 限らない（隔離バス側のdbus-daemonが直前に落ちた場合のConnectionError/
-    # OSError等）。yieldを含む一連の処理全体を単一のtry/finallyで包み、
-    # どの例外が起きても必ず_terminate_processが1回呼ばれるようにする
-    # （TimeoutErrorだけを外側のtryで捕捉し、それ以外を素通りさせると
-    # 起動済みのfcitx5プロセスが未終了のまま漏れる）。
-    try:
+        fcitx5_bin = shutil.which("fcitx5")
+        if fcitx5_bin is None:
+            pytest.fail("fcitx5 が PATH に見つからない")
+
+        log_path = isolated_home / "fcitx5.log"
+        log_fh = open(log_path, "wb")
         try:
-            _wait_for_fcitx5_name(isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=10.0)
+            proc = subprocess.Popen(
+                [
+                    *launch_prefix,
+                    fcitx5_bin,
+                    "--enable=sekka,keyboard,dbus,dbusfrontend",
+                    "--disable=all",
+                    "-D",
+                ],
+                env=isolated_env,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+            )
+        finally:
+            log_fh.close()
+        # 起動後のどの段階で失敗しても必ずfcitx5を終了させる（CR-01）。
+        stack.callback(_terminate_process, proc, name="fcitx5", log_path=log_path)
+
+        try:
+            _wait_for_fcitx5_name(
+                isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=startup_timeout
+            )
         except TimeoutError:
             log_text = (
                 log_path.read_text(encoding="utf-8", errors="replace")
@@ -658,9 +693,23 @@ def isolated_fcitx5(isolated_env, isolated_home, mini_dict_db, sekka_addon_fresh
             pytest.fail(
                 "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
             )
-        yield proc
+
+        return proc, log_path
+
+    try:
+        yield _launch
     finally:
-        _terminate_process(proc, name="fcitx5", log_path=log_path)
+        stack.close()
+
+
+@pytest.fixture()
+def isolated_fcitx5(fcitx5_launcher, mini_dict_db):
+    """ミニ辞書を渡して共通フィクスチャ `fcitx5_launcher` を呼ぶだけの
+    薄いラッパ（SC6）。D-46 の隔離不変条件の検査と T-02-01 の緩和策は
+    共通側（`fcitx5_launcher`）に移った。
+    """
+    proc, _log_path = fcitx5_launcher(dict_path=mini_dict_db)
+    yield proc
 
 
 @dataclasses.dataclass
@@ -706,25 +755,27 @@ def sekka_session(isolated_env, isolated_fcitx5):
 
 
 @pytest.fixture()
-def sekka_session_factory(isolated_env, isolated_home, sekka_addon_fresh):
+def sekka_session_factory(isolated_env, fcitx5_launcher):
     """辞書パスを差し替えられる `SekkaSession` 生成ファクトリ（03-01: フル辞書
-    E2E 用に新設。`isolated_fcitx5` は `mini_dict_db` に固定依存しているため、
-    その本体には触れない。D-77）。
+    E2E 用に新設）。
+
+    起動・待機・teardown は共通フィクスチャ `fcitx5_launcher` に委譲する
+    （SC6）。鮮度検査（`sekka_addon_fresh`）と D-46 の隔離不変条件の検査は
+    共通側の1箇所にあるため、ここで直接依存する必要はない
+    （03-REVIEW.md CR-01 の再発防止）。
 
     呼び出し可能オブジェクトを yield する。キーワード引数 `dict_path`（必須）、
     `user_dict_path`（省略時は隔離HOME配下の既定パス）、`launch_prefix`
     （既定 ()。fcitx5起動argvの前に差し込むコマンド列。03-03のstrace起動が使う）、
-    `startup_timeout`（既定10.0秒）を取り、`SekkaSession` を返す。
+    `startup_timeout`（既定10.0秒）は `fcitx5_launcher` にそのまま渡し、
+    `SekkaSession` を返す。
 
-    内部の手順は既存の `isolated_fcitx5` ＋ `sekka_session` の本体をそのまま
-    踏襲する。1テストにつき1回しか呼べない（隔離HOMEとプロファイルを共有する
-    ため）。2回目の呼び出しは AssertionError にする。
+    ここに残るのは「1テストにつき1回だけ」のガード、共通側の呼び出し、
+    DBus 接続とセッション組み立てだけ。1テストにつき1回しか呼べない
+    （隔離HOMEとプロファイルを共有するため）。2回目の呼び出しは
+    AssertionError にする。
 
-    `sekka_addon_fresh` への依存は `isolated_fcitx5` と揃えるために必須である
-    （03-REVIEW.md CR-01）。これが無いと、ソースより古い `sekka.so` に対して
-    実機E2Eが緑を返し、検証フェーズの証拠価値が失われる。D-80 で pytest が
-    `workflow.test_command` の自動ゲートに載ったため、抜けていると古いビルドを
-    ゲートが黙って通す。
+    DBus接続・`filter`のteardownは引き続き自前の `ExitStack` で行う。
     """
     stack = contextlib.ExitStack()
     called = False
@@ -740,55 +791,12 @@ def sekka_session_factory(isolated_env, isolated_home, sekka_addon_fresh):
         assert not called, "sekka_session_factory は1テストにつき1回しか呼べません"
         called = True
 
-        # T-03-01-03: fcitx5 を起動する前に必ず隔離不変条件を検査する。
-        assert_isolation_invariants(isolated_env)
-
-        xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
-        _write_profile(xdg_config_home)
-        resolved_user_dict_path = user_dict_path or (
-            isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
+        proc, log_path = fcitx5_launcher(
+            dict_path=dict_path,
+            user_dict_path=user_dict_path,
+            launch_prefix=launch_prefix,
+            startup_timeout=startup_timeout,
         )
-        _write_sekka_conf(
-            xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
-        )
-
-        fcitx5_bin = shutil.which("fcitx5")
-        if fcitx5_bin is None:
-            pytest.fail("fcitx5 が PATH に見つからない")
-
-        log_path = isolated_home / "fcitx5.log"
-        log_fh = open(log_path, "wb")
-        try:
-            proc = subprocess.Popen(
-                [
-                    *launch_prefix,
-                    fcitx5_bin,
-                    "--enable=sekka,keyboard,dbus,dbusfrontend",
-                    "--disable=all",
-                    "-D",
-                ],
-                env=isolated_env,
-                stdout=log_fh,
-                stderr=subprocess.STDOUT,
-            )
-        finally:
-            log_fh.close()
-        # 起動後のどの段階で失敗しても必ずfcitx5を終了させる。
-        stack.callback(_terminate_process, proc, name="fcitx5", log_path=log_path)
-
-        try:
-            _wait_for_fcitx5_name(
-                isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=startup_timeout
-            )
-        except TimeoutError:
-            log_text = (
-                log_path.read_text(encoding="utf-8", errors="replace")
-                if log_path.exists()
-                else ""
-            )
-            pytest.fail(
-                "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
-            )
 
         bus_address = isolated_env["DBUS_SESSION_BUS_ADDRESS"]
         conn = open_dbus_connection(bus=bus_address)
