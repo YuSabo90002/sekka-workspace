@@ -12,14 +12,40 @@
 //! `symspell_hash` が返すハッシュのみを保持し、削除バリアントの元の文字列は
 //! 保存しない。
 
-// TODO(RED): スタブ実装。既知解テストを red にするための仮の戻り値。
-pub fn delete_variants(_word: &str) -> Vec<String> {
-    Vec::new()
+/// WORD の全ての1文字削除バリアントを返す（char単位。マルチバイトの
+/// かなを1文字として正しく扱う）。重複除去はしない（本家も行わない）。
+/// 空文字列には空を返す。
+pub fn delete_variants(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    (0..chars.len())
+        .map(|i| {
+            chars
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, c)| *c)
+                .collect()
+        })
+        .collect()
 }
 
-// TODO(RED): スタブ実装。既知解テストを red にするための仮の戻り値。
-pub fn symspell_hash(_s: &str) -> u64 {
-    0
+// FNV-1a 64bit（既知の固定定数、パブリックドメイン）。標準ライブラリの既定
+// ハッシャは公式ドキュメント自身がrustcバージョン間の安定性を保証していない
+// ため不採用（ビルドツールと実行時ライブラリを別rustcでビルドすると索引が
+// 黙って壊れる）。dict_format.rsの`crc32`と同じ「小さな既知アルゴリズムを
+// 自前実装し既知解テストで固定する」流儀に揃える。
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// 削除バリアント文字列をハッシュ化する（D-92: オンディスク索引はこの
+/// ハッシュのみを保持し、元の文字列は保存しない）。
+pub fn symspell_hash(s: &str) -> u64 {
+    let mut hash = FNV_OFFSET_BASIS;
+    for byte in s.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
 }
 
 #[cfg(test)]
