@@ -44,6 +44,13 @@ pub struct Candidate {
     pub score: f64,
     /// ユーザー辞書における選択頻度
     pub frequency: u32,
+    /// 候補の層（D-96、03.1-01）。0 = 完全一致 と JW=1.0、1 = SymSpell（距離1）、
+    /// 2 = JW<1.0。値が小さいほど優先。JW<1.0のスコアは0.94〜1.0未満で連続する
+    /// ため、SymSpellを「JW=1.0の後・JW<1.0の前」に置くことは単一のscore値では
+    /// 表現できず、独立フィールドとして持つ。生成候補（ひらがな・カタカナ・
+    /// 全角英字・半角英字）は`group_rank`で辞書候補とは別グループに分かれる
+    /// ため、常に`0`固定でよい。
+    pub tier: u8,
     /// 学習用の組（辞書キー, 辞書上の生の語）（D-33）
     ///
     /// 辞書引きで得た候補（`build_candidates`経由）だけが`Some`になる。
@@ -83,15 +90,19 @@ fn group_rank(kind: &CandidateKind, mode: ConversionMode) -> u8 {
 
 /// 変換候補リストをソートする
 ///
-/// 以下の優先順位でソートを行う（D-07）:
+/// 以下の優先順位でソートを行う（D-07 / D-96）:
 /// 1. グループ順位（昇順） - 変換モードに応じた固定カテゴリ順
 /// 2. 選択頻度（降順） - グループ内でのみ効く
-/// 3. 類似度スコア（降順） - グループ内でのみ効く
+/// 3. 層（tier、昇順） - 完全一致/JW=1.0(0) → SymSpell(1) → JW<1.0(2)。
+///    frequencyの後ろに置くことで、学習した候補がグループ内で最優先という
+///    既存の振る舞い（D-07/Phase 01.4）が変わらない
+/// 4. 類似度スコア（降順） - 同一tier内でのみ効く
 pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
     candidates.sort_by(|a, b| {
         group_rank(&a.kind, mode)
             .cmp(&group_rank(&b.kind, mode))
             .then_with(|| b.frequency.cmp(&a.frequency))
+            .then_with(|| a.tier.cmp(&b.tier))
             .then_with(|| {
                 b.score
                     .partial_cmp(&a.score)
@@ -102,11 +113,18 @@ pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
 
 /// 辞書エントリから変換候補リストを生成する
 ///
-/// 指定された読みと類似度スコアを使って、辞書エントリ群を
+/// 指定された読み・類似度スコア・層（tier、D-96）を使って、辞書エントリ群を
 /// 変換候補に変換する。候補の種類は表示文字列の文字種から自動判定する。
 /// 辞書由来の候補を作る**唯一**の関数であり、`learn_pair`に
 /// `(reading, entry.word)`（変形前の生データ）を設定する（D-33）。
-pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec<Candidate> {
+/// `tier`は呼び出し元（`lookup_dictionary_exact`は0、SymSpell層は1、
+/// JW<1.0のあいまい検索は2）が明示的に渡す。
+pub fn build_candidates(
+    reading: &str,
+    entries: &[DictEntry],
+    score: f64,
+    tier: u8,
+) -> Vec<Candidate> {
     entries
         .iter()
         .map(|entry| {
@@ -117,6 +135,7 @@ pub fn build_candidates(reading: &str, entries: &[DictEntry], score: f64) -> Vec
                 kind,
                 score,
                 frequency: entry.frequency,
+                tier,
                 learn_pair: Some((reading.to_string(), entry.word.clone())),
             }
         })
@@ -134,6 +153,7 @@ pub fn hiragana_candidate(reading: &str) -> Candidate {
         kind: CandidateKind::Hiragana,
         score: 1.0,
         frequency: 0,
+        tier: 0,
         learn_pair: None,
     }
 }
@@ -150,6 +170,7 @@ pub fn katakana_candidate(reading: &str) -> Candidate {
         kind: CandidateKind::Katakana,
         score: 1.0,
         frequency: 0,
+        tier: 0,
         learn_pair: None,
     }
 }
@@ -165,6 +186,7 @@ pub fn alphabet_zenkaku_candidate(raw: &str) -> Candidate {
         kind: CandidateKind::AlphabetZenkaku,
         score: 1.0,
         frequency: 0,
+        tier: 0,
         learn_pair: None,
     }
 }
@@ -180,6 +202,7 @@ pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
         kind: CandidateKind::AlphabetHankaku,
         score: 1.0,
         frequency: 0,
+        tier: 0,
         learn_pair: None,
     }
 }
@@ -395,6 +418,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 1,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -403,6 +427,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 10,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -411,6 +436,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 5,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -431,6 +457,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 0.7,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -439,6 +466,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.95,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -447,6 +475,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.85,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -472,6 +501,7 @@ mod tests {
                 kind: CandidateKind::AlphabetHankaku,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -480,6 +510,7 @@ mod tests {
                 kind: CandidateKind::AlphabetZenkaku,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -488,6 +519,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -496,6 +528,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -504,6 +537,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -512,6 +546,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -537,6 +572,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -545,6 +581,7 @@ mod tests {
                 kind: CandidateKind::KanjiWithOkuri,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -553,6 +590,7 @@ mod tests {
                 kind: CandidateKind::AlphabetHankaku,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -561,6 +599,7 @@ mod tests {
                 kind: CandidateKind::AlphabetZenkaku,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -569,6 +608,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -577,6 +617,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -601,6 +642,7 @@ mod tests {
                 kind: CandidateKind::Katakana,
                 score: 1.0,
                 frequency: 100,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -609,6 +651,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -624,6 +667,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 100,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -632,6 +676,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -649,6 +694,7 @@ mod tests {
                 kind: CandidateKind::Hiragana,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -657,6 +703,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.9,
                 frequency: 5,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -665,6 +712,7 @@ mod tests {
                 kind: CandidateKind::Kanji,
                 score: 0.85,
                 frequency: 5,
+                tier: 0,
                 learn_pair: None,
             },
         ];
@@ -684,7 +732,7 @@ mod tests {
             DictEntry::new("感じる").with_frequency(3),
         ];
 
-        let candidates = build_candidates("かんじ", &entries, 0.9);
+        let candidates = build_candidates("かんじ", &entries, 0.9, 0);
 
         assert_eq!(candidates.len(), 2);
         assert_eq!(candidates[0].display, "漢字");
@@ -746,7 +794,7 @@ mod tests {
 
     #[test]
     fn 空のエントリリストから候補を生成() {
-        let candidates = build_candidates("かんじ", &[], 0.9);
+        let candidates = build_candidates("かんじ", &[], 0.9, 0);
         assert!(candidates.is_empty());
     }
 

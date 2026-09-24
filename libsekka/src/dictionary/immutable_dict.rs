@@ -222,7 +222,9 @@ mod tests {
         let path = create_test_dict(tmp.path(), &entries);
         let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
 
-        let bucket = dict.symspell_bucket("こんちは").expect("symspell_bucketに失敗");
+        let bucket = dict
+            .symspell_bucket("こんちは")
+            .expect("symspell_bucketに失敗");
         assert!(
             bucket.contains(&"こんにちは".to_string()),
             "「こんちは」のバケットに「こんにちは」が含まれるはず: {:?}",

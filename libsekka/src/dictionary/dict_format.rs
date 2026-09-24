@@ -354,15 +354,20 @@ pub fn write_dict(
         .checked_mul(ROMAN_RECORD_LEN as u32)
         .ok_or_else(|| DictError::SerializationError("ローマ字キー表が大きすぎます".to_string()))?;
     // 03.1-01: SymSpellハッシュ表はローマ字キー表の直後・文字列領域の手前に置く。
-    let symspell_table_offset = roman_table_offset.checked_add(roman_table_len).ok_or_else(|| {
-        DictError::SerializationError(
-            "SymSpellハッシュ表オフセットの計算がオーバーフローしました".to_string(),
-        )
-    })?;
+    let symspell_table_offset =
+        roman_table_offset
+            .checked_add(roman_table_len)
+            .ok_or_else(|| {
+                DictError::SerializationError(
+                    "SymSpellハッシュ表オフセットの計算がオーバーフローしました".to_string(),
+                )
+            })?;
     let symspell_row_count = u32_from_len(symspell_table_rows.len(), "SymSpell行数（番兵込み）")?;
     let symspell_table_len = symspell_row_count
         .checked_mul(SYMSPELL_ROW_LEN as u32)
-        .ok_or_else(|| DictError::SerializationError("SymSpellハッシュ表が大きすぎます".to_string()))?;
+        .ok_or_else(|| {
+            DictError::SerializationError("SymSpellハッシュ表が大きすぎます".to_string())
+        })?;
     let postings_offset = symspell_table_offset
         .checked_add(symspell_table_len)
         .ok_or_else(|| {
@@ -945,6 +950,9 @@ mod tests {
         entries.insert("にほんご".to_string(), vec![DictEntry::new("日本語")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
         let view = DictView::new(&bytes);
-        assert_eq!(view.symspell_postings(0xDEAD_BEEF_0000_0000), Vec::<usize>::new());
+        assert_eq!(
+            view.symspell_postings(0xDEAD_BEEF_0000_0000),
+            Vec::<usize>::new()
+        );
     }
 }

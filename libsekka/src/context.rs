@@ -15,6 +15,15 @@ use crate::dictionary::{Dictionary, DictionaryMode, RomanKey};
 use crate::fuzzy::{fuzzy_filter_roman, FuzzySearchConfig};
 use crate::romaji::RomajiConverter;
 use crate::roman_index;
+use crate::symspell;
+
+/// SymSpell tier1候補の`score`値（D-96、03.1-01）。tierが異なれば
+/// `sort_candidates`はscoreを比較しないため、tier1のscoreは同一tier内の
+/// タイブレークにしか効かない。定数1.0を選ぶのは、`merge_candidate`がscoreを
+/// 最大値で束ねるため、1.0以外にするとtier2（JW<1.0）と表示文字列が衝突した
+/// 候補だけscoreが下がってtier1内の並びが崩れるのを防ぐため。距離ベースの
+/// 正規化値は入れない（03.1-01 Open Questions 2 RESOLVED）。
+const SYMSPELL_TIER_SCORE: f64 = 1.0;
 
 /// 変換状態 — 入力コンテキストの現在の状態を表す列挙型
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -674,6 +683,7 @@ impl SekkaContext {
                 score: 1.0,
                 frequency: 0,
                 // D-32: 辞書を一切引いていないので学習対象外（Noneのまま）
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -682,6 +692,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -690,6 +701,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
             Candidate {
@@ -698,6 +710,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
+                tier: 0,
                 learn_pair: None,
             },
         ]
@@ -771,7 +784,7 @@ impl SekkaContext {
         for dict in &self.dictionaries {
             if let Ok(entries) = dict.lookup(exact_key) {
                 if !entries.is_empty() {
-                    for c in build_candidates(exact_key, &entries, 1.0) {
+                    for c in build_candidates(exact_key, &entries, 1.0, 0) {
                         merge_candidate(&mut candidates, &mut seen, c);
                     }
                 }
@@ -808,9 +821,23 @@ impl SekkaContext {
     /// （G-01.1-6a: 送りあり動詞が活用子音ごとに複数キーを持つこと、複数辞書に
     /// 同じ語があることのどちらでも同一表記が複数回生成されるため）。
     ///
-    /// 並び順: 完全一致（score 1.0）を先に積んであるので、JW=1.0の完全一致は
-    /// 先頭に残り、JW<1.0のあいまい一致はそのあとに続く。本家の「完全一致 →
-    /// JW=1.0 → SymSpell → JW<1.0」からSymSpellを除いた3段と一致する（D-58）。
+    /// 並び順: 完全一致（tier0、score 1.0）を先に積み、次にSymSpell（tier1）、
+    /// 最後にJW<1.0のあいまい一致（tier2）を積む。本家の「完全一致 → JW=1.0 →
+    /// SymSpell → JW<1.0」の4段構造（D-58のDeferredを解除、03.1-01）と一致する。
+    /// tierの昇順は`sort_candidates`（D-96）が保証するため、ここでの積む順序は
+    /// 同一tier内でのみ意味を持つ。
+    ///
+    /// **SymSpell部分（tier1、03.1-01で新設。経路4のみ）:** `stem_kana`の
+    /// 削除バリアントを`symspell::delete_variants`で作り、各辞書の
+    /// `symspell_bucket`（D-91/92）に投げて索引にヒットしたかなキー群を得る
+    /// （本家`sekka-symspell-search`の経路4: クエリの削除バリアントが索引に
+    /// ヒット）。得たキーは`strsim::levenshtein`で距離を再検算し、距離が
+    /// `0 < dist <= 1`のものだけ採用する（ハッシュ衝突による偽陽性はここで
+    /// 落ちる。距離0は完全一致で処理済みという本家`sekka-henkan--okuri-nashi`
+    /// の`(> dist 0)`に対応）。経路2（クエリの削除バリアントが辞書キーに
+    /// 直接一致）・経路3（クエリ自身が索引にヒット）・本家準拠の送りありキー
+    /// 後回しソート・ユーザー辞書索引（D-95）は03.1-02以降の担当であり、
+    /// ここでは行わない。
     fn lookup_dictionary(
         &self,
         stem_romaji: &str,
@@ -844,6 +871,41 @@ impl SekkaContext {
             return all_candidates;
         }
 
+        // tier1: SymSpell（03.1-01、経路4のみ）。stem_kanaの削除バリアントが
+        // 索引にヒットしたかなキーを、レーベンシュタイン距離で再検算してから
+        // 候補化する。
+        let mut symspell_keys: Vec<String> = Vec::new();
+        let mut symspell_seen: HashMap<String, ()> = HashMap::new();
+        for variant in symspell::delete_variants(stem_kana) {
+            for dict in &self.dictionaries {
+                for key in dict.symspell_bucket(&variant).unwrap_or_default() {
+                    if key == exact_key || symspell_seen.contains_key(&key) {
+                        continue;
+                    }
+                    // ハッシュ衝突による偽陽性はここで落ちる（D-92）。距離0は
+                    // 完全一致で処理済み（本家sekka-henkan--okuri-nashiの
+                    // (> dist 0)に対応）。
+                    let dist = strsim::levenshtein(stem_kana, &key);
+                    if dist == 0 || dist > 1 {
+                        continue;
+                    }
+                    symspell_seen.insert(key.clone(), ());
+                    symspell_keys.push(key);
+                }
+            }
+        }
+        for key in &symspell_keys {
+            for dict in &self.dictionaries {
+                if let Ok(entries) = dict.lookup(key) {
+                    if !entries.is_empty() {
+                        for c in build_candidates(key, &entries, SYMSPELL_TIER_SCORE, 1) {
+                            merge_candidate(&mut all_candidates, &mut seen, c);
+                        }
+                    }
+                }
+            }
+        }
+
         // D-57/D-59: ローマ字同士のあいまい検索。クエリは生ローマ字を
         // 小文字化したもの（本家 sekka-henkan--okuri-nashi の raw-roman）
         let query = stem_romaji.to_lowercase();
@@ -870,7 +932,7 @@ impl SekkaContext {
             for dict in &self.dictionaries {
                 if let Ok(entries) = dict.lookup(&fm.key) {
                     if !entries.is_empty() {
-                        let candidates = build_candidates(&fm.key, &entries, fm.score);
+                        let candidates = build_candidates(&fm.key, &entries, fm.score, 2);
                         for c in candidates {
                             merge_candidate(&mut all_candidates, &mut seen, c);
                         }
@@ -911,10 +973,13 @@ impl SekkaContext {
 #[allow(non_snake_case)] // テスト名に状態名（Input 等）を含めるため
 mod tests {
     use super::*;
+    use crate::dictionary::dict_format;
+    use crate::dictionary::immutable_dict::ImmutableFileDict;
     use crate::dictionary::user_dict::UserDict;
     use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanKey};
     use crate::kana_romaji::kana_to_hepburn;
     use crate::roman_index::MIN_INDEX_ROMAN_LEN;
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     /// テスト用のモック辞書
@@ -1936,6 +2001,54 @@ mod tests {
                 "ＯｋｏｎａＵ",
                 "OkonaU"
             ]
+        );
+    }
+
+    // === SymSpell tier1（03.1-01、経路4のみ） ===
+
+    /// D-82の根本原因を解消する一本道: 実フォーマットの辞書ファイルを
+    /// `write_dict`で書き、`ImmutableFileDict::open`でmmapし、`SekkaContext`
+    /// 越しに`Konnitiha`（かな変換結果「こんいちは」）を打つと、SymSpell経路4
+    /// （削除バリアント「こんちは」を共有）で「こんにちは」を引き当て、tier1
+    /// 候補として積み、第1候補「今日は」に到達する（`cargo test --lib
+    /// 訓令式Konnitiha`で単体実行できる名前にする）。
+    #[test]
+    fn 訓令式Konnitihaが実辞書フォーマット経由で今日はになる() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("こんにちは".to_string(), vec![DictEntry::new("今日は")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let committed = 確定して選び直す(&mut ctx, "Konnitiha");
+        assert_eq!(committed, "今日は");
+    }
+
+    /// D-74: 送りあり変換（`okuri_romaji`が非空）ではSymSpell層が一切走らない
+    /// （既存の早期returnより後ろに挿入されているため）。同じ「こんにちは」
+    /// 辞書に対し`okuri_romaji`を非空にして`lookup_dictionary`を直接呼ぶと、
+    /// 完全一致もSymSpellも一切走らず候補が空になることを確認する。
+    #[test]
+    fn 送りあり変換ではsymspell層が走らない() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
+        entries.insert("こんにちは".to_string(), vec![DictEntry::new("今日は")]);
+        let path = tmp.path().join("test.dict");
+        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let mut ctx = SekkaContext::new();
+        ctx.add_dictionary(Arc::new(dict));
+
+        let candidates = ctx.lookup_dictionary("konnitiha", "こんいちは", "", "a");
+        assert!(
+            candidates.is_empty(),
+            "送りあり変換ではSymSpellが走らずcandidatesは空のはず: {:?}",
+            candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
         );
     }
 
