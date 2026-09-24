@@ -46,7 +46,7 @@
     {
       "number": "3.1",
       "name": "訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
@@ -64,5 +64,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 03.1 of 11 · 73% · executing"
   },
-  "updated_at": "2026-09-24T14:49:57.563Z"
+  "updated_at": "2026-09-24T21:32:32.119Z"
 }

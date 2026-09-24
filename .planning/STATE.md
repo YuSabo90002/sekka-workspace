@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: "03.1"
 current_phase_name: 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
 status: executing
-stopped_at: Completed 03.1-03-PLAN.md
-last_updated: "2026-09-24T15:35:16.596Z"
+stopped_at: Completed 03.1-02-PLAN.md
+last_updated: "2026-09-24T21:33:01.228Z"
 last_activity: 2026-09-25
 last_activity_desc: Phase 03.1 execution started
-state_head: 866e2c3221e89a8eb1e96575090f1cba2e10ac89
+state_head: af3adbc6c4b177b439b0c069f752e33c0dcec734
 progress:
   total_phases: 11
   completed_phases: 8
   total_plans: 41
-  completed_plans: 38
+  completed_plans: 39
   percent: 73
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 03.1 (訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-09-25 — Phase 03.1 execution started
 
@@ -121,6 +121,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03 P06 | single-session | 2 tasks | 4 files |
 | Phase 03.1 P01 | N/A (continuation) | 2 tasks | 8 files |
 | Phase 03.1 P03 | single-session | 2 tasks | 1 files |
+| Phase 03.1 P02 | single-session | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -229,6 +230,9 @@ Recent decisions affecting current work:
 - [Phase 03.1]: [Phase 03.1] 03.1-01: SymSpell tier1候補のscoreは定数1.0（SYMSPELL_TIER_SCORE）。merge_candidateの最大値束ねでtier2との衝突時に並びが崩れるのを防ぐ
 - [Phase 03.1]: [Phase 03.1] 03.1-03: e2e/conftest.pyのfcitx5起動ロジック二重化（03-REVIEW.md WR-01）を共通フィクスチャfcitx5_launcherへ統合。sekka_addon_fresh（鮮度検査）とD-46隔離不変条件の検査を共通側の1箇所だけに宣言し、isolated_fcitx5・sekka_session_factoryのどちらから起動しても必ず通る構造にした（CR-01の再発防止）
 - [Phase 03.1]: [Phase 03.1] 03.1-03: _terminate_processは削除せず維持。grepで実際に3箇所（isolated_busの起動失敗時・teardown、fcitx5_launcherのteardown登録）から呼ばれていることを確認し、CONTEXT.md/RESEARCH.mdの「デッドコード」という記述は関数そのものには当てはまらないと判断した。実際にデッドだったのはfinally節の標準ストリームクローズループのみで、そこだけ削除した（03-REVIEW.md IN-01）
+- [Phase 03.1]: 03.1-02: SymSpell経路2をdict.lookup()の直接引き当てとして本家準拠で実装した結果、ゴールデンテスト「実辞書に近い構成での分岐2と分岐5の候補列固定」がMockDictionaryの実在キー「かん」経由で新候補（缶/勘/間/感/観）を得た。第1候補は不変のため実測値で期待値を更新した（D-89②、RESEARCH.md Pitfall 1が予測済み）
+- [Phase 03.1]: 03.1-02: UserDictにMemorySymSpellIndex（D-95）を配線。除外規則を持たずMemoryRomanIndexと非対称。ends_with_ascii_alphaをroman_index.rsへ共有述語として切り出しSymSpellの後回しソートから呼ぶ
+- [Phase 03.1]: 03.1-02: Wave1後のtest_脱落_Henkaでは変換が上位5件に含まれる はSymSpell4経路実装後も戻らず。候補列は実装前と完全一致['変化','返歌','安価','行火','案下']。原因切り分けと可否判断は03.1-04のcheckpoint:decisionへ委譲、e2e/test_fuzzy_search.pyは無変更
 
 ### Pending Todos
 
@@ -264,6 +268,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-24T15:35:16.545Z
-Stopped at: Completed 03.1-03-PLAN.md
+Last session: 2026-09-24T21:33:01.176Z
+Stopped at: Completed 03.1-02-PLAN.md
 Resume file: None
