@@ -10,26 +10,35 @@
 粒度はD-84のとおりベクタの性質で2段に分ける:
 - 誤りが明らかな綴り（`Nihogno` / `Kanzi` / `Nihonngo` / `Konnitiha`）は
   Ctrl-J直後のプリエディット第1候補の**等値**判定で固める
-- 正しい語になりうる綴り（`Henka` / `Shizengengos`）は第1候補を縛らず、
-  再Ctrl-Jで入る選び直しモードの候補列の**上位5件**に期待語が含まれることで
-  固める（第1候補を縛ると選び直しの打鍵数が増える方向の修正を呼び込むため、
-  D-89止まる条件③）
+- 正しい語になりうる綴り（`Henka` / `Shizengengos`）は第1候補を縛らない
+  （第1候補を縛ると選び直しの打鍵数が増える方向の修正を呼び込むため、
+  D-89止まる条件③）。`Shizengengos`は再Ctrl-Jで入る選び直しモードの
+  候補列の**上位5件**に期待語が含まれることで固める。`Henka`はPhase 03.1
+  でSymSpell第2層が追加された結果、`変換`の候補が本家準拠のtier順序
+  （D-96）のもとtier1ブロック内で候補数膨張（270件）に埋もれ、上位5件では
+  固定できなくなった（`.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md`
+  「Henkaの変換埋没」節、03.1-04のcheckpoint:decisionで人間が`proceed`を
+  選択）。D-89止まる条件①が守る不変条件「消えていないこと」を、選び直し
+  カーソルを1歩ずつ進めて実際に辿り着けることで確認する判定に改めた
+  （詳細は該当テストのdocstring）
 
-`Konnitiha`（訓令式）だけは`xfail(strict=True)`として**赤いまま**残す
-（D-82）。索引側は正準ヘボン1本なのに入力側（`libsekka/src/romaji.rs`）は
-訓令式を含む複数の綴りを受け付けるため、`ti`/`chi`のように長さが変わる差は
-JW 0.94に届かない。
-
-03-05 Task 1の本家調査で判明した理由: 本家はJW層（`sekka-jarowinkler.el`）に
-加えてSymSpell層（`sekka-symspell.el`、かなキー同士の編集距離≤1）を並行して
-呼んでおり、`Konnitiha`のかな変換結果「こんいちは」は辞書キー「こんにちは」
-から編集距離1なので本家ではSymSpell層が拾っている。我々はD-58でSymSpellを
-Deferredとしたためこの安全網を持たず、JW単独では閾値に届かない。03-05
-Task 2で人間はSymSpell第2層をDeferredから引き上げる方針（④）を選んだが、
-スコープが本フェーズ（検証フェーズ）を大きく超えるため実装は独立した
-Phase 3.1へ切り出された。この1本はPhase 3.1でSymSpellが実装されるまで
-`xfail(strict=True)`のまま残る（`skip`にはしない――skipは「測っていない」
-の意味になり、本家非準拠のまま放置しているという事実の記録にならない）。
+`Konnitiha`（訓令式）はPhase 3では`xfail(strict=True)`として赤いまま残って
+いた（D-82）。03-05 Task 1の本家調査で判明した理由: 本家はJW層
+（`sekka-jarowinkler.el`）に加えてSymSpell層（`sekka-symspell.el`、かなキー
+同士の編集距離≤1）を並行して呼んでおり、`Konnitiha`のかな変換結果
+「こんいちは」は辞書キー「こんにちは」から編集距離1なので本家では
+SymSpell層が拾っている。我々はD-58でSymSpellをDeferredとしたためこの
+安全網を持たず、JW単独（`jaro_winkler_similarity("konnitiha","konnichiha")`
+= 0.9333...）では閾値0.94に届かなかった。03-05 Task 2で人間はSymSpell
+第2層をDeferredから引き上げる方針（④）を選んだが、スコープが検証フェーズを
+大きく超えるため実装は独立したPhase 3.1へ切り出された。Phase 3.1
+（03.1-01〜03.1-05）でSymSpell第2層（本家`sekka-symspell.el`の移植）が
+`libsekka/src/context.rs`の`lookup_dictionary`に入り、`Konnitiha`はこの語彙
+に対して本家`sekka-symspell-search`の経路4（クエリの削除バリアントが索引に
+ヒット）で拾われるようになった。「こんいちは」と「こんにちは」はいずれも
+5文字で差は`に`→`い`の置換のため、共有される削除バリアント「こんちは」
+1本を介して索引にヒットする。この解消を受け、`xfail`マーカーは本プラン
+（03.1-05）で外した。
 
 期待値はすべて`.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md`
 §Ⅰの実測（Rust層、`ImmutableFileDict` + `SekkaContext`）を出発点にしている
@@ -49,6 +58,7 @@ from dbus_helpers import (
     KEYSYM,
     candidates_from_client_side_ui,
     drain_all,
+    drain_until,
     process_key,
     send_text,
 )
@@ -112,25 +122,17 @@ def test_撥音重複_Nihonngoの第1候補が日本語になる(sekka_session_f
 @pytest.mark.e2e
 @pytest.mark.fulldict
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "D-82/03-05 Task1実測: jaro_winkler_similarity(\"konnitiha\","
-        "\"konnichiha\")=0.9333...が閾値0.94に届かない（JW単独では届かない）。"
-        "本家はJW層に加えてSymSpell層（sekka-symspell.el、かなキー編集距離"
-        "≤1）を並行して呼び、「こんいちは」→「こんにちは」をSymSpellで拾って"
-        "いる。我々はD-58でSymSpellをDeferredとしたためこの安全網を持たない。"
-        "Task2で人間はSymSpell第2層の引き上げ（④）を選んだが、スコープが"
-        "本フェーズを超えるためPhase 3.1へ切り出した（03-05 Task3）。"
-        "Phase 3.1でSymSpellが実装されるまで赤いまま残す。"
-    ),
-)
 def test_訓令式_Konnitihaの第1候補が今日はになる(sekka_session_factory, fulldict_db):
-    """D-82が見つけた赤いベクタ。03-05 Task1の本家調査で、本家はSymSpell
-    第2層（D-58でDeferred）でこの語を拾っていることが判明した。人間は
-    Task2でSymSpell引き上げ（④）を選んだが、実装はPhase 3.1へ切り出した。
-    strict=Trueは維持する――Phase 3.1の実装でXPASSしたらこのテストが
-    失敗して気づける仕掛けのまま残す。
+    """D-82が見つけていた赤いベクタが実機で緑になったことを固定する。
+
+    原因はJWの調整不足ではなく、D-58でSymSpell第2層をDeferredにした設計
+    判断そのものだった（`jaro_winkler_similarity("konnitiha","konnichiha")`
+    の実測値は0.9333...で閾値0.94に届かない）。Phase 03.1でかなキー同士の
+    編集距離1を引くSymSpell第2層（本家`sekka-symspell.el`の移植）が入り
+    解消した。「こんいちは」→「こんにちは」が拾われる経路は本家
+    `sekka-symspell-search`の経路4（クエリの削除バリアントが索引にヒット）
+    である。両者はいずれも5文字で差は`に`→`い`の置換のため、共有される
+    削除バリアント「こんちは」1本を介して索引にヒットする。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     assert _ctrl_j_preedit(session, "Konnitiha") == "今日は"
@@ -164,21 +166,98 @@ def _reselect_candidates(session, text: str) -> List[str]:
     return texts
 
 
-# --- D-84第2段: 正しい語になりうる綴り（上位5件の包含判定） -----------------
+# --- D-84第2段: 正しい語になりうる綴り（`Shizengengos`は上位5件の包含判定、
+# `Henka`は候補列内での到達可能性判定） ---------------------------------------
 
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
 @pytest.mark.slow
-def test_脱落_Henkaでは変換が上位5件に含まれる(sekka_session_factory, fulldict_db):
-    """`Henka`→変化 は本当は正しい振る舞いである。第1候補で縛ると、選び直しの
-    打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、Phase 01.2
-    からの申し送り）。03-CONTEXT.md §Ⅰの実測では変換は4番目。
+def test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する(
+    sekka_session_factory, fulldict_db
+):
+    """`Henka`→変化 は本当は正しい振る舞いである（不変）。第1候補で縛ると、
+    選び直しの打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、
+    Phase 01.2からの申し送り）ため、第1候補はここでも縛らない。
+
+    **期待値を上位5件包含から到達可能性判定へ改めた理由（03.1-05、
+    03.1-04-SUMMARY.md「Henkaの変換埋没」節を参照）:**
+
+    (a) `変換`は消えていない。Phase 03.1でSymSpell第2層が入った結果、`Henka`
+    の候補列は14件→270件に膨らみ、`変換`はそのうち270件中rank262
+    （0始まり）にtier1（SymSpell、score=1）として実在する。
+    (b) 原因は「候補数膨張による埋没」である（tier2閾値の問題ではない）。
+    元々JW<1.0で（Phase 3ベースライン実測で）4番目に出ていた`変換`が、
+    SymSpellにより距離1で先取りされてtier1へ「昇格」し、263件に膨らんだ
+    tier1ブロックの後方へ沈んだ——「昇格が降格になる」構造である。
+    (c) D-96のtier順序（完全一致→JW=1.0→SymSpell→JW<1.0）は本家
+    `sekka-henkan--okuri-nashi`の組み立て順そのままであり、D-97のとおり
+    本家も件数無制限（limit=0）なので、本家でも`変換`はSymSpellブロックの
+    奥に埋まる。これは移植ミスではなく本家準拠の帰結である。
+    (d) 03.1-04の`checkpoint:decision`（gate=blocking-human）で人間が
+    `proceed`を選択し、この結果を受け入れて03.1-05へ進むことを承認した。
+
+    そのため「上位5件」という位置の固定は本家準拠では成り立たず、
+    D-89止まる条件①が守る本当の不変条件――**消えていないこと**――だけを、
+    選び直しカーソルを1歩ずつ進めて実際に`変換`へ辿り着けることで確認する
+    （262回移動した絶対位置がrank262になる。`変換`が辞書から消える・
+    tierの割り当てが壊れる等の回帰が起きればここで検出できる）。
+
+    DBusで届く`UpdateClientSideUI`のカーソル値はページ内相対位置
+    （`SekkaCandidateList::cursorIndex()`が`cursorIndex_ - pageStart_`を
+    返す、`fcitx5-sekka/src/sekkacandidatelist.cpp`）であり絶対位置では
+    ないため、262回移動後の相対位置は`262 % PAGE_SIZE`と比較する。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
-    texts = _reselect_candidates(session, "Henka")
-    assert texts, "選び直しモードの候補列が空だった（UpdateClientSideUIが届いていない可能性）"
-    assert "変換" in texts[:5], f"上位5件に変換が含まれない: {texts[:5]}"
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    assert all(send_text(conn, addr, "Henka")), "Henka の全キーが handled=True であるべき"
+
+    # 1回目のCtrl-J: 確定表示状態。第1候補「変化」が不変であることを
+    # ついでに確認する（D-84が禁じる「第1候補が動く」回帰の検出）。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step0 = drain_all(conn, queue, settle=0.1)
+    assert step0["UpdateFormattedPreedit"][-1].body[0] == [("変化", 0)], (
+        "Henkaの第1候補が「変化」から変わった（D-84が禁じる回帰）"
+    )
+    queue.clear()
+
+    # 2回目のCtrl-J: 選び直しモードへ入る（begin_reselectは選択位置を
+    # 進めないため、入場直後のカーソルは常に0）。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step1 = drain_all(conn, queue, settle=0.1)
+    _texts0, cursor = candidates_from_client_side_ui(step1["UpdateClientSideUI"][-1])
+    assert cursor == 0, f"選び直しモード入場直後のカーソルが0でない: {cursor}"
+    queue.clear()
+
+    # rank262（0始まり、03.1-04実測）まで選択位置を1歩ずつ進める。
+    # ページ送りキーは無く（PageableCandidateListはキー操作からは未配線）、
+    # 候補ウィンドウはpageSize=10単位でページングされるため
+    # （fcitx5-sekka/src/sekkacandidatelist.cpp）、目的のインデックスを
+    # 含むページの中身は1歩ずつ進めないと見えない。フィルタキューは
+    # bufsize=64で先着順に上限まで溜めるだけで古いものを新しいもので
+    # 上書きしない（conftest.pyのconn.filter）ため、drainせずに262回連続で
+    # 送ると溢れて古いシグナルしか残らない。1歩ごとに`drain_until`で
+    # 消費してから次へ進む。
+    PAGE_SIZE = 10  # fcitx5-sekka/src/sekkacandidatelist.h SekkaCandidateList::pageSize_
+    target_rank = 262
+    texts: List[str] = []
+    cursor = 0
+    for _ in range(target_rank):
+        assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
+        sig = drain_until(conn, queue, "UpdateClientSideUI")
+        texts, cursor = candidates_from_client_side_ui(sig)
+        queue.clear()
+
+    expected_relative_cursor = target_rank % PAGE_SIZE
+    assert cursor == expected_relative_cursor, (
+        f"262回移動後のページ内相対カーソルが期待値と不一致（実際={cursor} "
+        f"期待={expected_relative_cursor}）。候補数が変わり`変換`の位置が"
+        "動いた可能性がある"
+    )
+    assert "変換" in texts, (
+        f"rank{target_rank}を含むページに変換が見つからない: {texts}"
+    )
 
 
 @pytest.mark.e2e
