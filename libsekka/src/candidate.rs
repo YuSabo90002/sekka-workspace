@@ -686,6 +686,65 @@ mod tests {
     }
 
     #[test]
+    fn tierが低い方が優先されfrequencyとscoreの間で効く() {
+        // D-96: tierはfrequencyの後ろ・scoreの前で比較される。tier1の候補が
+        // tier0の候補よりscoreが高くても、tier0が勝つ（同一グループ・同一
+        // frequency）。
+        let mut candidates = vec![
+            Candidate {
+                display: "SymSpell候補".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 1.0,
+                frequency: 0,
+                tier: 1,
+                learn_pair: None,
+            },
+            Candidate {
+                display: "完全一致候補".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 0.5,
+                frequency: 0,
+                tier: 0,
+                learn_pair: None,
+            },
+        ];
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
+        assert_eq!(candidates[0].display, "完全一致候補");
+        assert_eq!(candidates[1].display, "SymSpell候補");
+    }
+
+    #[test]
+    fn tierが同じならscore降順は既存どおり() {
+        // tierが同じなら従来どおりscore降順で比較される（D-96で既存の振る舞いは
+        // 変わらないことの確認）。
+        let mut candidates = vec![
+            Candidate {
+                display: "低スコア".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 0.5,
+                frequency: 0,
+                tier: 1,
+                learn_pair: None,
+            },
+            Candidate {
+                display: "高スコア".to_string(),
+                reading: "かんじ".to_string(),
+                kind: CandidateKind::Kanji,
+                score: 0.9,
+                frequency: 0,
+                tier: 1,
+                learn_pair: None,
+            },
+        ];
+        sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
+        assert_eq!(candidates[0].display, "高スコア");
+        assert_eq!(candidates[1].display, "低スコア");
+    }
+
+    #[test]
     fn 複合条件のソート() {
         let mut candidates = vec![
             Candidate {
