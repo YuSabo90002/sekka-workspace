@@ -13,3 +13,4 @@ pub mod fuzzy;
 pub mod kana_romaji;
 pub mod romaji;
 pub mod roman_index;
+pub mod symspell;
