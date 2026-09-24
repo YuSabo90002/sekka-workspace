@@ -7,6 +7,7 @@ use std::sync::RwLock;
 
 use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanKey};
 use crate::roman_index::MemoryRomanIndex;
+use crate::symspell::MemorySymSpellIndex;
 
 /// ユーザー辞書
 ///
@@ -21,6 +22,9 @@ pub struct UserDict {
     /// ローマ字メモリ索引（D-73）。`Dictionary`のメソッドが`&self`なので
     /// 内部可変性が要る（sledの内部可変性と同じ理由）。
     roman_index: RwLock<MemoryRomanIndex>,
+    /// SymSpell（削除バリアント）メモリ索引（D-95）。`roman_index`と同じ
+    /// 理由で内部可変性が要る。
+    symspell_index: RwLock<MemorySymSpellIndex>,
 }
 
 impl UserDict {
@@ -39,10 +43,12 @@ impl UserDict {
         let db = sled::open(&path)?;
 
         let mut roman_index = MemoryRomanIndex::new();
+        let mut symspell_index = MemorySymSpellIndex::new();
         for item in db.iter().flatten() {
             let (key, _) = item;
             if let Ok(reading) = std::str::from_utf8(&key) {
                 roman_index.insert(reading);
+                symspell_index.insert(reading);
             }
         }
 
@@ -50,6 +56,7 @@ impl UserDict {
             path,
             db,
             roman_index: RwLock::new(roman_index),
+            symspell_index: RwLock::new(symspell_index),
         })
     }
 
@@ -147,15 +154,19 @@ impl Dictionary for UserDict {
 
         self.store_entries(reading, &entries)?;
 
-        // D-73のフック点: store_entriesが成功した直後にローマ字メモリ索引へ
-        // 増分追加する。この読み書きは`record-selection-lost-update`
-        // （Phase 4でsledの`fetch_and_update`によりこのread-modify-writeを
-        // 原子化する予定）が書き換える対象になるため、修正の際は索引追加の
-        // フックを落とさないこと。D-73の効果は現時点でゼロ（`learn_pair`は
-        // `candidate.rs`の`build_candidates`でしか`Some`にならず、libsekkaに
-        // 単語登録機能が無いため、ユーザー辞書のキーは必ずマスター辞書にも
-        // 存在する。将来の単語登録機能の土台として本家と同じ構造を置いている）。
+        // D-73/D-95のフック点: store_entriesが成功した直後にローマ字メモリ
+        // 索引・SymSpellメモリ索引の両方へ増分追加する。この読み書きは
+        // `record-selection-lost-update`（Phase 4でsledの`fetch_and_update`
+        // によりこのread-modify-writeを原子化する予定）が書き換える対象に
+        // なるため、修正の際はどちらの索引追加のフックも落とさないこと。
+        // D-73/D-95の効果は現時点でゼロ（`learn_pair`は`candidate.rs`の
+        // `build_candidates`でしか`Some`にならず、libsekkaに単語登録機能が
+        // 無いため、ユーザー辞書のキーは必ずマスター辞書にも存在する。
+        // 将来の単語登録機能の土台として本家と同じ構造を置いている）。
         if let Ok(mut idx) = self.roman_index.write() {
+            idx.insert(reading);
+        }
+        if let Ok(mut idx) = self.symspell_index.write() {
             idx.insert(reading);
         }
 
@@ -169,6 +180,19 @@ impl Dictionary for UserDict {
     fn roman_bucket(&self, roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
         match self.roman_index.read() {
             Ok(index) => Ok(index.bucket(roman_prefix)),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+
+    /// 削除バリアント`variant`でSymSpellメモリ索引バケットを引く（D-95）
+    ///
+    /// ロック取得に失敗した場合（poison）は空ベクタを返し、変換経路を
+    /// 止めない（`roman_bucket`と同じ、T-02.1-09のmitigation踏襲）。
+    /// ユーザー辞書のキー（ユーザーが実際に打った語の履歴）の内容は、
+    /// この経路でも標準出力・ログ・エラーメッセージへ一切出さない。
+    fn symspell_bucket(&self, variant: &str) -> Result<Vec<String>, DictError> {
+        match self.symspell_index.read() {
+            Ok(index) => Ok(index.bucket(variant)),
             Err(_) => Ok(Vec::new()),
         }
     }
@@ -355,5 +379,75 @@ mod tests {
         let bucket = dict.roman_bucket("ka").expect("roman_bucketに失敗");
         let count = bucket.iter().filter(|rk| rk.reading == "かんじ").count();
         assert_eq!(count, 1, "かんじの重複が増えないはず: {:?}", bucket);
+    }
+
+    // === D-95: SymSpellメモリ索引 ===
+
+    #[test]
+    fn openで既存キーがsymspell索引に一括構築される() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let dict_path = tmp.path().join("test_user_dict");
+
+        {
+            let dict = UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗");
+            dict.record_selection("にほんご", "日本語")
+                .expect("選択の記録に失敗");
+            dict.save().expect("フラッシュに失敗");
+        }
+
+        // 開き直してSymSpell索引がopen時に再構築されることを確認する
+        let reopened = UserDict::open(&dict_path).expect("ユーザー辞書の再オープンに失敗");
+        let bucket = reopened
+            .symspell_bucket("にほご")
+            .expect("symspell_bucketに失敗");
+        assert!(
+            bucket.contains(&"にほんご".to_string()),
+            "openし直した直後、にほんごがsymspell_bucketに含まれるはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn record_selectionで新規読みがsymspell索引へ増分追加される() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("あたらしいよみ", "新語")
+            .expect("選択の記録に失敗");
+
+        // "あたらしいよみ"から1文字削除した"あたらしよみ"（"い"を削除）で引ける
+        let bucket = dict
+            .symspell_bucket("あたらしよみ")
+            .expect("symspell_bucketに失敗");
+        assert!(
+            bucket.contains(&"あたらしいよみ".to_string()),
+            "record_selection直後、あたらしいよみがsymspell_bucketに含まれるはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn 送りあり慣習キーもsymspell索引に入る() {
+        // D-94: MemoryRomanIndexでは末尾ASCII英字（送りあり慣習キー）が
+        // 除外されるが、MemorySymSpellIndexには除外規則が無い（非対称）。
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("かんj", "感")
+            .expect("選択の記録に失敗");
+
+        // ローマ字索引には入らない（既存の除外規則）
+        let roman_bucket = dict.roman_bucket("ka").expect("roman_bucketに失敗");
+        assert!(
+            !roman_bucket.iter().any(|rk| rk.reading == "かんj"),
+            "送りあり慣習キーはローマ字索引には入らないはず: {:?}",
+            roman_bucket
+        );
+
+        // SymSpell索引には入る（"かんj"から"j"を削除した"かん"で引ける）
+        let symspell_bucket = dict.symspell_bucket("かん").expect("symspell_bucketに失敗");
+        assert!(
+            symspell_bucket.contains(&"かんj".to_string()),
+            "送りあり慣習キーはSymSpell索引に入るはず: {:?}",
+            symspell_bucket
+        );
     }
 }

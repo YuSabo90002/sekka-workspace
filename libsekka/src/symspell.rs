@@ -48,6 +48,60 @@ pub fn symspell_hash(s: &str) -> u64 {
     hash
 }
 
+/// ユーザー辞書用のオンメモリ削除バリアント索引（D-95）
+///
+/// 本家 kiyoka/sekka `emacs/sekka-jisyo.el` の
+/// `sekka-jisyo-build-symspell-now`（330-347行目、マスター辞書の索引への
+/// ユーザー辞書キーの増分追加）の移植。`roman_index::MemoryRomanIndex`
+/// （D-73）と同じ「マスター辞書は不変・ユーザー辞書だけ増分追加が要る」
+/// という非対称の踏襲であり、位置づけも同じである。
+///
+/// オンディスク側（`ImmutableFileDict`、D-91/92）がハッシュのみを保持する
+/// のに対し、こちらは文字列のまま保持する。D-92はオンディスク表現の決定
+/// であり、`Dictionary::symspell_bucket`のトレイト境界（文字列引数）は
+/// ハッシュ化を`ImmutableFileDict`内部の実装詳細に閉じ込めているため、
+/// `MemorySymSpellIndex`は素直に文字列キーの`BTreeMap`で実装できる。
+///
+/// `MemoryRomanIndex`と異なり**除外規則を持たない**（D-94）。1文字キー・
+/// 送りあり慣習キー（`かんj`等）もそのまま索引に入る。マスター辞書の
+/// SymSpell索引（`ImmutableFileDict`）が全キーを対象にするのと同じ規則を
+/// ユーザー辞書側でも踏襲する。
+///
+/// `BTreeMap`を選ぶのは反復順が決定的だからで、`MemoryRomanIndex`と同じ
+/// 理由である。
+#[derive(Debug, Default)]
+pub struct MemorySymSpellIndex {
+    buckets: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+impl MemorySymSpellIndex {
+    /// 空の索引を作る
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// かなキー`reading`を索引へ追加する。
+    ///
+    /// `delete_variants(reading)`の各バリアントをキーにして`reading`を追加
+    /// する。除外規則は置かない（D-94）。既に同じ`reading`が入っていれば
+    /// 何もしない（本家`sekka-symspell--index-key`の
+    /// `(unless (and existing (member key existing)) ...)`という同一キー
+    /// 重複追加防止に対応）。
+    pub fn insert(&mut self, reading: &str) {
+        for variant in delete_variants(reading) {
+            let readings = self.buckets.entry(variant).or_default();
+            if !readings.iter().any(|r| r == reading) {
+                readings.push(reading.to_string());
+            }
+        }
+    }
+
+    /// 削除バリアント`variant`を持つ元のかなキー群の複製を返す。
+    pub fn bucket(&self, variant: &str) -> Vec<String> {
+        self.buckets.get(variant).cloned().unwrap_or_default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +136,66 @@ mod tests {
         let mut expected = vec!["んj".to_string(), "かj".to_string(), "かん".to_string()];
         expected.sort();
         assert_eq!(v, expected);
+    }
+
+    // === MemorySymSpellIndex（D-95） ===
+
+    #[test]
+    fn 挿入した読みの削除バリアントでbucketが引ける() {
+        let mut index = MemorySymSpellIndex::new();
+        index.insert("こんにちは");
+
+        let bucket = index.bucket("こんちは");
+        assert!(
+            bucket.contains(&"こんにちは".to_string()),
+            "「こんちは」（こんにちはの削除バリアント）でこんにちはが引けるはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn 同じ読みを2回挿入しても同じバケットに重複しない() {
+        let mut index = MemorySymSpellIndex::new();
+        index.insert("こんにちは");
+        index.insert("こんにちは");
+
+        let bucket = index.bucket("こんちは");
+        assert_eq!(
+            bucket.len(),
+            1,
+            "2回挿入しても同じバケットに1件しか入らないはず: {:?}",
+            bucket
+        );
+    }
+
+    #[test]
+    fn 除外規則を持たず1文字キーも送りあり慣習キーも索引に入る() {
+        // D-94: MemoryRomanIndexが持つ長さ下限・末尾ASCII英字の除外は
+        // MemorySymSpellIndexには無い。
+        let mut index = MemorySymSpellIndex::new();
+        index.insert("あ"); // 1文字キー
+        index.insert("かんj"); // 送りあり慣習キー
+
+        // 「あ」の削除バリアントは空文字列1つ
+        let bucket_empty = index.bucket("");
+        assert!(
+            bucket_empty.contains(&"あ".to_string()),
+            "1文字キー「あ」は除外されず索引に入るはず: {:?}",
+            bucket_empty
+        );
+
+        // 「かんj」の削除バリアントの1つ「かん」で引ける
+        let bucket_kan = index.bucket("かん");
+        assert!(
+            bucket_kan.contains(&"かんj".to_string()),
+            "送りあり慣習キー「かんj」は除外されず索引に入るはず: {:?}",
+            bucket_kan
+        );
+    }
+
+    #[test]
+    fn 存在しないバリアントは空を返す() {
+        let index = MemorySymSpellIndex::new();
+        assert!(index.bucket("そんざいしない").is_empty());
     }
 }
