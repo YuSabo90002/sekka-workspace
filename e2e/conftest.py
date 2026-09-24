@@ -128,29 +128,23 @@ def _terminate_process(proc: subprocess.Popen, *, name: str, log_path: Path, tim
     """Pitfall 5: terminate() → wait(timeout) → kill() → wait() の順で、
     プロセスの完全終了を待ってから戻る。SIGTERM 直後に一時ディレクトリを
     手放すと、書き戻し中のファイルディスクリプタと競合しうるため。
+
+    標準出力はファイルへ直接リダイレクトしているため閉じる対象が無い
+    （呼び出し元は `isolated_bus` の `stdout=address_fh` と
+    `fcitx5_launcher` の `stdout=log_fh` のみで、いずれも `subprocess.PIPE`
+    を使わない。03-REVIEW.md IN-01）。
     """
-    try:
-        if proc.poll() is None:
-            proc.terminate()
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
             try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-                try:
-                    print(f"[{name}] forced kill after terminate timeout. log: {log_path}")
-                except Exception:  # noqa: BLE001
-                    pass
-    finally:
-        # subprocess.PIPE で開いたパイプ（isolated_busのproc.stdout）を
-        # 明示的に閉じる。D-53でテストごとに大量のプロセスを起こすため、
-        # fd リークを防ぐ。
-        for stream in (proc.stdout, proc.stderr, proc.stdin):
-            if stream is not None:
-                try:
-                    stream.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                print(f"[{name}] forced kill after terminate timeout. log: {log_path}")
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _read_line_from_file_with_timeout(path: Path, timeout: float) -> str:
