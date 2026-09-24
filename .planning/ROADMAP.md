@@ -345,7 +345,7 @@ Plans:
 
 **Canonical refs**: `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md`（調査結果・4案比較・回帰リスク）、`.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`（SC6 の対象）、`.planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md`、`03-CONTEXT.md` D-58 / D-82 とその訂正
 
-**Plans:** 5/5 plans executed
+**Plans:** 5/5 plans complete
 
 Plans:
 
@@ -413,6 +413,6 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2. コア変換フロー検証 | 7/7 | Complete    | 2026-09-23 |
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
-| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | In Progress|  |
+| 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
 | 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
