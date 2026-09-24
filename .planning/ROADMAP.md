@@ -345,11 +345,26 @@ Plans:
 
 **Canonical refs**: `.planning/todos/pending/symspell-second-layer-for-kunreisiki-fuzzy-match.md`（調査結果・4案比較・回帰リスク）、`.planning/todos/pending/e2e-fcitx5-launch-logic-duplicated.md`（SC6 の対象）、`.planning/phases/03-dictionary-fuzzy-search/03-05-SUMMARY.md`、`03-CONTEXT.md` D-58 / D-82 とその訂正
 
-**Plans:** 0 plans
+**Plans:** 5 plans
 
 Plans:
 
-- [ ] TBD (run /gsd-plan-phase 03.1 to break down)
+**Wave 1**
+
+- [ ] 03.1-01-PLAN.md — SymSpell 索引を辞書ファイルへ同梱し「こんいちは」→「こんにちは」を1本通す（tracer: フォーマット v2 確定の checkpoint → `symspell.rs` 新設 → CSR 索引の書き込みと mmap 読み取り → `Candidate.tier` → `lookup_dictionary` の第2層。D-91〜D-94 / D-96）
+- [ ] 03.1-03-PLAN.md — SC6: `e2e/conftest.py` の fcitx5 起動ロジックを共通フィクスチャへ寄せ、`_terminate_process` の実体のないストリームクローズ節を落とす（03-REVIEW.md WR-01 / IN-01）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 03.1-02-PLAN.md — 本家 `sekka-symspell-search` の残り3経路と送りありキー後回しソート、ユーザー辞書のオンメモリ索引、`Candidate.tier` の仕様反映（D-94 / D-95 / D-96 / D-97）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03.1-04-PLAN.md — 候補列を再現可能に測るツールを新設してフル辞書で実測し、ベースラインとの差分を1件ずつ理由つきで記録する。第1候補が動いていたら止まる（D-89② / D-89③ の checkpoint）
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03.1-05-PLAN.md — `Konnitiha` の赤いベクタを外して6ベクタを実機で緑にし（SC2 / SC3）、SC-001 の遅延・RSS 内訳・辞書サイズを実測記録してフェーズゲートを通す（SC5）
 
 ### Phase 4: ユーザー辞書・学習機能検証
 
