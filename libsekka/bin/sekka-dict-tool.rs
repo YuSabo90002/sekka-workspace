@@ -27,9 +27,11 @@ fn print_usage() {
     eprintln!(
         "使い方: sekka-dict-tool convert <入力ファイル> --output <出力パス> [--encoding <auto|utf-8|euc-jp>]"
     );
+    eprintln!("      : sekka-dict-tool dump <ユーザー辞書パス>");
     eprintln!();
     eprintln!("サブコマンド:");
     eprintln!("  convert    SKK-JISYO形式から不変マスター辞書フォーマットへ変換する");
+    eprintln!("  dump       ユーザー辞書の内容（読み・語・頻度）をタブ区切りで出力する");
     eprintln!();
     eprintln!("オプション:");
     eprintln!("  --output, -o <パス>    出力先の辞書ファイルパス");
@@ -38,6 +40,55 @@ fn print_usage() {
     eprintln!("                         utf-8:   UTF-8として厳密に読む（失敗したらエラー）");
     eprintln!("                         euc-jp:  EUC-JPとして読む");
     eprintln!("  --force, -f            出力先が既存のディレクトリの場合、再帰削除して上書きする");
+    eprintln!();
+    eprintln!("dump の制約:");
+    eprintln!(
+        "  fcitx5が同じユーザー辞書を開いている間は実行できない（sledの単一プロセス排他ロック）。"
+    );
+    eprintln!("  出力にはユーザーが入力した語が平文で含まれるため、共有の場へ貼らないこと。");
+}
+
+/// 読み・語・頻度をタブ区切り3列の1行に整形する（D-101）
+///
+/// 注釈（`annotation`）は出さない。SC2が問うのは読み・語・頻度の3つであり、
+/// 列を増やすとE2E側のパースが注釈の有無に依存してしまうため。
+fn format_dump_line(reading: &str, entry: &DictEntry) -> String {
+    format!("{}\t{}\t{}", reading, entry.word, entry.frequency)
+}
+
+/// ユーザー辞書を読み取り専用で開き、全エントリをタブ区切り3列で標準出力へ出す
+/// （D-101）
+///
+/// `UserDict::open`と`Dictionary::prefix_search`以外のAPIを呼ばない
+/// （T-04-03-02: dumpはユーザー辞書を書き換えてはならない）。
+///
+/// `UserDict::open`が失敗した場合は、sledの単一プロセス排他ロック
+/// （`fs2::FileExt::try_lock_exclusive`、非ブロッキング）にfcitx5が同じ
+/// ユーザー辞書を開いている間は原理的に引っかかるため、`DictError`の
+/// `Display`に加えてfcitx5使用中の可能性を示す補足メッセージを出して
+/// その場で終了する（呼び出し元でのエラーハンドリングを重ねない）。
+/// `prefix_search`が失敗した場合は`DictError`をそのまま呼び出し元へ返す
+/// （補足メッセージは付けない。ロック競合以外の原因のため）。
+fn dump(path: &str) -> Result<(), sekka::dictionary::DictError> {
+    let dict = match sekka::dictionary::user_dict::UserDict::open(path) {
+        Ok(dict) => dict,
+        Err(e) => {
+            eprintln!("エラー: ユーザー辞書を開けません: {}", e);
+            eprintln!(
+                "（fcitx5がこのファイルを使用中の可能性があります。終了後に再試行してください）"
+            );
+            process::exit(1);
+        }
+    };
+
+    let results = sekka::dictionary::Dictionary::prefix_search(&dict, "")?;
+    for (reading, entries) in results {
+        for entry in entries {
+            println!("{}", format_dump_line(&reading, &entry));
+        }
+    }
+
+    Ok(())
 }
 
 /// SKK辞書の1行をパースして (読み, 候補リスト) を返す
@@ -348,6 +399,21 @@ fn main() {
 
             // 変換を実行する
             if let Err(e) = convert(input_file, output_path, encoding, force) {
+                eprintln!("エラー: {}", e);
+                process::exit(1);
+            }
+        }
+        "dump" => {
+            // "dump <ユーザー辞書パス>" の形式をパースする
+            if args.len() < 3 {
+                eprintln!("エラー: ユーザー辞書のパスが指定されていません。");
+                print_usage();
+                process::exit(1);
+            }
+
+            // dump自体がUserDict::openの失敗時に直接process::exitするため、
+            // ここで返ってくるErrはprefix_searchの失敗のみ
+            if let Err(e) = dump(&args[2]) {
                 eprintln!("エラー: {}", e);
                 process::exit(1);
             }
