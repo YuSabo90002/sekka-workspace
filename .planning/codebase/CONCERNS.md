@@ -21,12 +21,11 @@ last_mapped_at: 2026-09-19
 
 ## Unimplemented/Stub APIs
 
-**Dictionary Persistence:**
+**Dictionary Persistence — 解消済み（Phase 4 / D-102）:**
 
-- Issue: `sekka_context_save_dictionaries()` at `libsekka/src/capi.rs:579` is a no-op stub that always returns 0 without actually saving user dictionary changes to disk
-- Files: `libsekka/src/capi.rs:579-581`
-- Impact: User frequency data accumulated in memory is lost when context is freed or application exits. Changes to selection frequency will not persist across sessions.
-- Fix approach: Implement proper save mechanism by calling `UserDict::save()` on all writeable dictionaries in the context and returning success/failure status. Note: sled's default settings (`flush_every_ms: Some(500)` plus a Drop-time flush, see "User Dictionary Persistence Relies on sled's Default Flush Behavior" below) are expected to already persist recorded selections as a side effect even without this API doing anything, so Phase 4's remaining work here is adding explicit, controlled timing rather than building persistence from nothing.
+- Issue: `sekka_context_save_dictionaries()` at `libsekka/src/capi.rs` was a no-op stub that always returned 0 without actually saving user dictionary changes to disk.
+- Files: `libsekka/src/dictionary/mod.rs`（`Dictionary::save()`の既定実装）、`libsekka/src/dictionary/user_dict.rs`（`UserDict::save()`へのトレイト委譲）、`libsekka/src/context.rs`（`SekkaContext::save_dictionaries()`）、`libsekka/src/capi.rs`（`sekka_context_save_dictionaries` / `sekka_dictionary_save`）、`fcitx5-sekka/src/sekka.cpp`（`SekkaEngine::save()`）
+- Fix approach（完了）: `SekkaContext::save_dictionaries()` を実装し、`sekka_context_save_dictionaries` と `sekka_dictionary_save` が実際の成否（0=成功/非0=エラー）を返すようになった。C++側は `SekkaEngine::save()`（`fcitx::AddonInstance::save()` のoverride）から呼び、非0を `FCITX_WARN` に出す（読み・語・候補列は出さない）。ただしsledの既定フラッシュ（下記「User Dictionary Persistence Relies on sled's Default Flush Behavior」参照）は本実装の前から効いていたため、この実装が新たに足したのは耐久性そのものではなく、明示的なタイミング制御と保存失敗の可観測化である。
 
 **Configuration APIs Not Implemented:**
 
@@ -34,6 +33,13 @@ last_mapped_at: 2026-09-19
 - Files: `libsekka/src/capi.rs:589-598`
 - Impact: C++ frontend (fcitx5-sekka) cannot configure trigger keys or fuzzy search thresholds at runtime. Must rely on hard-coded defaults.
 - Fix approach: Add configuration fields to `SekkaContext` struct and implement these setters to modify state
+
+**User Dictionary File Permissions Depend on umask:**
+
+- Issue: `user-dict.db` に明示的な `chmod` / `set_permissions` の呼び出しがコード上どこにも無く、パーミッションは umask 依存である。
+- Files: `libsekka/src/dictionary/user_dict.rs`
+- Impact: umask が緩い環境では同一マシンの他ユーザーが入力履歴を読める可能性がある。
+- Fix approach: Phase 01.4 以前から変わらない既存状態であり、ROADMAP Phase 4 の成功基準にも記載が無いため Phase 4 では変更していない（`04-RESEARCH.md` Open Questions #3、`04-01-PLAN.md` の FA-02）。対応は別途判断する。
 
 ## Resource Management Issues
 
@@ -51,12 +57,12 @@ last_mapped_at: 2026-09-19
 - Impact: Database connections remain open until garbage collection. Multiple contexts opening same dictionary path may cause lock contention or resource exhaustion.
 - Fix approach: Add explicit `close()` method to Dictionary trait and ensure all databases are flushed/closed in context cleanup
 
-**User Dictionary Persistence Relies on sled's Default Flush Behavior (Unverified on Real Device):**
+**User Dictionary Persistence Relies on sled's Default Flush Behavior:**
 
-- Issue: Before Phase 01.4, `UserDict::record_selection()` had zero callers outside its own tests in `user_dict.rs` — the recording wiring itself did not exist, which is a deeper gap than "records but never saves". Phase 01.4 wired the call from `SekkaContext::flush_last_commit`, the single commit exit point (D-34), so selections are now recorded in memory on every commit. Separately, `UserDict::open` and `FileDict::open` both call `sled::open()` with no custom `Config`, so the crate's default `flush_every_ms: Some(500)` applies (sled 0.34.7 `config.rs:238`), and `TreeInner`'s `Drop` impl synchronously flushes (with fsync) any remaining dirty pages until none are left (sled 0.34.7 `tree.rs:98-111`). This means recorded selections are expected to reach disk as a side effect even without an explicit `save()` call.
-- Files: `libsekka/src/dictionary/user_dict.rs:14-29` (`sled::open`, no custom config), `libsekka/src/context.rs` (`flush_last_commit` record point added in Phase 01.4), `libsekka/src/capi.rs:579` (`sekka_context_save_dictionaries` stub, still never called)
-- Impact: The old assumption ("recorded but never persisted") described a wiring gap that no longer exists. What remains open is not "does anything reach disk" but "when exactly, and has that been confirmed on a real fcitx5 restart". This is a design-level expectation derived by reading the sled source, not a real-device-confirmed fact: if the process is killed with SIGKILL, writes from the last <500ms window can still be lost, and whether fcitx5's addon-unload path reliably runs `~SekkaEngine()` (which drops the `sled::Db` and triggers the Drop-time flush) has not been verified on real hardware.
-- Fix approach: Give `sekka_context_save_dictionaries()` an explicit, controlled flush timing instead of relying solely on sled's implicit 500ms/Drop behavior, and confirm on a real device that learned frequencies survive `fcitx5 -r`. See `.planning/phases/01.4-learning-wiring/01.4-RESEARCH.md` Assumptions Log A1/A2 for the unverified-parts breakdown.
+- Issue: Before Phase 01.4, `UserDict::record_selection()` had zero callers outside its own tests in `user_dict.rs` — the recording wiring itself did not exist, which is a deeper gap than "records but never saves". Phase 01.4 wired the call from `SekkaContext::flush_last_commit`, the single commit exit point (D-34), so selections are now recorded in memory on every commit. Separately, `UserDict::open` and `FileDict::open` both call `sled::open()` with no custom `Config`, so the crate's default `flush_every_ms: Some(500)` applies (sled 0.34.7 `config.rs:238`), and `TreeInner`'s `Drop` impl synchronously flushes (with fsync) any remaining dirty pages until none are left (sled 0.34.7 `tree.rs:98-111`). This means recorded selections reach disk as a side effect even without an explicit `save()` call.
+- Files: `libsekka/src/dictionary/user_dict.rs:14-29`（`sled::open`、カスタム設定なし）、`libsekka/src/context.rs`（`flush_last_commit`記録点。Phase 01.4で追加）、`libsekka/src/capi.rs`（`sekka_context_save_dictionaries` / `sekka_dictionary_save`。Phase 4で実効化。上記「Dictionary Persistence」参照）
+- Impact（Phase 4の実測で解消。事実は3つ）: (i) 04-01のベースライン測定（実装ゼロの状態）——SIGTERM再起動・`fcitx5 -r`置き換えの両経路とも学習が残存した（`[D-98ベースライン] 経路=SIGTERM 再起動後の第1候補=幹事 学習残存=あり` / `[D-98ベースライン] 経路=replace 再起動後の第1候補=幹事 学習残存=あり`）。(ii) 04-04のSIGKILL記録専用測定——`[D-100 SIGKILL] 再起動後の第1候補=幹事 学習残存=あり`（合否には含めない。sledの500ms窓にたまたま収まった結果であり、D-100の線引きどおり保証はしない）。(iii) `04-RESEARCH.md`がソース読了で確定した所有権グラフ——fcitx5の`Instance::~Instance()`は`icManager_.finalize()`（全`InputContext`＝全`SekkaState`のArcクローンを先に落とす）を`addonManager_.unload()`（`SekkaEngine`の最後のArcを落とす）より先に呼ぶため、graceful終了（SIGTERM/`fcitx5 -r`）の経路ではsledのDropフラッシュが構造的に発火することが確定した。残る未確認点は無い。
+- Fix approach（完了）: `SekkaEngine::save()`のoverrideで明示的なタイミング制御を入れ、`fcitx5 -r`置き換え前後・SIGTERM再起動前後の両経路を自動E2E（実際のfcitx5バイナリを隔離環境で起動する構成。04-04）で確認済み。sledの既定フラッシュ（500ms定期＋Drop時）が既に耐久性の大部分を担っており、`save()`フックが足すのは明示的なタイミング制御と保存失敗の可観測化である（「`save()`を実装したから永続化されるようになった」わけではない）。
 
 ## Performance Bottlenecks
 
