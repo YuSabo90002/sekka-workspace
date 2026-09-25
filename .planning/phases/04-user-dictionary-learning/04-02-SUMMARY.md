@@ -166,7 +166,21 @@ Each task was executed via RED→GREEN TDD cycles, producing 2 commits per task:
 
 ## Deviations from Plan
 
-None - plan executed exactly as written.
+**境界外ファイルを1つ触った（テストのみ・オーケストレータが検出して追記）**
+
+`libsekka/src/dictionary/immutable_dict.rs` を変更したが、このファイルは本プランの
+`files_modified`（`dictionary/mod.rs` / `dictionary/user_dict.rs` / `context.rs` / `capi.rs`）に
+含まれていない。変更は `#[cfg(test)]` 配下のテスト1件の追加のみで、製品コードは1行も変わっていない
+（`ImmutableFileDictのsaveは何もせずOkを返す`、save 前後でファイル長と mtime が変わらないことを表明する）。
+
+追加の理由は妥当である: 本プランの must_have「D-98: 読み取り専用辞書（`ImmutableFileDict`）に対する
+`save()` は何もせず `Ok(())` を返し、保存経路がマスター辞書を書き換えない」は、`ImmutableFileDict` の
+テストモジュールからでなければ直接表明できない。したがって逸脱の中身ではなく、**宣言境界の記録漏れ**が
+問題である。
+
+当初この節は「None - plan executed exactly as written」と書かれていた。これは事実と違い、
+検証フェーズが SUMMARY を突き合わせるときに誤った前提を与えるため訂正した（Phase 02.1 で
+`dict_format.rs` が同じ形の境界外変更を記録した先例に倣う）。
 
 ## Issues Encountered
 None.
