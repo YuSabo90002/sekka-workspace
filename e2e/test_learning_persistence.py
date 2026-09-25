@@ -37,6 +37,18 @@ print する。
 D-33（送りあり`kanJi`の正しい記録形〈"かんj" → "感"〉）もダンプで直接確認する。
 `test_fcitx5起動中のダンプはロック競合で失敗する`は`@pytest.mark.record_only`
 （D-101の制約が診断可能な形で伝わることの確認であり、合否には含めない）。
+
+**04-04（SC3の合否E2Eと D-98②の実装後の実測）:** `test_学習がSIGTERM再起動後も
+保持される` / `test_学習がfcitx5_rによる置き換え後も保持される` の2本は
+`@pytest.mark.e2e`のみで**合否に含まれる**。`SekkaEngine::save()`（D-98②:
+`save()`フックのみ）が実装された状態で、再起動後の第1候補が学習済みの語の
+ままであることを assert する。`test_SIGKILL後の学習の残存を記録する`は
+`@pytest.mark.record_only`を付けた記録専用テストである。SIGKILLを合否に
+含めると、sledの定期フラッシュ（`flush_every_ms`既定500ms）では原理的に
+足りない（直近の書き込み窓は必ず消えうる）ため、実測を待たずにD-98の
+①（確定ごとの同期flush）が確定してしまう。**測定結果が「消える」でも
+それ自体は不合格ではない**——D-100は意図的にgracefulだけを合否線に置いて
+おり、記録は次の判断材料であって不合格の根拠ではない。
 """
 
 from __future__ import annotations
@@ -316,5 +328,127 @@ def test_ベースライン_fcitx5_rによる置き換え後の学習の残存�
     候補列表示 = ",".join(candidates[:6])
     print(
         f"[D-98ベースライン] 経路=replace 再起動後の第1候補={first_candidate} "
+        f"学習残存={学習残存} 候補列={候補列表示}"
+    )
+
+
+@pytest.mark.e2e
+def test_学習がSIGTERM再起動後も保持される(
+    sekka_restart_session_factory, learning_dict_db, isolated_home: Path
+):
+    """SC3の合否E2E（SIGTERM経路）。`SekkaEngine::save()`（D-98②）実装後、
+    SIGTERMで終了させて同じユーザー辞書パスで再起動したあとも、第1候補が
+    学習済みの`幹事`のままであることを合否として assert する。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-sc3-term.db"
+
+    session1 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-sc3-term-1.log",
+    )
+    for _ in range(3):
+        _学習を1回記録する(session1.conn, session1.addr, session1.queue, _KANJI_ROMAJI, _KANJI_WORD)
+
+    _terminate_process(session1.proc, name="fcitx5-sc3-term-1", log_path=session1.log_path)
+
+    session2 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-sc3-term-2.log",
+    )
+    assert session2.proc.poll() is None, "再起動後のfcitx5プロセスが生きているべき"
+
+    first_candidate, candidates = _第1候補を読む(
+        session2.conn, session2.addr, session2.queue, _KANJI_ROMAJI
+    )
+    候補列表示 = ",".join(candidates[:6])
+    assert first_candidate == _KANJI_WORD, (
+        f"再起動後の第1候補が学習済みの{_KANJI_WORD}ではない: first_candidate="
+        f"{first_candidate!r} 候補列={候補列表示}"
+    )
+
+
+@pytest.mark.e2e
+def test_学習がfcitx5_rによる置き換え後も保持される(
+    sekka_restart_session_factory, learning_dict_db, isolated_home: Path
+):
+    """SC3の合否E2E（`fcitx5 -r`経路）。ROADMAP SC3が名指しする`fcitx5 -r`
+    そのものの検証。1回目のプロセスは明示的に終了させず、`extra_args=("-r",)`
+    かつ`wait_for_exit=session1.proc`で置き換えを起こす（旧プロセスの
+    `~Instance()`完了を待ってから2回目のセッションを組み立てる。
+    RESEARCH.md Pitfall 4）。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-sc3-replace.db"
+
+    session1 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-sc3-replace-1.log",
+    )
+    for _ in range(3):
+        _学習を1回記録する(session1.conn, session1.addr, session1.queue, _KANJI_ROMAJI, _KANJI_WORD)
+
+    # 1回目のプロセスは明示的に終了させない。`-r`が自発的に終了させる経路を
+    # 測る（RESEARCH.md「fcitx5のsave/unloadフック経路」節）。
+    session2 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        extra_args=("-r",),
+        log_name="fcitx5-sc3-replace-2.log",
+        wait_for_exit=session1.proc,
+    )
+    assert session2.proc.poll() is None, "置き換え後のfcitx5プロセスが生きているべき"
+
+    first_candidate, candidates = _第1候補を読む(
+        session2.conn, session2.addr, session2.queue, _KANJI_ROMAJI
+    )
+    候補列表示 = ",".join(candidates[:6])
+    assert first_candidate == _KANJI_WORD, (
+        f"再起動後の第1候補が学習済みの{_KANJI_WORD}ではない: first_candidate="
+        f"{first_candidate!r} 候補列={候補列表示}"
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.record_only
+def test_SIGKILL後の学習の残存を記録する(
+    sekka_restart_session_factory, learning_dict_db, isolated_home: Path
+):
+    """D-100: SIGKILL後の残存状況を記録するだけの記録専用テスト。合否には
+    含めない（アサーションはハーネスの不変条件のみ）。sledの定期フラッシュ
+    （`flush_every_ms`既定500ms）では原理的にSIGKILL直前の書き込み窓を
+    保証できないため、残存の有無そのものはD-98の判断材料であって合否の
+    根拠ではない。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-sigkill.db"
+
+    session1 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-sigkill-1.log",
+    )
+    for _ in range(3):
+        _学習を1回記録する(session1.conn, session1.addr, session1.queue, _KANJI_ROMAJI, _KANJI_WORD)
+
+    session1.proc.kill()
+    session1.proc.wait(timeout=10)
+
+    session2 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-sigkill-2.log",
+    )
+    assert session2.proc.poll() is None, "再起動後のfcitx5プロセスが生きているべき"
+
+    first_candidate, candidates = _第1候補を読む(
+        session2.conn, session2.addr, session2.queue, _KANJI_ROMAJI
+    )
+    assert candidates, "再起動後の候補列が空であってはいけない"
+
+    学習残存 = "あり" if first_candidate == _KANJI_WORD else "なし"
+    候補列表示 = ",".join(candidates[:6])
+    print(
+        f"[D-100 SIGKILL] 再起動後の第1候補={first_candidate} "
         f"学習残存={学習残存} 候補列={候補列表示}"
     )
