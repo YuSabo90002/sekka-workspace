@@ -160,6 +160,18 @@ pub trait Dictionary {
         Err(DictError::ReadOnlyViolation)
     }
 
+    /// 辞書の保留中の変更をディスクへ確定させる（D-102）
+    ///
+    /// 既定実装は読み取り専用辞書向けに何もしない（`Ok(())`を返す）。
+    /// 書き込み可能な辞書（`UserDict`）だけがこれをオーバーライドする。
+    /// `record_selection`とは既定実装の方向が逆（`record_selection`は
+    /// `Err(DictError::ReadOnlyViolation)`、`save`は`Ok(())`）である点に
+    /// 注意すること。保存は「読み取り専用辞書にとっては単にすることが
+    /// 無いだけ」なので拒否ではなく成功として扱う。
+    fn save(&self) -> Result<(), DictError> {
+        Ok(())
+    }
+
     /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59）
     ///
     /// 既定実装は空を返す。索引を持たない実装（テスト用モック、ローマ字索引を

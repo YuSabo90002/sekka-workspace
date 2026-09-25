@@ -11,7 +11,7 @@ use crate::conversion::{analyze_input, classify_input_shape, split_okuri, InputS
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::dictionary::{Dictionary, DictionaryMode, RomanKey};
+use crate::dictionary::{DictError, Dictionary, DictionaryMode, RomanKey};
 use crate::fuzzy::{fuzzy_filter_roman, FuzzySearchConfig};
 use crate::romaji::RomajiConverter;
 use crate::roman_index;
@@ -406,6 +406,25 @@ impl SekkaContext {
     pub fn set_dictionaries(&mut self, mut dicts: Vec<Arc<dyn Dictionary>>) {
         dicts.sort_by_key(|d| d.mode() != DictionaryMode::ReadWrite);
         self.dictionaries = dicts;
+    }
+
+    /// 保持しているすべての辞書へ保存を指示する（D-102）
+    ///
+    /// 1つでも失敗すれば最初のエラーを返す（他の辞書への保存は試行し続ける）。
+    /// 辞書が1つも設定されていない場合は`Ok(())`を返す（no-op）。
+    pub fn save_dictionaries(&self) -> Result<(), DictError> {
+        let mut first_err = None;
+        for dict in &self.dictionaries {
+            if let Err(e) = dict.save() {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+        match first_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     /// 次の候補を選択する（選び直し中のCtrl-J等）

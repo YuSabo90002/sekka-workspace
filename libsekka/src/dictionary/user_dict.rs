@@ -173,6 +173,14 @@ impl Dictionary for UserDict {
         Ok(())
     }
 
+    /// トレイト経由の保存要求を`UserDict::save()`（`self.db.flush()`）へ委譲する（D-102）
+    ///
+    /// インヘレントメソッド`UserDict::save`と同名のため、完全修飾で呼び出す
+    /// （`self.save()`と書くと無限再帰する）。
+    fn save(&self) -> Result<(), DictError> {
+        UserDict::save(self)
+    }
+
     /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59/D-73）
     ///
     /// ロック取得に失敗した場合（poison）は空ベクタを返し、変換経路を
