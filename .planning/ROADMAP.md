@@ -383,7 +383,7 @@ Phase 01.4 で学習の記録配線（`record_selection` が `flush_last_commit`
 
 **Canonical refs**: `.planning/phases/04-user-dictionary-learning/04-CONTEXT.md`（D-98〜D-103）、`04-RESEARCH.md`、`04-PATTERNS.md`、`04-VALIDATION.md`
 
-**Plans**: 1/5 plans executed
+**Plans**: 2/5 plans executed
 
 Plans:
 **Wave 1**
@@ -392,7 +392,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 04-02-PLAN.md — libsekka の保存経路を完成させる（`Dictionary::save()` / `SekkaContext::save_dictionaries()` / C ABI 2本の実効化 = D-102、`record_selection` の `fetch_and_update` 原子化 = D-103）
+- [x] 04-02-PLAN.md — libsekka の保存経路を完成させる（`Dictionary::save()` / `SekkaContext::save_dictionaries()` / C ABI 2本の実効化 = D-102、`record_selection` の `fetch_and_update` 原子化 = D-103）
 - [ ] 04-03-PLAN.md — SC2: `sekka-dict-tool dump` を足し（D-101）、fcitx5 終了後のユーザー辞書を「読み → 語 → 頻度」で直接検証する（D-33 の送りあり記録形も併せて目視）
 
 **Wave 3** *(blocked on Wave 2 completion)*
@@ -435,5 +435,5 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
-| 4. ユーザー辞書・学習機能検証 | 1/5 | In Progress|  |
+| 4. ユーザー辞書・学習機能検証 | 2/5 | In Progress|  |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

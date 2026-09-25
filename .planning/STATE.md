@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-09-25T22:10:21.108Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-09-25T22:25:12.536Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 04 execution started
-state_head: 15413a78c025dec72d97d690ee3cfd0b82e4cc17
+state_head: d6a52ebcbb3f6eb9da91baadf36146050b6bd6ab
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 46
-  completed_plans: 42
+  completed_plans: 43
   percent: 82
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 04 execution started
 
@@ -126,6 +126,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03.1 P04 | N/A | 2 tasks | 1 files |
 | Phase 03.1 P05 | single-session | 2 tasks | 3 files |
 | Phase 04 P01 | 10 min | 2 tasks | 5 files |
+| Phase 04 P02 | single-session | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -243,6 +244,8 @@ Recent decisions affecting current work:
 - [Phase 03.1]: [Phase 03.1] 03.1-05: DBusのUpdateClientSideUIカーソル値はページ内相対位置（pageStart_からのオフセット）であり絶対rankではないと判明。絶対rank一致ではなく絶対rank%pageSize(10)との一致で判定する設計にした
 - [Phase 04]: D-98の保存タイミングは②（SekkaEngine::save()フックのみ）。sledの既定flush_every_ms=500msとDrop時フラッシュ、およびreloadDictionaries()のArc Drop経由の保存経路がすでに構造的に永続化を保証しているため、③のリロード直前明示保存は新しい保証を追加せず、①の確定毎同期flushはD-35/D-102のno-block prohibitionと衝突する
 - [Phase 04]: D-98ベースライン実測: SIGTERM再起動・fcitx5 -r置き換えの両経路とも実装ゼロの状態で学習が残存した。この結果が①③を積極的に要求しないという判断の一次根拠になった
+- [Phase 04]: sekka_dictionary_save(SekkaDictionaryFfi*)を新設する側で確定（RESEARCH Open Questions #1 RESOLVED）。SekkaEngine::save()のoverride（04-04）はこの新APIでuserDict_を直接保存し、代表コンテキスト経由は採らない — 入力コンテキストが1つも無い瞬間にsekka_context_save_dictionariesが辿る先を持たない問題（A1）を構造的に回避するため
+- [Phase 04]: record_selectionのCAS化で呼び出し元を失ったUserDict::store_entriesを削除した。load_entriesはlookupが使うため残した — cargo clippy -- -D warningsがdead_codeで落ちるため放置できない（プランTask 3 action(d)どおり）
 
 ### Pending Todos
 
@@ -278,6 +281,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-25T22:10:21.055Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-09-25T22:25:12.493Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None
