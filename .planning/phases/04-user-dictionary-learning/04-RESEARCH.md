@@ -522,7 +522,7 @@ void SekkaEngine::save() {
 }
 ```
 
-（このoverrideの具体的な実装形——「代表コンテキスト経由」か「エンジンが持つ辞書ハンドルに直接`save()`を呼ぶ新規FFI関数を足すか」——はClaude's Discretionの範囲。後者（`sekka_dictionary_save(SekkaDictionaryFfi*)`のような辞書ハンドル単位のAPIを新設し、`closeDictionaries()`と対称な`saveDictionaries()`をC++側に足す）の方が、複数`SekkaState`が存在する状況で「どのコンテキスト経由で呼ぶか」という曖昧さを避けられるため望ましい可能性が高い——次節の「Open Questions」参照）
+（このoverrideの具体的な実装形——「代表コンテキスト経由」か「エンジンが持つ辞書ハンドルに直接`save()`を呼ぶ新規FFI関数を足すか」——はClaude's Discretionの範囲。後者（`sekka_dictionary_save(SekkaDictionaryFfi*)`のような辞書ハンドル単位のAPIを新設し、`closeDictionaries()`と対称な`saveDictionaries()`をC++側に足す）の方が、複数`SekkaState`が存在する状況で「どのコンテキスト経由で呼ぶか」という曖昧さを避けられるため望ましい可能性が高い——次節の「Open Questions」参照。**計画で後者に確定済み: `sekka_dictionary_save` を 04-02 Task 1 が新設し、`SekkaEngine::save()` は `userDict_` に対してそれを呼ぶ（04-04 Task 1）。上のコード例の `foreachFocused` 経由は採らない。** Open Questions #1 の `RESOLVED` 行を参照）
 
 ### `record_selection`のCAS原子化（D-103）
 
@@ -637,7 +637,7 @@ fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
 | `record_selection`の並行read-modify-writeによるlost update | Tampering（データ整合性の破壊、悪意ではなく設計欠陥） | D-103の`fetch_and_update`によるCAS原子化 |
 | `fetch_and_update`クロージャが誤って`None`を返し学習データを消す | Tampering（実装バグによる自己データ破壊） | Pitfall 1のパターン厳守（変更前バイト列をSomeで返す） |
 | ディスク満杯・読み取り専用FSで`save`が黙って失敗し続ける | Denial of Service（学習機能が静かに無効化） | D-102: 戻り値を捨てずログに残す。ユーザー通知はFR-009/Phase 5の担当と明記済み（本フェーズでは意図的にスコープ外） |
-| `user-dict.db`のファイルパーミッションがumask依存（明示的な0600指定なし） | Information Disclosure（同一マシンの他ユーザーが入力履歴を読める可能性。umaskが緩い環境限定） | Phase 01.4以前からの既存状態で、本フェーズはこれを変更するスコープに含まれていない（ROADMAP Phase 4の成功基準に明記なし）。**要確認事項として計画側に申し送る**（下記Open Questions） |
+| `user-dict.db`のファイルパーミッションがumask依存（明示的な0600指定なし） | Information Disclosure（同一マシンの他ユーザーが入力履歴を読める可能性。umaskが緩い環境限定） | Phase 01.4以前からの既存状態で、本フェーズはこれを変更するスコープに含まれていない（ROADMAP Phase 4の成功基準に明記なし）。**要確認事項として計画側に申し送り済み**（下記 Open Questions #3 で解決: 04-05 Task 1 が `CONCERNS.md` に記録、コード変更はしない） |
 | `sekka-dict-tool dump`の出力が入力履歴を平文でstdoutに出す | Information Disclosure（意図された機能。シェル履歴・ログへの意図しない残留リスク） | 使い方メッセージに「機密性の高い入力を含みうる出力である」旨を明記する程度に留める（デバッグ・検証専用ツールのため、暗号化やアクセス制御はスコープ外） |
 
 ## Assumptions Log
@@ -648,24 +648,32 @@ fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
 | A2 | `fcitx5_launcher`の`_launch`に`extra_args`パラメータを追加する変更が、既存のstrace起動（`launch_prefix`利用箇所、03-03由来）と衝突しないという評価 | 「D-99」節 | `launch_prefix`（コマンドの前）と`extra_args`（fcitx5自身の引数の後）は挿入位置が異なるため独立のはずだが、実装時にargv全体を目視確認すること |
 | A3 | `Instance::exec()`のスタック変数`instance`が`try`ブロックのスコープを抜ける際に確実に同期的にデストラクトされる（例外・シグナル割り込みで迂回されない）という評価 | 「fcitx5のsave/unloadフック経路」節 | C++の通常のスコープ規則上ほぼ確実だが、`instance.exec()`実行中に`abort()`やクラッシュが起きた場合はデストラクタが走らない。これはSIGKILL相当でありD-100の合否対象外なので実害は無い |
 
-**A1〜A3はいずれも実装方針の評価であり、実測（strace/mtime）を要する事実主張ではない。** D-98(a)本体（Arc所有権グラフとfcitx5デストラクタ順序）は`[VERIFIED]`済みのソース読了であり、Assumptions Logには含めていない——ただし**実機での動的確認（後述Open Questions）は未実施**であることに注意。
+**A1〜A3はいずれも実装方針の評価であり、実測（strace/mtime）を要する事実主張ではない。** D-98(a)本体（Arc所有権グラフとfcitx5デストラクタ順序）は`[VERIFIED]`済みのソース読了であり、Assumptions Logには含めていない——ただし**実機での動的確認は本研究では未実施**であることに注意。この動的確認は 04-01 Task 1 のベースライン実測が担当する（後述 Open Questions #2。計画側で解決済み）。
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+**本節の3項目は、2026-09-26 の Phase 4 計画作成時にすべて disposition が確定している。**
+後続工程はここを未解決の宿題として扱わないこと。各項の末尾の `RESOLVED:` 行が、確定した内容と
+その決着がついているプランの参照先である。`What was unclear` は研究時点の記録であり、現在の
+未解決事項ではない。
 
 1. **`SekkaEngine::save()`のoverride実装形**
    - What we know: 辞書ハンドル（`masterDict_`/`userDict_`）はエンジンが直接持っている。`Dictionary`トレイトに`save()`を足す設計自体はA1で評価済み
-   - What's unclear: 辞書ハンドル単位で直接flushするFFI（例: `sekka_dictionary_save(SekkaDictionaryFfi*)`）を新設するか、既存の`sekka_context_save_dictionaries`を代表コンテキスト経由で呼ぶだけにするか
-   - Recommendation: 実装時に選択。契約書（`libsekka-capi.md`）の改訂範囲が変わるため、Plan作成時に確定すること
+   - What was unclear（研究時点）: 辞書ハンドル単位で直接flushするFFI（例: `sekka_dictionary_save(SekkaDictionaryFfi*)`）を新設するか、既存の`sekka_context_save_dictionaries`を代表コンテキスト経由で呼ぶだけにするか
+   - Recommendation（研究時点）: 実装時に選択。契約書（`libsekka-capi.md`）の改訂範囲が変わるため、Plan作成時に確定すること
+   - **RESOLVED: 辞書ハンドル直接APIを新設する側で確定（A1 の評価どおり）。** `sekka_dictionary_save(SekkaDictionaryFfi*)` を新設し（04-02 Task 1。`libsekka/src/capi.rs`）、`SekkaEngine::save()` の override は `userDict_` に対してこれを呼ぶ（04-04 Task 1 の (1)(2)。手書き前方宣言の追加を含む）。この override は D-98 の①②③のどれを選んでも共通で実装する（04-04-PLAN.md「Planner reading: D-102 と D-98 の独立性」）。代表コンテキスト経由は採らないため、A1 が挙げた「`SekkaState` が1つも存在しない瞬間に辿る先が無い」問題は構造的に起きない。既存の `sekka_context_save_dictionaries` も 04-02 Task 1 で実効化されるが、`save()` の経路はそちらを通らない。契約書（`libsekka-capi.md`）の改訂は 04-05 Task 1 が担当する
 
 2. **D-98の実測結果次第で①②③のどれを採るか**
    - What we know: グレースフル終了経路ではDropフラッシュだけで十分なことがソース読了で確定した。sledの500ms周期フラッシュも並行して効いている
-   - What's unclear: SIGKILL直前500ms窓のデータ欠落が実運用上どの程度気にすべきか（D-100によりSIGKILLは合否対象外だが「記録」は要る）。実機での`fcitx5 -r`実行・ログ・`user-dict.db`のmtime確認は本研究では未実施（コード読了のみ）
-   - Recommendation: Phase 4の最初のタスクとして、D-98が指示するとおり「現状のまま」の実測（`FCITX_DEBUG`ログでの`~SekkaEngine`/`~SekkaState`到達確認、または`strace -e trace=file`でsledのflushに伴うfsync呼び出しの検出、または`user-dict.db`のmtime変化の確認）を先に行い、本研究が示した所有権グラフの理論的結論と一致するかを確認すること
+   - What was unclear（研究時点）: SIGKILL直前500ms窓のデータ欠落が実運用上どの程度気にすべきか（D-100によりSIGKILLは合否対象外だが「記録」は要る）。実機での`fcitx5 -r`実行・ログ・`user-dict.db`のmtime確認は本研究では未実施（コード読了のみ）
+   - Recommendation（研究時点）: Phase 4の最初のタスクとして、D-98が指示するとおり「現状のまま」の実測（`FCITX_DEBUG`ログでの`~SekkaEngine`/`~SekkaState`到達確認、または`strace -e trace=file`でsledのflushに伴うfsync呼び出しの検出、または`user-dict.db`のmtime変化の確認）を先に行い、本研究が示した所有権グラフの理論的結論と一致するかを確認すること
+   - **RESOLVED: 確定したのは*解決経路*であって、①②③の答えそのものではない。**——**①②③をここで選ばないこと自体が、ユーザーが明示的に下した決定である**（D-98。「discuss で先に決めなかったのはユーザーの明示的な判断（2026-09-26）」と `04-CONTEXT.md` § Deferred Ideas が記録している）。確定した経路: (1) 04-01 Task 1 が `libsekka/` と `fcitx5-sekka/` を1行も変更しないまま、SIGTERM 経路と `fcitx5 -r` 経路それぞれのベースラインを実測し `[D-98ベースライン] 経路=...` の行として残す（上記 Recommendation の実測手順がそのまま採用されている）。(2) その2行と本研究の所有権グラフの結論を材料に、04-01 Task 2 の `checkpoint:decision`（`gate="blocking"`）で**ユーザーが**①②③を選ぶ。(3) 選択は `.planning/phases/04-user-dictionary-learning/04-SAVE-TIMING.md` に `選択: ①` の形の機械可読な1行として記録され、04-04 Task 1 がその行を読んで実装を分岐する。**本研究の Primary recommendation（③）は判断材料であって選択ではなく、研究・計画・実装のいずれの側も①②③をここで確定させてはならない。**
 
 3. **`user-dict.db`のファイルパーミッション（Information Disclosureリスク）**
    - What we know: 明示的な`chmod`/`set_permissions`呼び出しはコード上どこにも無い（umask依存）
-   - What's unclear: これがPhase 4のスコープに含まれるべきか（ROADMAP Phase 4の成功基準には明記が無い）
-   - Recommendation: Phase 4の計画には含めず、CONCERNS.mdまたはtodoとして記録するに留める（既存のPhase 01.4時点から変わらない状態であり、本フェーズが新規に持ち込む問題ではないため）
+   - What was unclear（研究時点）: これがPhase 4のスコープに含まれるべきか（ROADMAP Phase 4の成功基準には明記が無い）
+   - Recommendation（研究時点）: Phase 4の計画には含めず、CONCERNS.mdまたはtodoとして記録するに留める（既存のPhase 01.4時点から変わらない状態であり、本フェーズが新規に持ち込む問題ではないため）
+   - **RESOLVED: 上記 Recommendation どおり、Phase 4 のスコープに含めないことで確定。** コードは変更しない。04-05 Task 1 が `.planning/codebase/CONCERNS.md` に「User Dictionary File Permissions Depend on umask」の項を新設し、Issue・Files・Impact・「Phase 4 のスコープ外である理由」を記録する（同プランの `T-04-05-04` として Information Disclosure / low / accept を明示済み）。04-01-PLAN.md の `## Flagged assumptions` にも FA-02 として同じ申し送りがある。対応そのものは別途判断する
 
 ## Environment Availability
 
