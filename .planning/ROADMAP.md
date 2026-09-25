@@ -381,7 +381,27 @@ Phase 01.4 で学習の記録配線（`record_selection` が `flush_last_commit`
   3. fcitx5を再起動（`fcitx5 -r`）した後も学習済みの優先順位が保持されている（FR-013）
   4. 検証で発見した不具合（Phase 01.4 で記録の配線自体は完了しており、残課題は `sekka_context_save_dictionaries()` の明示的なタイミング制御と、実機（`fcitx5 -r` 前後）での学習データの残存確認である）はすべて修正され、上記1〜3が再検証済みである
 
-**Plans**: TBD
+**Canonical refs**: `.planning/phases/04-user-dictionary-learning/04-CONTEXT.md`（D-98〜D-103）、`04-RESEARCH.md`、`04-PATTERNS.md`、`04-VALIDATION.md`
+
+**Plans**: 5 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 04-01-PLAN.md — 再起動E2Eの土台と D-98 のベースライン実測（tracer: 隔離 fcitx5 を2回起動 → 学習 → 終了 → 再起動 → 候補列。実装は1行も変えずに測り、①②③の選択は `checkpoint:decision` でユーザーが決める）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 04-02-PLAN.md — libsekka の保存経路を完成させる（`Dictionary::save()` / `SekkaContext::save_dictionaries()` / C ABI 2本の実効化 = D-102、`record_selection` の `fetch_and_update` 原子化 = D-103）
+- [ ] 04-03-PLAN.md — SC2: `sekka-dict-tool dump` を足し（D-101）、fcitx5 終了後のユーザー辞書を「読み → 語 → 頻度」で直接検証する（D-33 の送りあり記録形も併せて目視）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 04-04-PLAN.md — SC3: `04-SAVE-TIMING.md` の選択どおりに保存タイミングを実装し（D-98 / D-102）、`SekkaEngine::save()` の ctest と SIGTERM / `fcitx5 -r` の合否E2E、SIGKILL の記録専用テストを置く（D-99 / D-100）
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 04-05-PLAN.md — SC1 / SC4: 契約書・spec・CONCERNS を実態へ合わせ、実 Wayland での目視 UAT を1回行い、`phase.complete` による二相要件の誤った書き戻しへの検出と差し戻しを備える
 
 ### Phase 5: fcitx5統合・設定検証
 
