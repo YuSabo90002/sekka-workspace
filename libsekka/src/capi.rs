@@ -665,6 +665,37 @@ pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
     }));
 }
 
+/// 辞書ハンドル単体をディスクに保存する（D-102）
+///
+/// `sekka_context_save_dictionaries`は`SekkaContextFfi*`（＝入力コンテキスト）
+/// を要求するため、fcitx5の`AddonInstance::save()`が呼ばれた瞬間に入力
+/// コンテキストが1つも存在しない場合、辿る先が無く何も保存されない
+/// （RESEARCH Assumptions Log A1）。`SekkaEngine`は辞書ハンドル（`userDict_`）
+/// を常に自分で保持しているため、辞書ハンドル単位のこのAPIがあれば
+/// 入力コンテキストの有無に関わらず保存できる。読み取り専用辞書ハンドルに
+/// 対しても`Dictionary::save()`の既定実装（`Ok(())`）により安全に0を返す。
+/// 両者を残すのは、`sekka_context_save_dictionaries`がC ABI契約書
+/// （`libsekka-capi.md:242-243`）が既に約束している公開APIであり、D-102が
+/// その契約を生かすと決めているため。Rust側のパニックは`catch_unwind`で
+/// 捕捉し、C++側へ伝播させず非0に落とす。
+///
+/// # Safety
+/// `dict` はNULLか、`sekka_file_dict_new` / `sekka_user_dict_new` が返した未解放のポインタでなければならない。
+#[no_mangle]
+pub unsafe extern "C" fn sekka_dictionary_save(dict: *mut SekkaDictionaryFfi) -> c_int {
+    if dict.is_null() {
+        return 1;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let dict = unsafe { &*dict };
+        match dict.dict.save() {
+            Ok(()) => 0,
+            Err(_) => 1,
+        }
+    }))
+    .unwrap_or(1)
+}
+
 /// コンテキストに辞書リストを設定する
 ///
 /// 以前設定されていた辞書リストは置き換えられる。
@@ -882,10 +913,30 @@ pub unsafe extern "C" fn sekka_free_candidate_list(candidates: *mut *mut c_char,
     });
 }
 
-/// ユーザー辞書をディスクに保存する
+/// コンテキストが参照する全辞書をディスクに保存する（D-102）
+///
+/// `SekkaContext::save_dictionaries()`（`Task 1`で新設）を呼び、実際の
+/// 成否を返す。C ABI契約（`libsekka-capi.md:242-243`）どおり0=成功、
+/// 非0=エラー。`ctx`がNULLのとき、または保存に失敗する辞書が含まれる
+/// ときは非0を返す。辞書が1つも設定されていないコンテキストに対しては
+/// 保存すべきものが無いので0を返す（no-op成功）。Rust側のパニックは
+/// `catch_unwind`で捕捉し、C++側へ伝播させず非0に落とす。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 #[no_mangle]
-pub extern "C" fn sekka_context_save_dictionaries(_ctx: *mut SekkaContextFfi) -> c_int {
-    0
+pub unsafe extern "C" fn sekka_context_save_dictionaries(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return 1;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &*ctx };
+        match ctx.ctx.save_dictionaries() {
+            Ok(()) => 0,
+            Err(_) => 1,
+        }
+    }))
+    .unwrap_or(1)
 }
 
 // ---------------------------------------------------------------------------
