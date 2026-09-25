@@ -28,10 +28,20 @@ graceful shutdown である。SIGKILL は別テスト（本フェーズの後続
 すべて成功したこと、2回目のプロセスが生きていること、再起動後の候補列が
 取得できたこと）だけで判定し、`[D-98ベースライン]` の1行を実測結果として
 print する。
+
+**04-03（SC2をファイルの中身で検証する）:** `test_学習した頻度がユーザー辞書
+ファイルの中身として残る` は上記ベースラインテストとは違い、`@pytest.mark.e2e`
+のみで**合否に含まれる**。fcitx5を`_terminate_process`で完全終了させた**あとに**
+`sekka-dict-tool dump`（D-101）で`user-dict.db`を直接開き、「読み→語→頻度」を
+ファイルの中身として確認する。候補順による間接論法ではない。あわせて
+D-33（送りあり`kanJi`の正しい記録形〈"かんj" → "感"〉）もダンプで直接確認する。
+`test_fcitx5起動中のダンプはロック競合で失敗する`は`@pytest.mark.record_only`
+（D-101の制約が診断可能な形で伝わることの確認であり、合否には含めない）。
 """
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -49,6 +59,8 @@ from dbus_helpers import (
 
 _KANJI_ROMAJI = "Kanji"
 _KANJI_WORD = "幹事"
+_KANJI_OKURI_ROMAJI = "kanJi"
+_KANJI_OKURI_WORD = "感じ"
 
 
 def _学習を1回記録する(conn, addr, queue, romaji: str, 語: str) -> None:
@@ -119,6 +131,115 @@ def _第1候補を読む(conn, addr, queue, romaji: str) -> tuple[str, list[str]
     queue.clear()
 
     return first_candidate, candidates
+
+
+def _ダンプする(tool_path: Path, user_dict_path: Path) -> list[tuple[str, str, int]]:
+    """`sekka-dict-tool dump <user_dict_path>` を実行し、標準出力の各行を
+    タブ区切り3列（読み・語・頻度）に分解して返す（D-101）。
+
+    **呼び出し前提:** fcitx5がこの`user_dict_path`を開いていないこと。sledの
+    単一プロセス排他ロック（非ブロッキング）が常時効いており、fcitx5が
+    同じファイルを開いている間は必ずロック競合で失敗する
+    （RESEARCH.md Pitfall 4）。呼び出し側は`_terminate_process`で
+    fcitx5を完全終了させたあとに呼ぶこと。
+
+    `check=True` なので非0終了は `CalledProcessError` としてそのまま伝播する
+    （呼び出し側がロック競合を明示的に確認したい場合は`subprocess.run`を
+    直接使う。`test_fcitx5起動中のダンプはロック競合で失敗する`を参照）。
+    """
+    result = subprocess.run(
+        [str(tool_path), "dump", str(user_dict_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    rows: list[tuple[str, str, int]] = []
+    for line in result.stdout.splitlines():
+        reading, word, frequency = line.split("\t")
+        rows.append((reading, word, int(frequency)))
+    return rows
+
+
+@pytest.mark.e2e
+@pytest.mark.ダンプ
+def test_学習した頻度がユーザー辞書ファイルの中身として残る(
+    sekka_restart_session_factory, sekka_dict_tool, learning_dict_db, isolated_home: Path
+):
+    """SC2をファイルの中身で検証する（D-101）。候補順による間接論法ではなく、
+    fcitx5を完全終了させたあとの`user-dict.db`を`sekka-dict-tool dump`で直接
+    開き、「読み→語→頻度」を確認する。あわせてD-33（送りあり`kanJi`の
+    正しい記録形〈"かんj" → "感"〉）もダンプで直接確認する。
+
+    fcitx5終了 → ダンプの順序を守らないと、sledの排他ロック（非ブロッキング）
+    により必ずロック競合で失敗する（RESEARCH.md Pitfall 4 / D-101の制約）。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-dump.db"
+
+    session = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-dump.log",
+    )
+
+    for _ in range(3):
+        _学習を1回記録する(session.conn, session.addr, session.queue, _KANJI_ROMAJI, _KANJI_WORD)
+    _学習を1回記録する(
+        session.conn, session.addr, session.queue, _KANJI_OKURI_ROMAJI, _KANJI_OKURI_WORD
+    )
+
+    # fcitx5を完全終了させたあとでなければダンプは必ずロック競合で失敗する
+    # （D-101の制約。RESEARCH.md Pitfall 4）。
+    _terminate_process(session.proc, name="fcitx5-dump", log_path=session.log_path)
+
+    rows = _ダンプする(sekka_dict_tool, user_dict_path)
+    print(f"[D-101ダンプ] {rows}")
+
+    assert ("かんじ", "幹事", 3) in rows, (
+        f"かんじ/幹事/3 の行がダンプに現れない。ダンプ全行:\n{rows}"
+    )
+    assert ("かんj", "感", 1) in rows, f"かんj/感/1 の行がダンプに現れない。ダンプ全行:\n{rows}"
+
+    readings = {reading for reading, _word, _frequency in rows}
+    assert readings == {"かんじ", "かんj"}, (
+        f"学習していない読みがダンプに混ざっている（D-40の疎オーバーレイ違反の疑い）。"
+        f"ダンプ全行:\n{rows}"
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.record_only
+@pytest.mark.ダンプ
+def test_fcitx5起動中のダンプはロック競合で失敗する(
+    sekka_restart_session_factory, sekka_dict_tool, learning_dict_db, isolated_home: Path
+):
+    """fcitx5がユーザー辞書を開いている間にダンプすると、sledの単一プロセス
+    排他ロック（非ブロッキング）で失敗し、標準エラーにfcitx5が使用中である
+    可能性を示す補足メッセージが出ることを確認する（D-101）。
+
+    合否（SC2/SC3）には含めない診断確認のみのテスト（`record_only`）。
+    """
+    user_dict_path = (
+        isolated_home / ".local" / "share" / "sekka" / "user-dict-dump-locked.db"
+    )
+
+    session = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-dump-locked.log",
+    )
+    _学習を1回記録する(session.conn, session.addr, session.queue, _KANJI_ROMAJI, _KANJI_WORD)
+
+    # fcitx5を終了させずにダンプする（ロック競合を意図的に起こす）。
+    result = subprocess.run(
+        [str(sekka_dict_tool), "dump", str(user_dict_path)],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0, "fcitx5起動中のダンプは失敗するはず"
+    assert "fcitx5" in result.stderr, (
+        f"fcitx5使用中の可能性を示す補足メッセージが標準エラーに無い: {result.stderr}"
+    )
 
 
 @pytest.mark.e2e

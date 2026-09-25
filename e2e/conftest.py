@@ -343,6 +343,24 @@ def learning_dict_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def sekka_dict_tool() -> Path:
+    """`sekka-dict-tool` をビルドし、そのバイナリパスを返す（04-03: D-101の
+    `dump` サブコマンド検証用）。
+
+    `mini_dict_db`（`:288-312`）・`learning_dict_db`（`:315-342`）と同じビルド
+    部分（`cargo build --release --bin sekka-dict-tool`、冪等）をそのまま流用
+    するが、このフィクスチャは辞書の変換は行わず、ビルド済みバイナリの
+    `Path` だけを返す（辞書を変換する既存の2フィクスチャは変更しない）。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    return REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+
+
+@pytest.fixture(scope="session")
 def fulldict_db(tmp_path_factory) -> Path:
     """フル辞書（SKK-JISYO.L由来、175,789キー）を生成する（D-78/D-79/D-81）。
 
