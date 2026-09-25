@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-09-25T22:25:12.536Z"
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-09-25T22:37:25.777Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 04 execution started
-state_head: d6a52ebcbb3f6eb9da91baadf36146050b6bd6ab
+state_head: 4684e98d0b14b1d4c26af56983c0585f868c26d7
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 46
-  completed_plans: 43
+  completed_plans: 44
   percent: 82
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 04 execution started
 
@@ -127,6 +127,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03.1 P05 | single-session | 2 tasks | 3 files |
 | Phase 04 P01 | 10 min | 2 tasks | 5 files |
 | Phase 04 P02 | single-session | 3 tasks | 5 files |
+| Phase 04 P03 | single-session | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -246,6 +247,7 @@ Recent decisions affecting current work:
 - [Phase 04]: D-98ベースライン実測: SIGTERM再起動・fcitx5 -r置き換えの両経路とも実装ゼロの状態で学習が残存した。この結果が①③を積極的に要求しないという判断の一次根拠になった
 - [Phase 04]: sekka_dictionary_save(SekkaDictionaryFfi*)を新設する側で確定（RESEARCH Open Questions #1 RESOLVED）。SekkaEngine::save()のoverride（04-04）はこの新APIでuserDict_を直接保存し、代表コンテキスト経由は採らない — 入力コンテキストが1つも無い瞬間にsekka_context_save_dictionariesが辿る先を持たない問題（A1）を構造的に回避するため
 - [Phase 04]: record_selectionのCAS化で呼び出し元を失ったUserDict::store_entriesを削除した。load_entriesはlookupが使うため残した — cargo clippy -- -D warningsがdead_codeで落ちるため放置できない（プランTask 3 action(d)どおり）
+- [Phase 04]: sekka-dict-tool dump サブコマンド（D-101）を追加し、fcitx5を完全終了させたあとのuser-dict.dbを直接開いてSC2（かんじ/幹事/3、かんj/感/1）をファイルの中身として検証した
 
 ### Pending Todos
 
@@ -281,6 +283,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-25T22:25:12.493Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-09-25T22:37:25.710Z
+Stopped at: Completed 04-03-PLAN.md
 Resume file: None
