@@ -313,6 +313,36 @@ def mini_dict_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def learning_dict_db(tmp_path_factory) -> Path:
+    """学習検証専用のミニ辞書（04-01: D-98ベースライン実測・再起動E2E）を
+    毎回 sled DB に変換する。`mini_dict_db`（`:288-312`）と同じパターン。
+
+    `mini-dict.skk` とは分ける（`かんじ` に候補を2つ持たせて「学習で第1候補が
+    入れ替わる」を観測できるようにするため。`mini-dict.skk` の全エントリは
+    単一候補であり、既存E2Eの候補列の前提を動かさないよう変更しない）。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+    out_dir = tmp_path_factory.mktemp("learning-dict")
+    db_path = out_dir / "learning-dict.db"
+    subprocess.run(
+        [
+            str(tool),
+            "convert",
+            str(REPO_ROOT / "e2e" / "fixtures" / "learning-dict.skk"),
+            "--output",
+            str(db_path),
+        ],
+        check=True,
+    )
+    return db_path
+
+
+@pytest.fixture(scope="session")
 def fulldict_db(tmp_path_factory) -> Path:
     """フル辞書（SKK-JISYO.L由来、175,789キー）を生成する（D-78/D-79/D-81）。
 
@@ -617,7 +647,12 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
     起動したプロセスを終了させる。キーワード引数:
     - `dict_path`（必須）: マスター辞書のパス
     - `user_dict_path`（省略時は隔離HOME配下の既定パス）
-    - `launch_prefix`（既定 `()`。strace 等を前置する起動に使う）
+    - `launch_prefix`（既定 `()`。strace 等を前置する起動に使う。argv の**前**に
+      差し込む）
+    - `extra_args`（既定 `()`。04-01: `fcitx5 -r` 等の追加専用フラグ。
+      `-D` の**後ろ**に展開する。`launch_prefix` とは挿入位置が異なるため独立）
+    - `log_name`（既定 `"fcitx5.log"`。04-01: 再起動E2Eで2回目の起動が1回目の
+      ログを `open(..., "wb")` で切り詰めないよう、起動ごとに変える）
     - `startup_timeout`（既定 `10.0`秒）
 
     戻り値は `(proc, log_path)`。
@@ -635,6 +670,8 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
         dict_path: Path,
         user_dict_path: Optional[Path] = None,
         launch_prefix: tuple = (),
+        extra_args: tuple = (),
+        log_name: str = "fcitx5.log",
         startup_timeout: float = 10.0,
     ):
         # T-03.1-03-01 / T-02-01: fcitx5 を起動する前に必ず隔離不変条件を
@@ -654,7 +691,7 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
         if fcitx5_bin is None:
             pytest.fail("fcitx5 が PATH に見つからない")
 
-        log_path = isolated_home / "fcitx5.log"
+        log_path = isolated_home / log_name
         log_fh = open(log_path, "wb")
         try:
             proc = subprocess.Popen(
@@ -664,6 +701,7 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
                     "--enable=sekka,keyboard,dbus,dbusfrontend",
                     "--disable=all",
                     "-D",
+                    *extra_args,
                 ],
                 env=isolated_env,
                 stdout=log_fh,
@@ -721,6 +759,40 @@ class SekkaSession:
     proc: Optional[subprocess.Popen] = None
     dict_path: Optional[Path] = None
     log_path: Optional[Path] = None
+
+
+def _attach_sekka_session(isolated_env, stack, proc, log_path, *, dict_path):
+    """DBus接続からFocusInまでを済ませ、SekkaSessionを返す（04-01:
+    `sekka_session_factory` の旧セッション組み立てロジック（`:790-813`相当）を
+    再利用可能な形に切り出したもの。RESEARCH.md「D-99」節）。
+
+    `sekka_session_factory`（1テスト1起動）と `sekka_restart_session_factory`
+    （04-01: 再起動を許す新設フィクスチャ）の両方から呼ばれる共通部分。
+    起動ロジック自体はここでは触らず、呼び出し元が用意した `proc`/`log_path`
+    （= `fcitx5_launcher` の戻り値）をそのまま使う（03-REVIEW.md CR-01の
+    「起動ロジックの二重化」を再発させないため）。
+    """
+    bus_address = isolated_env["DBUS_SESSION_BUS_ADDRESS"]
+    conn = open_dbus_connection(bus=bus_address)
+    stack.callback(conn.close)
+
+    ic_path = create_input_context(conn, "sekka-e2e-test")
+    addr = ic_addr(ic_path)
+    rule: MatchRule = match_rule_for(ic_path)
+
+    queue = stack.enter_context(conn.filter(rule, bufsize=64))
+    conn.send_and_get_reply(new_method_call(addr, "SetCapability", "t", (CAPS_FOR_E2E,)))
+    conn.send_and_get_reply(new_method_call(addr, "FocusIn", "", ()))
+    queue.clear()
+
+    return SekkaSession(
+        conn=conn,
+        addr=addr,
+        queue=queue,
+        proc=proc,
+        dict_path=dict_path,
+        log_path=log_path,
+    )
 
 
 @pytest.fixture()
@@ -792,27 +864,65 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
             startup_timeout=startup_timeout,
         )
 
-        bus_address = isolated_env["DBUS_SESSION_BUS_ADDRESS"]
-        conn = open_dbus_connection(bus=bus_address)
-        stack.callback(conn.close)
+        return _attach_sekka_session(isolated_env, stack, proc, log_path, dict_path=dict_path)
 
-        ic_path = create_input_context(conn, "sekka-e2e-test")
-        addr = ic_addr(ic_path)
-        rule: MatchRule = match_rule_for(ic_path)
+    try:
+        yield _factory
+    finally:
+        stack.close()
 
-        queue = stack.enter_context(conn.filter(rule, bufsize=64))
-        conn.send_and_get_reply(new_method_call(addr, "SetCapability", "t", (CAPS_FOR_E2E,)))
-        conn.send_and_get_reply(new_method_call(addr, "FocusIn", "", ()))
-        queue.clear()
 
-        return SekkaSession(
-            conn=conn,
-            addr=addr,
-            queue=queue,
-            proc=proc,
+@pytest.fixture()
+def sekka_restart_session_factory(isolated_env, fcitx5_launcher):
+    """同一 `user_dict_path` で複数回 fcitx5 を起動し、その都度 `SekkaSession` を
+    返すファクトリ（04-01: D-99）。`sekka_session_factory` の「1テストにつき
+    1回」制限を迂回するために新設する。既存フィクスチャ自体は変更しない
+    （RESEARCH.md Pitfall 3: 既存E2E多数が1テスト1起動の前提の上に書かれている
+    ため）。
+
+    起動ロジックは `fcitx5_launcher` へ委譲するだけで再実装しない
+    （03-REVIEW.md CR-01の「起動ロジックの二重化」を再発させないため）。
+
+    キーワード引数:
+    - `dict_path`（必須）
+    - `user_dict_path`（必須。同じパスを2回渡すことで再起動を作る）
+    - `extra_args`（既定 `()`。`fcitx5 -r` テストでは `("-r",)` を渡す）
+    - `launch_prefix`（既定 `()`）
+    - `startup_timeout`（既定 `10.0`秒）
+    - `log_name`（既定 `"fcitx5.log"`。2回目の起動では変えること。ログ切り詰め
+      については `fcitx5_launcher` のdocstring参照）
+    - `wait_for_exit`（既定 `None`。前回の `subprocess.Popen` を渡すと、
+      `fcitx5_launcher` から戻った直後・セッション組み立て前に
+      `wait_for_exit.wait(timeout=15.0)` で旧プロセスの完全終了を待つ。
+      RESEARCH.md Pitfall 4: `fcitx5 -r` はD-Bus名の非同期監視で旧プロセスを
+      終了させるため、`_wait_for_fcitx5_name` が新プロセスの名乗りを検出した
+      時点では旧プロセスがまだ `~Instance()` を完了していない可能性がある）
+    """
+    stack = contextlib.ExitStack()
+
+    def _factory(
+        *,
+        dict_path: Path,
+        user_dict_path: Path,
+        extra_args: tuple = (),
+        launch_prefix: tuple = (),
+        startup_timeout: float = 10.0,
+        log_name: str = "fcitx5.log",
+        wait_for_exit: Optional[subprocess.Popen] = None,
+    ) -> SekkaSession:
+        proc, log_path = fcitx5_launcher(
             dict_path=dict_path,
-            log_path=log_path,
+            user_dict_path=user_dict_path,
+            launch_prefix=launch_prefix,
+            extra_args=extra_args,
+            log_name=log_name,
+            startup_timeout=startup_timeout,
         )
+
+        if wait_for_exit is not None:
+            wait_for_exit.wait(timeout=15.0)
+
+        return _attach_sekka_session(isolated_env, stack, proc, log_path, dict_path=dict_path)
 
     try:
         yield _factory
