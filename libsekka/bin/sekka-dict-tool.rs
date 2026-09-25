@@ -682,4 +682,51 @@ mod tests {
             "生成した辞書が実行ユーザーから書き込めてはいけない（fcitx5がロードを拒否する）"
         );
     }
+
+    /// `dump` サブコマンドの出力整形（D-101）: 読み・語・頻度をタブ区切り3列で
+    /// 並べる。期待値を逐語で固定する。
+    #[test]
+    fn format_dump_lineは読みと語と頻度をタブ区切りで並べる() {
+        let entry = DictEntry::new("幹事").with_frequency(3);
+        let line = format_dump_line("かんじ", &entry);
+        assert_eq!(line, "かんじ\t幹事\t3");
+    }
+
+    /// `dump` はユーザー辞書を書き換えずに全エントリを走査できることを確認する
+    /// （D-101 / T-04-03-02）。呼び出し前後で `prefix_search("")` の結果が
+    /// 一致することを直接確かめる。
+    #[test]
+    fn dumpは書き込みをせずに全エントリを走査できる() {
+        use sekka::dictionary::user_dict::UserDict;
+        use sekka::dictionary::Dictionary;
+
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let db_path = tmp.path().join("user-dict.db");
+
+        {
+            let dict = UserDict::open(&db_path).expect("ユーザー辞書のオープンに失敗");
+            dict.record_selection("かんじ", "幹事")
+                .expect("record_selectionに失敗");
+            dict.record_selection("かんじ", "漢字")
+                .expect("record_selectionに失敗");
+            dict.record_selection("かんj", "感")
+                .expect("record_selectionに失敗");
+            dict.save().expect("saveに失敗");
+        }
+
+        let before = {
+            let dict = UserDict::open(&db_path).expect("ユーザー辞書の再オープンに失敗");
+            Dictionary::prefix_search(&dict, "").expect("prefix_searchに失敗")
+        };
+
+        let result = dump(db_path.to_str().unwrap());
+        assert!(result.is_ok(), "dumpはOk(())を返すはず: {:?}", result);
+
+        let after = {
+            let dict = UserDict::open(&db_path).expect("ユーザー辞書の再々オープンに失敗");
+            Dictionary::prefix_search(&dict, "").expect("prefix_searchに失敗")
+        };
+
+        assert_eq!(before, after, "dumpの前後でエントリが変化してはいけない");
+    }
 }
