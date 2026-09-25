@@ -484,4 +484,97 @@ mod tests {
         let after = dict.prefix_search("").expect("前方一致検索に失敗");
         assert_eq!(before, after, "saveを2回呼んでも中身が変わらないはず");
     }
+
+    // === D-103: record_selectionのCAS原子化 ===
+
+    #[test]
+    fn record_selectionを2回呼ぶと頻度が2になる() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("かんじ", "漢字")
+            .expect("1回目の記録に失敗");
+        dict.record_selection("かんじ", "漢字")
+            .expect("2回目の記録に失敗");
+
+        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].frequency, 2);
+    }
+
+    #[test]
+    fn record_selectionは同じ読みの別の語を足しても既存の頻度を保つ() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("かんじ", "漢字")
+            .expect("1回目の記録に失敗");
+        dict.record_selection("かんじ", "漢字")
+            .expect("2回目の記録に失敗");
+        dict.record_selection("かんじ", "幹事")
+            .expect("別の語の記録に失敗");
+
+        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        assert_eq!(entries.len(), 2, "エントリが1件増えるはず: {:?}", entries);
+        let kanji = entries
+            .iter()
+            .find(|e| e.word == "漢字")
+            .expect("漢字が見つからない");
+        assert_eq!(kanji.frequency, 2, "既存の頻度が保たれるはず");
+        let kanji_role = entries
+            .iter()
+            .find(|e| e.word == "幹事")
+            .expect("幹事が見つからない");
+        assert_eq!(kanji_role.frequency, 1);
+    }
+
+    #[test]
+    fn record_selectionは8スレッド各100回で頻度がちょうど800になる() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let dict_path = tmp.path().join("test_user_dict");
+        let dict =
+            std::sync::Arc::new(UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗"));
+
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let dict = std::sync::Arc::clone(&dict);
+            handles.push(std::thread::spawn(move || {
+                for _ in 0..100 {
+                    dict.record_selection("かんじ", "漢字")
+                        .expect("選択の記録に失敗");
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().expect("スレッドのjoinに失敗");
+        }
+
+        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0].frequency, 800,
+            "8スレッド×100回で頻度がちょうど800になるはず（lost updateが無いこと）"
+        );
+    }
+
+    #[test]
+    fn record_selectionは壊れた値のキーを削除せずエラーを返す() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.db
+            .insert("かんじ".as_bytes(), b"not json".to_vec())
+            .expect("直接書き込みに失敗");
+
+        let result = dict.record_selection("かんじ", "漢字");
+        assert!(result.is_err(), "壊れた値に対してはErrを返すはず");
+
+        let raw = dict
+            .db
+            .get("かんじ".as_bytes())
+            .expect("dbアクセスに失敗")
+            .expect("キーが削除されている");
+        assert_eq!(
+            raw.as_ref(),
+            b"not json",
+            "壊れた値のキーは削除されず元のバイト列が残るはず"
+        );
+    }
 }
