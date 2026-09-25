@@ -239,6 +239,32 @@ void SekkaEngine::reloadConfig() {
     reloadDictionaries();
 }
 
+// D-98②（save()フックのみ）: fcitx5コアが終了時・idle saveタイマー
+// （既定AutoSavePeriod=30分）・D-Bus経由の明示的な保存要求のいずれかで
+// AddonInstance::save()を呼んだときにユーザー辞書をディスクへ落とす。
+// sledはUserDict::open内で既にflush_every_ms既定（500ms）とDb Drop時の
+// フラッシュを行っているため、このフックが耐久性そのものに足すものは無い
+// （04-SAVE-TIMING.md）。ここが足すのは明示的なタイミング制御と、保存失敗の
+// 可観測化（D-102）である。
+//
+// D-102: 戻り値が非0でも例外を投げず、警告ログを出すだけで入力は一切止めない
+// （コミット・変換・プリエディットのいずれの経路もブロックしない。D-35）。
+// ユーザーへの通知（notificationsアドオン連携）はFR-009 / Phase 5の担当
+// （D-65）であり、ここではやらない。マスター辞書は読み取り専用なので
+// 保存対象にしない（呼んでも意味が無く、余計な呼び出し経路を増やすだけ）。
+void SekkaEngine::save() {
+    if (!userDict_) {
+        return;
+    }
+    int rc = sekka_dictionary_save(userDict_);
+    if (rc != 0) {
+        // 読み・語・候補列などユーザーの入力履歴は載せない。辞書パスと
+        // 戻り値だけを警告ログに出す。
+        FCITX_WARN() << "ユーザー辞書の保存に失敗しました: " << userDictPath_
+                     << " (code=" << rc << ")";
+    }
+}
+
 void SekkaEngine::reloadDictionaries() {
     auto &icManager = instance_->inputContextManager();
 
@@ -331,6 +357,10 @@ void SekkaEngine::openDictionaries() {
         if (!userDict_) {
             FCITX_WARN() << "ユーザー辞書のロードに失敗しました: "
                          << userDictPath;
+        } else {
+            // save()の警告ログでどのファイルへの保存が失敗したかを示すために
+            // 実際に使ったパスを保持する（D-102）。
+            userDictPath_ = userDictPath;
         }
     }
 }
@@ -343,6 +373,7 @@ void SekkaEngine::closeDictionaries() {
     if (userDict_) {
         sekka_free_dictionary(userDict_);
         userDict_ = nullptr;
+        userDictPath_.clear();
     }
 }
 

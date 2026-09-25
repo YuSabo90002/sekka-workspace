@@ -2,6 +2,8 @@
 #ifndef SEKKA_H
 #define SEKKA_H
 
+#include <string>
+
 #include <fcitx-utils/inputbuffer.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addonmanager.h>
@@ -62,6 +64,7 @@ void sekka_free_dictionary(SekkaDictionaryFfi *dict);
 void sekka_context_set_dictionaries(SekkaContextFfi *ctx,
                                      SekkaDictionaryFfi **dicts, int count);
 int sekka_context_save_dictionaries(SekkaContextFfi *ctx);
+int sekka_dictionary_save(SekkaDictionaryFfi *dict);
 void sekka_context_set_trigger_key(SekkaContextFfi *ctx, uint32_t keysym,
                                     uint32_t modifiers);
 void sekka_context_set_fuzzy_threshold(SekkaContextFfi *ctx, double threshold);
@@ -129,6 +132,10 @@ public:
     /// 設定を再読み込みする
     void reloadConfig() override;
 
+    /// アドオンのデータを保存する（fcitx5の終了時・idle saveタイマー・
+    /// 明示的な保存要求で呼ばれる）
+    void save() override;
+
     /// 設定オブジェクトへの参照を返す
     const SekkaConfig &config() const { return config_; }
 
@@ -156,6 +163,9 @@ private:
     SekkaDictionaryFfi *masterDict_ = nullptr;
     /// ユーザー辞書
     SekkaDictionaryFfi *userDict_ = nullptr;
+    /// ユーザー辞書のパス（openDictionaries()が実際に使った値。
+    /// save()の警告ログでどのファイルへの保存が失敗したかを示すために保持する）
+    std::string userDictPath_;
 };
 
 /// Sekkaアドオンファクトリ
