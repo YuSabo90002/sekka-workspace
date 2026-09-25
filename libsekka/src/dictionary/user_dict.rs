@@ -450,4 +450,30 @@ mod tests {
             symspell_bucket
         );
     }
+
+    // === D-102: Dictionary::save() の UserDict override ===
+
+    #[test]
+    fn UserDictのトレイト経由のsaveがOkを返す() {
+        let (dict, _tmp) = テスト用辞書を作成();
+        let dict_ref: &dyn Dictionary = &dict;
+        assert!(dict_ref.save().is_ok());
+    }
+
+    #[test]
+    fn save_dictionaries相当を2回呼んでも辞書の中身が変わらない() {
+        let (dict, _tmp) = テスト用辞書を作成();
+
+        dict.record_selection("かんじ", "漢字")
+            .expect("選択の記録に失敗");
+
+        let before = dict.prefix_search("").expect("前方一致検索に失敗");
+
+        let dict_ref: &dyn Dictionary = &dict;
+        dict_ref.save().expect("1回目のsaveに失敗");
+        dict_ref.save().expect("2回目のsaveに失敗");
+
+        let after = dict.prefix_search("").expect("前方一致検索に失敗");
+        assert_eq!(before, after, "saveを2回呼んでも中身が変わらないはず");
+    }
 }

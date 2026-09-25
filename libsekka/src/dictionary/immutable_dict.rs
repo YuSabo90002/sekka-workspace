@@ -317,4 +317,29 @@ mod tests {
         let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
         assert_eq!(dict.mode(), DictionaryMode::ReadOnly);
     }
+
+    #[test]
+    fn ImmutableFileDictのsaveは何もせずOkを返す() {
+        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let path = create_test_dict(tmp.path(), &mini_dict_entries());
+        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+
+        let before = std::fs::metadata(&path).expect("メタデータの取得に失敗");
+        let before_len = before.len();
+        let before_mtime = before.modified().expect("mtimeの取得に失敗");
+
+        assert!(dict.save().is_ok());
+
+        let after = std::fs::metadata(&path).expect("メタデータの取得に失敗");
+        assert_eq!(
+            before_len,
+            after.len(),
+            "saveでファイル長が変わらないはず（既定実装は何もしない）"
+        );
+        assert_eq!(
+            before_mtime,
+            after.modified().expect("mtimeの取得に失敗"),
+            "saveで更新時刻が変わらないはず（既定実装は何もしない）"
+        );
+    }
 }

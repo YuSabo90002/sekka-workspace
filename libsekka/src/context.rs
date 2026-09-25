@@ -1049,6 +1049,7 @@ mod tests {
     use crate::roman_index::MIN_INDEX_ROMAN_LEN;
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// テスト用のモック辞書
     ///
@@ -1056,6 +1057,10 @@ mod tests {
     struct MockDictionary {
         entries: Vec<(String, Vec<DictEntry>)>,
         path: PathBuf,
+        /// `save()` が呼ばれた回数（`save_dictionaries` の委譲テスト用）
+        save_calls: AtomicUsize,
+        /// `true` なら `save()` がエラーを返す（`save_dictionaries` のエラー伝播テスト用）
+        save_should_fail: bool,
     }
 
     impl MockDictionary {
@@ -1064,7 +1069,20 @@ mod tests {
             MockDictionary {
                 entries: Vec::new(),
                 path: PathBuf::from("/tmp/mock_dict"),
+                save_calls: AtomicUsize::new(0),
+                save_should_fail: false,
             }
+        }
+
+        /// `save()` が呼ばれるたびに失敗を返すモックにする
+        fn with_save_failure(mut self) -> Self {
+            self.save_should_fail = true;
+            self
+        }
+
+        /// `save()` が呼ばれた回数を返す
+        fn save_call_count(&self) -> usize {
+            self.save_calls.load(Ordering::SeqCst)
         }
 
         /// 読みとエントリのペアを追加する
@@ -1115,6 +1133,19 @@ mod tests {
 
         fn mode(&self) -> DictionaryMode {
             DictionaryMode::ReadOnly
+        }
+
+        /// `save()` の呼び出し回数を記録する（テスト用）。
+        /// `save_should_fail` が `true` なら常にエラーを返す。
+        fn save(&self) -> Result<(), DictError> {
+            self.save_calls.fetch_add(1, Ordering::SeqCst);
+            if self.save_should_fail {
+                Err(DictError::SerializationError(
+                    "mock save failure".to_string(),
+                ))
+            } else {
+                Ok(())
+            }
         }
 
         /// ローマ字索引バケットを引く（テスト用）。
@@ -3419,6 +3450,45 @@ mod tests {
             pos_one < pos_two,
             "ReadOnly2件の相対順序は渡した順のまま（D-39）: {:?}",
             displays
+        );
+    }
+
+    // === D-102: save_dictionaries ===
+
+    #[test]
+    fn save_dictionariesは辞書が無いときOkを返す() {
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![]);
+        assert!(ctx.save_dictionaries().is_ok());
+    }
+
+    #[test]
+    fn save_dictionariesは全辞書のsaveを呼ぶ() {
+        let dict1 = Arc::new(MockDictionary::new());
+        let dict2 = Arc::new(MockDictionary::new());
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![dict1.clone(), dict2.clone()]);
+
+        assert!(ctx.save_dictionaries().is_ok());
+        assert_eq!(dict1.save_call_count(), 1);
+        assert_eq!(dict2.save_call_count(), 1);
+    }
+
+    #[test]
+    fn save_dictionariesは最初のエラーを返しつつ後続の辞書も試行する() {
+        let dict1 = Arc::new(MockDictionary::new().with_save_failure());
+        let dict2 = Arc::new(MockDictionary::new());
+
+        let mut ctx = SekkaContext::new();
+        ctx.set_dictionaries(vec![dict1.clone(), dict2.clone()]);
+
+        assert!(ctx.save_dictionaries().is_err());
+        assert_eq!(dict1.save_call_count(), 1);
+        assert_eq!(
+            dict2.save_call_count(),
+            1,
+            "1つ目が失敗しても2つ目のsaveは試行されるはず"
         );
     }
 }
