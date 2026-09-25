@@ -383,12 +383,12 @@ Phase 01.4 で学習の記録配線（`record_selection` が `flush_last_commit`
 
 **Canonical refs**: `.planning/phases/04-user-dictionary-learning/04-CONTEXT.md`（D-98〜D-103）、`04-RESEARCH.md`、`04-PATTERNS.md`、`04-VALIDATION.md`
 
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 04-01-PLAN.md — 再起動E2Eの土台と D-98 のベースライン実測（tracer: 隔離 fcitx5 を2回起動 → 学習 → 終了 → 再起動 → 候補列。実装は1行も変えずに測り、①②③の選択は `checkpoint:decision` でユーザーが決める）
+- [x] 04-01-PLAN.md — 再起動E2Eの土台と D-98 のベースライン実測（tracer: 隔離 fcitx5 を2回起動 → 学習 → 終了 → 再起動 → 候補列。実装は1行も変えずに測り、①②③の選択は `checkpoint:decision` でユーザーが決める）
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -435,5 +435,5 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
-| 4. ユーザー辞書・学習機能検証 | 0/TBD | Not started | - |
+| 4. ユーザー辞書・学習機能検証 | 1/5 | In Progress|  |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |

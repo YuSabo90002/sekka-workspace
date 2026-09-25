@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
 status: executing
-stopped_at: Phase 4 context gathered
-last_updated: "2026-09-25T17:03:02.432Z"
-last_activity: 2026-09-25
-last_activity_desc: Phase 03.1 complete, transitioned to Phase 4
-state_head: 38b821378628fe95d5f2f84bfa7fd7b663a3c18f
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-09-25T22:10:21.108Z"
+last_activity: 2026-09-26
+last_activity_desc: Phase 04 execution started
+state_head: 15413a78c025dec72d97d690ee3cfd0b82e4cc17
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 46
-  completed_plans: 41
+  completed_plans: 42
   percent: 82
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-23)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 03.1 — 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)
+**Current focus:** Phase 04 — ユーザー辞書・学習機能検証
 
 ## Current Position
 
-Phase: 04 (ユーザー辞書・学習機能検証) — READY TO EXECUTE
-Plan: Not started
+Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
+Plan: 2 of 5
 Status: Ready to execute
-Last activity: 2026-09-25 — Phase 03.1 complete, transitioned to Phase 4
+Last activity: 2026-09-26 — Phase 04 execution started
 
 Progress: [████████░░] 82% (7/10 phases complete; 30/30 plans)
 
@@ -125,6 +125,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 03.1 P02 | single-session | 3 tasks | 5 files |
 | Phase 03.1 P04 | N/A | 2 tasks | 1 files |
 | Phase 03.1 P05 | single-session | 2 tasks | 3 files |
+| Phase 04 P01 | 10 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -240,6 +241,8 @@ Recent decisions affecting current work:
 - [Phase 03.1]: Henkaの変換埋没は候補数膨張による埋没で確定（tier2閾値問題ではない）。D-96のtier順序は本家sekka-henkan--okuri-nashi準拠の帰結であり移植ミスではないが、tier1内ソートキーは本家（distance/送りありキーの2キー）より多い（長さ差・かなキーを加えた4キー、D-89③の決定性要件による） — 本家ソースとの照合により、埋もれること自体は本家準拠の帰結だが、埋もれた正確な位置（rank）までは本家と一致するとは限らないことを明確化するため
 - [Phase 03.1]: [Phase 03.1] 03.1-05: HenkaテストをSymSpell実測（270件中rank262埋没）に基づき上位5件包含から選び直しカーソルでの到達可能性判定へ改めた。03.1-04のcheckpoint:decisionでproceedを選んだ人間の承認を反映するdispatch指示によるスコープ追加
 - [Phase 03.1]: [Phase 03.1] 03.1-05: DBusのUpdateClientSideUIカーソル値はページ内相対位置（pageStart_からのオフセット）であり絶対rankではないと判明。絶対rank一致ではなく絶対rank%pageSize(10)との一致で判定する設計にした
+- [Phase 04]: D-98の保存タイミングは②（SekkaEngine::save()フックのみ）。sledの既定flush_every_ms=500msとDrop時フラッシュ、およびreloadDictionaries()のArc Drop経由の保存経路がすでに構造的に永続化を保証しているため、③のリロード直前明示保存は新しい保証を追加せず、①の確定毎同期flushはD-35/D-102のno-block prohibitionと衝突する
+- [Phase 04]: D-98ベースライン実測: SIGTERM再起動・fcitx5 -r置き換えの両経路とも実装ゼロの状態で学習が残存した。この結果が①③を積極的に要求しないという判断の一次根拠になった
 
 ### Pending Todos
 
@@ -275,6 +278,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-25T15:59:47.957Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-user-dictionary-learning/04-CONTEXT.md
+Last session: 2026-09-25T22:10:21.055Z
+Stopped at: Completed 04-01-PLAN.md
+Resume file: None
