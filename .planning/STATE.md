@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
 status: executing
-stopped_at: Completed 04-03-PLAN.md
-last_updated: "2026-09-25T22:37:25.777Z"
+stopped_at: Completed 04-04-PLAN.md
+last_updated: "2026-09-25T22:51:44.488Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 04 execution started
-state_head: 4684e98d0b14b1d4c26af56983c0585f868c26d7
+state_head: efb698d24d94c94030e0bb66bb5fc1a580073f38
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 46
-  completed_plans: 44
+  completed_plans: 45
   percent: 82
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 04 execution started
 
@@ -128,6 +128,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 04 P01 | 10 min | 2 tasks | 5 files |
 | Phase 04 P02 | single-session | 3 tasks | 5 files |
 | Phase 04 P03 | single-session | 2 tasks | 4 files |
+| Phase 04 P04 | 35min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -248,6 +249,8 @@ Recent decisions affecting current work:
 - [Phase 04]: sekka_dictionary_save(SekkaDictionaryFfi*)を新設する側で確定（RESEARCH Open Questions #1 RESOLVED）。SekkaEngine::save()のoverride（04-04）はこの新APIでuserDict_を直接保存し、代表コンテキスト経由は採らない — 入力コンテキストが1つも無い瞬間にsekka_context_save_dictionariesが辿る先を持たない問題（A1）を構造的に回避するため
 - [Phase 04]: record_selectionのCAS化で呼び出し元を失ったUserDict::store_entriesを削除した。load_entriesはlookupが使うため残した — cargo clippy -- -D warningsがdead_codeで落ちるため放置できない（プランTask 3 action(d)どおり）
 - [Phase 04]: sekka-dict-tool dump サブコマンド（D-101）を追加し、fcitx5を完全終了させたあとのuser-dict.dbを直接開いてSC2（かんじ/幹事/3、かんj/感/1）をファイルの中身として検証した
+- [Phase 04]: 04-SAVE-TIMING.mdの選択②（save()フックのみ）をそのまま実装した。①③は実装しない — D-98の禁止事項（選択を実装の都合で読み替えない）を守るため
+- [Phase 04]: SekkaEngineにuserDictPath_メンバを追加した — save()の警告ログでどのファイルへの保存が失敗したか示すためopenDictionaries()のローカル変数を配線した
 
 ### Pending Todos
 
@@ -283,6 +286,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-25T22:37:25.710Z
-Stopped at: Completed 04-03-PLAN.md
+Last session: 2026-09-25T22:51:44.433Z
+Stopped at: Completed 04-04-PLAN.md
 Resume file: None
