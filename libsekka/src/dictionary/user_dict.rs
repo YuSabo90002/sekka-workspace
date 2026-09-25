@@ -78,13 +78,6 @@ impl UserDict {
             None => Ok(Vec::new()),
         }
     }
-
-    /// エントリ一覧をデータベースに書き込む
-    fn store_entries(&self, reading: &str, entries: &[DictEntry]) -> Result<(), DictError> {
-        let json = serde_json::to_vec(entries)?;
-        self.db.insert(reading.as_bytes(), json)?;
-        Ok(())
-    }
 }
 
 impl Dictionary for UserDict {
@@ -129,36 +122,75 @@ impl Dictionary for UserDict {
         DictionaryMode::ReadWrite
     }
 
-    /// ユーザーが選択した変換候補の頻度を記録する（D-36）
+    /// ユーザーが選択した変換候補の頻度を記録する（D-36、D-103）
     ///
     /// 指定された読みに対する変換候補の選択頻度をインクリメントする。
     /// 該当エントリが存在しない場合は頻度1で新規作成する（D-40: 疎な
     /// オーバーレイのまま維持する）。
+    ///
+    /// read-modify-writeを`sled::Tree::fetch_and_update`によるCAS（比較して
+    /// 交換）の1回の呼び出しに閉じ込めることで、複数スレッドが同時に
+    /// 同じ読みへ記録しても加算を取りこぼさない（`record-selection-lost-update`、
+    /// `01.2-REVIEW` WR-02 / `01.4-REVIEW` WR-02。8スレッド×100回で頻度が
+    /// ちょうど800になる回帰テストで固定している）。
+    ///
+    /// デシリアライズ・シリアライズのどちらが失敗しても、クロージャは
+    /// **変更前のバイト列をそのまま`Some`で返す**（実質的なno-op更新）。
+    /// `fetch_and_update`のクロージャが`None`を返すとそのキーが削除される
+    /// ため（sled 0.34.7 `tree.rs:715-738`が内部で呼ぶ
+    /// `compare_and_swap(key, tmp, next)`の`next: None`は削除としてCASされる）、
+    /// ここを`None`にするとユーザーの学習データそのものが消える。エラーは
+    /// クロージャの外の`serialize_error`へキャプチャし、`fetch_and_update`が
+    /// 戻ったあとに伝播する。
     fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
-        let mut entries = self.load_entries(reading)?;
+        let mut serialize_error: Option<DictError> = None;
 
-        // 既存エントリを検索し、見つかれば頻度をインクリメント
-        let mut found = false;
-        for entry in entries.iter_mut() {
-            if entry.word == word {
-                entry.frequency += 1;
-                found = true;
-                break;
-            }
+        self.db
+            .fetch_and_update(reading.as_bytes(), |old: Option<&[u8]>| {
+                let mut entries: Vec<DictEntry> = match old {
+                    Some(bytes) => match serde_json::from_slice(bytes) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            // デシリアライズ失敗: 元のバイト列を変更せずそのまま
+                            // 返す（Noneを返すとキーが削除される）
+                            serialize_error = Some(DictError::SerializationError(e.to_string()));
+                            return old.map(|b| b.to_vec());
+                        }
+                    },
+                    None => Vec::new(),
+                };
+
+                let mut found = false;
+                for entry in entries.iter_mut() {
+                    if entry.word == word {
+                        entry.frequency += 1;
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    entries.push(DictEntry::new(word).with_frequency(1));
+                }
+
+                match serde_json::to_vec(&entries) {
+                    Ok(json) => Some(json),
+                    Err(e) => {
+                        serialize_error = Some(DictError::SerializationError(e.to_string()));
+                        old.map(|b| b.to_vec())
+                    }
+                }
+            })
+            .map_err(DictError::BackendError)?;
+
+        if let Some(e) = serialize_error {
+            return Err(e);
         }
 
-        // 見つからなければ新規エントリを追加
-        if !found {
-            entries.push(DictEntry::new(word).with_frequency(1));
-        }
-
-        self.store_entries(reading, &entries)?;
-
-        // D-73/D-95のフック点: store_entriesが成功した直後にローマ字メモリ
-        // 索引・SymSpellメモリ索引の両方へ増分追加する。この読み書きは
-        // `record-selection-lost-update`（Phase 4でsledの`fetch_and_update`
-        // によりこのread-modify-writeを原子化する予定）が書き換える対象に
-        // なるため、修正の際はどちらの索引追加のフックも落とさないこと。
+        // D-73/D-95のフック（Pitfall 2: CASの外、成功確定後に1回だけ）。
+        // どちらの`insert`も内部で重複排除しているため冪等であり、CASの
+        // リトライ回数と無関係な1回きりの事後処理であるという設計意図を
+        // コードの位置で表現する。D-73のローマ字索引とD-95のSymSpell索引
+        // どちらのフックも落とさないこと（コード側の警告どおり）。
         // D-73/D-95の効果は現時点でゼロ（`learn_pair`は`candidate.rs`の
         // `build_candidates`でしか`Some`にならず、libsekkaに単語登録機能が
         // 無いため、ユーザー辞書のキーは必ずマスター辞書にも存在する。
