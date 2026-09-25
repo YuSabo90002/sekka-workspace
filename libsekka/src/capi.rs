@@ -2923,4 +2923,68 @@ mod tests {
             sekka_context_free(ctx);
         }
     }
+
+    // === D-102: sekka_context_save_dictionaries / sekka_dictionary_save ===
+
+    #[test]
+    fn sekka_context_save_dictionariesはNULLで非0を返す() {
+        unsafe {
+            let result = sekka_context_save_dictionaries(ptr::null_mut());
+            assert_ne!(result, 0);
+        }
+    }
+
+    #[test]
+    fn sekka_context_save_dictionariesは辞書無しのコンテキストで0を返す() {
+        unsafe {
+            let ctx = sekka_context_new();
+            let result = sekka_context_save_dictionaries(ctx);
+            assert_eq!(result, 0);
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_context_save_dictionariesはユーザー辞書を載せたコンテキストで0を返す() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let dict_path = tmp.path().join("save_test_user_dict");
+            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let mut dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
+            assert!(!dict.is_null());
+
+            let ctx = sekka_context_new();
+            sekka_context_set_dictionaries(ctx, &mut dict, 1);
+
+            let result = sekka_context_save_dictionaries(ctx);
+            assert_eq!(result, 0);
+
+            sekka_free_dictionary(dict);
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_dictionary_saveはNULLで非0を返す() {
+        unsafe {
+            let result = sekka_dictionary_save(ptr::null_mut());
+            assert_ne!(result, 0);
+        }
+    }
+
+    #[test]
+    fn sekka_dictionary_saveはユーザー辞書ハンドルで0を返す() {
+        unsafe {
+            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let dict_path = tmp.path().join("dict_save_user_dict");
+            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
+            assert!(!dict.is_null());
+
+            let result = sekka_dictionary_save(dict);
+            assert_eq!(result, 0);
+
+            sekka_free_dictionary(dict);
+        }
+    }
 }
