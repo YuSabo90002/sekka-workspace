@@ -1,10 +1,15 @@
-// sekka.cpp — Sekkaエンジン・コンテキスト実装
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// sekka.cpp - implementation of the Sekka engine and context
 #include "sekka.h"
 
 #include "focuspolicy.h"
 #include "sekkacandidatelist.h"
 
 #include <fcitx-config/iniparser.h>
+#include <fcitx-utils/i18n.h>
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/utf8.h>
@@ -22,7 +27,7 @@
 
 namespace fcitx {
 
-// === SekkaState 実装 ===
+// === SekkaState implementation ===
 
 SekkaState::SekkaState(SekkaEngine *engine, InputContext &ic)
     : engine_(engine), ic_(ic), ctx_(sekka_context_new()) {
@@ -43,15 +48,15 @@ void SekkaState::keyEvent(KeyEvent &event) {
         return;
     }
 
-    // キーリリースは無視する
+    // Ignore key releases.
     if (event.isRelease()) {
         return;
     }
 
     auto key = event.key();
 
-    // 修飾キー単独の押下はlibsekkaにも渡さない（libsekkaも0を返すが、
-    // そもそも渡さない。D-03）
+    // A lone modifier key press is not even passed to libsekka (libsekka would also
+    // return 0, but it is simply not passed at all; D-03).
     if (key.isModifier()) {
         return;
     }
@@ -59,39 +64,39 @@ void SekkaState::keyEvent(KeyEvent &event) {
     uint32_t keysym = key.sym();
     uint32_t modifiers = 0;
 
-    // Ctrl/Alt/Superモディファイヤの変換（fcitx5のKeyStateと同じビット値）
+    // Translate the Ctrl/Alt/Super modifiers (the same bit values as fcitx5's KeyState).
     if (key.states().test(KeyState::Ctrl)) {
-        modifiers |= 0x4; // Ctrl ビット
+        modifiers |= 0x4; // the Ctrl bit
     }
     if (key.states().test(KeyState::Alt)) {
-        modifiers |= 0x8; // Alt ビット
+        modifiers |= 0x8; // the Alt bit
     }
     if (key.states().test(KeyState::Super)) {
-        modifiers |= 0x40; // Super ビット
+        modifiers |= 0x40; // the Super bit
     }
 
-    // D-108/D-111: トリガーキー判定はここ（isModifier()の早期returnより後、
-    // libsekkaへ渡す前）で行う。判定順はトリガーが先 — ローマ字バッファへ
-    // 入る通常のキー（例: `space`単独）をTriggerKeyに割り当てても弾かれず、
-    // トリガーとして働く（D-111）。一致しないキーは従来どおり
-    // `sekka_context_process_key_event`へ流す。このelse枝が既存の唯一の
-    // 呼び出し経路であり、`sekka_context_process_key_event`のシグネチャも
-    // 呼び出し方も変えない（D-110）。
+    // D-108/D-111: the trigger key decision happens here (after the early return for
+    // isModifier() and before anything is passed to libsekka). The trigger is checked
+    // first, so assigning TriggerKey to an ordinary key that would otherwise land in the
+    // romaji buffer (`space` on its own, say) is not rejected and does work as the trigger
+    // (D-111). Keys that do not match flow to `sekka_context_process_key_event` as before.
+    // That else branch is the one existing call path, and neither the signature nor the way
+    // `sekka_context_process_key_event` is called changes (D-110).
     //
-    // 両辺の`normalize()`（実機デバッグで判明した必須の前処理）:
-    // `Key::normalize()`のドキュメントコメント（`fcitx-utils/key.h:150-157`）
-    // は「Shift + a-zはA-Zへ畳み込む。configのキーはcaseを気にしなくてよい」
-    // と説明するが、実際に効かせるには**両辺**を正規化する必要があると
-    // 実機ログで確認した: フロントエンドから届く`Ctrl+j`の生キーは既に
-    // `Key::toString()`で"Control+J"（大文字）と表示される正規化済みの形で
-    // 渡ってくる一方、`config().triggerKey.value()`はiniファイルに書いた
-    // ままの大文字小文字（既定値・本ファイルの`sekka.conf`はともに小文字
-    // "Control+j"）を保持する。`Key::check()`は完全一致判定のため、
-    // 大文字"Control+J"と小文字"Control+j"は一致しない
-    // （`check()==0`を実機ログで確認）。`tk.normalize()`で config 側も
-    // 大文字へ畳み込むと一致する（`check()==1`）。`keysym`/`modifiers`
-    // （上で計算済み、非トリガー経路へそのまま渡す）は生の値のまま変えない
-    // — 正規化は判定にのみ用いる。
+    // `normalize()` on both sides (a mandatory pre-step, discovered while debugging on a
+    // real machine): the documentation comment of `Key::normalize()`
+    // (`fcitx-utils/key.h:150-157`) explains that "Shift + a-z folds to A-Z, so keys in the
+    // config need not care about case", but real-machine logs showed that making it work
+    // requires normalizing **both** sides: the raw key of `Ctrl+j` arriving from the
+    // frontend is already normalized - `Key::toString()` prints it as "Control+J"
+    // (uppercase) - whereas `config().triggerKey.value()` keeps the case as written in the
+    // ini file (both the default and the `sekka.conf` in this repository use the lowercase
+    // "Control+j"). `Key::check()` is an exact match, so the uppercase "Control+J" and the
+    // lowercase "Control+j" do not match (`check()==0` was confirmed in a real-machine
+    // log). Folding the config side to uppercase with `tk.normalize()` makes them match
+    // (`check()==1`). `keysym`/`modifiers` (computed above and passed through to the
+    // non-trigger path) stay at their raw values - normalization is used only for the
+    // decision.
     int consumed;
     const auto &configuredTriggerKeys = engine_->config().triggerKey.value();
     std::vector<Key> normalizedTriggerKeys;
@@ -110,10 +115,11 @@ void SekkaState::keyEvent(KeyEvent &event) {
         event.filterAndAccept();
         checkAndCommit();
         updatePreedit();
-        // ローマ字のまま確定した非文字キー・選び直し中のその他のキーは、
-        // 確定出力とプリエディット更新の後で同じキーをアプリへ転送する
-        // （D-03/D-09。RESEARCH Pattern 2: 確定文字列は転送するキーより
-        //  先にクライアントへ届くことがfcitx5で保証されている）
+        // For a non-character key that committed the romaji as it is, and for an "other
+        // key" during reselection, the same key is forwarded to the application after the
+        // committed output and the preedit update (D-03/D-09; RESEARCH Pattern 2: fcitx5
+        // guarantees that the committed string reaches the client before the forwarded
+        // key).
         if (sekka_context_take_forward_key(ctx_)) {
             ic_.forwardKey(event.rawKey(), false);
         }
@@ -121,18 +127,20 @@ void SekkaState::keyEvent(KeyEvent &event) {
 }
 
 void SekkaState::reset(bool commitPending) {
-    // D-14/D-15: フォーカス移動・入力メソッド切替・明示的リセットのいずれで
-    // 呼ばれたかによって、未コミットの文字列を扱う規則が対称に分かれる。
-    // `commitPending` が真のとき（D-15。同一アプリ内の入力メソッド切替、
-    // または明示的なリセット）だけ、未送信の確定表示候補・選び直し中の
-    // 選択候補を状態を消す前にコミット出力へ反映する。
-    // `commitPending` が偽のとき（D-14。実フォーカス喪失で宛先が別アプリに
-    // なりうる）は、コミット出力への反映を一切行わず状態を捨てて
-    // プリエディットをクリアするだけにする。これはfcitx5上流の
-    // commitStringDelegateがIC引数を無視するバグ（G-01.1-4）を、
-    // そもそもcommitStringを呼ばないことで踏まなくする設計。
-    // libsekka側のコンテキストクリア自体とパネルのリセットは、
-    // コミットの有無にかかわらず常に行う。
+    // D-14/D-15: the rule for handling uncommitted text splits symmetrically depending on
+    // whether this was called for a focus change, an input method switch or an explicit
+    // reset.
+    // Only when `commitPending` is true (D-15: an input method switch within the same
+    // application, or an explicit reset) are the unsent staged candidate and the candidate
+    // selected during reselection reflected into the committed output before the state is
+    // cleared.
+    // When `commitPending` is false (D-14: a real focus loss, where the destination could
+    // be another application) nothing is reflected into the committed output; the state is
+    // discarded and only the preedit is cleared. This is the design that avoids the
+    // upstream fcitx5 bug where commitStringDelegate ignores its IC argument (G-01.1-4) by
+    // never calling commitString in the first place.
+    // Clearing the libsekka-side context itself and resetting the panel always happen,
+    // whether or not anything was committed.
     if (ctx_) {
         if (commitPending) {
             sekka_context_confirm_candidate(ctx_);
@@ -169,13 +177,13 @@ void SekkaState::updatePreedit() {
             }
         }
 
-        // 候補ウィンドウは選び直し中（候補数 > 0）のときだけ表示する（D-04/D-08）
+        // The candidate window is shown only during reselection (candidate count > 0) (D-04/D-08).
         if (sekka_context_get_candidate_count(ctx_) > 0) {
-            // D-116: 候補のクリック確定（SekkaCandidateWord::select()→
-            // selectAt()）の後にこのコールバックが呼ばれる。keyEvent()の
-            // consumed後（本ファイル78-79行付近）と同じ2手順・同じ順序を
-            // 呼ぶことで、クリック確定の出力経路をキー入力の出力経路と
-            // 一致させる。
+            // D-116: this callback runs after a click commit of a candidate
+            // (SekkaCandidateWord::select() -> selectAt()). Calling the same two steps in
+            // the same order as after `consumed` in keyEvent() (around lines 78-79 of this
+            // file) keeps the output path of a click commit identical to the output path of
+            // key input.
             ic_.inputPanel().setCandidateList(
                 std::make_unique<SekkaCandidateList>(
                     ctx_, [this] {
@@ -202,19 +210,19 @@ void SekkaState::checkAndCommit() {
         if (!commitStr.empty()) {
             ic_.commitString(commitStr);
         }
-        // パネルのリセットとプリエディット更新は行わない。
-        // 直後に呼ばれるupdatePreedit()が常にパネルを作り直す。
+        // The panel is neither reset nor is the preedit updated here: the updatePreedit()
+        // called right afterwards always rebuilds the panel.
     }
 }
 
-// === SekkaEngine 実装 ===
+// === SekkaEngine implementation ===
 
 SekkaEngine::SekkaEngine(Instance *instance)
     : instance_(instance),
       factory_(
           [this](InputContext &ic) { return new SekkaState(this, ic); }) {
-    // 登録時に既存の入力コンテキストの SekkaState が生成されるため、
-    // 先に設定と辞書を読み込んでおく
+    // Registering the factory creates the SekkaState of any existing input context, so the
+    // configuration and the dictionaries are loaded first.
     fcitx::readAsIni(config_, "conf/sekka.conf");
     openDictionaries();
     instance_->inputContextManager().registerProperty("sekkaState",
@@ -228,24 +236,24 @@ void SekkaEngine::activate(const InputMethodEntry & /*entry*/,
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        // フォーカスイン直後はコミット対象となる未確定の状態がないため、
-        // 常にfalse（D-14/D-15の対象外）
+        // Right after focus-in there is no pending state to commit, so this is always
+        // false (outside the scope of D-14/D-15).
         state->reset(false);
     }
 }
 
 void SekkaEngine::deactivate(const InputMethodEntry & /*entry*/,
                               InputContextEvent &event) {
-    // D-11観察用: どのフォーカスイベント種別でdeactivateが呼ばれたかを記録する。
-    // ユーザーが入力した文字列（ローマ字・候補・コミット文字列）は出力しない。
+    // For observing D-11: records which focus event type deactivate was called for. It
+    // never prints anything the user typed (romaji, candidates or committed text).
     FCITX_DEBUG() << "SekkaEngine::deactivate event.type()="
                   << static_cast<int>(event.type());
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        // D-14/D-15: event.type()で実フォーカス喪失（コミットしない）と
-        // 同一アプリ内の入力メソッド切替（コミットする）を区別する。
-        // 想定外のEventTypeはcommitPendingOnDeactivateが安全側へ倒す。
+        // D-14/D-15: event.type() distinguishes a real focus loss (do not commit) from an
+        // input method switch within the same application (do commit). For an unexpected
+        // EventType, commitPendingOnDeactivate falls back to the safe side.
         state->reset(commitPendingOnDeactivate(event.type()));
     }
 }
@@ -261,17 +269,17 @@ void SekkaEngine::keyEvent(const InputMethodEntry & /*entry*/,
 
 void SekkaEngine::reset(const InputMethodEntry & /*entry*/,
                          InputContextEvent &event) {
-    // D-11観察用: どのフォーカスイベント種別でresetが呼ばれたかを記録する。
-    // アプリ内クリック（RESEARCH.md Open Questions Q1）がここに到達するかを
-    // 実機で確認するためのログで、ユーザーが入力した文字列は出力しない。
+    // For observing D-11: records which focus event type reset was called for. This log
+    // exists to confirm on a real machine whether an in-application click (RESEARCH.md Open
+    // Questions Q1) reaches here, and never prints anything the user typed.
     FCITX_DEBUG() << "SekkaEngine::reset event.type()="
                   << static_cast<int>(event.type());
     auto *ic = event.inputContext();
     auto *state = ic->propertyFor(&factory_);
     if (state) {
-        // 明示的なリセット（InputContextReset）はfcitx5コアが
-        // ic->hasFocus()を保証しており、宛先は常に同じアプリ。
-        // D-15と同じ扱いで常にコミットする
+        // For an explicit reset (InputContextReset) the fcitx5 core guarantees
+        // ic->hasFocus(), so the destination is always the same application. It is treated
+        // like D-15 and always commits.
         state->reset(true);
     }
 }
@@ -281,47 +289,47 @@ void SekkaEngine::reloadConfig() {
     reloadDictionaries();
 }
 
-// D-104: `Controller1.SetConfig` が届けた `RawConfig` を取り込み、既存の
-// `reloadConfig()` 経路（ファイルへの保存＋`reloadDictionaries()`）へ合流させる。
-// 新しいリセット経路・新しい保存経路は作らない — 辞書パス変更の
-// 「再起動なしの反映」も、`reloadDictionaries()`が通す
-// `reset(true)`（コミットしてから消す。D-15）の規律も、この既存経路のまま効く。
+// D-104: takes in the `RawConfig` delivered by `Controller1.SetConfig` and merges it into
+// the existing `reloadConfig()` path (save to file plus `reloadDictionaries()`). No new
+// reset path and no new save path are added - both "applying a dictionary path change
+// without a restart" and the `reset(true)` discipline (commit, then clear; D-15) that
+// `reloadDictionaries()` goes through keep working through this existing path.
 //
-// `config_.load(config, true)` の第2引数 `partial=true` は、configtoolが
-// フル設定を送るのに対しE2Eが1項目だけ送れるようにするため（未指定の項目は
-// 現在値を保つ）。
+// The second argument `partial=true` of `config_.load(config, true)` exists so that the
+// E2E tests can send a single item while configtool sends the full configuration
+// (unspecified items keep their current values).
 void SekkaEngine::setConfig(const RawConfig &config) {
     config_.load(config, true);
     if (!fcitx::safeSaveAsIni(config_, "conf/sekka.conf")) {
-        // D-102と同じ規律: 読み・語・候補列は出さず、パスだけを警告ログに出す。
-        // 保存失敗でも入力は止めない。
-        FCITX_WARN() << "Sekka設定の保存に失敗しました: conf/sekka.conf";
+        // The same discipline as D-102: readings, words and candidate lists are never
+        // printed; only the path goes into the warning log. A save failure does not stop
+        // input.
+        FCITX_WARN() << "failed to save the Sekka configuration: conf/sekka.conf";
     }
     reloadConfig();
 }
 
-// D-98②（save()フックのみ）: fcitx5コアが終了時・idle saveタイマー
-// （既定AutoSavePeriod=30分）・D-Bus経由の明示的な保存要求のいずれかで
-// AddonInstance::save()を呼んだときにユーザー辞書をディスクへ落とす。
-// sledはUserDict::open内で既にflush_every_ms既定（500ms）とDb Drop時の
-// フラッシュを行っているため、このフックが耐久性そのものに足すものは無い
-// （04-SAVE-TIMING.md）。ここが足すのは明示的なタイミング制御と、保存失敗の
-// 可観測化（D-102）である。
+// D-98 (2) (the save() hook only): writes the user dictionary to disk whenever the fcitx5
+// core calls AddonInstance::save() - on shutdown, on the idle save timer (the default
+// AutoSavePeriod is 30 minutes) or on an explicit save request over D-Bus. sled already
+// applies the default flush_every_ms (500 ms) inside UserDict::open and flushes when the Db
+// is dropped, so this hook adds nothing to durability itself (04-SAVE-TIMING.md). What it
+// does add is explicit timing control and observability of save failures (D-102).
 //
-// D-102: 戻り値が非0でも例外を投げず、警告ログを出すだけで入力は一切止めない
-// （コミット・変換・プリエディットのいずれの経路もブロックしない。D-35）。
-// ユーザーへの通知（notificationsアドオン連携）はFR-009 / Phase 5の担当
-// （D-65）であり、ここではやらない。マスター辞書は読み取り専用なので
-// 保存対象にしない（呼んでも意味が無く、余計な呼び出し経路を増やすだけ）。
+// D-102: even for a non-zero return value it throws nothing, only writes a warning log, and
+// never stops input (it blocks neither the commit, the conversion nor the preedit path;
+// D-35). Notifying the user (the notifications addon integration) is the job of FR-009 /
+// Phase 5 (D-65) and is not done here. The master dictionary is read-only and is therefore
+// not saved (calling it would be meaningless and would only add another call path).
 void SekkaEngine::save() {
     if (!userDict_) {
         return;
     }
     int rc = sekka_dictionary_save(userDict_);
     if (rc != 0) {
-        // 読み・語・候補列などユーザーの入力履歴は載せない。辞書パスと
-        // 戻り値だけを警告ログに出す。
-        FCITX_WARN() << "ユーザー辞書の保存に失敗しました: " << userDictPath_
+        // Nothing from the user's input history (readings, words, candidate lists) goes in.
+        // Only the dictionary path and the return value go into the warning log.
+        FCITX_WARN() << "failed to save the user dictionary: " << userDictPath_
                      << " (code=" << rc << ")";
     }
 }
@@ -329,16 +337,18 @@ void SekkaEngine::save() {
 void SekkaEngine::reloadDictionaries() {
     auto &icManager = instance_->inputContextManager();
 
-    // sled は同じ辞書を二重に開けないため、各コンテキストの参照を外してから閉じる。
+    // sled cannot open the same dictionary twice, so every context's reference is dropped
+    // before it is closed.
     //
-    // 外す前に必ず reset(true) を通す（01.2-REVIEW WR-03 / 01.4-REVIEW CR-01）。
-    // `sekka_context_set_dictionaries` は内部で `SekkaContext::reset()` を呼び、
-    // 未送信の確定表示候補（Ctrl-Jでプリエディットに置かれた語）もローマ字
-    // バッファも無条件に破棄する。設定画面で辞書パスを保存した瞬間に、別の窓で
-    // 入力中だった語が無音で失われるため、D-15 と同じ規律（同一アプリ内の明示的な
-    // 状態変更なのでコミットしてから消す）をここにも適用する。捨てる側（D-14）に
-    // しないのは、設定保存はフォーカス喪失ではなくユーザーの明示操作であり、
-    // 宛先の入力コンテキストが別アプリに変わっていないため。
+    // reset(true) must always run before dropping them (01.2-REVIEW WR-03 / 01.4-REVIEW
+    // CR-01). `sekka_context_set_dictionaries` calls `SekkaContext::reset()` internally and
+    // unconditionally discards both the unsent staged candidate (the word Ctrl-J placed in
+    // the preedit) and the romaji buffer. A word being typed in another window would be lost
+    // without a sound the moment a dictionary path is saved in the settings dialog, so the
+    // same discipline as D-15 (an explicit state change within the same application, so
+    // commit and then clear) applies here too. The discarding side (D-14) is not used
+    // because saving settings is an explicit user action rather than a focus loss, and the
+    // destination input context has not changed to another application.
     icManager.foreach([this](InputContext *ic) {
         auto *state = ic->propertyFor(&factory_);
         if (state) {
@@ -358,27 +368,28 @@ void SekkaEngine::reloadDictionaries() {
     });
 }
 
-// D-105 / FR-009: 辞書のロードに失敗したことをnotificationsアドオン経由で
-// ユーザーへ伝える。openDictionaries()の全失敗分岐（拒否 + D-64の3種別 +
-// default + ユーザー辞書ロード失敗）から呼ばれる。
+// D-105 / FR-009: tells the user through the notifications addon that a dictionary failed
+// to load. Called from every failure branch of openDictionaries() (the refusal + the three
+// kinds of D-64 + default + a user dictionary load failure).
 //
-// - 通知の失敗が入力を止めてはならない。例外を投げず、戻り値（通知ID）も
-//   見ない（D-105 / D-35 / D-102の「失敗は入力を止めない」規律）
-// - 文面にユーザーの入力履歴を載せない。出すのは辞書のパスと失敗の種別
-//   だけである（sekka.cpp:262-264の規律をここにも適用する）
-// - notificationsは任意依存であり、notifications()はnullになりうる
-//   （notificationsアドオンが無効・ロード失敗のとき）。nullなら何もせず
-//   既存のFCITX_WARNだけが残る
-// - 重複抑制は「直前と同一の(パス, 本文)の組」に限る。reloadDictionaries()が
-//   同じ設定で何度も呼ばれても通知が積み上がらないようにする。
-//   呼び出し側はマスター辞書用・ユーザー辞書用いずれか自分のドメインの
-//   `dedupSlot`を渡す。openDictionaries()側でそのドメインのロードが
-//   一度でも成功すると当該`dedupSlot`はクリアされるため、成功を挟んで
-//   同一の失敗が再発した場合は新規の失敗として通知される。ドメインごとに
-//   別のスロットを使うため、一方のドメインの成功がもう一方のドメインの
-//   失敗の抑制状態に影響することはない（05-REVIEW CR-01。単一の共有
-//   フィールドでは、片方の成功がもう片方の失敗の重複抑制キーを消してしまい、
-//   無関係な設定変更のたびに同一失敗が再通知されるバグになっていた）
+// - a failure to notify must never stop input: it throws nothing and ignores the return
+//   value (the notification id) (the "a failure does not stop input" discipline of D-105 /
+//   D-35 / D-102)
+// - the text never contains the user's input history: only the dictionary path and the kind
+//   of failure (the discipline of sekka.cpp:262-264 applies here too)
+// - notifications is an optional dependency and notifications() can be null (when the
+//   notifications addon is disabled or failed to load). When it is null, nothing happens and
+//   only the existing FCITX_WARN remains
+// - deduplication is limited to "the same (path, body) pair as last time", so notifications
+//   do not pile up when reloadDictionaries() is called repeatedly with the same
+//   configuration. The caller passes the `dedupSlot` of its own domain, master dictionary or
+//   user dictionary. Once a load in that domain succeeds in openDictionaries() the
+//   corresponding `dedupSlot` is cleared, so the same failure recurring after an intervening
+//   success is notified as a new failure. Because each domain uses its own slot, a success in
+//   one domain never affects the suppression state of a failure in the other (05-REVIEW
+//   CR-01; with a single shared field, a success on one side would wipe the deduplication key
+//   of the other side's failure, which was a bug where the same failure was re-notified on
+//   every unrelated settings change).
 void SekkaEngine::notifyDictionaryError(std::string &dedupSlot,
                                          const std::string &path,
                                          const std::string &body) {
@@ -391,35 +402,36 @@ void SekkaEngine::notifyDictionaryError(std::string &dedupSlot,
         return;
     }
     n->call<fcitx::INotifications::sendNotification>(
-        "sekka", 0, "dialog-error", "Sekka: 辞書を読み込めませんでした", body,
+        "sekka", 0, "dialog-error", _("Sekka: failed to load a dictionary"), body,
         std::vector<std::string>{}, 5000, fcitx::NotificationActionCallback{},
         fcitx::NotificationClosedCallback{});
     dedupSlot = key;
 }
 
 void SekkaEngine::openDictionaries() {
-    // マスター辞書を読み込む
+    // Load the master dictionary.
     auto dictPath = config_.dictionaryPath.value();
     if (!dictPath.empty() && ::access(dictPath.c_str(), W_OK) == 0) {
-        // 02.1-REVIEW CR-01: マスター辞書はmmapされ、マップ中にファイルが
-        // 書き換えられるとSIGBUSでfcitx5プロセス全体が落ちる（catch_unwindでは
-        // 捕捉できない）。この安全性はコメント上「root所有644・パッケージ管理下」
-        // という運用に依存しているが、`dictionaryPath`は設定UIから一般ユーザーが
-        // 任意のパスへ変更できるため、実行中のユーザー自身が書き込み可能な
-        // パスは最低限ここで拒否する（起動プロセスの実UIDで書き込み可能 =
-        // そのユーザーがマップ中に再書き込みしてSIGBUSを誘発できる）。
-        FCITX_WARN() << "マスター辞書パスが書き込み可能なため安全のためロードを"
-                        "拒否します（root所有・644での配置を推奨）: "
+        // 02.1-REVIEW CR-01: the master dictionary is mmapped, and rewriting the file while
+        // it is mapped takes the whole fcitx5 process down with SIGBUS (which catch_unwind
+        // cannot catch). That safety rests, per the comments, on the deployment being
+        // root-owned 644 under package management, but `dictionaryPath` can be changed to an
+        // arbitrary path from the settings UI by an unprivileged user, so at the very least a
+        // path writable by the running user is refused here (writable by the real UID of the
+        // running process = that user could rewrite it while mapped and induce SIGBUS).
+        FCITX_WARN() << "refusing to load the master dictionary for safety because its "
+                        "path is writable (deploying it root-owned with mode 644 is "
+                        "recommended): "
                      << dictPath;
-        // notifyDictionaryError()はdictPath.clear()より前に呼ぶこと
-        // （クリア後だとパスが空になり通知の文面に載せられない）。
-        // dictPath.clear()自体はここでは変えない — 拒否された辞書が
-        // ロードされないという振る舞いはD-105が「一切変えない」と明記している
-        // （02.1-REVIEW CR-01。mmap中の書き換えによるSIGBUS回避）。
+        // notifyDictionaryError() must be called before dictPath.clear() (after the clear
+        // the path would be empty and could not go into the notification text).
+        // dictPath.clear() itself is not changed here - D-105 explicitly says the behaviour
+        // that a refused dictionary is not loaded stays exactly as it is (02.1-REVIEW CR-01,
+        // avoiding SIGBUS from a rewrite while mapped).
         notifyDictionaryError(
             lastNotifiedMasterDictError_, dictPath,
-            "マスター辞書パスが書き込み可能なため安全のためロードを"
-            "拒否しました（root所有・644での配置を推奨）: " +
+            _("refused to load the master dictionary for safety because its path is "
+              "writable (deploying it root-owned with mode 644 is recommended): ") +
                 dictPath);
         dictPath.clear();
     }
@@ -428,59 +440,60 @@ void SekkaEngine::openDictionaries() {
         masterDict_ = sekka_file_dict_new_with_error(dictPath.c_str(), "UTF-8",
                                                       &dictError);
         if (!masterDict_) {
-            // D-64/SC6: 辞書ロード失敗の3種別を区別したログを出す。
-            // D-105/FR-009: 同じ文面をnotificationsアドオン経由でユーザーへ
-            // 伝える（planner追加分。D-105が列挙する「拒否 + 3種別」に
-            // ユーザー辞書のロード失敗も同じ問題として加える。スコープの
-            // 縮小ではなく、同じ意図の範囲内での追加である）。
+            // D-64/SC6: log the three kinds of dictionary load failure distinctly.
+            // D-105/FR-009: deliver the same text to the user through the notifications
+            // addon (added by the planner; a user dictionary load failure is treated as the
+            // same problem alongside the "refusal + three kinds" D-105 enumerates. This is
+            // an addition within the same intent, not a narrowing of scope).
             switch (dictError) {
             case SEKKA_DICT_ERROR_NOT_FOUND:
-                FCITX_WARN() << "マスター辞書が見つかりません: " << dictPath;
+                FCITX_WARN() << "master dictionary not found: " << dictPath;
                 notifyDictionaryError(lastNotifiedMasterDictError_, dictPath,
-                                      "マスター辞書が見つかりません: " +
+                                      _("master dictionary not found: ") +
                                           dictPath);
                 break;
             case SEKKA_DICT_ERROR_UNREADABLE:
                 FCITX_WARN()
-                    << "マスター辞書を開けません（権限を確認してください）: "
+                    << "cannot open the master dictionary (check the permissions): "
                     << dictPath;
                 notifyDictionaryError(
                     lastNotifiedMasterDictError_, dictPath,
-                    "マスター辞書を開けません（権限を確認してください）: " +
+                    _("cannot open the master dictionary (check the permissions): ") +
                         dictPath);
                 break;
             case SEKKA_DICT_ERROR_CORRUPT:
                 FCITX_WARN()
-                    << "マスター辞書が壊れています（形式またはバージョンが不正）: "
+                    << "the master dictionary is corrupt (invalid format or version): "
                     << dictPath;
                 notifyDictionaryError(
                     lastNotifiedMasterDictError_, dictPath,
-                    "マスター辞書が壊れています（形式またはバージョンが不正）: " +
+                    _("the master dictionary is corrupt (invalid format or version): ") +
                         dictPath);
                 break;
             default:
-                FCITX_WARN() << "マスター辞書のロードに失敗しました: "
+                FCITX_WARN() << "failed to load the master dictionary: "
                              << dictPath;
                 notifyDictionaryError(lastNotifiedMasterDictError_, dictPath,
-                                      "マスター辞書のロードに失敗しました: " +
+                                      _("failed to load the master dictionary: ") +
                                           dictPath);
                 break;
             }
         } else {
-            // 05-REVIEW CR-01: ロード成功時にマスター辞書ドメイン自身の
-            // 重複抑制状態のみをクリアする。クリアしないと、直前に失敗した
-            // (パス, 本文)の組が成功を挟んで再発しても、
-            // notifyDictionaryError()が同じキーとして黙って抑制してしまう。
-            // ユーザー辞書側のスロットには触れない（ドメインが独立している
-            // ため、片方の成功でもう片方の失敗の抑制状態を消してはならない）。
+            // 05-REVIEW CR-01: on a successful load, clear only the deduplication state of
+            // the master dictionary domain itself. Without the clear, a (path, body) pair
+            // that failed previously and recurs after an intervening success would be
+            // silently suppressed by notifyDictionaryError() as the same key. The user
+            // dictionary side's slot is left untouched (the domains are independent, so a
+            // success on one side must not wipe the suppression state of the other side's
+            // failure).
             lastNotifiedMasterDictError_.clear();
         }
     }
 
-    // ユーザー辞書を読み込む
+    // Load the user dictionary.
     auto userDictPath = config_.userDictionaryPath.value();
     if (userDictPath.empty()) {
-        // デフォルトパスを生成する
+        // Build the default path.
         auto *home = std::getenv("HOME");
         if (home) {
             userDictPath = std::string(home) +
@@ -488,31 +501,31 @@ void SekkaEngine::openDictionaries() {
         }
     }
     if (!userDictPath.empty()) {
-        // ディレクトリが存在しない場合は作成する
+        // Create the directory when it does not exist.
         auto parentDir = std::filesystem::path(userDictPath).parent_path();
         if (!parentDir.empty()) {
             std::filesystem::create_directories(parentDir);
         }
         userDict_ = sekka_user_dict_new(userDictPath.c_str(), "UTF-8");
         if (!userDict_) {
-            FCITX_WARN() << "ユーザー辞書のロードに失敗しました: "
+            FCITX_WARN() << "failed to load the user dictionary: "
                          << userDictPath;
-            // D-105/FR-009: マスター辞書と同じ通知経路に乗せる（planner
-            // 追加分。ユーザー辞書の失敗も同じopenDictionaries()内の
-            // 同種の問題であるため）。ドメインが異なるため、抑制スロットは
-            // マスター辞書用とは別の`lastNotifiedUserDictError_`を使う
-            // （05-REVIEW CR-01）。
+            // D-105/FR-009: put it on the same notification path as the master dictionary
+            // (added by the planner, since a user dictionary failure is the same kind of
+            // problem inside the same openDictionaries()). Because the domain differs, the
+            // suppression slot is `lastNotifiedUserDictError_` rather than the master
+            // dictionary's (05-REVIEW CR-01).
             notifyDictionaryError(lastNotifiedUserDictError_, userDictPath,
-                                  "ユーザー辞書のロードに失敗しました: " +
+                                  _("failed to load the user dictionary: ") +
                                       userDictPath);
         } else {
-            // save()の警告ログでどのファイルへの保存が失敗したかを示すために
-            // 実際に使ったパスを保持する（D-102）。
+            // Keep the path actually used, so the warning log of save() can say which file
+            // failed to save (D-102).
             userDictPath_ = userDictPath;
-            // 05-REVIEW CR-01: ロード成功時にユーザー辞書ドメイン自身の
-            // 重複抑制状態のみをクリアする（マスター辞書側と同じ理由だが、
-            // スロットは独立している。片方の成功でもう片方の失敗の抑制
-            // 状態を消してはならない）。
+            // 05-REVIEW CR-01: on a successful load, clear only the deduplication state of
+            // the user dictionary domain itself (the same reason as on the master dictionary
+            // side, but the slots are independent: a success on one side must not wipe the
+            // suppression state of the other side's failure).
             lastNotifiedUserDictError_.clear();
         }
     }
@@ -535,7 +548,7 @@ void SekkaEngine::applyDictionaries(SekkaContextFfi *ctx) const {
         return;
     }
 
-    // ユーザー辞書を先に配置して優先する。ハンドルの所有権はエンジンに残る
+    // The user dictionary goes first so it takes priority. Ownership of the handles stays with the engine.
     std::vector<SekkaDictionaryFfi *> dicts;
     if (userDict_) {
         dicts.push_back(userDict_);
@@ -549,5 +562,5 @@ void SekkaEngine::applyDictionaries(SekkaContextFfi *ctx) const {
 
 } // namespace fcitx
 
-// FCITX_ADDON_FACTORY_V2マクロによるファクトリ登録
+// Factory registration through the FCITX_ADDON_FACTORY_V2 macro
 FCITX_ADDON_FACTORY_V2(sekka, fcitx::SekkaFactory);

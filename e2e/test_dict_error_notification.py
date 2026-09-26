@@ -217,7 +217,7 @@ def test_マスター辞書が見つからないとき通知が飛ぶ(
         f"app_iconがdialog-errorでない（実測: {app_icon}）"
     )
     assert str(missing_path) in body, f"通知本文に辞書パスが含まれない: {body}"
-    assert "見つかりません" in body, f"通知本文に失敗種別が含まれない: {body}"
+    assert "not found" in body, f"通知本文に失敗種別が含まれない: {body}"
 
     conn, addr, queue = session.conn, session.addr, session.queue
     assert all(send_text(conn, addr, _ROMAJI)), (
@@ -269,7 +269,7 @@ def test_書き込み可能なマスター辞書パスを拒否したとき通�
     assert notifications, "Notifyが1件も記録されていない"
 
     body = notifications[0][4]
-    assert "書き込み可能" in body, f"通知本文に拒否理由が含まれない: {body}"
+    assert "writable" in body, f"通知本文に拒否理由が含まれない: {body}"
     assert str(dict_path) in body, f"通知本文に辞書パスが含まれない: {body}"
 
     # 辞書がロードされていないことを確認する（D-105の核心: 見せ方だけが

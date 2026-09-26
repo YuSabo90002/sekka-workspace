@@ -46,6 +46,9 @@
           (python3.withPackages (ps: with ps; [ jeepney pytest ]))
           dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
 
+          # i18n（fcitx5-sekka の po/ 翻訳を msgfmt でビルドする）
+          gettext
+
           # ユーティリティ
           nkf
         ];

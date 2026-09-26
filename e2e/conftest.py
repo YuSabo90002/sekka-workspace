@@ -499,21 +499,14 @@ def cmake_master_dict(tmp_path_factory) -> Path:
             f"stderr:\n{configure_result.stderr}"
         )
 
-    # sekka-dict（辞書生成）に加えて sekka-module（アドオン本体）も明示的に
-    # ビルドする。`cmake --install` はCOMPONENT指定の無いinstall()ルールを
-    # 全件対象にするため、addonモジュールを未ビルドのまま`cmake --install`を
-    # 呼ぶと install(TARGETS sekka-module ...) がファイル欠落で失敗し、
+    # 既定ターゲット（ALL）を丸ごとビルドする。`cmake --install` はCOMPONENT
+    # 指定の無いinstall()ルールを全件対象にするため、install対象の生成物
+    # （sekka-module、sekka-dict、po/のja.mo、metainfo.xml）のどれか1つでも
+    # 未ビルドのまま`cmake --install`を呼ぶとファイル欠落で失敗し、
     # 「CMake統合の問題」ではなく「テストのビルド範囲の狭さ」に起因する
-    # 偽陽性になる（D-78が避けたい取り違えそのもの）。
-    build_cmd = [
-        "cmake",
-        "--build",
-        str(build_dir),
-        "--target",
-        "sekka-dict",
-        "--target",
-        "sekka-module",
-    ]
+    # 偽陽性になる（D-78が避けたい取り違えそのもの）。ターゲットを列挙すると
+    # install対象が増えるたびにここが取り残されるため、列挙はしない。
+    build_cmd = ["cmake", "--build", str(build_dir)]
     build_result = subprocess.run(build_cmd, env=env, capture_output=True, text=True)
     if build_result.returncode != 0:
         pytest.fail(
@@ -670,6 +663,12 @@ def isolated_env(isolated_home, isolated_bus) -> Dict[str, str]:
     env["XDG_DATA_DIRS"] = f"{SEKKA_PREFIX / 'share'}:{fcitx5_prefix / 'share'}"
     env["FCITX_ADDON_DIRS"] = f"{SEKKA_PREFIX / 'lib64' / 'fcitx5'}:{fcitx5_prefix / 'lib' / 'fcitx5'}"
     env["LD_LIBRARY_PATH"] = str(SEKKA_PREFIX / "lib")
+    # 通知本文などのUI文字列は英語msgid + po/ja.po（gettext）で出す。ロケールに
+    # よって本文が日本語へ切り替わるとアサーションが環境依存になるため、隔離環境の
+    # ロケールをCに固定して英語msgidを観測する。
+    env["LC_ALL"] = "C"
+    env["LANG"] = "C"
+    env.pop("LANGUAGE", None)
 
     return env
 
