@@ -171,8 +171,17 @@ void SekkaState::updatePreedit() {
 
         // 候補ウィンドウは選び直し中（候補数 > 0）のときだけ表示する（D-04/D-08）
         if (sekka_context_get_candidate_count(ctx_) > 0) {
+            // D-116: 候補のクリック確定（SekkaCandidateWord::select()→
+            // selectAt()）の後にこのコールバックが呼ばれる。keyEvent()の
+            // consumed後（本ファイル78-79行付近）と同じ2手順・同じ順序を
+            // 呼ぶことで、クリック確定の出力経路をキー入力の出力経路と
+            // 一致させる。
             ic_.inputPanel().setCandidateList(
-                std::make_unique<SekkaCandidateList>(ctx_));
+                std::make_unique<SekkaCandidateList>(
+                    ctx_, [this] {
+                        checkAndCommit();
+                        updatePreedit();
+                    }));
         }
 
         ic_.updatePreedit();

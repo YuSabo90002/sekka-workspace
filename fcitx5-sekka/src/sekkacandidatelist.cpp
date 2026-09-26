@@ -54,11 +54,15 @@ void SekkaCandidateList::loadCandidates() {
         return;
     }
 
-    // TODO(D-115, GREEN未着手): 番号ラベルをまだ空にしていない。
-    // ラベルを生成する（1-9, 0）
+    // D-115: 選び直し中の数字キーは番号選択ではなく「表示中の候補を確定して
+    // 数字を挿入」という本家どおりの挙動であり（D-09の「その他のキー」処理。
+    // 番号選択は実装していない）。番号ラベルを出したままだとUIが存在しない
+    // 操作を示唆してしまうため空ラベルにする。記号ラベル（・など）も
+    // 「列挙されている＝選べる」という示唆を残すため採らず、空文字列にして
+    // 示唆をゼロにする。選択位置はラベルではなくcursorIndex()のハイライトで
+    // 示され、そちらは変えない。
     for (int i = 0; i < count; ++i) {
-        int labelNum = (i + 1) % 10;
-        labels_.emplace_back(Text(std::to_string(labelNum) + ". "));
+        labels_.emplace_back(Text(""));
     }
 
     // libsekkaから候補を取得する
@@ -85,9 +89,27 @@ void SekkaCandidateList::loadCandidates() {
     sekka_free_candidate_list(rawCandidates.data(), fetched);
 }
 
-void SekkaCandidateList::selectAt(int /*absoluteIndex*/) {
-    // TODO(D-116, GREEN未着手): まだlibsekkaを呼ばずコールバックも発火しない
-    // （RED: クリック確定が効かないことをctestで確認するための空実装）。
+void SekkaCandidateList::selectAt(int absoluteIndex) {
+    if (!ctx_) {
+        return;
+    }
+    // sekka_context_select_candidateは絶対インデックスを取る
+    // （libsekka/src/capi.rs:836-849がget_candidates().len()と比較している）。
+    // ページ内位置を渡すと2ページ目以降で別の候補が選ばれる（T-05-03-03）。
+    // state != Selectingなら何もせず戻るので、選び直し中以外でクリックが
+    // 届いてもconfirm_candidateがfinalize_stagedを呼ぶだけで無害
+    // （capi.rs:825-839のコメント参照）。
+    sekka_context_select_candidate(ctx_, absoluteIndex);
+    sekka_context_confirm_candidate(ctx_);
+    // コールバックは必ず最後に1回だけ呼び、戻ったあとに自分自身のメンバーへ
+    // 触らない。コールバックはInputPanel::setCandidateList()を通じて
+    // 候補リスト自身を差し替えうる。fcitx5のInputPanel::candidateList()は
+    // std::shared_ptr<CandidateList>を返す（5.1.16 inputpanel.h:67）ので
+    // UI側が保持しているあいだオブジェクトは生存するが、この規律に頼らない
+    // 書き方にしておく（T-05-03-02）。
+    if (onSelect_) {
+        onSelect_();
+    }
 }
 
 const Text &SekkaCandidateList::label(int idx) const {
