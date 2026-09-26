@@ -86,7 +86,7 @@ int sekka_context_take_forward_key(SekkaContextFfi *ctx);
 
 | キー | 動作 |
 |---|---|
-| 次の候補 | Ctrl-J / Ctrl-N / Space |
+| 次の候補 | Ctrl-J（既定の`triggerKey`であり、一致する限り`sekka_context_trigger()`経由で本動作になる。`sekka_context_process_key_event`は関与しない。`triggerKey`を変更した場合の非トリガー時Ctrl-Jの扱いは本表の他の非文字キー行に従う。詳細は「設定」セクションの`sekka_context_trigger`を参照） / Ctrl-N / Space |
 | 前の候補 | Ctrl-P |
 | 確定 | Enter / KP_Enter / Ctrl-M |
 | 取消（元の第1候補のプリエディット表示に戻す。再コミットはしない） | Ctrl-G / `q`（小文字のみ） / Esc |
