@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
 status: executing
-stopped_at: Phase 5 context gathered
-last_updated: "2026-09-26T03:24:02.185Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-09-26T04:21:41.193Z"
 last_activity: 2026-09-26
-last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: b036d4af16b87794829cd1635a638c49c5600dd1
+last_activity_desc: Phase 05 execution started
+state_head: 6e4175c2af84dbf6c25fed505ba795c31a468871
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 46
-  percent: 88
+  completed_plans: 47
+  percent: 90
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-23)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 04 — ユーザー辞書・学習機能検証
+**Current focus:** Phase 05 — fcitx5統合・設定検証
 
 ## Current Position
 
-Phase: 05 (fcitx5統合・設定検証) — READY TO EXECUTE
-Plan: Not started
+Phase: 05 (fcitx5統合・設定検証) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-09-26 — Phase 04 complete, transitioned to Phase 5
+Last activity: 2026-09-26 — Phase 05 execution started
 
-Progress: [█████████░] 88% (7/10 phases complete; 30/30 plans)
+Progress: [█████████░] 90% (7/10 phases complete; 30/30 plans)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -131,6 +131,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 04 P03 | single-session | 2 tasks | 4 files |
 | Phase 04 P04 | 35min | 3 tasks | 5 files |
 | Phase 04 P05 | 84 min | 3 tasks | 6 files |
+| Phase 05 P01 | single-session (deep debug) | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -256,6 +257,11 @@ Recent decisions affecting current work:
 - [Phase 04]: FR-012/FR-013をmark-completeせず、判断をオーケストレータへ差し戻した — requirements.ready-idsが2/2 readyを返したが、Phase 4の検証(/gsd-verify-work等)が未実施のため、要件Completeへの書き換えはREQUIREMENTS.mdの再発パターン(4度観測)を自ら起こすことになる
 - [Phase 04]: 実Wayland隔離環境でのSC1/SC3目視UATが人間報告passで確定した — Kanji→幹事の3回選択後、第1候補が幹事のままであることと、fcitx5 -r前後で変化しないことを人間が目視。オーケストレータ捕捉のsekka-dict-tool dump(幹事=3、かんj/感=1)が裏付け
 - [Phase 04]: [Phase 04 GAP-WR01]: record_selectionのserialize_errorをfetch_and_updateクロージャの先頭で毎回Noneへリセットするよう修正した（04-REVIEW.md WR-01、04-VERIFICATION.md SC4ギャップの解消）。CASリトライ毎にクロージャが再実行されるのに変数がクロージャ外で1つしか無く、負けた試行のエラーが後の勝った試行の結果に化けて残っていた（データ損失は無い偽陰性）。WR-01が示す1行修正どおりリセットのみを追加し、record_selectionの他の挙動（クロージャがNoneを返さない不変条件、roman_index/symspell_indexフックの1回きり発火）は変更していない。競合の正確な再現（負けた試行が壊れた値を読み、後の試行が正しい値を読んで勝つ）はスレッド races依存で決定的なテストを書けないため、新規リグレッションテストは追加せず、既存の壊れた値テストと8スレッド800テストが変更後も通ることで確認した（正直に報告する方針、04-04-SUMMARYのUnexpected Green節に倣う）。
+- [Phase 05]: [Phase 05-01]: sekka_context_trigger()はkeysym/modifiersを受け取らない引数なしAPI。トリガーかどうかの判定はC++側のKey::checkKeyListの責務（D-110）
+- [Phase 05]: [Phase 05-01]: dispatch_input内のリテラルCtrl-Jハードコードを削除した。C++がcheckKeyList不一致キーをこの関数へ流す設計である以上、内部にCtrl-J特別扱いが残るとTriggerKeyを変えても旧Ctrl-Jが効き続けてしまう。既存のRust単体テスト27箇所・ctest10箇所はsekka_context_trigger()呼び出しへ機械的に移行し、Selecting状態でのCtrl-J/Ctrl-N別名（D-109の固定キー）はそのまま残した
+- [Phase 05]: [Phase 05-01]: Key::checkKeyListの比較には両辺（フロントエンドの生キーとconfig由来KeyListの各要素）のnormalize()が必須と実機ログで確認した。片方だけでは既定のControl+jトリガーすら機能しなかった
+- [Phase 05]: [Phase 05-01]: e2e/test_config_trigger_key.pyの変換確認語をプラン本文の例示"Ka"から"Nihongo"へ差し替えた。ミニ辞書の1文字記号見出し語とのSymSpell経路4衝突（既存バグ、.planning/WINDOWS.md id 3に記録）を回避するため
+- [Phase 05]: [Phase 05-01]: e2e/conftest.pyの_write_sekka_confが書くTriggerKey行を平文形式から[TriggerKey]セクション+0=形式へ修正した。平文形式はfcitx5のOption<KeyList>が読めるini形式ではなく、readAsIni後に空リストになっていた
 
 ### Pending Todos
 
@@ -291,6 +297,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T01:52:55.545Z
-Stopped at: Phase 5 context gathered
-Resume file: .planning/phases/05-fcitx5/05-CONTEXT.md
+Last session: 2026-09-26T04:21:41.133Z
+Stopped at: Completed 05-01-PLAN.md
+Resume file: None

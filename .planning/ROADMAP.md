@@ -416,14 +416,14 @@ Plans:
   4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
   5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
 
-**Plans**: 6 plans
+**Plans**: 1/6 plans executed
 **UI hint**: yes
 
 Plans:
 
 **Wave 1**
 
-- [ ] 05-01-PLAN.md — FR-007 tracer: `getConfig()`/`setConfig()` と `Key::checkKeyList` による トリガー判定と `sekka_context_trigger()` を1本の経路として端から端まで通す（D-104 / D-108 / D-110 / D-106）。あいまい検索閾値を設定面から落とす（D-112）。D-109 / D-111 を回帰で固定
+- [x] 05-01-PLAN.md — FR-007 tracer: `getConfig()`/`setConfig()` と `Key::checkKeyList` による トリガー判定と `sekka_context_trigger()` を1本の経路として端から端まで通す（D-104 / D-108 / D-110 / D-106）。あいまい検索閾値を設定面から落とす（D-112）。D-109 / D-111 を回帰で固定
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -456,4 +456,4 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
 | 4. ユーザー辞書・学習機能検証 | 5/5 | Complete    | 2026-09-26 |
-| 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
+| 5. fcitx5統合・設定検証 | 1/6 | In Progress|  |
