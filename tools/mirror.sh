@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Replay the monorepo commits that touched one subtree onto its public mirror branch.
+#
+# Usage: tools/mirror.sh <prefix>            # prepare only (no push)
+#        tools/mirror.sh <prefix> --push     # prepare and push
+#
+# The public history is "one English root commit + one commit per monorepo commit that
+# touched the subtree". `git subtree split --onto` does not produce that: it rewrites the
+# whole filtered history and ignores the existing root, so the mirror would suddenly grow
+# every Japanese commit of the monorepo. This script replays commit by commit instead,
+# keeping the original message, author and author date.
+#
+# State it relies on:
+#   pub/<prefix>     branch pointing at the current public head (the graft point)
+#   mirror/<prefix>  tag pointing at the monorepo commit last published
+set -euo pipefail
+
+prefix=$1
+push=${2:-}
+case "$prefix" in
+    libsekka) remote=libsekka-public ;;
+    fcitx5-sekka) remote=fcitx5-sekka-public ;;
+    *) echo "unknown prefix: $prefix" >&2; exit 1 ;;
+esac
+
+base="mirror/$prefix"
+head=$(git rev-parse "pub/$prefix")
+count=0
+
+for c in $(git rev-list --reverse "$base..HEAD" -- "$prefix"); do
+    tree=$(git rev-parse "$c:$prefix")
+    [ "$tree" = "$(git rev-parse "$head^{tree}")" ] && continue   # no change inside the subtree
+    head=$(
+        GIT_AUTHOR_NAME="$(git log -1 --format=%an "$c")" \
+        GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae "$c")" \
+        GIT_AUTHOR_DATE="$(git log -1 --format=%aI "$c")" \
+        git log -1 --format=%B "$c" | git commit-tree "$tree" -p "$head" -F -
+    )
+    count=$((count + 1))
+    echo "  replayed $(git log -1 --format=%h "$c") -> $(git rev-parse --short "$head")"
+done
+
+if [ "$count" -eq 0 ]; then
+    echo "$prefix: nothing new to replay (pub/$prefix stays at $(git rev-parse --short "$head"))"
+else
+    git branch -f "pub/$prefix" "$head"
+    echo "$prefix: $count commit(s) replayed onto pub/$prefix ($(git rev-parse --short "$head"))"
+fi
+
+# The push is unconditional so that a replay prepared in an earlier run (or a mirror/<prefix>
+# tag that was not advanced because the push failed) can still be sent.
+if [ "$push" = "--push" ]; then
+    git push "$remote" "pub/$prefix:refs/heads/master"
+    git tag -f "mirror/$prefix" HEAD
+    echo "$prefix: pushed and mirror/$prefix advanced to $(git rev-parse --short HEAD)"
+else
+    echo "$prefix: not pushed (pass --push). mirror/$prefix still at $(git rev-parse --short "$base")"
+fi

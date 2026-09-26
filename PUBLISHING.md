@@ -27,21 +27,24 @@ git rev-parse mirror/libsekka     # それに対応するモノレポ側の comm
 
 ## 2回目以降
 
-モノレポ側の新しいコミットを、公開リポジトリのルートに接ぎ木して押し出す。
+`tools/mirror.sh` を使う。押す前に中身を確認したいときは `--push` を付けずに実行する。
 
 ```sh
-# libsekka の場合（fcitx5-sekka も prefix を変えるだけ）
-git subtree split --prefix=libsekka \
-    --onto="$(git rev-parse pub/libsekka)" \
-    -b pub/libsekka-next
-git push libsekka-public pub/libsekka-next:master
-git branch -f pub/libsekka pub/libsekka-next   # 次回の --onto 用に進める
-git tag -f mirror/libsekka HEAD                # どこまで公開したかを記録
+./tools/mirror.sh libsekka            # 差分を pub/libsekka へ載せるだけ（push しない）
+git log --oneline pub/libsekka        # 公開される履歴を確認
+./tools/mirror.sh libsekka --push     # push して mirror/libsekka を進める
+./tools/mirror.sh fcitx5-sekka --push
 ```
 
-`--onto` は「この commit の上に接ぎ木する」指定で、公開履歴のルートを英語の initial commit の
-ままに保つ。`mirror/<name>` タグは「モノレポのどこまでを公開したか」の記録であり、
-次回の差分確認（`git log mirror/libsekka..HEAD -- libsekka`）に使う。
+スクリプトは `mirror/<name>..HEAD` のうち当該サブツリーを触ったコミットを1本ずつ
+`pub/<name>` の上に再生する（メッセージ・author・author date はそのまま）。
+
+**`git subtree split --onto` は使えない。** `--onto` を付けてもフィルタ済みの履歴全体を
+作り直し、既存の英語 initial commit を無視するため、公開リポジトリにモノレポの日本語コミットが
+まるごと現れる（2026-09-26 に実測）。だから commit 単位の再生を自前で行っている。
+
+`mirror/<name>` タグは「モノレポのどこまでを公開したか」の記録で、次回の差分確認
+（`git log mirror/libsekka..HEAD -- libsekka`）にも使う。
 
 ## 注意
 
