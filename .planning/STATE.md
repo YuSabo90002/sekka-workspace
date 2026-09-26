@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-09-26T04:41:38.444Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-09-26T05:00:54.998Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 05 execution started
-state_head: 3c5207ab73ba50d017c3044d2a97333f009cee5b
+state_head: "0bbb1a885adae8630b1dfe0224903d9c42f9bed3"
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 48
+  completed_plans: 49
   percent: 91
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 05 (fcitx5統合・設定検証) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 05 execution started
 
@@ -133,6 +133,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 04 P05 | 84 min | 3 tasks | 6 files |
 | Phase 05 P01 | single-session (deep debug) | 3 tasks | 8 files |
 | Phase 05 P02 | single-session | 2 tasks | 6 files |
+| Phase 05 P03 | single-session | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -266,6 +267,9 @@ Recent decisions affecting current work:
 - [Phase 05]: [Phase 05-02] [Addon/Dependencies]はバージョン無しの0=coreで解決した。既存E2E（fulldict除く91件）が無改変で全緑のまま通ったため、fcitx5-skkと同じバージョン付き書式への切り替えは不要だった
 - [Phase 05]: [Phase 05-02] GetAddonsV2の末尾2つのas配列のうち、必須依存側は添字-2（後ろから2番目）と実測で確定した（unicode: core:5.1.19必須+clipboard任意 / clipboard: coreを含む任意依存のみ、の対比から）
 - [Phase 05]: [Phase 05-02] e2e/dbus_helpers.pyのSEKKA_IM_URIが誤ったプレフィックス(fcitx://config/im/)を使っていたバグを発見・修正した。正しいプレフィックスはfcitx://config/inputmethod/（libdbus.soの文字列テーブルで確認）。05-01ではConfigurable=Trueが無く常にエラーだったため誤りが顕在化していなかった
+- [Phase 05]: [Phase 05-03] D-115の非数字ラベルのうち空文字列を採用した（記号ラベルは「列挙されている＝選べる」という示唆が残るため不採用）
+- [Phase 05]: [Phase 05-03] select()実行中の候補リスト差し替え対策として、libsekka呼び出しを先に済ませコールバックを最後に1回だけ呼ぶ実装にした。InputPanel::candidateList()がstd::shared_ptrを返す（5.1.16 inputpanel.h:67）という前提へのbackstop依存は解消しておらず、実Waylandでのクリック確定は05-06の目視UATで初めて実際に踏まれる
+- [Phase 05]: [Phase 05-03] C++でのTDD RED/GREENは、ヘッダの新シグネチャ確定→挙動未変更の中間実装（RED、5本中3本失敗）→実際の挙動実装（GREEN）の順で行い、gtestログをTAP互換形式へ変換してgsd_run check tdd-red-evidenceで検証した（Phase 01.1のcargo test変換と同じ手法をctestへ適用）
 
 ### Pending Todos
 
@@ -301,6 +305,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T04:41:38.398Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-09-26T05:00:54.939Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
