@@ -13,9 +13,9 @@
 ### マスター辞書の探索（PATH）
 
 - [ ] **PATH-01**: `DictionaryPath` 未指定時、`StandardPaths::locate(PkgData, "sekka/master-dict.db")` の探索順（`XDG_DATA_HOME` → `XDG_DATA_DIRS` → fcitx5 のインストール先）でマスター辞書を見つけて読み込む
-- [ ] **PATH-02**: `/usr/share/fcitx5/sekka/` が無く、辞書が `XDG_DATA_DIRS` 上の別 prefix にだけある環境（NixOS 相当）でも、設定なしで変換できる
+- [x] **PATH-02**: `/usr/share/fcitx5/sekka/` が無く、辞書が `XDG_DATA_DIRS` 上の別 prefix にだけある環境（NixOS 相当）でも、設定なしで変換できる
 - [ ] **PATH-03**: ユーザーが `$XDG_DATA_HOME/fcitx5/sekka/master-dict.db` に置いた辞書（書き込み不可 0444）がシステムの辞書より優先される。CR-01 ガードは維持する
-- [ ] **PATH-04**: `DictionaryPath` を明示指定した場合はそのパスだけを使い、探索しない（v1.0 と同じ）
+- [x] **PATH-04**: `DictionaryPath` を明示指定した場合はそのパスだけを使い、探索しない（v1.0 と同じ）
 - [ ] **PATH-05**: v1.0 の旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` が `sekka.conf` に書かれている環境でも、v1.1 へ更新後にマスター辞書を読み込める（実現方法はフェーズの discuss で決める）
 - [ ] **PATH-06**: 探索で辞書が見つからないとき、既存の辞書エラー通知で「見つからない」と知らせ、探した場所が分かる
 - [ ] **PATH-07**: 設定 UI でパスを変更・消去すると、fcitx5 を再起動せずに探索結果または指定パスへ切り替わる
@@ -28,8 +28,8 @@
 
 ### ビルドと API（BUILD）
 
-- [ ] **BUILD-01**: fcitx5-sekka は旧 `StandardPath`（deprecated）を使わず、新 `StandardPaths` API だけでパスを解決する
-- [ ] **BUILD-02**: fcitx5 の下限を 5.1.13 に上げ、それより古い fcitx5 では configure 時にバージョンを示すエラーで止まる。README の要件記載も揃える
+- [x] **BUILD-01**: fcitx5-sekka は旧 `StandardPath`（deprecated）を使わず、新 `StandardPaths` API だけでパスを解決する
+- [x] **BUILD-02**: fcitx5 の下限を 5.1.13 に上げ、それより古い fcitx5 では configure 時にバージョンを示すエラーで止まる。README の要件記載も揃える
 
 ### 検証（TEST）
 
@@ -65,23 +65,24 @@ v1.0 からの持ち越し（`PROJECT.md` § Backlog、`milestones/v1.0-MILESTON
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | PATH-01 | Phase 6 | Pending |
-| PATH-02 | Phase 6 | Pending |
+| PATH-02 | Phase 6 | Complete |
 | PATH-03 | Phase 6 | Pending |
-| PATH-04 | Phase 6 | Pending |
+| PATH-04 | Phase 6 | Complete |
 | PATH-05 | Phase 6 | Pending |
 | PATH-06 | Phase 6 | Pending |
 | PATH-07 | Phase 6 | Pending |
 | USER-01 | Phase 6 | Pending |
 | USER-02 | Phase 6 | Pending |
 | USER-03 | Phase 6 | Pending |
-| BUILD-01 | Phase 6 | Pending |
-| BUILD-02 | Phase 6 | Pending |
+| BUILD-01 | Phase 6 | Complete |
+| BUILD-02 | Phase 6 | Complete |
 | TEST-01 | Phase 7 | Pending |
 | TEST-02 | Phase 7 | Pending |
 | TEST-03 | Phase 7 | Pending |
 | DOC-01 | Phase 7 | Pending |
 
 **Coverage:**
+
 - v1.1 requirements: 16 total
 - Mapped to phases: 16
 - Unmapped: 0 ✓

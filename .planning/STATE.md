@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
-current_phase: 6
+current_phase: 06
 current_phase_name: 辞書パスのStandardPaths探索化
 status: executing
-stopped_at: Phase 6 context gathered
-last_updated: "2026-09-26T14:15:59.863Z"
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-09-26T14:34:01.746Z"
 last_activity: 2026-09-26
-last_activity_desc: "v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング）"
-state_head: 5075b130f286a8f348f9d9f1cd63fa0d5cacea20
+last_activity_desc: Phase 06 execution started
+state_head: 940b51a25432fb6c4b5efafd4912f89cb79edf09
 progress:
   total_phases: 2
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
-  completed_plans: 0
-  percent: 0
+  completed_plans: 1
+  percent: 25
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-26)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.1 辞書パスの StandardPaths 探索化 — ROADMAP.md 確定、Phase 6 着手前
+**Current focus:** Phase 06 — 辞書パスのStandardPaths探索化
 
 ## Current Position
 
-Phase: 6 (辞書パスのStandardPaths探索化) — READY TO EXECUTE
-Plan: 0 of 4 in current phase
+Phase: 06 (辞書パスのStandardPaths探索化) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-09-26 — v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング）
+Last activity: 2026-09-26 — Phase 06 execution started
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
@@ -124,6 +124,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 05-fcitx5 P04 | single-session | 2 tasks | 2 files |
 | Phase 05-fcitx5 P05 | single-session | 2 tasks | 7 files |
 | Phase 05 P06 | 31 min | 3 tasks | 8 files |
+| Phase 06 P01 | single-session | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -135,6 +136,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 `PROJECT.md` の「Key Decisions」表が正。
 
 （次 milestone の決定はここに積む）
+
+- [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
+- [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
 
 ### Pending Todos
 
@@ -175,9 +179,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T12:54:54.832Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-standardpaths/06-CONTEXT.md
+Last session: 2026-09-26T14:34:01.731Z
+Stopped at: Completed 06-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
