@@ -62,11 +62,19 @@ sudo cmake --install .
 
 ### 3. 辞書の配置
 
+マスター辞書は設定なしで探索される（探索順は fcitx5-sekka の README「辞書の探索」を
+参照）。書き込み不可（0444）のまま置くこと。書き込み可能な辞書はロードを拒否される。
+
 ```bash
-# マスター辞書をシステムディレクトリに配置
-sudo mkdir -p /usr/share/fcitx5/sekka/
-sudo cp /tmp/sekka-dict.db /usr/share/fcitx5/sekka/master-dict.db
+# システム全体に置く場合
+sudo install -D -m 0444 /tmp/sekka-dict.db /usr/share/fcitx5/sekka/master-dict.db
+
+# 自分のユーザーだけで使う場合（システムの辞書より優先される）
+install -D -m 0444 /tmp/sekka-dict.db "${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5/sekka/master-dict.db"
 ```
+
+`/usr/share` を持たない環境では、`XDG_DATA_DIRS` に載っている prefix の
+`share/fcitx5/sekka/` に置けば見つかる。
 
 ### 4. fcitx5で有効化
 
@@ -110,8 +118,11 @@ ctest
 
 ## トラブルシューティング
 
-- **辞書が見つからない**: `/usr/share/fcitx5/sekka/`にマスター辞書が
-  存在するか確認する
+- **辞書が見つからない**: 通知に探した場所が並ぶので、そのどこかに
+  `sekka/master-dict.db`があるか確認する。設定で辞書パスを明示している
+  場合は、そのパスだけが使われる
+- **辞書を拒否したという通知が出る**: 辞書ファイルが実行ユーザーから
+  書き込み可能になっているので、`chmod 444`で書き込み不可にする
 - **pkg-config検出失敗**: `pkg-config --libs sekka`が正しく出力されるか
   確認する。`PKG_CONFIG_PATH`の設定が必要な場合がある
 - **fcitx5に表示されない**: `fcitx5 -r`で再起動し、

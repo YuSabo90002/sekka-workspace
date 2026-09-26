@@ -115,11 +115,13 @@ C++20のranges、concepts、std::format等が利用可能になる。
 
 ## 8. 辞書ストレージパス
 
-**決定**: XDG Base Directory仕様に従う。
+**決定**: XDG Base Directory仕様に従う。v1.1で、マスター辞書はfcitx5のStandardPathsによる
+探索、ユーザー辞書はStandardPathsのユーザーディレクトリに更新した（詳細はfcitx5-sekkaの
+README「辞書の探索」）。
 
 | 種別 | パス |
 |------|------|
-| マスター辞書 | `/usr/share/fcitx5/sekka/` |
-| ユーザー辞書 | `~/.local/share/fcitx5/sekka/user-dict.db` |
+| マスター辞書 | `sekka/master-dict.db`をStandardPaths（PkgData）で探索: `$XDG_DATA_HOME/fcitx5/` → `$XDG_DATA_DIRS`の各`fcitx5/` → fcitx5のインストール先。明示指定時は探索しない。0444必須 |
+| ユーザー辞書 | `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら`~/.local/share/fcitx5/sekka/user-dict.db`） |
 | 設定ファイル | `~/.config/fcitx5/conf/sekka.conf` |
 | 辞書リスト | `~/.local/share/fcitx5/sekka/dictionary_list` |
