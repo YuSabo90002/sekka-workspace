@@ -11,6 +11,7 @@ void sekka_context_free(SekkaContextFfi *ctx);
 void sekka_context_reset(SekkaContextFfi *ctx);
 int sekka_context_process_key_event(SekkaContextFfi *ctx, uint32_t keysym,
                                      uint32_t modifiers, int is_release);
+int sekka_context_trigger(SekkaContextFfi *ctx);
 char *sekka_context_get_preedit(SekkaContextFfi *ctx);
 char *sekka_context_poll_output(SekkaContextFfi *ctx);
 int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
@@ -95,7 +96,7 @@ TEST(SekkaOperationTest, CtrlJStagesFirstCandidateInPreedit) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    int consumed = sekka_context_trigger(ctx);
     EXPECT_EQ(consumed, 1);
 
     char *output = sekka_context_poll_output(ctx);
@@ -121,12 +122,12 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    sekka_context_trigger(ctx);
     // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    int consumed = sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    int consumed = sekka_context_trigger(ctx);
     EXPECT_EQ(consumed, 1);
     EXPECT_GE(sekka_context_get_candidate_count(ctx), 2);
     EXPECT_EQ(sekka_context_get_candidate_index(ctx), 0);
@@ -172,11 +173,11 @@ TEST(SekkaOperationTest, EscapeInReselectRestoresStagedPreedit) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    sekka_context_trigger(ctx);
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+    sekka_context_trigger(ctx); // 選び直しに入る
     sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 次候補へ
 
     int consumed = sekka_context_process_key_event(ctx, 0xFF1B, 0, 0);
@@ -202,7 +203,7 @@ TEST(SekkaOperationTest, StagedWordCommitsOnNextKeyAndForwards) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    sekka_context_trigger(ctx);
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
@@ -264,12 +265,12 @@ TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    sekka_context_trigger(ctx);
     // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+    sekka_context_trigger(ctx); // 選び直しに入る
 
     int consumed = sekka_context_process_key_event(ctx, 'k', 0, 0);
     EXPECT_EQ(consumed, 1);
@@ -296,12 +297,12 @@ TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
 
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0);
+    sekka_context_trigger(ctx);
     // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 選び直しに入る
+    sekka_context_trigger(ctx); // 選び直しに入る
 
     int consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
     EXPECT_EQ(consumed, 1);
