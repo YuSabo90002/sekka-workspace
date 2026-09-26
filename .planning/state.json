@@ -1,68 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": null,
-  "phases": [
-    {
-      "number": "1",
-      "name": "実装済みベースライン",
-      "status": "complete"
-    },
-    {
-      "number": "1.1",
-      "name": "操作モデルを本家Sekka準拠に変更 (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "1.2",
-      "name": "選び直しの実現方式を再設計 (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "1.3",
-      "name": "句読点・ASCII記号の変換を本家Sekka準拠にする (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "1.4",
-      "name": "候補選択の学習をユーザー辞書へ配線する (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "2",
-      "name": "コア変換フロー検証",
-      "status": "complete"
-    },
-    {
-      "number": "2.1",
-      "name": "あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "3",
-      "name": "辞書・あいまい検索検証",
-      "status": "complete"
-    },
-    {
-      "number": "3.1",
-      "name": "訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED)",
-      "status": "complete"
-    },
-    {
-      "number": "4",
-      "name": "ユーザー辞書・学習機能検証",
-      "status": "complete"
-    },
-    {
-      "number": "5",
-      "name": "fcitx5統合・設定検証",
-      "status": "complete"
-    }
-  ],
+  "milestone": "v1.1",
+  "phases": [],
   "next": {
-    "command": "/gsd:progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd:discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-09-26T08:45:06.912Z"
+  "updated_at": "2026-09-26T12:24:49.914Z"
 }

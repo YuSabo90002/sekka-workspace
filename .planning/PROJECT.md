@@ -16,9 +16,20 @@
 
 **閉じ方**: `override_closeout`。11フェーズ中9フェーズの `*-VERIFICATION.md` は `covered_digest` 指紋照合で `stale` だが、これは後続フェーズが同じソースを触ることによる構造的帰結で、判定の否認ではない。現行ツリーに対する判定は v1.0 milestone監査（要件15/15・クロスフェーズBLOCKER 0・フロー6/6、`tech_debt`）とPhase 5の検証（45ファイルの指紋が現行と一致）が担っている。詳細は `.planning/MILESTONES.md` と `STATE.md` の Deferred Items。
 
-## Next Milestone Goals
+## Current Milestone: v1.1 辞書パスの StandardPaths 探索化
 
-v1.0監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）:
+**Goal:** 辞書の位置を fcitx5 の StandardPaths で解決し、`/usr/share` を持たない環境（NixOS 等）でも設定なしで Sekka が動くようにする。
+
+**Target features:**
+- マスター辞書: `DictionaryPath` の既定値を空にし、空なら `StandardPaths::locate(PkgData, "sekka/master-dict.db")` で探索する（XDG_DATA_HOME → XDG_DATA_DIRS → fcitx5 のインストール先）。明示指定したパスは従来どおり最優先
+- ユーザー辞書: 既定パスを `$HOME` の手組み立てから `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ揃える（XDG_DATA_HOME 未設定なら従来と同じパス）
+- 旧 `StandardPath`（deprecated）ではなく新 `StandardPaths` API を使い、fcitx5 の下限を 5.1.12 → 5.1.13 へ上げる（standardpaths.h は 5.1.13 で追加。fcitx5-anthy / hangul と同水準）
+
+**Key context:** Nix パッケージ（flake の packages / derivation）は作らない — アプリ側の可搬性の修正に限る。既存設定ファイルに旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` が残っていても動き続けること。書き込み可能パス拒否ガード（02.1 CR-01）・辞書エラー通知（D-105）・再起動なしのパス差し替えは維持する。参照実装: fcitx5-anthy / fcitx5-hangul（自前データを `locate(PkgData)`）、fcitx5-skk（ユーザー辞書を `userDirectory(PkgData)`）。
+
+## Backlog（v1.0 からの持ち越し）
+
+v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のスコープ外（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）:
 
 - **文書ドリフト**: `specs/001-fcitx5-sekka-impl/data-model.md:135` のヘッダ長が `40バイト固定` のまま（実装は `HEADER_LEN = 48`）。SymSpellハッシュ表・ポスティング配列の節が未追記。`tasks.md:124`（T042）に削除済みC ABIセッター2本の名前が残る
 - **D-97 Deferred**: SymSpell層に件数上限がなく `かんじ` 等で候補が564〜602件に膨張する。遅延予算には余裕があるが選び直しの打鍵数に効くUX判断
@@ -42,9 +53,11 @@ v1.0監査が tech debt として明示的に持ち越した項目（`.planning/
 
 ### Active
 
-<!-- 本milestone（既存実装の実機検証と不具合修正）は Phase 5 の完了をもって全11フェーズ・52プランが完了した（2026-09-26）。 -->
+<!-- v1.1 辞書パスの StandardPaths 探索化。REQ-ID は .planning/REQUIREMENTS.md が正。 -->
 
-（未設定 — `/gsd-new-milestone` で確定する。候補は上記 Next Milestone Goals）
+- [ ] マスター辞書を StandardPaths（PkgData）の探索で見つける。`DictionaryPath` の明示指定は最優先
+- [ ] ユーザー辞書の既定パスを StandardPaths のユーザーデータディレクトリへ揃える
+- [ ] 新 `StandardPaths` API へ移行し、fcitx5 の下限を 5.1.13 にする
 
 ### Out of Scope
 
@@ -53,7 +66,8 @@ v1.0監査が tech debt として明示的に持ち越した項目（`.planning/
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — 本milestoneの目的は既存実装の検証と不具合修正であり、新規機能は範囲外（ユーザー指定）。唯一の例外は操作モデルの本家Sekka準拠化（Phase 1.1）
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）
+- Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 
 ## Context
 
@@ -72,7 +86,7 @@ v1.0監査が tech debt として明示的に持ち越した項目（`.planning/
 - **No network**: libsekkaの変換処理はすべてローカルで完結し、外部サーバーへの通信を行わない（FR-010、MUST NOT）
 - **Compatibility**: 既存Sekkaユーザーとのローマ字かな変換規則・KVS辞書形式との互換性を維持する（FR-005, FR-014）
 - **Language policy**: ドキュメント・コメント・コミットメッセージはすべて日本語（憲章準拠、plan.md品質ゲート）
-- **Platform**: Linux（X11／Wayland）、fcitx5 5.0.0+
+- **Platform**: Linux（X11／Wayland）、fcitx5 5.1.13+（v1.1 で StandardPaths API のため 5.1.12 から引き上げ。5.1.12 は `FCITX_ADDON_FACTORY_V2` のため、`09308fd`）
 - **Verification safety**: 実機検証は必ず隔離dbus-daemon環境で実施し、ユーザーの実デスクトップfcitx5設定を書き換えない（上記Context参照）
 
 ## Key Decisions
@@ -100,5 +114,22 @@ v1.0監査が tech debt として明示的に持ち越した項目（`.planning/
 | 辞書ロード失敗を notifications アドオンへの**任意**依存で提示する（D-105、Phase 5） | FR-009 は Phase 02.1（3種別の検知）/ Phase 3（検知の実機検証）/ Phase 5（提示）の三相要件。検知だけでは `FCITX_WARN` のログに埋もれ、ユーザーは辞書が読めていないことに気づけない。必須依存にすると notifications を無効にした環境で sekka 自体がロードされなくなる | ✓ Phase 5 で実装。文面はパスと失敗種別のみ（ユーザーの入力履歴を含めない）。コードレビューで dedup の regression（CR-01: 単一共有キーをマスター/ユーザー両辞書で共有していたため片方の成功が他方の抑制を消す）を検出し、ドメイン別キーへ構造分離して解消 |
 | 候補ラベルを空文字列にし、番号選択を実装しない（D-115、Phase 5） | 本家 Sekka では選び直し中の数字キーは「表示中の候補で確定して数字を挿入」であり番号選択は存在しない（D-12/D-13、Phase 01.3 D-29）。番号ラベルを出すと、実装されていない操作を UI が示唆することになる | ✓ Phase 5 で実装。ctest と E2E の二重で固定し、実 Wayland の目視でも確認 |
 
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
 ---
-*Last updated: 2026-09-26 after v1.0 milestone（実機検証と本家Sekka準拠化） — 11/11 phases, 52/52 plans, 122 tasks*
+*Last updated: 2026-09-26 — v1.1 milestone（辞書パスの StandardPaths 探索化）開始*
