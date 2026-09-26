@@ -29,8 +29,8 @@ jobs:
 
   fcitx5-sekka:
     name: fcitx5-sekka (C++)
-    # Arch is used rather than Ubuntu because the addon needs fcitx5 >= 5.1.12 for
-    # FCITX_ADDON_FACTORY_V2, and Ubuntu 24.04 ships 5.1.2.
+    # Arch is used rather than Ubuntu because the addon needs fcitx5 >= 5.1.13 (the
+    # StandardPaths API; FCITX_ADDON_FACTORY_V2 needs 5.1.12), and Ubuntu 24.04 ships 5.1.2.
     runs-on: ubuntu-latest
     container: archlinux:latest
     needs: libsekka
