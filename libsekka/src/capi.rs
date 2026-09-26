@@ -149,28 +149,33 @@ fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) 
 
 /// 入力中（Input状態）のキー分岐（D-03/D-12/D-13）
 ///
-/// Ctrl-Jはプリエディットへの配置/選び直しの唯一の例外で、フラッシュしない。
-/// それ以外のキーはすべて、まず`flush_last_commit`で未送信の確定表示候補を
-/// 1回だけコミットしてから処理する（D-12: 「Ctrl-J以外のすべてのキー=
-/// コミットしてそのキーをアプリへ転送」の唯一の規則）。BackSpaceはフラッシュ
-/// 済みならそのまま転送し（D-13）、未フラッシュならプリエディット編集、
-/// ローマ字文字キーはバッファへ蓄積、それ以外の非文字キーはローマ字のまま
-/// 確定するかフラッシュ結果を転送する。
+/// トリガー（変換開始/選び直し開始/次候補）は`sekka_context_trigger()`
+/// （D-110）に分離されており、この関数はもう呼ばない。かつてはCtrl-Jを
+/// ここでハードコードして`process_key('\0', true)`へ委譲していたが、
+/// D-108（トリガーキーを`Key::checkKeyList`でC++側が判定し、一致したキーは
+/// `sekka_context_trigger()`へ、それ以外はこの関数へ渡す）の導入により、
+/// 「トリガーキーかどうか」はC++側の設定（`SekkaConfig::triggerKey`）だけが
+/// 決める。この関数に渡ってくる時点で、そのキーはトリガーではないと確定して
+/// いる（デフォルト設定のCtrl-Jも、C++側でトリガーに一致すれば
+/// `sekka_context_trigger()`へ回るため、ここには来ない）。したがって
+/// **文字通りのCtrl-Jであっても**特別扱いせず、他のCtrl+英字キーと同じく
+/// 下記の「それ以外」の分岐（ローマ字のまま確定して転送、D-03）に落ちる。
+/// これによりTriggerKeyを変更した直後は旧Ctrl-Jで変換が起きなくなる
+/// （D-106/D-108/D-111のE2Eで固定）。
+///
+/// 以下はすべて非トリガーキーの処理: まず`flush_last_commit`で未送信の
+/// 確定表示候補を1回だけコミットしてから処理する（D-12:
+/// 「トリガー以外のすべてのキー=コミットしてそのキーをアプリへ転送」の
+/// 唯一の規則）。BackSpaceはフラッシュ済みならそのまま転送し（D-13）、
+/// 未フラッシュならプリエディット編集、ローマ字文字キーはバッファへ蓄積、
+/// それ以外の非文字キーはローマ字のまま確定するかフラッシュ結果を転送する。
 fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int {
     let ctrl = (modifiers & MOD_CTRL) != 0;
     let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
 
-    if ctrl && !other && ctrl_letter(keysym, b'j') {
-        return if ctx.ctx.process_key('\0', true) {
-            1
-        } else {
-            0
-        };
-    }
-
-    // D-12の単一フラッシュ点: Ctrl-J以外のキーはここで1回だけ未送信の
-    // 確定表示候補をコミットする（RESEARCH.mdのAnti-Patterns「フラッシュを
-    // 複数箇所で重複して行う」に従い、1キーイベントにつきここ1回だけ）。
+    // D-12の単一フラッシュ点: ここで1回だけ未送信の確定表示候補をコミットする
+    // （RESEARCH.mdのAnti-Patterns「フラッシュを複数箇所で重複して行う」に
+    // 従い、1キーイベントにつきここ1回だけ）。
     let flushed = ctx.ctx.flush_last_commit();
 
     if !ctrl && !other && keysym == 0xFF08 {
@@ -943,18 +948,50 @@ pub unsafe extern "C" fn sekka_context_save_dictionaries(ctx: *mut SekkaContextF
 // 設定API（US3）
 // ---------------------------------------------------------------------------
 
-/// 変換トリガーキーを設定する
+/// 変換トリガーが押されたことを通知する（D-110）
+///
+/// トリガーは状態によって3通りの意味を持つ:
+/// - 初期状態でローマ字バッファが非空: 変換を開始する
+/// - 確定表示状態（直前に確定した語がある）: 選び直しを開始する
+/// - 選び直し中: 次候補へ進む
+///
+/// この3分岐は`SekkaContext::process_key(ch, is_ctrl_j=true)`
+/// （`libsekka/src/context.rs`）に既に実装されている。この関数はC++側が
+/// 持つ「トリガーキーが押された」という1ビットの情報を`is_ctrl_j=true`と
+/// してそこへ委譲するだけで、状態遷移の分岐そのものはlibsekka内部に閉じる。
+/// 本家 kiyoka/sekka が変数`sekka-rK-trans-key`を`sekka-mode-map`と
+/// `sekka-select-mode-map`の両方に束縛している構造と同型（D-109）。
+/// キーがトリガーかどうかの判定（`Key::checkKeyList`によるKeyList照合）は
+/// C++側（`fcitx5-sekka/src/sekka.cpp`）の責務であり、この関数は「トリガーが
+/// 押された」以上の情報を受け取らない（`sekka_context_process_key_event`の
+/// シグネチャは変えない、D-110）。
+///
+/// # 戻り値
+/// イベントを消費した場合は1、無視した場合は0を返す。NULLポインタや
+/// パニック時は0を返す。
+///
+/// # Safety
+/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
 #[no_mangle]
-pub extern "C" fn sekka_context_set_trigger_key(
-    _ctx: *mut SekkaContextFfi,
-    _keysym: u32,
-    _modifiers: u32,
-) {
+pub unsafe extern "C" fn sekka_context_trigger(ctx: *mut SekkaContextFfi) -> c_int {
+    if ctx.is_null() {
+        return 0;
+    }
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = unsafe { &mut *ctx };
+        // このイベントの転送フラグを初期化する（前のイベントの値を持ち越さない。
+        // `sekka_context_process_key_event`と同じ規律。ここで初期化しないと、
+        // 前のキーイベントの転送フラグが生き残り、トリガー押下で生キーが
+        // アプリへ二重に届く）
+        ctx.forward_key = false;
+        if ctx.ctx.process_key('\0', true) {
+            1
+        } else {
+            0
+        }
+    }))
+    .unwrap_or(0)
 }
-
-/// あいまい検索の閾値を設定する
-#[no_mangle]
-pub extern "C" fn sekka_context_set_fuzzy_threshold(_ctx: *mut SekkaContextFfi, _threshold: f64) {}
 
 // ---------------------------------------------------------------------------
 // テスト
@@ -1272,14 +1309,14 @@ mod tests {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            sekka_context_trigger(ctx);
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
             let consumed = sekka_context_process_key_event(ctx, 0xFFE3, 0, 0);
             assert_eq!(consumed, 0);
 
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             // 選び直しの入口ではコミットも削除要求も発生しない（D-18第1段）
             let output = sekka_context_poll_output(ctx);
@@ -1295,7 +1332,7 @@ mod tests {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            sekka_context_trigger(ctx);
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
@@ -1309,7 +1346,7 @@ mod tests {
             assert_eq!(sekka_context_take_forward_key(ctx), 1);
 
             // コミット済みなので、続くCtrl-Jは選び直しに入る対象がなく未消費
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 0);
 
             sekka_context_free(ctx);
@@ -1554,7 +1591,7 @@ mod tests {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            let consumed = sekka_context_process_key_event(ctx, b'J' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             sekka_context_free(ctx);
         }
@@ -1570,7 +1607,7 @@ mod tests {
 
             // Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
             // committed_outputも出さない、D-08改）
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             // プリエディットに第1候補が置かれる（ひらがなのみモードなので "あ"）
@@ -1595,7 +1632,7 @@ mod tests {
 
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
@@ -1603,7 +1640,7 @@ mod tests {
             assert!(output.is_null());
 
             // 確定表示状態の再Ctrl-Jで選び直しに入る
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
             let output = sekka_context_poll_output(ctx);
@@ -1660,12 +1697,12 @@ mod tests {
         unsafe {
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            sekka_context_trigger(ctx);
             let output = sekka_context_poll_output(ctx);
             if !output.is_null() {
                 sekka_free_string(output);
             }
-            let entered = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let entered = sekka_context_trigger(ctx);
             assert_eq!(entered, 1);
         }
     }
@@ -1997,7 +2034,7 @@ mod tests {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
             assert!(
@@ -2188,7 +2225,7 @@ mod tests {
             let ctx = 確定表示状態を作る();
 
             // D-12の唯一の例外: Ctrl-Jはコミットせず選び直しに入る
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             let output = sekka_context_poll_output(ctx);
@@ -2267,7 +2304,7 @@ mod tests {
             let ctx = 確定表示状態を作る();
 
             // 選び直しに入って次候補へ移る（辞書なしのKaはか(0)・カ(1)・Ｋａ(2)・Ka(3)）
-            let entered = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let entered = sekka_context_trigger(ctx);
             assert_eq!(entered, 1);
             let next = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
             assert_eq!(next, 1);
@@ -2363,7 +2400,7 @@ mod tests {
             // "." → Ctrl-J で確定表示状態に入る。まだコミットされない（D-08改）
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
             assert!(
@@ -2372,7 +2409,7 @@ mod tests {
             );
 
             // 再度Ctrl-Jで選び直しに入り、候補列2番目（「。」）へ移る
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             sekka_context_select_candidate(ctx, 2);
 
@@ -2393,9 +2430,9 @@ mod tests {
             // 続けて再び "." → Ctrl-J → 選び直しに入り、候補列の先頭が「。」になる
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             let count2 = sekka_context_get_candidate_count(ctx);
@@ -2488,7 +2525,7 @@ mod tests {
 
             // 確定表示状態（"." → Ctrl-J。候補は last_commit へ移り candidates は空）
             assert_eq!(sekka_context_process_key_event(ctx, b'.' as u32, 0, 0), 1);
-            assert_eq!(sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0), 1);
+            assert_eq!(sekka_context_trigger(ctx), 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), -1);
             sekka_context_select_candidate(ctx, 0);
             sekka_context_select_candidate(ctx, 2);
@@ -2499,7 +2536,7 @@ mod tests {
             );
 
             // 選び直し中（Selecting）: ここでだけ動く
-            assert_eq!(sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0), 1);
+            assert_eq!(sekka_context_trigger(ctx), 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
             sekka_context_select_candidate(ctx, 2);
             assert_eq!(sekka_context_get_candidate_index(ctx), 2);
@@ -2537,14 +2574,14 @@ mod tests {
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             assert!(
                 sekka_context_poll_output(ctx).is_null(),
                 "Ctrl-J直後はまだコミットされないはず（D-08改）"
             );
 
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             sekka_context_select_candidate(ctx, 2);
 
@@ -2578,9 +2615,9 @@ mod tests {
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             // 記号分岐（build_symbol_candidates）は辞書エントリの後ろに全角/半角
@@ -2629,9 +2666,9 @@ mod tests {
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             let total = sekka_context_get_candidate_count(ctx);
@@ -2653,9 +2690,9 @@ mod tests {
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
-            let consumed = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
+            let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
             let total = sekka_context_get_candidate_count(ctx);
@@ -2683,6 +2720,16 @@ mod tests {
     ) -> c_int {
         *count += 1;
         unsafe { sekka_context_process_key_event(ctx, keysym, modifiers, 0) }
+    }
+
+    /// `sekka_context_trigger`を呼びながら回数を数える（D-110: トリガー押下は
+    /// 引数なしAPIに委譲するが、ユーザーから見た打鍵数は変わらないので1回と数える）。
+    unsafe fn トリガーを打鍵して数える(
+        ctx: *mut SekkaContextFfi,
+        count: &mut u32,
+    ) -> c_int {
+        *count += 1;
+        unsafe { sekka_context_trigger(ctx) }
     }
 
     /// ローマ字の文字キーを1文字ずつ打鍵する（各キーが消費されることをassertする）。
@@ -2780,7 +2827,7 @@ mod tests {
 
             語を打鍵する(ctx, "Kanji", &mut count_gendai);
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_gendai);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_gendai);
             assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
 
             let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_gendai);
@@ -2826,7 +2873,7 @@ mod tests {
             // --- 学習前: ユーザー辞書が空の状態で「漢字。」＋改行 ---
             語を打鍵する(ctx, "Kanji", &mut count_mae);
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
             assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
 
             let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_mae);
@@ -2837,13 +2884,13 @@ mod tests {
             let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
             assert_eq!(word_output, "漢字");
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
             assert_eq!(
                 consumed, 1,
                 "Ctrl-Jで「.」の候補（学習前は先頭が「．」）がステージされるはず"
             );
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
             assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
@@ -2900,7 +2947,7 @@ mod tests {
 
             語を打鍵する(ctx, "Kanji", &mut count_ato);
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
             assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
 
             let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_ato);
@@ -2911,13 +2958,13 @@ mod tests {
             let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
             assert_eq!(word_output, "漢字");
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
             assert_eq!(
                 consumed, 1,
                 "Ctrl-Jで「.」の候補をステージ（学習により先頭が「。」に変わっているはず）"
             );
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_ato);
+            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
             assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
@@ -3036,6 +3083,110 @@ mod tests {
             assert_eq!(result, 0);
 
             sekka_free_dictionary(dict);
+        }
+    }
+
+    // === D-110: sekka_context_trigger（状態3分岐） ===
+
+    #[test]
+    fn sekka_context_triggerはNULLで0を返す() {
+        unsafe {
+            assert_eq!(sekka_context_trigger(ptr::null_mut()), 0);
+        }
+    }
+
+    #[test]
+    fn sekka_context_triggerは初期状態のローマ字バッファを変換する() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+
+            let consumed = sekka_context_trigger(ctx);
+            assert_eq!(consumed, 1);
+
+            let preedit = sekka_context_get_preedit(ctx);
+            assert!(!preedit.is_null());
+            assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "か");
+            sekka_free_string(preedit);
+
+            // 従来のCtrl-Jと同じくまだコミットされない（D-08改）
+            let output = sekka_context_poll_output(ctx);
+            assert!(output.is_null());
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_context_triggerは確定表示状態で選び直しに入る() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            let consumed = sekka_context_trigger(ctx);
+            assert_eq!(consumed, 1);
+            assert!(
+                sekka_context_get_candidate_count(ctx) >= 2,
+                "選び直しの候補は2件以上のはず"
+            );
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_context_triggerは選び直し中に次候補へ進む() {
+        unsafe {
+            let ctx = 確定表示状態を作る();
+
+            assert_eq!(sekka_context_trigger(ctx), 1, "選び直し開始のはず");
+            assert_eq!(sekka_context_get_candidate_index(ctx), 0);
+
+            let consumed = sekka_context_trigger(ctx);
+            assert_eq!(consumed, 1);
+            assert_eq!(
+                sekka_context_get_candidate_index(ctx),
+                1,
+                "選び直し中の再トリガーは次候補へ進むはず（D-109）"
+            );
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_context_triggerはバッファも直前確定も無いとき0を返す() {
+        unsafe {
+            let ctx = sekka_context_new();
+
+            let consumed = sekka_context_trigger(ctx);
+            assert_eq!(consumed, 0);
+            assert_eq!(sekka_context_get_candidate_count(ctx), 0);
+
+            sekka_context_free(ctx);
+        }
+    }
+
+    #[test]
+    fn sekka_context_triggerは転送フラグを持ち越さない() {
+        unsafe {
+            let ctx = sekka_context_new();
+            sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
+            sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
+            // Enterはローマ字のまま確定して転送する（D-03）。forward_keyがtrueになる。
+            let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
+            assert_eq!(consumed, 1);
+
+            // take_forward_keyを呼ばないまま trigger を呼ぶ
+            let _ = sekka_context_trigger(ctx);
+            assert_eq!(
+                sekka_context_take_forward_key(ctx),
+                0,
+                "triggerが前イベントの転送フラグを引き継いでしまっている"
+            );
+
+            sekka_context_free(ctx);
         }
     }
 }
