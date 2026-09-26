@@ -12,7 +12,7 @@ last_activity_desc: Phase 06 execution started
 state_head: 940b51a25432fb6c4b5efafd4912f89cb79edf09
 progress:
   total_phases: 2
-  completed_phases: 1
+  completed_phases: 0
   total_plans: 4
   completed_plans: 1
   percent: 25
