@@ -5,16 +5,16 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 06
 current_phase_name: 辞書パスのStandardPaths探索化
 status: verifying
-stopped_at: Completed 06-04-PLAN.md
-last_updated: "2026-09-26T15:24:09.201Z"
-last_activity: 2026-09-26
+stopped_at: Completed 06-05-PLAN.md (G-06-1 gap closure)
+last_updated: "2026-09-26T16:14:52.007Z"
+last_activity: 2026-09-27
 last_activity_desc: Phase 06 execution started
-state_head: 18b12a0d6d83f5b5c91712c8a97ca389e9fac395
+state_head: b63fda5964ed2a7019c3d003ab932e8315d70eb4
 progress:
   total_phases: 2
   completed_phases: 0
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 5
+  completed_plans: 5
   percent: 50
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-09-26)
 ## Current Position
 
 Phase: 06 (辞書パスのStandardPaths探索化) — EXECUTING
-Plan: 4 of 4
+Plan: 5 of 5
 Status: Phase complete — ready for verification
-Last activity: 2026-09-26 — Phase 06 execution started
+Last activity: 2026-09-27 — Phase 06 execution started
 
 Progress: [█████░░░░░] 50%
 
@@ -128,6 +128,7 @@ Progress: [█████░░░░░] 50%
 | Phase 06 P02 | single-session | 3 tasks | 7 files |
 | Phase 06 P03 | single-session | 2 tasks | 7 files |
 | Phase 06 P04 | single-session | 2 tasks | 6 files |
+| Phase 06 P05 | single-session | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -148,6 +149,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: [Phase 06/06-04]: PLAN.md原案のRelativeXdgDataHomeYieldsEmptyテストは実fcitx5 5.1.16と食い違うと判明。相対XDG_DATA_HOMEはStandardPathsPrivateがHOMEに再アンカリングし、userDirectory(PkgData)には相対のまま届かない。テスト名は維持し内部で操作する環境変数をFCITX_DATA_HOMEへ差し替えた — スタンドアロンprobeで実測して確認したテスト前提の修正。設計・実装のスコープには影響しない
 - [Phase 06]: [Phase 06/06-04]: openDictionaries()のユーザー辞書既定パスをdefaultUserDictionaryPath(&StandardPaths::global)の1行に置き換え、明示指定の経路は変更しなかった(USER-03) — 既存のsekka_user_dict_new呼び出し・失敗通知・成功時保持の経路を壊さないため
 - [Phase 06]: [Phase 06/06-04]: ユーザー辞書の親ディレクトリ作成をstd::error_codeを取る非例外版に変更し、失敗はFCITX_WARNへ落として続行する(D-35) — 読み取り専用XDG_DATA_HOMEなどでfilesystem_errorがアドオン初期化中に漏れるのを防ぐため
+- [Phase 06]: [Phase 06/06-05]: resolveMasterDictionaryCandidates()の例外境界をlocate側と列挙側の2つのtry/catchに分離しG-06-1(06-REVIEW CR-01)を解消。列挙側(searched列挙)の失敗はsearchedのみを空にし、locate済みcandidatesは保持する — UAT G-06-1でCR-01が未解消と判明。fcitx5 5.1.16の実装では現状到達不能だが、fcitx5の実装に依存しない防御としてユーザーがFix案を選択(06-UAT.md)
 
 ### Pending Todos
 
@@ -188,8 +190,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T15:24:09.184Z
-Stopped at: Completed 06-04-PLAN.md
+Last session: 2026-09-26T16:14:51.987Z
+Stopped at: Completed 06-05-PLAN.md (G-06-1 gap closure)
 Resume file: None
 
 ## Operator Next Steps
