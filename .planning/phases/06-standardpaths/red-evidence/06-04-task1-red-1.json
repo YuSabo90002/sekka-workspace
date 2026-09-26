@@ -1,0 +1,9 @@
+{
+  "command": "ctest --test-dir fcitx5-sekka/build --output-on-failure -R 'SekkaUserDictPathTest\\.'",
+  "exitCode": 8,
+  "output": "# tests 7\n# pass 3\n# fail 4\n\nnot ok 1 - SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset\nnot ok 2 - SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash\nnot ok 3 - SekkaUserDictPathTest.FollowsXdgDataHome\nok 4 - SekkaUserDictPathTest.RelativeXdgDataHomeYieldsEmpty\nok 5 - SekkaUserDictPathTest.ProviderExceptionYieldsEmpty\nok 6 - SekkaUserDictPathTest.HomeAndXdgDataHomeUnsetYieldsEmptyWithoutThrowing\nnot ok 7 - SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset\n\n--- raw ctest output ---\nSee /home/yuta/Documents/sekka-fcitx5/.planning/phases/06-standardpaths/red-evidence/06-04-task1-ctest-raw.txt for the full ctest --output-on-failure transcript. Key failure at sekkadictpath_test.cpp:749: Expected equality of these values: result.string() Which is: \"\" homeDir.string() + \"/.local/share/fcitx5/sekka/user-dict.db\" Which is: \".../home/.local/share/fcitx5/sekka/user-dict.db\"",
+  "targetTest": "SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset",
+  "targetFile": "fcitx5-sekka/test/sekkadictpath_test.cpp",
+  "expected": "defaultUserDictionaryPath(provider).string() == HOME + \"/.local/share/fcitx5/sekka/user-dict.db\" (USER-02: v1.0-identical default path when XDG_DATA_HOME is unset)",
+  "actual": "defaultUserDictionaryPath(provider).string() == \"\" (RED-phase stub in sekkadictpath.cpp intentionally always returns an empty path)"
+}

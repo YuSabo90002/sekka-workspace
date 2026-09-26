@@ -1,0 +1,118 @@
+Test project /home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/build
+    Start 54: SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset
+1/7 Test #54: SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset .................***Failed    0.00 sec
+Note: Google Test filter = SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaUserDictPathTest
+[ RUN      ] SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/sekkadictpath_test.cpp:749: Failure
+Expected equality of these values:
+  result.string()
+    Which is: ""
+  homeDir.string() + "/.local/share/fcitx5/sekka/user-dict.db"
+    Which is: "/tmp/sekka_dictpath_test_891842_user_dict_matches_v1_no_xdg/home/.local/share/fcitx5/sekka/user-dict.db"
+
+[  FAILED  ] SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset (0 ms)
+[----------] 1 test from SekkaUserDictPathTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset
+
+ 1 FAILED TEST
+
+    Start 55: SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash
+2/7 Test #55: SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash ...............***Failed    0.00 sec
+Note: Google Test filter = SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaUserDictPathTest
+[ RUN      ] SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/sekkadictpath_test.cpp:779: Failure
+Expected equality of these values:
+  result.lexically_normal()
+    Which is: ""
+  v1Path.lexically_normal()
+    Which is: "/tmp/sekka_dictpath_test_891843_user_dict_trailing_slash/home/.local/share/fcitx5/sekka/user-dict.db"
+
+[  FAILED  ] SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash (0 ms)
+[----------] 1 test from SekkaUserDictPathTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash
+
+ 1 FAILED TEST
+
+    Start 56: SekkaUserDictPathTest.FollowsXdgDataHome
+3/7 Test #56: SekkaUserDictPathTest.FollowsXdgDataHome ..................................***Failed    0.00 sec
+Note: Google Test filter = SekkaUserDictPathTest.FollowsXdgDataHome
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaUserDictPathTest
+[ RUN      ] SekkaUserDictPathTest.FollowsXdgDataHome
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/sekkadictpath_test.cpp:806: Failure
+Expected equality of these values:
+  result.lexically_normal()
+    Which is: ""
+  expected.lexically_normal()
+    Which is: "/tmp/sekka_dictpath_test_891844_user_dict_follows_xdg_data_home/custom-data-home/fcitx5/sekka/user-dict.db"
+
+[  FAILED  ] SekkaUserDictPathTest.FollowsXdgDataHome (0 ms)
+[----------] 1 test from SekkaUserDictPathTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaUserDictPathTest.FollowsXdgDataHome
+
+ 1 FAILED TEST
+
+    Start 57: SekkaUserDictPathTest.RelativeXdgDataHomeYieldsEmpty
+4/7 Test #57: SekkaUserDictPathTest.RelativeXdgDataHomeYieldsEmpty ......................   Passed    0.00 sec
+    Start 58: SekkaUserDictPathTest.ProviderExceptionYieldsEmpty
+5/7 Test #58: SekkaUserDictPathTest.ProviderExceptionYieldsEmpty ........................   Passed    0.00 sec
+    Start 59: SekkaUserDictPathTest.HomeAndXdgDataHomeUnsetYieldsEmptyWithoutThrowing
+6/7 Test #59: SekkaUserDictPathTest.HomeAndXdgDataHomeUnsetYieldsEmptyWithoutThrowing ...   Passed    0.00 sec
+    Start 60: SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset
+7/7 Test #60: SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset ...***Failed    0.00 sec
+Note: Google Test filter = SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaUserDictPathTest
+[ RUN      ] SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/sekkadictpath_test.cpp:895: Failure
+Expected equality of these values:
+  result.string()
+    Which is: ""
+  homeDir.string() + "/.local/share/fcitx5/sekka/user-dict.db"
+    Which is: "/tmp/sekka_dictpath_test_891848_user_dict_global_matches_v1/home/.local/share/fcitx5/sekka/user-dict.db"
+
+[  FAILED  ] SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset (0 ms)
+[----------] 1 test from SekkaUserDictPathTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset
+
+ 1 FAILED TEST
+
+
+43% tests passed, 4 tests failed out of 7
+
+Total Test time (real) =   0.02 sec
+
+The following tests FAILED:
+	 54 - SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset (Failed)
+	 55 - SekkaUserDictPathTest.MatchesV1FileWhenHomeHasTrailingSlash (Failed)
+	 56 - SekkaUserDictPathTest.FollowsXdgDataHome (Failed)
+	 60 - SekkaUserDictPathTest.GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset (Failed)
+Errors while running CTest
