@@ -4,15 +4,15 @@ milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 07
 current_phase_name: 検証とドキュメント更新
-status: verifying
-stopped_at: Completed 07-03-PLAN.md
-last_updated: "2026-09-26T23:22:35.691Z"
+status: completed
+stopped_at: Phase 07 complete — all phases complete
+last_updated: "2026-09-26T23:46:52.542Z"
 last_activity: 2026-09-27
-last_activity_desc: Phase 07 execution started
-state_head: 4d781a36049287862021d4a6f8253d08dd7534fc
+last_activity_desc: Phase 07 complete
+state_head: 03d11349deaa836c32d76dc4056fb8abccaa64ea
 progress:
   total_phases: 2
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 9
   completed_plans: 9
   percent: 100
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 07 — 検証とドキュメント更新
+**Current focus:** v1.1 の全フェーズ完了 — milestone close 待ち
 
 ## Current Position
 
-Phase: 07 (検証とドキュメント更新) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-09-27 — Phase 07 execution started
+Phase: 07
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-09-27 — Phase 07 complete
 
 Progress: [██████████] 100%
 
@@ -40,7 +40,7 @@ Progress: [██████████] 100%
 
 **Velocity:**
 
-- Total plans completed: 57
+- Total plans completed: 61
 - Average duration: N/A (v1.1 ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -62,6 +62,7 @@ Progress: [██████████] 100%
 | 06 (v1.1) | 0 (TBD) | - | - |
 | 07 (v1.1) | 0 (TBD) | - | - |
 | 06 | 5 | - | - |
+| 07 | 4 | - | - |
 
 **Recent Trend:**
 
@@ -150,6 +151,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
 - [Phase 06]: マスター辞書の通知は1回のopenDictionaries()分を束(vector<DictionaryErrorNotice>)にまとめ、束全体のキー(dictionaryNoticeDedupKey)で重複抑止する。1件の束のキーはv1.0のnotifyDictionaryError()のキーと完全一致させ、既存E2Eの重複抑止の振る舞いを変えない
 - [Phase 06]: 旧既定値の文字列リテラルはkLegacyDefaultDictionaryPathの定義1行にのみ置き、他の参照はすべて定数名経由にした(D-123)
+- [Phase 07]: E2E の環境変数上書きは `XDG_DATA_DIRS` / `XDG_DATA_HOME` の許可リストに限り、上書き後の env を `assert_isolation_invariants` に通す門番を `fcitx5_launcher` の1か所に置いた。再起動用フィクスチャは転送するだけ
+- [Phase 07]: USER-02（`XDG_DATA_HOME` 未設定）は隔離不変条件と衝突するため E2E にせず GTest 2本で担保（D-137）
 - [Phase 06]: 設定ファイルからconfig_を作り直す入口をreadSekkaConfig()1関数に集約し、コンストラクタとreloadConfig()の両方をこれ経由にした(D-122の全経路要件)
 - [Phase 06]: [Phase 06/06-04]: PLAN.md原案のRelativeXdgDataHomeYieldsEmptyテストは実fcitx5 5.1.16と食い違うと判明。相対XDG_DATA_HOMEはStandardPathsPrivateがHOMEに再アンカリングし、userDirectory(PkgData)には相対のまま届かない。テスト名は維持し内部で操作する環境変数をFCITX_DATA_HOMEへ差し替えた — スタンドアロンprobeで実測して確認したテスト前提の修正。設計・実装のスコープには影響しない
 - [Phase 06]: [Phase 06/06-04]: openDictionaries()のユーザー辞書既定パスをdefaultUserDictionaryPath(&StandardPaths::global)の1行に置き換え、明示指定の経路は変更しなかった(USER-03) — 既存のsekka_user_dict_new呼び出し・失敗通知・成功時保持の経路を壊さないため
@@ -176,6 +179,7 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 
 - [Context] 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
+- [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
 - [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。次 milestone では covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
 
 ### Roadmap Evolution
@@ -202,8 +206,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T23:22:35.669Z
-Stopped at: Completed 07-03-PLAN.md
+Last session: 2026-09-27
+Stopped at: Phase 07 complete — all phases complete
 Resume file: None
 
 ## Operator Next Steps

@@ -16,13 +16,13 @@
     {
       "number": "7",
       "name": "検証とドキュメント更新",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 07 of 2 · 100% · ready to verify"
+    "command": "/gsd:new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-09-26T23:21:57.632Z"
+  "updated_at": "2026-09-26T23:46:52.553Z"
 }

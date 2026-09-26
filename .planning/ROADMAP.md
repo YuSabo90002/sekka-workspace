@@ -33,7 +33,7 @@
 **Milestone Goal:** 辞書の位置を fcitx5 の StandardPaths で解決し、`/usr/share` を持たない環境（NixOS 等）でも設定なしで Sekka が動くようにする。
 
 - [x] **Phase 6: 辞書パスのStandardPaths探索化** - マスター辞書はStandardPathsで探索し、ユーザー辞書は既定パスをStandardPathsのユーザーディレクトリへ揃える (completed 2026-09-27)
-- [ ] **Phase 7: 検証とドキュメント更新** - E2Eで新しいパス解決を固定し、README/spec文書に探索仕様を反映する
+- [x] **Phase 7: 検証とドキュメント更新** - E2Eで新しいパス解決を固定し、README/spec文書に探索仕様を反映する (completed 2026-09-27)
 
 ## Phase Details
 
@@ -107,4 +107,4 @@ Phases execute in numeric order: 6 → 7
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6. 辞書パスのStandardPaths探索化 | v1.1 | 5/5 | Complete    | 2026-09-27 |
-| 7. 検証とドキュメント更新 | v1.1 | 4/4 | In Progress|  |
+| 7. 検証とドキュメント更新 | v1.1 | 4/4 | Complete    | 2026-09-27 |

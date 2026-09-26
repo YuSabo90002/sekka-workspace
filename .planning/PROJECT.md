@@ -53,12 +53,14 @@ v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のス
 - ✓ マスター辞書を StandardPaths（PkgData）の探索で見つける。`DictionaryPath` の明示指定は最優先（旧既定値は探索へ読み替え） — PATH-01〜07、Phase 6
 - ✓ ユーザー辞書の既定パスを `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ揃える — USER-01〜03、Phase 6
 - ✓ 新 `StandardPaths` API へ移行し、fcitx5 の下限を 5.1.13 にする — BUILD-01/02、Phase 6
+- ✓ 新しいパス解決を隔離 fcitx5 の E2E で固定する（`XDG_DATA_DIRS` の一時 prefix での探索、`XDG_DATA_HOME` へのユーザー辞書作成と学習の永続化）。3層テストゲートは変更後も全通過 — TEST-01〜03、Phase 7
+- ✓ README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く — DOC-01、Phase 7
 
 ### Active
 
 <!-- v1.1 辞書パスの StandardPaths 探索化。REQ-ID は .planning/REQUIREMENTS.md が正。 -->
 
-（Phase 6 で3項目とも Validated へ移動。Phase 7 の E2E 固定とドキュメント更新が残る）
+（v1.1 の要件は Phase 6・7 ですべて Validated へ移動。残りは milestone close）
 
 ### Out of Scope
 
@@ -115,6 +117,7 @@ v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のス
 | 辞書ロード失敗を notifications アドオンへの**任意**依存で提示する（D-105、Phase 5） | FR-009 は Phase 02.1（3種別の検知）/ Phase 3（検知の実機検証）/ Phase 5（提示）の三相要件。検知だけでは `FCITX_WARN` のログに埋もれ、ユーザーは辞書が読めていないことに気づけない。必須依存にすると notifications を無効にした環境で sekka 自体がロードされなくなる | ✓ Phase 5 で実装。文面はパスと失敗種別のみ（ユーザーの入力履歴を含めない）。コードレビューで dedup の regression（CR-01: 単一共有キーをマスター/ユーザー両辞書で共有していたため片方の成功が他方の抑制を消す）を検出し、ドメイン別キーへ構造分離して解消 |
 | 候補ラベルを空文字列にし、番号選択を実装しない（D-115、Phase 5） | 本家 Sekka では選び直し中の数字キーは「表示中の候補で確定して数字を挿入」であり番号選択は存在しない（D-12/D-13、Phase 01.3 D-29）。番号ラベルを出すと、実装されていない操作を UI が示唆することになる | ✓ Phase 5 で実装。ctest と E2E の二重で固定し、実 Wayland の目視でも確認 |
 | マスター辞書の候補解決（StandardPaths に触れる）と候補ウォーク（CR-01 書き込み可能判定・D-125 飛ばし）を別関数に分け、候補解決は「locate」と「探索場所の列挙」を別々の例外境界で守る（Phase 6 / G-06-1） | 通知用の表示情報にすぎない探索場所の列挙が失敗しただけで、読める辞書が候補0件に格下げされるのを防ぐ。fcitx5 5.1.16 では到達しない経路だが、ユーザーは UAT で fcitx5 の実装に依存しない防御的修正を選んだ | ✓ Phase 6 完了（06-05）。回帰テストは修正前の意味で CR-01 の理由で赤になることを RED 記録で確認。TOCTOU（06-REVIEW WR-01）は意図的に持ち越し |
+| USER-02（`XDG_DATA_HOME` 未設定時に v1.0 と同じパスになること）は E2E にせず GTest 2本で担保する（D-137、Phase 7） | E2E で `XDG_DATA_HOME` を外すと、隔離 HOME の外（実ユーザーのホーム）へ書く経路を開くことになり、D-46(2) の隔離不変条件と衝突する。E2E の環境変数上書きは `XDG_DATA_DIRS` / `XDG_DATA_HOME` の許可リストと `assert_isolation_invariants(env)` の1か所の門番に限った | ✓ Phase 7 完了。`SekkaUserDictPathTest` 2本が ctest で緑。E2E 側の門番は `test_launcher_env_overrides.py` の2本で起動前に落ちることを固定 |
 
 ## Evolution
 
@@ -134,4 +137,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after Phase 6（辞書パスのStandardPaths探索化）*
+*Last updated: 2026-09-27 after Phase 7（検証とドキュメント更新）*
