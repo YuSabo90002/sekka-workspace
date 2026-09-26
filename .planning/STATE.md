@@ -5,17 +5,17 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 07
 current_phase_name: 検証とドキュメント更新
 status: executing
-stopped_at: Completed 07-04-PLAN.md
-last_updated: "2026-09-26T23:00:56.869Z"
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-09-26T23:13:02.765Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 07 execution started
-state_head: 0617322463ecba4c3b20f48533f612e979503ce3
+state_head: 163bb61c74c6a4ba15588ba46cbcc9468aea6f6c
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 9
-  completed_plans: 7
-  percent: 78
+  completed_plans: 8
+  percent: 89
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 07 (検証とドキュメント更新) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-09-27 — Phase 07 execution started
 
-Progress: [████████░░] 78%
+Progress: [█████████░] 89%
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Progress: [████████░░] 78%
 | Phase 06 P05 | single-session | 2 tasks | 5 files |
 | Phase 07 P01 | 単一セッション | 2 tasks | 3 files |
 | Phase 07 P04 | 単一セッション | 2 tasks | 7 files |
+| Phase 07 P02 | 単一セッション | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -156,6 +157,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06/06-05]: G-06-1（06-REVIEW CR-01）を防御的に修正。`resolveMasterDictionaryCandidates()` の locate と探索場所の列挙を別々の例外境界にし、列挙の失敗は `searched` を空にするだけにした（fcitx5 5.1.16 では未到達の経路だが UAT でユーザーが修正を選択）。06-REVIEW の WR-01（TOCTOU）/ IN-03 は意図的に持ち越し
 - [Phase 07]: OMIT_LINEセンチネルを07-RESEARCH.md Pattern 1のNone案の代わりに導入（user_dict_path=Noneが既に既定フォールバックの意味を持つため衝突を避けた）。env_overridesの許可リストはXDG_DATA_DIRS/XDG_DATA_HOMEの2つのみに限定。
 - [Phase 07]: [Phase 07/07-04]: README（日英）の「辞書の探索」節は `## マスター辞書` の直後・`## 設定` の直前に置いた。NixOSへの言及は各文書1文に限定しNixの導入手順は書かなかった（D-140）。quickstart.mdの配置例は`sudo cp`から`install -D -m 0444`へ全面置換した。
+- [Phase 07]: [Phase 07/07-02]: D-133のテストはset_configを一度も呼ばない実装にした（呼ぶと製品が正当にsekka.confを保存するため「書き戻されない」の観測が成り立たなくなるため）
+- [Phase 07]: [Phase 07/07-02]: D-135(a)/(b)のテストは2つの辞書（prefix側=ミニ辞書、ユーザー側=学習用辞書）をそれぞれにしか無い語（OkonaU→行う、Kanji→漢字）で区別し、両方向（採用ログの有無・候補列の有無）から観測した
 
 ### Pending Todos
 
@@ -196,8 +199,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T23:00:56.846Z
-Stopped at: Completed 07-04-PLAN.md
+Last session: 2026-09-26T23:13:02.744Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
