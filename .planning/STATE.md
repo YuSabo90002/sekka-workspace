@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 04
-current_phase_name: ユーザー辞書・学習機能検証
-status: verifying
-stopped_at: Fixed 04-REVIEW.md WR-01 (record_selection stale serialize_error across fetch_and_update CAS retries) as gap-closure follow-up to Phase 04
-last_updated: "2026-09-26T00:55:03.724Z"
+current_phase: 5
+current_phase_name: fcitx5統合・設定検証
+status: planning
+stopped_at: Phase 04 complete, ready to plan Phase 5
+last_updated: "2026-09-26T01:04:56.935Z"
 last_activity: 2026-09-26
-last_activity_desc: Phase 04 execution started
-state_head: 31074bb026a523a502bc2080ba6250f39034ce49
+last_activity_desc: Phase 04 complete, transitioned to Phase 5
+state_head: 2d29d6d6d6376e517bac5f964a7c3efdfb65100f
 progress:
   total_phases: 11
-  completed_phases: 9
+  completed_phases: 10
   total_plans: 46
   completed_plans: 46
-  percent: 82
+  percent: 91
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 ## Current Position
 
-Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-09-26 — Phase 04 execution started
+Phase: 5 — fcitx5統合・設定検証
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-09-26 — Phase 04 complete, transitioned to Phase 5
 
-Progress: [████████░░] 82% (7/10 phases complete; 30/30 plans)
+Progress: [█████████░] 91% (7/10 phases complete; 30/30 plans)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -56,7 +56,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 
 **Velocity:**
 
-- Total plans completed: 41
+- Total plans completed: 46
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -73,6 +73,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | 02.1 | 6 | - | - |
 | 03 | 6 | - | - |
 | 03.1 | 5 | - | - |
+| 04 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -291,5 +292,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-09-26T00:55:03.668Z
-Stopped at: Fixed 04-REVIEW.md WR-01 (record_selection stale serialize_error across fetch_and_update CAS retries) as gap-closure follow-up to Phase 04
+Stopped at: Phase 04 complete, ready to plan Phase 5
 Resume file: None
