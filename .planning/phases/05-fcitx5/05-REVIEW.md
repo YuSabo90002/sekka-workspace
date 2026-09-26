@@ -1,6 +1,6 @@
 ---
 phase: 05-fcitx5
-reviewed: 2026-09-26T00:00:00Z
+reviewed: 2026-09-26T07:20:22Z
 depth: standard
 files_reviewed: 4
 files_reviewed_list:
@@ -9,227 +9,110 @@ files_reviewed_list:
   - fcitx5-sekka/src/sekka.h
   - specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md
 findings:
-  critical: 1
-  warning: 2
+  critical: 0
+  warning: 0
   info: 1
-  total: 4
+  total: 1
 status: issues_found
 ---
 
-# Phase 05: Code Review Report (incremental re-review)
+# Phase 5: Code Review Report (iteration 3 — verifying iteration-2 fixes)
 
-**Reviewed:** 2026-09-26T00:00:00Z
+**Reviewed:** 2026-09-26T07:20:22Z
 **Depth:** standard
 **Files Reviewed:** 4
-**Status:** issues_found
+**Status:** issues_found (one carried-forward Info item; no new defects)
 
 ## Summary
 
-This is an incremental re-review scoped to the four files changed since commit `d65a4c6`
-(diff base), which is exactly the fix commit set for the previous review's three WARNING
-findings (WR-01/WR-02/WR-03). Two of the three fixes are correct and complete:
+This is the third review pass on Phase 5, judging the three iteration-2 fixes (commits
+`6dd1c77`, `b1b71b9`, `8b301b5`) against `f38d2bf` (the prior re-review). All three fixes were
+traced against the actual control flow rather than accepted at face value, given that iteration
+1's fix for the same WR-02 finding had introduced a BLOCKER (CR-01).
 
-- **WR-03** (`fcitx5-sekka/src/sekka.cpp`, `reloadDictionaries()` null-check guards) is a clean,
-  correct fix. Both `icManager.foreach` lambdas now guard `propertyFor(&factory_)` with
-  `if (state)`, matching every other call site in the file. Behavior when `state` is non-null is
-  byte-for-byte unchanged; behavior when `state` is null (previously a guaranteed crash) is now a
-  safe no-op for that input context. No new issue introduced.
+**CR-01 (dedup-state split) — verified correct and complete.** Every one of the 6
+`notifyDictionaryError()` call sites in `openDictionaries()` was checked individually:
+- 5 master-dict call sites (writable-path refusal + the 4 `SekkaDictError` switch arms) all pass
+  `lastNotifiedMasterDictError_`.
+- The 1 user-dict failure call site passes `lastNotifiedUserDictError_`.
+- The master-dict success branch clears only `lastNotifiedMasterDictError_` (`sekka.cpp:476`); the
+  user-dict success branch clears only `lastNotifiedUserDictError_` (`sekka.cpp:516`). Neither
+  branch touches the other domain's slot.
+- `dedupSlot` is a `std::string &` bound to a class member with the same lifetime as the
+  `SekkaEngine` object it's called on; no dangling or aliasing is possible since the two members
+  are distinct storage.
+- Both required properties hold: a same-dictionary failure recurring after that same dictionary's
+  success re-notifies (original WR-02 property, still exercised unmodified by
+  `test_修正を挟んだ後の同一失敗の再発が通知される`), and an unrelated domain's success no longer
+  erases a persisting failure's dedup state (new CR-01 property).
+- Doc comments in both `sekka.h` (member declarations) and `sekka.cpp` (`notifyDictionaryError()`
+  header comment, `openDictionaries()` success-branch comments) were rewritten consistently; no
+  remaining comment describes a single shared key. `grep` confirms zero remaining references to
+  the old `lastNotifiedDictError_` field name in source (only in two historical/explanatory
+  docstring mentions in the new e2e test, which correctly refer to it as the *prior* iteration's
+  field name for context, not as current code).
 
-- **WR-01** (`specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md`) correctly removes the
-  stale claim that `sekka_context_process_key_event` hardcodes Ctrl-J, and correctly
-  cross-references the "設定" section for `sekka_context_trigger()`'s state-dependent semantics.
-  However, the untouched "選び直し中（Selecting状態）" table two sections later still lists
-  literal `Ctrl-J` as one of the "次の候補" keys without any note that this is actually the
-  *trigger key's effective behavior* (routed via the separate `sekka_context_trigger()` entry
-  point, and conditional on the user not having reconfigured `triggerKey` away from its Ctrl-J
-  default) rather than something `sekka_context_process_key_event` itself does. This is a
-  genuine (if narrower) instance of the same under-specification WR-01 was meant to close — see
-  WR-01 below (renumbered in this report; the original WR-01 is fixed).
+**WR-01 (contract doc annotation) — verified consistent.** The Selecting-state table's `Ctrl-J`
+row now correctly attributes the behavior to `sekka_context_trigger()` and cross-references the
+prose section (`libsekka-capi.md:72`) and the `設定` section's `sekka_context_trigger`
+documentation (`:274-292`). A full-document grep for `Ctrl-J`/`Ctrl+J` turns up no other row or
+section that still attributes trigger behavior to `sekka_context_process_key_event`. Markdown
+table structure verified intact (row splits into the same field count as the header row).
 
-- **WR-02** (`fcitx5-sekka/src/sekka.cpp` + `sekka.h`, dedup-clear-on-success) fixes the reported
-  scenario (same dict, fail → fix → re-fail must re-notify) but does so by clearing a **single
-  shared** `lastNotifiedDictError_` field from *either* the master-dict success branch *or* the
-  user-dict success branch. Because these are two independent failure domains, a success in one
-  now silently wipes out the dedup state protecting a *persisting* failure in the other. In the
-  realistic default configuration (fresh/empty `$HOME`, default user-dict path — which is exactly
-  what every e2e fixture in this repo sets up, including the new regression test's own fixture),
-  the user dictionary succeeds on essentially every `openDictionaries()` call. That means a
-  persistently broken master dictionary path will now re-send the identical notification on
-  *every* subsequent `reloadConfig()` (i.e. every `Controller1.SetConfig` / config-tool "Apply",
-  even for settings unrelated to the dictionary path), because the master failure's dedup key gets
-  cleared by the user dict's unconditional success a few lines later inside the same
-  `openDictionaries()` call. This directly reintroduces the "must not spam" requirement violation
-  the dedup mechanism exists to prevent — see CR-01 below.
+**WR-02 (regression test) — verified sound.** The new
+`test_無関係な設定変更を挟んでも同一失敗は再通知されない`:
+- Actually exercises the CR-01 scenario: `dict_path` is a nonexistent path (persisting master-dict
+  failure), the user dict is left at its default path under a fresh per-test `$HOME`
+  (`isolated_home`, `sekka_session_factory`'s `user_dict_path=None` default), which succeeds on
+  every `openDictionaries()` call, and only `TriggerKey` (never `DictionaryPath`) is changed across
+  two `SetConfig` calls — a domain-crossing scenario the iteration-1 test structurally cannot
+  reach (confirmed: the iteration-1 test's body is byte-identical in the diff; it was not
+  weakened).
+- Synchronization is sound: `SetConfig`'s D-Bus reply (via `send_and_get_reply`) only arrives after
+  `SekkaEngine::setConfig()` — including the synchronous `reloadConfig() -> reloadDictionaries() ->
+  openDictionaries()` chain and any `notifyDictionaryError()` call — has completed, so by the time
+  the trailing `get_config()` round-trip returns, any `Notify` call an incorrect implementation
+  would have made is already on the wire. The subsequent `time.sleep(0.3)` is a settle delay for
+  the fake daemon's polling thread to drain its socket, matching the same-style settle sleeps used
+  elsewhere in this test file and its siblings (e.g. `drain_all(..., settle=0.1)`), not a
+  correctness-load-bearing race.
+- The assertion (`len(notifications) == 1`) is exactly as strong as the test name and docstring
+  claim, not weaker.
+- The 05-REVIEW-FIX.md record documents an actual before/after empirical check (stashed the CR-01
+  fix, rebuilt, observed 3 notifications; restored the fix, rebuilt, observed 1), and the reported
+  numbers are internally consistent with what the test's assertions would produce in each case.
 
-## Critical Issues
-
-### CR-01: Shared dedup key lets one dictionary's success erase the other's failure dedup, reintroducing notification spam
-
-**File:** `fcitx5-sekka/src/sekka.cpp:463-468`, `fcitx5-sekka/src/sekka.cpp:497-504`, `fcitx5-sekka/src/sekka.cpp:377-392`; declaration at `fcitx5-sekka/src/sekka.h:204-208`
-
-**Issue:**
-
-`openDictionaries()` has two independent failure/success domains (master dict, user dict), but
-`notifyDictionaryError()`'s dedup state is a single field, `lastNotifiedDictError_`, shared across
-both. The WR-02 fix added an unconditional clear on *each* domain's own success branch:
-
-```cpp
-// master dict success (sekka.cpp:463-468)
-} else {
-    // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする。
-    lastNotifiedDictError_.clear();
-}
-...
-// user dict success (sekka.cpp:497-504)
-} else {
-    userDictPath_ = userDictPath;
-    // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする（マスター辞書側と同じ理由）。
-    lastNotifiedDictError_.clear();
-}
-```
-
-Trace a realistic sequence with a persistently broken master dict path and the default (always
-succeeds in a fresh `$HOME`) user dict path:
-
-1. `openDictionaries()` call N: master dict block runs first — fails, calls
-   `notifyDictionaryError(masterPath, masterBody)`, which sends the notification and sets
-   `lastNotifiedDictError_ = "masterPath\nmasterBody"`.
-2. In the *same* call, the user dict block runs next — succeeds (default path, fresh dir, sled
-   create-if-missing) — and unconditionally executes `lastNotifiedDictError_.clear()`, wiping out
-   the key that was just set one code path earlier.
-3. `openDictionaries()` call N+1 (triggered by *any* subsequent `reloadConfig()` — e.g. any
-   `Controller1.SetConfig` call, even one that only changes an unrelated setting, or a config-tool
-   "Apply" click): master dict fails again with the *identical* `(path, body)`. The comparison in
-   `notifyDictionaryError()` is `key == lastNotifiedDictError_`, but `lastNotifiedDictError_` is
-   now `""` (cleared in step 2), so the identical failure is **not deduped** — the notification
-   fires again.
-
-This repeats on every subsequent reload for as long as the master dict remains broken and the
-user dict keeps succeeding (the common case), which is exactly the "repeated failures of the SAME
-path with the SAME body must not spam the user" behavior the dedup mechanism exists to guarantee
-(explicitly the pre-existing contract restated in the very docstring this commit touched: "重複抑制は
-「直前と同一の(パス, 本文)の組」に限る。reloadDictionaries()が同じ設定で何度も呼ばれても通知が積み
-上がらないようにする"). The fix as written breaks that guarantee whenever the two dict domains'
-success/failure status differ across a reload, which is the normal case, not an edge case.
-
-The new regression test (`e2e/test_dict_error_notification.py::test_修正を挟んだ後の同一失敗の再発が通知される`)
-does not catch this because its own fixture setup has the user dict succeed on every single
-`openDictionaries()` call in the sequence (steps 1/3/4), so the test would pass identically even
-if the master-dict branch's own `lastNotifiedDictError_.clear()` were deleted entirely — the
-user-dict branch's clear alone is sufficient to make the test's assertions pass. The test cannot
-distinguish "correctly fixed" from "shared key that also breaks cross-domain dedup," which is
-exactly the current state of the code.
-
-**Fix:** Track dedup state per dictionary domain instead of one shared field, e.g.:
-
-```cpp
-// sekka.h
-std::string lastNotifiedMasterDictError_;
-std::string lastNotifiedUserDictError_;
-```
-
-```cpp
-// sekka.cpp — pass which domain each call belongs to (or just inline two
-// small dedup checks instead of routing both domains through one shared
-// notifyDictionaryError()/lastNotifiedDictError_ pair).
-void SekkaEngine::notifyDictionaryError(std::string &dedupSlot,
-                                         const std::string &path,
-                                         const std::string &body) {
-    auto key = path + "\n" + body;
-    if (key == dedupSlot) {
-        return;
-    }
-    auto *n = notifications();
-    if (!n) {
-        return;
-    }
-    n->call<fcitx::INotifications::sendNotification>(...);
-    dedupSlot = key;
-}
-```
-
-with each call site passing `lastNotifiedMasterDictError_` or `lastNotifiedUserDictError_`
-respectively, and each success branch clearing only its own domain's slot. This preserves the
-WR-02 goal (recurrence after an intervening fix of *that same* dict is re-notified) without
-letting the other dict's unrelated success suppress or resurrect the wrong domain's dedup state.
-
-## Warnings
-
-### WR-01: Selecting-state table still attributes trigger-routed Ctrl-J behavior to the section it was just carved out of
-
-**File:** `specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md:85-98`
-
-**Issue:** The rewritten paragraph immediately above (lines 72) now correctly states that
-`sekka_context_process_key_event` hardcodes no keysym as a trigger, and that all of the trigger's
-state-dependent meanings — including "選び直し中なら次候補へ進む" — are `sekka_context_trigger()`'s
-contract. A few lines later, under the same "状態別のキー解釈" heading, the 選び直し中 table's "次の候補"
-row still lists `Ctrl-J` alongside `Ctrl-N` / `Space` with no annotation:
-
-```
-| 次の候補 | Ctrl-J / Ctrl-N / Space |
-```
-
-As written this is ambiguous/misleading on two counts: (1) it doesn't indicate that — under the
-default trigger config — a literal Ctrl-J keypress in Selecting state never reaches
-`sekka_context_process_key_event` at all (it's intercepted by the C++-side `checkKeyList` and
-routed to `sekka_context_trigger()` per the `sekka.cpp:95-107` logic, unconditionally, regardless
-of libsekka's internal state); (2) it doesn't state that this row's inclusion of Ctrl-J is
-conditional on the user's `triggerKey` config still containing Ctrl-J — if a user reassigns
-`triggerKey` away from Ctrl-J, whether literal Ctrl-J still does anything in Selecting state (and
-if so, via which entry point) is left unspecified by this document.
-
-**Fix:** Add a footnote/parenthetical to the Selecting-state table's "次の候補" row analogous to the
-one added to the Input-state table's "それ以外の非文字キー" row, e.g.: "Ctrl-J は既定の`triggerKey`で
-あり、一致する限り`sekka_context_trigger()`経由で本動作になる（`sekka_context_process_key_event`は
-関与しない）。`triggerKey`を変更した場合の非トリガー時Ctrl-Jの扱いは本表の他の非文字キー行に従う。"
-
-### WR-02: New regression test cannot distinguish a correct fix from the shared-dedup-key regression (CR-01)
-
-**File:** `e2e/test_dict_error_notification.py:374-418`
-
-**Issue:** `test_修正を挟んだ後の同一失敗の再発が通知される` asserts that a second `Notify` arrives after
-fixing then re-breaking the master dict path, which is the one thing it's named for. But because
-its fixture's user dictionary succeeds on every `openDictionaries()` call in the sequence
-(isolated fresh `$HOME`, default user-dict path, per `e2e/conftest.py:663`), the test would also
-pass with an implementation where only the *user*-dict-success branch clears
-`lastNotifiedDictError_` and the master-dict-success branch's clear were removed entirely — i.e.
-it is not actually exercising "recovery of the master dict specifically" as an isolated variable.
-It therefore provides false confidence and does not catch CR-01.
-
-**Fix:** Add an assertion (or a second test) that holds the master dict broken across two
-`SetConfig` calls that only touch an unrelated setting (not `DictionaryPath`) and asserts exactly
-one `Notify` — i.e., prove the *unchanged* master failure does not re-fire merely because the user
-dict succeeded again in between. That test will fail against the current code and should pass
-once CR-01 is fixed with per-domain dedup keys.
+No new defects were introduced by any of the three fixes, and no previously-fixed property was
+regressed. The one item below is carried forward unchanged from the prior review — it was never
+in this iteration's fix scope, and re-confirmation against the current file shows it is still
+true.
 
 ## Info
 
-### IN-01: Click-select regression tests never exercise a callback that destroys/replaces the candidate list (carried forward, still open)
+### IN-01: Click-select regression tests never exercise a callback that destroys/replaces the candidate list
 
 **File:** `fcitx5-sekka/test/candidate_list_test.cpp:67-97`
-
-**Issue:** Carried forward unresolved from the previous (25-file) review; out of scope for the
-WR-01/WR-02/WR-03 fix commits, so it remains open. Re-confirmed against the current file: this
-finding is still accurate. `SekkaCandidateList::selectAt()` (`fcitx5-sekka/src/sekkacandidatelist.cpp:92-110`)
-carries an explicit safety comment establishing that its `onSelect_` callback may replace the
-candidate list itself (via `InputPanel::setCandidateList()`), and that the implementation is
-deliberately written to not touch `this` after invoking the callback, specifically because it does
-not want to rely on the `shared_ptr` keeping the object alive. That guarantee is currently verified
-only by code reasoning/comments, not by a test: both click-select tests in this file
-(`SelectCommitsTheClickedCandidateNotTheFirst` and `SelectWithoutCallbackDoesNotCrash`,
-lines 67-97) use callbacks that either just increment a counter or do nothing — neither replaces
-or frees the `SekkaCandidateList` instance from within the callback, so the actual hazard the
-comment is defending against is never exercised by CI.
-
-**Fix:** Add a test whose `onSelect` callback constructs a new `SekkaCandidateList` (or otherwise
-drops the current one) on the same `ctx`, then asserts `selectAt()` returns without touching freed
-memory (e.g. run under ASan/valgrind in CI, or at minimum assert no crash and that the new list's
-state is what's expected afterward) — mirroring the production call site in
-`fcitx5-sekka/src/sekka.cpp:179-185`, where `updatePreedit()`'s callback does exactly this
-(`ic_.inputPanel().setCandidateList(std::make_unique<SekkaCandidateList>(...))`).
+**Issue:** `SekkaCandidateList::selectAt()` (`fcitx5-sekka/src/sekkacandidatelist.cpp:92-108`) is
+explicitly written to be safe even if `onSelect_()` replaces or destroys the current candidate
+list object — the comment at `sekkacandidatelist.cpp:99-106` states the callback "must be called
+last, exactly once, and the method must not touch its own members after it returns," specifically
+because the callback can reach `InputPanel::setCandidateList()` and swap out the list. The only
+tests that pass a real callback (`SelectCommitsTheClickedCandidateNotTheFirst`,
+`SelectWithoutCallbackDoesNotCrash`) use a lambda that only increments a counter or is `nullptr`;
+none replace/destroy the list from within the callback. The safety property this code is
+deliberately designed around is therefore verified only by code reasoning and manual comment
+review, not by a regression test — a future refactor of `selectAt()` that touches `this` after
+calling `onSelect_()` (e.g. moving the `sekka_context_confirm_candidate` call below it, or adding
+a trailing log statement referencing a member) would compile, pass every current test, and still
+be a use-after-free once `onSelect_` actually swaps the list out from under it.
+**Fix:** Add a test where the callback itself calls `list.candidate(other_index).select(nullptr)`
+or otherwise causes `SekkaCandidateList` to be destroyed/replaced from inside the callback (e.g.
+have the callback `reset()` a `std::unique_ptr<SekkaCandidateList>` that owns `list`), then confirm
+the outer `selectAt()` frame does not crash or reference freed memory after the callback returns
+(run under ASan/UBSan in CI if not already).
 
 ---
 
-_Reviewed: 2026-09-26T00:00:00Z_
+_Reviewed: 2026-09-26T07:20:22Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
