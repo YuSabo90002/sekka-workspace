@@ -2,8 +2,13 @@
 name = "sekka"
 version = "0.1.0"
 edition = "2021"
-description = "日本語入力変換ライブラリ Sekka（石火）"
-license = "MIT OR Apache-2.0"
+description = "Japanese kana-kanji conversion library implementing the Sekka input model"
+license = "GPL-3.0-or-later"
+authors = ["yuta <yusabo90002@gmail.com>"]
+repository = "https://github.com/YuSabo90002/libsekka"
+readme = "README.md"
+keywords = ["japanese", "input-method", "sekka", "skk", "kana-kanji"]
+categories = ["text-processing", "internationalization"]
 
 [lib]
 name = "sekka"
