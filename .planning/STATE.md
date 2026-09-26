@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-09-26T05:00:54.998Z"
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-09-26T05:16:23.088Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 05 execution started
-state_head: "0bbb1a885adae8630b1dfe0224903d9c42f9bed3"
+state_head: 55fe2f9e4541e0400713b1b7aa687f56356e0c0c
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 49
+  completed_plans: 50
   percent: 91
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 05 (fcitx5統合・設定検証) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 05 execution started
 
@@ -134,6 +134,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 05 P01 | single-session (deep debug) | 3 tasks | 8 files |
 | Phase 05 P02 | single-session | 2 tasks | 6 files |
 | Phase 05 P03 | single-session | 2 tasks | 6 files |
+| Phase 05-fcitx5 P04 | single-session | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -270,6 +271,8 @@ Recent decisions affecting current work:
 - [Phase 05]: [Phase 05-03] D-115の非数字ラベルのうち空文字列を採用した（記号ラベルは「列挙されている＝選べる」という示唆が残るため不採用）
 - [Phase 05]: [Phase 05-03] select()実行中の候補リスト差し替え対策として、libsekka呼び出しを先に済ませコールバックを最後に1回だけ呼ぶ実装にした。InputPanel::candidateList()がstd::shared_ptrを返す（5.1.16 inputpanel.h:67）という前提へのbackstop依存は解消しておらず、実Waylandでのクリック確定は05-06の目視UATで初めて実際に踏まれる
 - [Phase 05]: [Phase 05-03] C++でのTDD RED/GREENは、ヘッダの新シグネチャ確定→挙動未変更の中間実装（RED、5本中3本失敗）→実際の挙動実装（GREEN）の順で行い、gtestログをTAP互換形式へ変換してgsd_run check tdd-red-evidenceで検証した（Phase 01.1のcargo test変換と同じ手法をctestへ適用）
+- [Phase 05-fcitx5]: [Phase 05-04] enable_addonsをfcitx5_launcher/sekka_session_factory双方に足し、--disable=allは差し替え不可のまま固定した（D-118①の対照条件を作りつつD-46の隔離不変条件を緩めない）
+- [Phase 05-fcitx5]: [Phase 05-04] D-120: PROJECT.mdのRSS 20MB以下制約は解釈確定ではなく取り下げを選んだ（ユーザー判断）。_rss_breakdownとe2e/test_startup_timing.pyのrecord_onlyテストで計測は恒久的に続ける
 
 ### Pending Todos
 
@@ -305,6 +308,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T05:00:54.939Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-09-26T05:16:23.032Z
+Stopped at: Completed 05-04-PLAN.md
 Resume file: None

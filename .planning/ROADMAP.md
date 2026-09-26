@@ -416,7 +416,7 @@ Plans:
   4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
   5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
 
-**Plans**: 3/6 plans executed
+**Plans**: 4/6 plans executed
 **UI hint**: yes
 
 Plans:
@@ -429,7 +429,7 @@ Plans:
 
 - [x] 05-02-PLAN.md — FR-004 / FR-008: 配布メタデータ4点（D-107）と `AvailableInputMethods`/`GetAddonsV2`/両URIの`GetConfig`による登録状態の実測、辞書パス差し替えが候補列に現れるまで（D-106）
 - [x] 05-03-PLAN.md — FR-006: 候補ラベルの空文字列化（D-115）とクリック確定（D-116）、`InputContext1` の標準シグナルによる自動側の検証（D-117）
-- [ ] 05-04-PLAN.md — SC-006: `OnDemand=True` を `/proc/<pid>/maps` で直接観測し、sekka ありなしの起動時間差で判定する（D-118 / D-119）。RSS 制約の取り下げ（D-120）
+- [x] 05-04-PLAN.md — SC-006: `OnDemand=True` を `/proc/<pid>/maps` で直接観測し、sekka ありなしの起動時間差で判定する（D-118 / D-119）。RSS 制約の取り下げ（D-120）
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -456,4 +456,4 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
 | 4. ユーザー辞書・学習機能検証 | 5/5 | Complete    | 2026-09-26 |
-| 5. fcitx5統合・設定検証 | 3/6 | In Progress|  |
+| 5. fcitx5統合・設定検証 | 4/6 | In Progress|  |
