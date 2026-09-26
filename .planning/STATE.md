@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-26)
+See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 06 — 辞書パスのStandardPaths探索化
+**Current focus:** Phase 7 — 検証とドキュメント更新
 
 ## Current Position
 
@@ -151,6 +151,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: [Phase 06/06-04]: openDictionaries()のユーザー辞書既定パスをdefaultUserDictionaryPath(&StandardPaths::global)の1行に置き換え、明示指定の経路は変更しなかった(USER-03) — 既存のsekka_user_dict_new呼び出し・失敗通知・成功時保持の経路を壊さないため
 - [Phase 06]: [Phase 06/06-04]: ユーザー辞書の親ディレクトリ作成をstd::error_codeを取る非例外版に変更し、失敗はFCITX_WARNへ落として続行する(D-35) — 読み取り専用XDG_DATA_HOMEなどでfilesystem_errorがアドオン初期化中に漏れるのを防ぐため
 - [Phase 06]: [Phase 06/06-05]: resolveMasterDictionaryCandidates()の例外境界をlocate側と列挙側の2つのtry/catchに分離しG-06-1(06-REVIEW CR-01)を解消。列挙側(searched列挙)の失敗はsearchedのみを空にし、locate済みcandidatesは保持する — UAT G-06-1でCR-01が未解消と判明。fcitx5 5.1.16の実装では現状到達不能だが、fcitx5の実装に依存しない防御としてユーザーがFix案を選択(06-UAT.md)
+- [Phase 06/06-05]: G-06-1（06-REVIEW CR-01）を防御的に修正。`resolveMasterDictionaryCandidates()` の locate と探索場所の列挙を別々の例外境界にし、列挙の失敗は `searched` を空にするだけにした（fcitx5 5.1.16 では未到達の経路だが UAT でユーザーが修正を選択）。06-REVIEW の WR-01（TOCTOU）/ IN-03 は意図的に持ち越し
 
 ### Pending Todos
 
@@ -191,10 +192,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T16:14:51.987Z
+Last session: 2026-09-27
 Stopped at: Phase 06 complete, ready to plan Phase 7
 Resume file: None
 
 ## Operator Next Steps
 
-- Phase 6 の discuss/plan に進む（`/gsd-discuss-phase 6` または `/gsd-plan-phase 6`）
+- Phase 7 の discuss/plan に進む（`/gsd-discuss-phase 7` または `/gsd-plan-phase 7`）
