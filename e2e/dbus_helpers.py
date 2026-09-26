@@ -35,6 +35,25 @@ def ic_addr(ic_path: str) -> DBusAddress:
     )
 
 
+#: `org.fcitx.Fcitx.Controller1`（`/controller`）のアドレス。
+#: 05-RESEARCH.md Code Examples「Introspectで確認したControllerのメソッド一覧」の
+#: 実測どおり。configtoolはこのインタフェースの薄いDBusクライアントに過ぎない
+#: （D-106、実機確認済み）。
+CONTROLLER_ADDR = DBusAddress(
+    "/controller",
+    bus_name="org.fcitx.Fcitx5",
+    interface="org.fcitx.Fcitx.Controller1",
+)
+
+#: Sekkaアドオン設定のURI（`GetConfig`/`SetConfig`が受け取る）。
+SEKKA_ADDON_URI = "fcitx://config/addon/sekka"
+
+#: Sekka入力メソッド設定のURI。`sekka.conf.in`に`Configurable=True`が無い間は
+#: `org.freedesktop.DBus.Error.InvalidArgs: Configuration does not exist.`
+#: を返す（05-RESEARCH.md Common Pitfalls Pitfall 2）。
+SEKKA_IM_URI = "fcitx://config/im/sekka"
+
+
 # --- Capability ---------------------------------------------------------
 
 #: `CapabilityFlag::Preedit`（capabilityflags.h、bit 1）。
@@ -110,6 +129,106 @@ def process_key(
 def send_text(conn, addr: DBusAddress, text: str) -> List[bool]:
     """文字列の各文字を process_key で順に送る。各キーの handled 真偽値のリストを返す。"""
     return [process_key(conn, addr, KEYSYM.get(ch, ord(ch))) for ch in text]
+
+
+# --- Controller1 呼び出し -------------------------------------------------
+#
+# 05-RESEARCH.md Common Pitfalls Pitfall 1: `RawConfig` のD-Bus表現は型ごとの
+# 箱ではなく「文字列＋型タグ」。`Boolean`も`Integer`も`("s", "True")` /
+# `("s", "5")`として届く。`KeyList`は`("a{sv}", {"0": ("s", "Control+space")})`の
+# ネスト辞書で、キーは文字列化したインデックス、値は`Key::toString()`相当の
+# 文字列。以下のヘルパーはワイヤ形状をそのまま受け渡しし、型変換をしない。
+
+
+def get_config(conn, uri: str, timeout: float = 5.0) -> Tuple[object, object]:
+    """`Controller1.GetConfig(uri)` を呼び `(value, desc)` のタプルを返す。
+
+    `value` は `("a{sv}", {...})`、`desc` は
+    `[(グループ名, [(名前, TypeString, 説明, 既定値, 制約dict), ...])]` の形
+    （実測、05-RESEARCH.md Code Examples）。
+    """
+    reply = conn.send_and_get_reply(
+        new_method_call(CONTROLLER_ADDR, "GetConfig", "s", (uri,)),
+        timeout=timeout,
+    )
+    value, desc = unwrap_msg(reply)
+    return value, desc
+
+
+def set_config(
+    conn,
+    uri: str,
+    values: Dict[str, object],
+    *,
+    reload_addon: bool = False,
+    timeout: float = 5.0,
+) -> None:
+    """`Controller1.SetConfig(uri, value)` を呼ぶ。
+
+    シグネチャは "sv"（uri, in）と "v"（value, in）— 戻り値なし
+    （05-RESEARCH.md Code Examples）。`values` は素の `{"キー": ("型タグ", 値), ...}`
+    辞書で渡す（`("a{sv}", values)` として包むのはこの関数の責務）。
+
+    `reload_addon` が真なら、続けて `reload_addon_config(conn, "sekka")` を呼ぶ
+    （RESEARCH.md Open Questions #1: `SetConfig`単体で反映されるかどうかは
+    実装後に実測して決める）。
+    """
+    conn.send_and_get_reply(
+        new_method_call(
+            CONTROLLER_ADDR, "SetConfig", "sv", (uri, ("a{sv}", values))
+        ),
+        timeout=timeout,
+    )
+    if reload_addon:
+        reload_addon_config(conn, "sekka", timeout=timeout)
+
+
+def reload_addon_config(conn, addon: str, timeout: float = 5.0) -> None:
+    """`Controller1.ReloadAddonConfig(addonName)` を呼ぶ。シグネチャは "s"。"""
+    conn.send_and_get_reply(
+        new_method_call(CONTROLLER_ADDR, "ReloadAddonConfig", "s", (addon,)),
+        timeout=timeout,
+    )
+
+
+def available_input_methods(conn, timeout: float = 5.0) -> List[tuple]:
+    """`Controller1.AvailableInputMethods()` を呼び `a(ssssssb)` のリストを返す。
+
+    各要素は `(uniqueName, name, nativeName, iconOrLangCode, langCode, ...,
+    configurable)` 相当のタプル（05-RESEARCH.md Common Pitfalls Pitfall 3:
+    最後の `bool` が `Configurable`）。
+    """
+    reply = conn.send_and_get_reply(
+        new_method_call(CONTROLLER_ADDR, "AvailableInputMethods", "", ()),
+        timeout=timeout,
+    )
+    (methods,) = unwrap_msg(reply)
+    return methods
+
+
+def get_addons_v2(conn, timeout: float = 5.0) -> List[tuple]:
+    """`Controller1.GetAddonsV2()` を呼び `a(sssibbbasas)` のリストを返す。"""
+    reply = conn.send_and_get_reply(
+        new_method_call(CONTROLLER_ADDR, "GetAddonsV2", "", ()),
+        timeout=timeout,
+    )
+    (addons,) = unwrap_msg(reply)
+    return addons
+
+
+def config_option_types(desc) -> Dict[str, str]:
+    """`GetConfig` の `desc`（`a(sa(sssva{sv}))`）を潰して
+    `{オプション名: TypeString}` の dict にする。
+
+    `desc` は `[(グループ名, [(名前, TypeString, 説明, 既定値, 制約dict), ...])]`
+    の形（実測）。グループをまたいで1つの dict に平坦化する。
+    """
+    types: Dict[str, str] = {}
+    for _group_name, options in desc:
+        for option in options:
+            name, type_string = option[0], option[1]
+            types[name] = type_string
+    return types
 
 
 # --- シグナル待受 ---------------------------------------------------------

@@ -203,6 +203,19 @@ def _write_profile(config_dir: Path) -> None:
 def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) -> None:
     """sekka.conf を書く（D-52: DictionaryPath はミニ辞書、UserDictionaryPath は
     隔離HOME配下の空パス。D-53: テストごとに新しいユーザー辞書）。
+
+    **05-01での訂正:** `TriggerKey`（`fcitx::Option<fcitx::KeyList>`）は
+    `TriggerKey=Control+j`という素の`key=value`行では**読めない**（fcitx5の
+    iniパーサはリスト型オプションを`[TriggerKey]`セクション＋`0=`から始まる
+    連番キーとして書く必要がある。実機の`SetConfig`→`safeSaveAsIni`が書いた
+    ファイルを実測して確認した）。この関数は`SekkaEngine`に`getConfig()`/
+    `setConfig()`が無かった間（`TriggerKey`の値を誰も読んでいなかった間）は
+    誤った形式のままでも実害が無かったが、05-01が`SekkaState::keyEvent`に
+    `key.checkKeyList(engine_->config().triggerKey.value())`を配線したことで、
+    誤った形式は`readAsIni`後に空のKeyListとなり、Ctrl-Jがトリガーとして
+    一切機能しなくなる（`checkKeyList`が空コンテナに対して常に偽を返すため）
+    という形で顕在化した。この訂正は本プランのスコープに含まれる
+    （`SekkaState::keyEvent`の新設分岐を実際に検証するための前提条件）。
     """
     user_dict_db.parent.mkdir(parents=True, exist_ok=True)
     conf_dir = config_dir / "fcitx5" / "conf"
@@ -210,8 +223,10 @@ def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) ->
     (conf_dir / "sekka.conf").write_text(
         f"DictionaryPath={dict_db}\n"
         f"UserDictionaryPath={user_dict_db}\n"
-        "TriggerKey=Control+j\n"
-        "FuzzyThreshold=80\n",
+        "FuzzyThreshold=80\n"
+        "\n"
+        "[TriggerKey]\n"
+        "0=Control+j\n",
         encoding="utf-8",
     )
 
