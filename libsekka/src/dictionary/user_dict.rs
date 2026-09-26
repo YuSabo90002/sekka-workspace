@@ -141,12 +141,25 @@ impl Dictionary for UserDict {
     /// `compare_and_swap(key, tmp, next)`の`next: None`は削除としてCASされる）、
     /// ここを`None`にするとユーザーの学習データそのものが消える。エラーは
     /// クロージャの外の`serialize_error`へキャプチャし、`fetch_and_update`が
-    /// 戻ったあとに伝播する。
+    /// 戻ったあとに伝播する。`fetch_and_update`はCAS競合の度にクロージャを
+    /// 再実行するため、`serialize_error`はクロージャの**先頭で毎回`None`に
+    /// リセットする**（04-REVIEW.md WR-01）。リセットしないと、負けた
+    /// 呼び出しで立てたエラーが、その後CASに成功した呼び出しの結果として
+    /// 誤って返ってしまう（データは失われないが、成功したはずの呼び出しが
+    /// `Err`として報告される偽陰性）。
     fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
         let mut serialize_error: Option<DictError> = None;
 
         self.db
             .fetch_and_update(reading.as_bytes(), |old: Option<&[u8]>| {
+                // CASリトライ毎に必ずリセットする（04-REVIEW.md WR-01）。
+                // `fetch_and_update`はCAS競合の度にこのクロージャを再実行するが、
+                // `serialize_error`はクロージャの外で宣言された1つの変数なので、
+                // ここでリセットしないと前回（負けた）呼び出しで立てたエラーが
+                // 今回（勝った）呼び出しの結果に化けて残ってしまう。呼び出し毎に
+                // Noneへ戻すことで、最終的に反映される値は常に直近の呼び出し
+                // （＝実際にCASが成功した呼び出し）の結果だけになる。
+                serialize_error = None;
                 let mut entries: Vec<DictEntry> = match old {
                     Some(bytes) => match serde_json::from_slice(bytes) {
                         Ok(v) => v,
