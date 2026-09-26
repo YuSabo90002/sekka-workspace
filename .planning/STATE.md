@@ -5,16 +5,16 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 06
 current_phase_name: 辞書パスのStandardPaths探索化
 status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-09-26T14:53:13.433Z"
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-09-26T15:09:36.534Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 06 execution started
-state_head: 29ef3582f3a8d82cb363c695b1b9259721ddf99e
+state_head: 5d3624ec12623d9c4c711897383e34b8a90a9d6c
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-09-26)
 ## Current Position
 
 Phase: 06 (辞書パスのStandardPaths探索化) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 06 execution started
 
@@ -126,6 +126,7 @@ Progress: [█████░░░░░] 50%
 | Phase 05 P06 | 31 min | 3 tasks | 8 files |
 | Phase 06 P01 | single-session | 2 tasks | 13 files |
 | Phase 06 P02 | single-session | 3 tasks | 7 files |
+| Phase 06 P03 | single-session | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -141,6 +142,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
 - [Phase 06]: マスター辞書の通知は1回のopenDictionaries()分を束(vector<DictionaryErrorNotice>)にまとめ、束全体のキー(dictionaryNoticeDedupKey)で重複抑止する。1件の束のキーはv1.0のnotifyDictionaryError()のキーと完全一致させ、既存E2Eの重複抑止の振る舞いを変えない
+- [Phase 06]: 旧既定値の文字列リテラルはkLegacyDefaultDictionaryPathの定義1行にのみ置き、他の参照はすべて定数名経由にした(D-123)
+- [Phase 06]: 設定ファイルからconfig_を作り直す入口をreadSekkaConfig()1関数に集約し、コンストラクタとreloadConfig()の両方をこれ経由にした(D-122の全経路要件)
 
 ### Pending Todos
 
@@ -181,8 +184,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T14:53:13.416Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-09-26T15:09:36.518Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
