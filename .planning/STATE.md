@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 06
 current_phase_name: 辞書パスのStandardPaths探索化
-status: executing
-stopped_at: Completed 06-03-PLAN.md
-last_updated: "2026-09-26T15:09:36.534Z"
+status: verifying
+stopped_at: Completed 06-04-PLAN.md
+last_updated: "2026-09-26T15:24:09.201Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 06 execution started
-state_head: 5d3624ec12623d9c4c711897383e34b8a90a9d6c
+state_head: 18b12a0d6d83f5b5c91712c8a97ca389e9fac395
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-09-26)
 
 Phase: 06 (辞書パスのStandardPaths探索化) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-26 — Phase 06 execution started
 
 Progress: [█████░░░░░] 50%
@@ -127,6 +127,7 @@ Progress: [█████░░░░░] 50%
 | Phase 06 P01 | single-session | 2 tasks | 13 files |
 | Phase 06 P02 | single-session | 3 tasks | 7 files |
 | Phase 06 P03 | single-session | 2 tasks | 7 files |
+| Phase 06 P04 | single-session | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -144,6 +145,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: マスター辞書の通知は1回のopenDictionaries()分を束(vector<DictionaryErrorNotice>)にまとめ、束全体のキー(dictionaryNoticeDedupKey)で重複抑止する。1件の束のキーはv1.0のnotifyDictionaryError()のキーと完全一致させ、既存E2Eの重複抑止の振る舞いを変えない
 - [Phase 06]: 旧既定値の文字列リテラルはkLegacyDefaultDictionaryPathの定義1行にのみ置き、他の参照はすべて定数名経由にした(D-123)
 - [Phase 06]: 設定ファイルからconfig_を作り直す入口をreadSekkaConfig()1関数に集約し、コンストラクタとreloadConfig()の両方をこれ経由にした(D-122の全経路要件)
+- [Phase 06]: [Phase 06/06-04]: PLAN.md原案のRelativeXdgDataHomeYieldsEmptyテストは実fcitx5 5.1.16と食い違うと判明。相対XDG_DATA_HOMEはStandardPathsPrivateがHOMEに再アンカリングし、userDirectory(PkgData)には相対のまま届かない。テスト名は維持し内部で操作する環境変数をFCITX_DATA_HOMEへ差し替えた — スタンドアロンprobeで実測して確認したテスト前提の修正。設計・実装のスコープには影響しない
+- [Phase 06]: [Phase 06/06-04]: openDictionaries()のユーザー辞書既定パスをdefaultUserDictionaryPath(&StandardPaths::global)の1行に置き換え、明示指定の経路は変更しなかった(USER-03) — 既存のsekka_user_dict_new呼び出し・失敗通知・成功時保持の経路を壊さないため
+- [Phase 06]: [Phase 06/06-04]: ユーザー辞書の親ディレクトリ作成をstd::error_codeを取る非例外版に変更し、失敗はFCITX_WARNへ落として続行する(D-35) — 読み取り専用XDG_DATA_HOMEなどでfilesystem_errorがアドオン初期化中に漏れるのを防ぐため
 
 ### Pending Todos
 
@@ -184,8 +188,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T15:09:36.518Z
-Stopped at: Completed 06-03-PLAN.md
+Last session: 2026-09-26T15:24:09.184Z
+Stopped at: Completed 06-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

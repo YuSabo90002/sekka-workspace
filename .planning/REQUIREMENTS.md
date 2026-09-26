@@ -22,9 +22,9 @@
 
 ### ユーザー辞書（USER）
 
-- [ ] **USER-01**: `UserDictionaryPath` 未指定時、ユーザー辞書は `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` に作られ、読み込まれる（`XDG_DATA_HOME` に従う）
-- [ ] **USER-02**: `XDG_DATA_HOME` 未設定の環境では、ユーザー辞書のパスが v1.0 と同じになり、学習済みデータがそのまま引き継がれる
-- [ ] **USER-03**: `UserDictionaryPath` を明示指定した場合はそのパスを使う（v1.0 と同じ）
+- [x] **USER-01**: `UserDictionaryPath` 未指定時、ユーザー辞書は `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` に作られ、読み込まれる（`XDG_DATA_HOME` に従う）
+- [x] **USER-02**: `XDG_DATA_HOME` 未設定の環境では、ユーザー辞書のパスが v1.0 と同じになり、学習済みデータがそのまま引き継がれる
+- [x] **USER-03**: `UserDictionaryPath` を明示指定した場合はそのパスを使う（v1.0 と同じ）
 
 ### ビルドと API（BUILD）
 
@@ -71,9 +71,9 @@ v1.0 からの持ち越し（`PROJECT.md` § Backlog、`milestones/v1.0-MILESTON
 | PATH-05 | Phase 6 | Complete |
 | PATH-06 | Phase 6 | Complete |
 | PATH-07 | Phase 6 | Complete |
-| USER-01 | Phase 6 | Pending |
-| USER-02 | Phase 6 | Pending |
-| USER-03 | Phase 6 | Pending |
+| USER-01 | Phase 6 | Complete |
+| USER-02 | Phase 6 | Complete |
+| USER-03 | Phase 6 | Complete |
 | BUILD-01 | Phase 6 | Complete |
 | BUILD-02 | Phase 6 | Complete |
 | TEST-01 | Phase 7 | Pending |
