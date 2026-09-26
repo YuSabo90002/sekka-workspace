@@ -414,3 +414,115 @@ def test_SetConfigでDictionaryPathを空にすると再起動なしで探索し
     assert session.proc.poll() is None, (
         "fcitx5プロセスが再起動せず生きているべき（辞書切り替えは再起動を要しない）"
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_XDG_DATA_HOMEに0444で置いた辞書がprefixの辞書より優先される(
+    package_prefix, sekka_dict_tool, sekka_session_factory, isolated_env
+):
+    """D-135(a) / PATH-03: `$XDG_DATA_HOME/fcitx5/sekka/master-dict.db` に
+    0444 で置いた辞書（ユーザー側、学習用辞書）が、prefix の辞書（ミニ辞書）
+    より優先して読まれることを確かめる。ユーザー側とprefix側は、それぞれに
+    しか無い語（ユーザー側: `Kanji` → `漢字`、prefix側: `OkonaU` → `行う`）で
+    区別する。
+    """
+    prefix = package_prefix(_MINI_DICT_SKK)
+    prefix_dict = _prefix_master_dict(prefix)
+
+    user_master = _user_side_master_dict(isolated_env)
+    convert_skk_dictionary(sekka_dict_tool, _LEARNING_DICT_SKK, user_master)
+
+    session = sekka_session_factory(dict_path=OMIT_LINE, env_overrides=_search_env(prefix))
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    _wait_for_log_line(session.log_path, f"loaded the master dictionary: {user_master}")
+    log_text = session.log_path.read_text(encoding="utf-8", errors="replace")
+    assert f"loaded the master dictionary: {prefix_dict}" not in log_text, (
+        "prefix側の辞書まで採用されている（採用は1件だけのはず）"
+        f"（ログ全文の末尾: {log_text[-2000:]}）"
+    )
+
+    assert all(send_text(conn, addr, "OkonaU")), "OkonaU の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert step["UpdateFormattedPreedit"][-1].body[0] != [("行う", 0)], (
+        "prefix側にしか無い語が変換されてしまっている"
+        f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+    )
+    assert process_key(conn, addr, KEYSYM["Escape"], state=0) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    candidates, _cursor = _enter_selecting_mode(conn, addr, queue, "Kanji")
+    assert "漢字" in candidates, (
+        f"ユーザー側にしか無い語が候補に出ていない（実測: {candidates}）"
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_XDG_DATA_HOMEの辞書が書き込み可能なら拒否通知が出てprefixの辞書で変換できる(
+    fake_notification_daemon, package_prefix, sekka_dict_tool, sekka_session_factory, isolated_env
+):
+    """D-135(b) / CR-01 / D-124 / D-125: `$XDG_DATA_HOME` に置いたユーザー側
+    辞書が書き込み可能（0644）だと、CR-01（`walkDictionaryCandidates` の
+    `access(W_OK)` 判定）により拒否通知が届き、その候補は飛ばされて prefix の
+    辞書（ミニ辞書）で変換できることを確かめる。書き込み可能な辞書が読まれる
+    ことを期待する assert は書かない（CR-01 は緩めない）。
+    """
+    prefix = package_prefix(_MINI_DICT_SKK)
+    prefix_dict = _prefix_master_dict(prefix)
+
+    user_master = _user_side_master_dict(isolated_env)
+    convert_skk_dictionary(sekka_dict_tool, _LEARNING_DICT_SKK, user_master)
+    user_master.chmod(0o644)
+    assert user_master.stat().st_mode & 0o200, (
+        "ユーザー側辞書が書き込み可能になっていない（テスト前提が崩れている）"
+    )
+
+    session = sekka_session_factory(
+        dict_path=OMIT_LINE, env_overrides=_search_env(prefix), enable_addons=_ENABLE_ADDONS
+    )
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    fake_notification_daemon.wait_for_notify(timeout=10)
+    notifications = fake_notification_daemon.notifications
+    refused_notices = [
+        n
+        for n in notifications
+        if "refused to load the master dictionary for safety because its path is writable"
+        in n[4]
+        and str(user_master) in n[4]
+    ]
+    assert refused_notices, (
+        "書き込み可能なユーザー側辞書の拒否通知が届いていない"
+        f"（全通知: {notifications}）"
+    )
+    not_found_notices = [
+        n
+        for n in notifications
+        if n[4].startswith("master dictionary not found in the search locations: ")
+    ]
+    assert not not_found_notices, (
+        "prefix側で採用できたはずなのに「見つからない」要約通知が付いている"
+        f"（実測: {not_found_notices}）"
+    )
+
+    _wait_for_log_line(session.log_path, f"loaded the master dictionary: {prefix_dict}")
+
+    assert all(send_text(conn, addr, "OkonaU")), "OkonaU の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [("行う", 0)], (
+        "prefix側の辞書が読まれていない（拒否したはずのユーザー側が採用されている？）"
+        f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+    )
+    assert process_key(conn, addr, KEYSYM["Escape"], state=0) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    candidates, _cursor = _enter_selecting_mode(conn, addr, queue, "Kanji")
+    assert "漢字" not in candidates, (
+        f"拒否されたはずのユーザー側の語が候補に出てしまっている（実測: {candidates}）"
+    )
