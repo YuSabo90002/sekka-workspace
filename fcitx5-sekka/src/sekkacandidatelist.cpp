@@ -10,19 +10,24 @@ namespace fcitx {
 // === SekkaCandidateWord 実装 ===
 
 SekkaCandidateList::SekkaCandidateWord::SekkaCandidateWord(
-    const std::string &text) {
+    const std::string &text, SekkaCandidateList *owner, int absoluteIndex)
+    : owner_(owner), absoluteIndex_(absoluteIndex) {
     setText(Text(text));
 }
 
 void SekkaCandidateList::SekkaCandidateWord::select(
     InputContext * /*ic*/) const {
-    // 候補選択はSekkaStateのkeyEventで処理する
+    if (owner_) {
+        owner_->selectAt(absoluteIndex_);
+    }
 }
 
 // === SekkaCandidateList 実装 ===
 
-SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx)
-    : ctx_(ctx), totalSize_(0), cursorIndex_(-1), pageStart_(0) {
+SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx,
+                                       SelectCallback onSelect)
+    : ctx_(ctx), totalSize_(0), cursorIndex_(-1), pageStart_(0),
+      onSelect_(std::move(onSelect)) {
     if (ctx_) {
         totalSize_ = sekka_context_get_candidate_count(ctx_);
         // 選び直し中の選択インデックスにハイライトとページを合わせる（D-08）
@@ -49,6 +54,7 @@ void SekkaCandidateList::loadCandidates() {
         return;
     }
 
+    // TODO(D-115, GREEN未着手): 番号ラベルをまだ空にしていない。
     // ラベルを生成する（1-9, 0）
     for (int i = 0; i < count; ++i) {
         int labelNum = (i + 1) % 10;
@@ -66,17 +72,22 @@ void SekkaCandidateList::loadCandidates() {
             text = rawCandidates[i];
         }
         candidates_.emplace_back(
-            std::make_unique<SekkaCandidateWord>(text));
+            std::make_unique<SekkaCandidateWord>(text, this, pageStart_ + i));
     }
 
     // 不足分を空候補で埋める
     for (int i = fetched; i < count; ++i) {
         candidates_.emplace_back(
-            std::make_unique<SekkaCandidateWord>(""));
+            std::make_unique<SekkaCandidateWord>("", this, pageStart_ + i));
     }
 
     // 文字列を解放する
     sekka_free_candidate_list(rawCandidates.data(), fetched);
+}
+
+void SekkaCandidateList::selectAt(int /*absoluteIndex*/) {
+    // TODO(D-116, GREEN未着手): まだlibsekkaを呼ばずコールバックも発火しない
+    // （RED: クリック確定が効かないことをctestで確認するための空実装）。
 }
 
 const Text &SekkaCandidateList::label(int idx) const {

@@ -4,6 +4,7 @@
 
 #include <fcitx/candidatelist.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,7 +31,20 @@ class SekkaCandidateList : public CandidateList,
                            public CursorMovableCandidateList,
                            public PageableCandidateList {
 public:
-    explicit SekkaCandidateList(SekkaContextFfi *ctx);
+    /// クリック確定（D-116）後に呼ぶコールバック。
+    ///
+    /// `select()`はconstメンバであり、また候補リスト自身がコールバック経由で
+    /// （`InputPanel::setCandidateList()`を通じて）差し替えられうるため、
+    /// このクラスから確定出力・プリエディット更新を持つ`SekkaState`へ
+    /// 直接依存を持たせず、関数オブジェクトとして呼び出し元
+    /// （`SekkaState::updatePreedit()`）から注入する。これにより
+    /// このファイルは`sekka.h`（`SekkaState`/`SekkaEngine`の定義）を
+    /// 一切includeしないままでいられ、ctestが`sekka.cpp`（`Instance`/
+    /// `InputContextManager`を要する）をリンクせずに単体テストできる。
+    using SelectCallback = std::function<void()>;
+
+    explicit SekkaCandidateList(SekkaContextFfi *ctx,
+                                SelectCallback onSelect = {});
 
     // CandidateList
     const Text &label(int idx) const override;
@@ -58,19 +72,27 @@ private:
     /// 現在のページの候補を読み込む
     void loadCandidates();
 
+    /// クリック確定を実行する。`absoluteIndex`は全候補中の絶対位置
+    /// （ページ内位置ではない）。
+    void selectAt(int absoluteIndex);
+
     SekkaContextFfi *ctx_;
     int totalSize_;
     int cursorIndex_;
     int pageStart_;
     static constexpr int pageSize_ = 10;
+    SelectCallback onSelect_;
 
     /// 候補ワードのラッパー
     class SekkaCandidateWord : public CandidateWord {
     public:
-        SekkaCandidateWord(const std::string &text);
+        SekkaCandidateWord(const std::string &text, SekkaCandidateList *owner,
+                           int absoluteIndex);
         void select(InputContext *ic) const override;
 
     private:
+        SekkaCandidateList *owner_;
+        int absoluteIndex_;
     };
 
     std::vector<Text> labels_;

@@ -6,6 +6,8 @@ add_executable(sekka_test
     focus_policy_test.cpp
     dict_error_test.cpp
     save_test.cpp
+    candidate_list_test.cpp
+    ${CMAKE_SOURCE_DIR}/src/sekkacandidatelist.cpp
 )
 
 target_link_libraries(sekka_test
