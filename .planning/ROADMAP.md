@@ -416,7 +416,7 @@ Plans:
   4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
   5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
 
-**Plans**: 4/6 plans executed
+**Plans**: 5/6 plans executed
 **UI hint**: yes
 
 Plans:
@@ -433,7 +433,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 05-05-PLAN.md — FR-009: notifications アドオンへの任意依存と辞書ロード失敗の通知（D-105）、偽の通知デーモンによるE2E
+- [x] 05-05-PLAN.md — FR-009: notifications アドオンへの任意依存と辞書ロード失敗の通知（D-105）、偽の通知デーモンによるE2E
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -456,4 +456,4 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
 | 4. ユーザー辞書・学習機能検証 | 5/5 | Complete    | 2026-09-26 |
-| 5. fcitx5統合・設定検証 | 4/6 | In Progress|  |
+| 5. fcitx5統合・設定検証 | 5/6 | In Progress|  |

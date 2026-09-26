@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
 status: executing
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-09-26T05:16:23.088Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-09-26T05:38:50.385Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 05 execution started
-state_head: 55fe2f9e4541e0400713b1b7aa687f56356e0c0c
+state_head: 68cdf3652eccf85fb310831b04e116670dc497fe
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 50
+  completed_plans: 51
   percent: 91
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 05 (fcitx5統合・設定検証) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 05 execution started
 
@@ -135,6 +135,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 05 P02 | single-session | 2 tasks | 6 files |
 | Phase 05 P03 | single-session | 2 tasks | 6 files |
 | Phase 05-fcitx5 P04 | single-session | 2 tasks | 2 files |
+| Phase 05-fcitx5 P05 | single-session | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -273,6 +274,10 @@ Recent decisions affecting current work:
 - [Phase 05]: [Phase 05-03] C++でのTDD RED/GREENは、ヘッダの新シグネチャ確定→挙動未変更の中間実装（RED、5本中3本失敗）→実際の挙動実装（GREEN）の順で行い、gtestログをTAP互換形式へ変換してgsd_run check tdd-red-evidenceで検証した（Phase 01.1のcargo test変換と同じ手法をctestへ適用）
 - [Phase 05-fcitx5]: [Phase 05-04] enable_addonsをfcitx5_launcher/sekka_session_factory双方に足し、--disable=allは差し替え不可のまま固定した（D-118①の対照条件を作りつつD-46の隔離不変条件を緩めない）
 - [Phase 05-fcitx5]: [Phase 05-04] D-120: PROJECT.mdのRSS 20MB以下制約は解釈確定ではなく取り下げを選んだ（ユーザー判断）。_rss_breakdownとe2e/test_startup_timing.pyのrecord_onlyテストで計測は恒久的に続ける
+- [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] notifications_public.hはFcitx5ModuleNotificationsConfig.cmakeのINTERFACE_INCLUDE_DIRECTORIESがnotificationsディレクトリそのものを指すため、短い形<notifications_public.h>でincludeした（長い形<fcitx-module/notifications/notifications_public.h>はこのビルドで解決しない、実測確認）
+- [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] fcitx5-sekka/test/CMakeLists.txt（files_modified外）にFcitx5::Module::Notificationsを追加した。05-03のctestがsekka.hを直接includeするパターンのため、sekka.hがnotifications_public.hを要求するとsekka_testのビルドも壊れる
+- [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] 重複抑制は「直前と同一の(パス, 本文)の組」に限定した。ReloadAddonConfigを2回連続で呼んでも通知が1件のままであることを一時プローブで実測確認した
+- [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] FR-009はshared-idゲート（requirements.ready-ids、0/1 ready）により本プランでは完了化しなかった。05-06も同じFR-009を宣言しており、05-06完了まではPendingのまま。Phase 5完了時のphase.complete実行では、REQUIREMENTS.mdを事前退避してdiffを取り、FR-009が意図どおりComplete化されること・他の二相要件が巻き添え変更されないことを確認すること
 
 ### Pending Todos
 
@@ -308,6 +313,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T05:16:23.032Z
-Stopped at: Completed 05-04-PLAN.md
+Last session: 2026-09-26T05:38:50.324Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
