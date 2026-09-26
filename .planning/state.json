@@ -1,12 +1,28 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.1",
-  "phases": [],
+  "milestone": "v1.1 — 辞書パスの StandardPaths 探索化",
+  "phases": [
+    {
+      "number": "1",
+      "name": "5（全11フェーズ）",
+      "status": "complete"
+    },
+    {
+      "number": "6",
+      "name": "辞書パスのStandardPaths探索化",
+      "status": "pending"
+    },
+    {
+      "number": "7",
+      "name": "検証とドキュメント更新",
+      "status": "pending"
+    }
+  ],
   "next": {
-    "command": "/gsd:discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 06 of 2 · 25% · executing"
   },
-  "updated_at": "2026-09-26T12:24:49.914Z"
+  "updated_at": "2026-09-26T14:33:43.981Z"
 }
