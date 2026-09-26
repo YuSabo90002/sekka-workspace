@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
-status: executing
-stopped_at: Completed 04-04-PLAN.md
-last_updated: "2026-09-25T22:51:44.488Z"
+status: verifying
+stopped_at: Completed 04-05-PLAN.md (Phase 4, last plan)
+last_updated: "2026-09-26T00:30:19.694Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 04 execution started
-state_head: efb698d24d94c94030e0bb66bb5fc1a580073f38
+state_head: 86c4d5068c8b7d13d721e3e2d126ad6ebbf370aa
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 46
-  completed_plans: 45
+  completed_plans: 46
   percent: 82
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 Phase: 04 (ユーザー辞書・学習機能検証) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-26 — Phase 04 execution started
 
 Progress: [████████░░] 82% (7/10 phases complete; 30/30 plans)
@@ -129,6 +129,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 04 P02 | single-session | 3 tasks | 5 files |
 | Phase 04 P03 | single-session | 2 tasks | 4 files |
 | Phase 04 P04 | 35min | 3 tasks | 5 files |
+| Phase 04 P05 | 84 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -251,6 +252,8 @@ Recent decisions affecting current work:
 - [Phase 04]: sekka-dict-tool dump サブコマンド（D-101）を追加し、fcitx5を完全終了させたあとのuser-dict.dbを直接開いてSC2（かんじ/幹事/3、かんj/感/1）をファイルの中身として検証した
 - [Phase 04]: 04-SAVE-TIMING.mdの選択②（save()フックのみ）をそのまま実装した。①③は実装しない — D-98の禁止事項（選択を実装の都合で読み替えない）を守るため
 - [Phase 04]: SekkaEngineにuserDictPath_メンバを追加した — save()の警告ログでどのファイルへの保存が失敗したか示すためopenDictionaries()のローカル変数を配線した
+- [Phase 04]: FR-012/FR-013をmark-completeせず、判断をオーケストレータへ差し戻した — requirements.ready-idsが2/2 readyを返したが、Phase 4の検証(/gsd-verify-work等)が未実施のため、要件Completeへの書き換えはREQUIREMENTS.mdの再発パターン(4度観測)を自ら起こすことになる
+- [Phase 04]: 実Wayland隔離環境でのSC1/SC3目視UATが人間報告passで確定した — Kanji→幹事の3回選択後、第1候補が幹事のままであることと、fcitx5 -r前後で変化しないことを人間が目視。オーケストレータ捕捉のsekka-dict-tool dump(幹事=3、かんj/感=1)が裏付け
 
 ### Pending Todos
 
@@ -286,6 +289,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-25T22:51:44.433Z
-Stopped at: Completed 04-04-PLAN.md
+Last session: 2026-09-26T00:30:19.634Z
+Stopped at: Completed 04-05-PLAN.md (Phase 4, last plan)
 Resume file: None

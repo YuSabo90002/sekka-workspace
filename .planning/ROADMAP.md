@@ -383,7 +383,7 @@ Phase 01.4 で学習の記録配線（`record_selection` が `flush_last_commit`
 
 **Canonical refs**: `.planning/phases/04-user-dictionary-learning/04-CONTEXT.md`（D-98〜D-103）、`04-RESEARCH.md`、`04-PATTERNS.md`、`04-VALIDATION.md`
 
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -401,7 +401,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 04-05-PLAN.md — SC1 / SC4: 契約書・spec・CONCERNS を実態へ合わせ、実 Wayland での目視 UAT を1回行い、`phase.complete` による二相要件の誤った書き戻しへの検出と差し戻しを備える
+- [x] 04-05-PLAN.md — SC1 / SC4: 契約書・spec・CONCERNS を実態へ合わせ、実 Wayland での目視 UAT を1回行い、`phase.complete` による二相要件の誤った書き戻しへの検出と差し戻しを備える
 
 ### Phase 5: fcitx5統合・設定検証
 
@@ -435,5 +435,5 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 2.1. あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す (INSERTED) | 6/6 | Complete    | 2026-09-23 |
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
-| 4. ユーザー辞書・学習機能検証 | 4/5 | In Progress|  |
+| 4. ユーザー辞書・学習機能検証 | 5/5 | In Progress|  |
 | 5. fcitx5統合・設定検証 | 0/TBD | Not started | - |
