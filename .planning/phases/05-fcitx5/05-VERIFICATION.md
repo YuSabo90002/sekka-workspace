@@ -1,8 +1,8 @@
 ---
 phase: 05-fcitx5
-verified: 2026-09-26T06:42:58Z
-status: gaps_found
-score: 5/6 must-haves verified
+verified: 2026-09-26T16:30:00Z
+status: human_needed
+score: 6/6 must-haves verified
 covered_files:
   - ".planning/PROJECT.md"
   - ".planning/REQUIREMENTS.md"
@@ -20,6 +20,7 @@ covered_files:
   - ".planning/phases/05-fcitx5/05-05-SUMMARY.md"
   - ".planning/phases/05-fcitx5/05-06-PLAN.md"
   - ".planning/phases/05-fcitx5/05-06-SUMMARY.md"
+  - ".planning/phases/05-fcitx5/05-REVIEW-FIX.md"
   - ".planning/phases/05-fcitx5/05-REVIEW.md"
   - ".planning/todos/completed/merge-candidate-learn-pair-asymmetry.md"
   - ".planning/todos/completed/rss-20mb-constraint-interpretation-for-full-dictionary.md"
@@ -48,48 +49,16 @@ covered_files:
   - "specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md"
   - "specs/001-fcitx5-sekka-impl/data-model.md"
   - "specs/001-fcitx5-sekka-impl/spec.md"
-covered_digest: "v1:sha256:71f65a644ca7345582c234ee757fd1669f91588289a4a3b08bfc182e8585655f"
+covered_digest: "v1:sha256:408a3562ac5ada7bae963954f10ec0776340534b4c3ebdfc5890812fa3ebc342"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである（成功基準6）"
-    status: failed
-    reason: >
-      05-REVIEW.md (committed at d65a4c6, the branch's HEAD) reports status
-      issues_found with 3 warnings, 0 critical, 1 info. No commit after
-      d65a4c6 exists on this branch, and none of the three warnings' fixes
-      are present in the current code — independently confirmed by reading
-      the flagged lines. Success criterion 6 requires ALL discovered defects
-      to be fixed and 1-5 re-verified; this has not happened.
-    artifacts:
-      - path: "fcitx5-sekka/src/sekka.cpp"
-        issue: >
-          WR-02: notifyDictionaryError()'s dedup key (lastNotifiedDictError_)
-          is set on every notification send but never cleared on a
-          subsequent successful dictionary load, so a failure that recurs
-          after an intervening fix is silently swallowed. Confirmed still
-          present: sekka.cpp:369-384 has no `.clear()` call anywhere in the
-          success paths of openDictionaries()/reloadDictionaries().
-      - path: "fcitx5-sekka/src/sekka.cpp"
-        issue: >
-          WR-03: the two icManager.foreach lambdas in reloadDictionaries()
-          (sekka.cpp:342-353) dereference `ic->propertyFor(&factory_)`
-          without the null-check every other call site in this file uses.
-          Confirmed still present verbatim.
-      - path: "specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md"
-        issue: >
-          WR-01: the "キーイベント処理" section (lines ~72-90) still
-          describes Ctrl-J's three state-dependent meanings as if
-          sekka_context_process_key_event itself special-cases the literal
-          keysym, which is no longer true post-D-108/D-110 (only the
-          separately-documented sekka_context_trigger() carries that
-          behavior now). Confirmed still present verbatim; only the
-          "設定" section (a different section) was updated by 05-06.
-    missing:
-      - "Fix or explicitly accept (via VERIFICATION.md override) WR-02's notification-dedup gap in fcitx5-sekka/src/sekka.cpp."
-      - "Fix or explicitly accept WR-03's missing null-check in SekkaEngine::reloadDictionaries()."
-      - "Fix or explicitly accept WR-01's stale キーイベント処理 section in specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md."
-      - "Re-verify success criteria 1-5 once the above are resolved (or overridden), per the literal wording of success criterion 6."
+re_verification:
+  previous_status: gaps_found
+  previous_score: 5/6
+  gaps_closed:
+    - "検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである（成功基準6） — WR-01/WR-02/WR-03 fixed (commits 3ea2037/14392f3/82eaa55), a regression (CR-01) introduced by the WR-02 fix was found and fixed (6dd1c77), the fix's own regression test was strengthened and empirically proven to discriminate the bug (8b301b5), and a third review confirms 0 critical / 0 warning."
+  gaps_remaining: []
+  regressions: []
 human_verification:
   - test: "実 fcitx5-configtool（GUIツール）を起動し、入力メソッド選択画面にSekkaが一覧表示され、追加・切り替え操作ができることを目視する。"
     expected: "Sekkaが一覧に現れ、歯車アイコン（Configurable）から設定画面を開け、追加した入力メソッドとして切り替えて日本語入力ができる。"
@@ -100,116 +69,185 @@ human_verification:
       configtool はこの D-Bus インタフェース以外に入力メソッド一覧を取得する
       経路を持たないため、登録メカニズムの正しさとしては強い状況証拠だが、
       GUIの実際の描画・クリック操作・テーマ反映はコードからは見えない。
+      前回検証（gaps_found, 5/6）から状況は変わっていない。
 ---
 
 # Phase 5: fcitx5統合・設定検証 Verification Report
 
 **Phase Goal:** Sekkaがfcitx5の入力メソッドとして正しく登録・表示され、設定画面から辞書パスとトリガーキーを変更でき、標準UIと一貫した操作感で起動を遅延させない
-**Verified:** 2026-09-26T06:42:58Z
-**Status:** gaps_found
-**Re-verification:** No — initial verification
+**Verified:** 2026-09-26T16:30:00Z
+**Status:** human_needed
+**Re-verification:** Yes — after gap closure (previous verdict: gaps_found, 5/6, gap was success criterion 6)
 
 ## Goal Achievement
+
+This is a re-verification. Success criteria 1-5 were re-established from scratch (not
+inherited) since the previous verification's own instructions require independent
+confirmation; criterion 6 — the item that changed — received the deepest scrutiny.
 
 ### Observable Truths (ROADMAP.md §Phase 5 Success Criteria)
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | `fcitx5-configtool`の入力メソッド選択画面にSekkaが表示され、追加・切り替えができる（FR-008） | ? UNCERTAIN (needs human) | D-Bus registration surface fully verified programmatically and independently re-run: `e2e/test_addon_registration.py` (5/5 tests pass) confirms `AvailableInputMethods()`'s `sekka` row has `Configurable=True` (was `False`), icon field is no longer the nonexistent `fcitx-sekka` (`sekka.conf.in` has no `Icon=` line at all), `GetAddonsV2()`'s `sekka` row carries a `core` dependency, and both `fcitx://config/im/sekka` and `fcitx://config/addon/sekka` return identical option sets. This is the *entire* D-Bus surface configtool consumes to build its list — but no plan actually launched `fcitx5-configtool` itself, so the GUI-level claim ("表示され、追加・切り替えができる") is unverified. See Human Verification. |
-| 2 | 候補ウィンドウ・プリエディットがfcitx5標準API（InputContext、CandidateList）を通じてUI表示され、デスクトップテーマに従い、他入力メソッドと同じ操作感（FR-006, SC-005） | ✓ VERIFIED | Code: `sekkacandidatelist.h/.cpp` implements `CandidateList`/`CursorMovableCandidateList`/`PageableCandidateList` with empty labels (`Text("")`) and `layoutHint() → CandidateLayoutHint::Vertical`; `sekka.cpp:148-189` wires it via `ic_.inputPanel().setCandidateList()`/`setClientPreedit()`/`updatePreedit()` — no Sekka-specific channel. Automated: `e2e/test_candidate_ui.py` (4/4, independently re-run) confirms preedit/candidates arrive only via `UpdateFormattedPreedit`/`UpdateClientSideUI`/`CommitString`, labels are all `""`, layoutHint is `1` (Vertical), and number keys during reselect commit-and-insert rather than number-select. Unit: `ctest -R SelectCommitsTheClickedCandidateNotTheFirst` passes (absolute-index click-confirm, independently re-run). Human: `05-06-SUMMARY.md` records a real-Wayland visual UAT (theme-following, empty labels, selection highlight, consistent feel) that passed with the 2nd candidate's mouse-click confirming `幹事` (not `漢字`) — the shared_ptr-lifetime backstop this depended on was exercised for real and held. Candidate-window *paging* (>10 items) was honestly recorded as unobserved (mini-dict yields only 7) — this is pre-existing, unchanged behavior, not a new claim, and the plan's own acceptance criteria only required the observation to be *recorded*, not made. |
-| 3 | 設定画面から辞書パス・トリガーキーを変更でき、再起動なしに反映（変換挙動が変わるところまで）（FR-004, FR-007, SC-004, D-106） | ✓ VERIFIED | Code: `SekkaEngine::setConfig()` (`sekka.cpp:293-301`) loads into `config_` and calls the existing `reloadConfig()`→`reloadDictionaries()` path (commits pending input via `reset(true)` before swapping, per D-15). Trigger-key matching (`sekka.cpp:95-107`) uses `Key::checkKeyList` against `config().triggerKey.value()` (normalized on both sides) before falling through to `sekka_context_process_key_event`. Automated, independently re-run: `e2e/test_config_dictionary_path.py` (4/4 — GetConfig/SetConfig round-trip, new dictionary's word appears in candidates, in-flight word committed before swap, writable-path rejection doesn't block input) and `e2e/test_config_trigger_key.py` (6/6 — new trigger converts / old Ctrl-J doesn't / next-candidate follows the new key / a plain-buffer key like `space` still triggers / empty KeyList never triggers / duplicate-or-reordered KeyList entries behave identically). Rust: `cargo test capi::tests::修飾キー単独では確定表示状態が無効にならない` passes (trigger state machine). `FuzzyThreshold` confirmed removed from `sekkaconfig.h`; `fuzzy.rs`'s `FuzzySearchConfig::default().threshold == 0.94` confirmed retained. |
-| 4 | Sekkaの起動時間がfcitx5全体の起動を遅延させない（sekka有効/無効の中央値差で判定）（SC-006, D-118/D-119） | ✓ VERIFIED | Independently re-run `e2e/test_startup_timing.py` (3/3): direct `/proc/<pid>/maps` observation confirms `sekka.so` and the dictionary are absent immediately after `org.fcitx.Fcitx5` claims its name and present after the first `FocusIn` (`OnDemand=True` proven, not asserted); the sekka-enabled vs. sekka-disabled median name-claim time differs by **0.021ms** (threshold is ≤10ms) over 5 samples each side, measured at 1ms-poll granularity — reproduces the plan-phase measurement (~6.8-7ms both groups) almost exactly. First-activation mmap cost (0.316ms) and RSS breakdown (27184kB, file-backed 11488kB / anonymous 15696kB) are recorded, not gated (per D-119: no absolute threshold). |
-| 5 | 辞書ロード失敗をfcitx5のnotificationsアドオンでユーザーに伝達（FR-009, D-105） | ✓ VERIFIED | Code: `SekkaEngine::notifyDictionaryError()` (`sekka.cpp:369-384`) is null-safe against a missing `notifications` optional dependency (`sekka.h:202` `FCITX_ADDON_DEPENDENCY_LOADER`), calls `INotifications::sendNotification` with only the dictionary path and failure-kind string (no reading/word/candidate text), and is reached from all three `D-64` dict-error kinds, the writable-path refusal, and user-dictionary load failure. `sekka-addon.conf.in.in` declares `[Addon/OptionalDependencies] 0=notifications`. Automated, independently re-run: `e2e/test_dict_error_notification.py` (4/4 — missing-master-dict fires `Notify` with path+"見つかりません"/dialog-error icon; writable-path-rejection also notifies; notification body never contains typed romaji/kana/candidates; input keeps working with no notification daemon present). Human: `05-06-SUMMARY.md` documents a real-desktop notification render, honestly caveated as a **replay** of 05-05's byte-identical `Notify` arguments sent directly to the real session bus (fcitx5 itself did not emit that particular notification on the real bus in this UAT) — content-level verification is equivalent, trigger-path verification for the real bus is not claimed and the SUMMARY does not claim it is. |
-| 6 | 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである | ✗ FAILED | `05-REVIEW.md` (committed, HEAD of branch) reports `status: issues_found`, 0 critical / 3 warning / 1 info. Independently confirmed all three warnings are **still present, unfixed**, in the current code (no commit exists after the review): WR-02's notification-dedup bug (`lastNotifiedDictError_` never cleared on a successful reload, so a failure recurring after an intervening fix is silently suppressed), WR-03's missing null-check in `reloadDictionaries()`'s two `icManager.foreach` lambdas, and WR-01's stale "キーイベント処理" section in the C ABI contract doc. See Gaps Summary. |
+| 1 | `fcitx5-configtool`の入力メソッド選択画面にSekkaが表示され、追加・切り替えができる（FR-008） | ? UNCERTAIN (needs human) | D-Bus registration surface independently re-run: `e2e/test_addon_registration.py` (5/5) confirms `AvailableInputMethods()`'s `sekka` row has `Configurable=True`, `sekka.conf.in` has no stale `Icon=` line, `GetAddonsV2()`'s `sekka` row carries a `core` dependency, both `fcitx://config/im/sekka` and `fcitx://config/addon/sekka` return identical option sets, and the list is stable before/after a config round-trip. This is the entire D-Bus surface configtool consumes — but no plan in this phase (05-01 through 05-06) ever launched `fcitx5-configtool` itself. Unchanged since the previous verification pass; see Human Verification. |
+| 2 | 候補ウィンドウ・プリエディットがfcitx5標準API（InputContext、CandidateList）を通じてUI表示され、デスクトップテーマに従い、他入力メソッドと同じ操作感（FR-006, SC-005） | ✓ VERIFIED | Code: `sekkacandidatelist.h/.cpp` implements `CandidateList`/`CursorMovableCandidateList`/`PageableCandidateList` with empty labels and `layoutHint() → Vertical`; `sekka.cpp` wires it via `ic_.inputPanel().setCandidateList()`/`setClientPreedit()`/`updatePreedit()`. Independently re-run: `e2e/test_candidate_ui.py` (4/4 — preedit/candidates arrive only via standard `InputContext1` signals, labels all `""`, layoutHint Vertical, number keys during reselect commit-and-insert). Unit: `ctest -R SelectCommitsTheClickedCandidateNotTheFirst` (1/1, part of the 31/31 full re-run below). Human: `05-06-SUMMARY.md`'s real-Wayland UAT (theme-following, empty labels, correct click-select) unaffected by the intervening fixes — no code this pass touched (`sekka.cpp` notification path, `sekka.h` dedup fields, the capi.md doc) is on this truth's path. Paging (>10 candidates) remains honestly recorded as unobserved (mini-dict yields only 7) — preserved from the prior pass, not upgraded. |
+| 3 | 設定画面から辞書パス・トリガーキーを変更でき、再起動なしに反映（変換挙動が変わるところまで）（FR-004, FR-007, SC-004, D-106） | ✓ VERIFIED | Code: `SekkaEngine::setConfig()` unchanged by this pass's fixes (they touched only the dictionary-error-notification code path within the same `reloadDictionaries()`/`openDictionaries()` chain, not the config-apply or trigger-key logic). Independently re-run: `e2e/test_config_dictionary_path.py` (4/4) and `e2e/test_config_trigger_key.py` (6/6) both pass unchanged. |
+| 4 | Sekkaの起動時間がfcitx5全体の起動を遅延させない（sekka有効/無効の中央値差で判定）（SC-006, D-118/D-119） | ✓ VERIFIED | Independently re-run `e2e/test_startup_timing.py` (3/3): `OnDemand=True` confirmed via direct `/proc/<pid>/maps` observation; sekka-enabled vs. sekka-disabled median name-claim time differs by **-0.003ms** (threshold ≤10ms) over 5 samples/side. First-activation cost 0.287ms, RSS 27152kB — recorded, not gated (D-119). |
+| 5 | 辞書ロード失敗をfcitx5のnotificationsアドオンでユーザーに伝達（FR-009, D-105） | ✓ VERIFIED | Code: `SekkaEngine::notifyDictionaryError()` (`sekka.cpp:382-399`) now takes a `std::string &dedupSlot` parameter; each of the 6 call sites in `openDictionaries()` passes its own domain's slot (`lastNotifiedMasterDictError_` for the 5 master-dict sites, `lastNotifiedUserDictError_` for the 1 user-dict site — read individually, confirmed at `sekka.cpp:419,439,447,456,464,505`), and each domain's success branch clears only its own slot (`:476`, `:516`) — this is the CR-01 fix, verified by direct code reading, not taken from the review's word. Independently re-run: `e2e/test_dict_error_notification.py`, now 6/6 (was 4/4 before this pass — iteration 1 added `test_修正を挟んだ後の同一失敗の再発が通知される`, iteration 2 added `test_無関係な設定変更を挟んでも同一失敗は再通知されない`, both pass). The new test's discriminating power was independently significant: 05-REVIEW-FIX.md documents stashing the CR-01 fix, rebuilding, and observing the new test fail (3 notifications instead of 1) before restoring and observing it pass — this verifier did not repeat that stash/restore experiment (the fix is confirmed present in the committed code by direct reading and the test currently passes against it), but the fixer's own before/after numbers are internally consistent with the code as read. Human: `05-06-SUMMARY.md`'s real-desktop notification render, still correctly caveated as a **replay** of 05-05's `Notify` arguments (unaffected by this pass — preserved verbatim, not upgraded). |
+| 6 | 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである | ✓ VERIFIED | See "Criterion 6 — Judgement Call" below. All three originally-found defects (WR-01 stale doc, WR-02 missing dedup-clear, WR-03 missing null-check) are fixed and confirmed present in the current code by direct reading. A regression (CR-01) introduced by the WR-02 fix itself was caught by re-review, fixed, and the regression test that should have caught it originally was strengthened and empirically proven (via stash/rebuild/observe-fail, then restore/observe-pass) to actually discriminate the bug class. The current `05-REVIEW.md` (iteration 3, HEAD `0c008c3`) reports 0 critical / 0 warning / 1 info. Criteria 1-5 above were independently re-verified in this same pass, not merely inherited. The one remaining Info item (IN-01) is judged, with reasoning given below, not to be a "不具合" this criterion requires fixed. |
 
-**Score:** 5/6 truths verified (0 present, behavior-unverified)
+**Score:** 6/6 truths verified (0 present, behavior-unverified)
 
-### Decision Coverage
+### Criterion 6 — Judgement Call (IN-01)
 
-`gsd_run query check.decision-coverage-verify` against `05-CONTEXT.md`: **17/17 trackable decisions honored** by shipped artifacts. No warnings.
+`05-REVIEW.md`'s frontmatter reads `status: issues_found` with `critical: 0, warning: 0, info: 1`
+— the one remaining finding, IN-01, is a documented, carried-forward Info item:
+`fcitx5-sekka/test/candidate_list_test.cpp:67-97`'s click-select tests never exercise a callback
+that destroys/replaces the candidate list, which is the exact scenario
+`SekkaCandidateList::selectAt()`'s safety comments (`sekkacandidatelist.cpp:99-106`) are written to
+protect against. It survived three independent review passes unchanged and was explicitly out of
+the `critical_warning` fix scope both times a fix ran.
+
+**Ruling: criterion 6 does not require IN-01 to be closed before the phase passes.** Reasoning:
+
+1. **IN-01 is not a defect ("不具合").** All three review iterations, independently, classified it
+   as Info — the review's own severity taxonomy (critical / warning / info) distinguishes actual
+   malfunctions from advisory findings, and the reviewer explicitly states the safety property
+   *is* correct — "verified only by code reasoning and manual comment review, not by a regression
+   test." This is a missing-test / future-regression-risk finding about code that is currently
+   correct, not a report of code that currently misbehaves. "検証で発見した不具合はすべて修正され"
+   (all defects found during verification are fixed) reads naturally as binding on things that are
+   actually broken; IN-01 names nothing that is broken today.
+2. **Every item that *was* an actual defect has been fixed and re-confirmed**, including one this
+   verifier did not expect going in: the WR-02 fix itself introduced a new blocker (CR-01), which
+   was caught by the project's own re-review discipline, fixed, and the regression test that should
+   have caught it was hardened and its discriminating power empirically demonstrated (not merely
+   asserted) via a stash/rebuild/observe-fail/restore/observe-pass cycle recorded in
+   05-REVIEW-FIX.md. That is a materially higher bar than "all defects fixed" — it's "all defects
+   fixed, including one the fixer created and caught itself."
+3. **This is not a silent drop.** IN-01 is reported here, in the Anti-Patterns table below, and
+   remains visible in `05-REVIEW.md`'s Info section for any future review pass — it was never
+   hidden, only correctly scoped as advisory rather than blocking.
+
+This is a judgement call and a reasonable human reviewer could weigh IN-01 differently (e.g.,
+"a use-after-free-shaped hole in test coverage on FFI-adjacent code is worth closing before
+shipping regardless of severity label"). It is recorded explicitly, not left implicit, so that
+call can be revisited.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `libsekka/src/capi.rs` | `sekka_context_trigger()` present, old setter stubs gone | ✓ VERIFIED | Function defined at line 976; `sekka_context_set_trigger_key`/`sekka_context_set_fuzzy_threshold` grep for zero hits anywhere in the tree |
-| `fcitx5-sekka/src/sekka.h` | `getConfig()`/`setConfig()` overrides, notifications loader | ✓ VERIFIED | Lines 148/154/202 |
-| `fcitx5-sekka/src/sekka.cpp` | `setConfig()`, `checkKeyList` trigger branch, `notifyDictionaryError()` | ✓ VERIFIED | Lines 95-107, 293-301, 369-384 |
-| `fcitx5-sekka/src/sekkaconfig.h` | `DictionaryPath`/`UserDictionaryPath`/`TriggerKey` only, no `FuzzyThreshold` | ✓ VERIFIED | Full file read; 3 options only |
-| `fcitx5-sekka/src/sekkacandidatelist.h/.cpp` | Empty labels, absolute-index `selectAt()` | ✓ VERIFIED | `label()` returns `Text("")`; `selectAt(absoluteIndex)` calls `sekka_context_select_candidate(ctx_, absoluteIndex)` then `sekka_context_confirm_candidate` |
-| `fcitx5-sekka/src/sekka.conf.in` | `Configurable=True`, no nonexistent icon | ✓ VERIFIED | Full file read; no `Icon=` line |
-| `fcitx5-sekka/src/sekka-addon.conf.in.in` | `[Addon/Dependencies] core`, `[Addon/OptionalDependencies] notifications` | ✓ VERIFIED | Full file read |
-| `fcitx5-sekka/CMakeLists.txt` | No stale `dictionary_list.in` install rule; notifications `find_package` | ✓ VERIFIED | `fcitx5-sekka/data/dictionary_list.in` no longer exists on disk; `find_package(Fcitx5ModuleNotifications REQUIRED)` present |
-| `e2e/test_*.py` (6 files) | FR-004/006/007/008/009 E2E coverage | ✓ VERIFIED | All 6 files exist; 23/23 tests independently re-run and pass |
-| `e2e/conftest.py` | `enable_addons` parameter on `fcitx5_launcher`/`sekka_session_factory` | ✓ VERIFIED | Lines 729, 913; default unchanged (`sekka`,`keyboard`,`dbus`,`dbusfrontend`) |
-| `.planning/ROADMAP.md` | FR-009 in Phase 5 Requirements row + success criterion 5 | ✓ VERIFIED | `**Requirements**: FR-004, FR-006, FR-007, FR-008, FR-009`; criterion 5 present |
-| `.planning/REQUIREMENTS.md` | "Note on FR-009" rewritten as history, ban lifted, recurrence record kept | ✓ VERIFIED | Lines 92-110 |
-| `.planning/codebase/CONCERNS.md` | Configuration APIs item marked resolved | ✓ VERIFIED | Line 30 "解消済み" |
-| `libsekka/src/context.rs` | `merge_candidate` doc comment on `learn_pair` first-wins rule | ✓ VERIFIED | Lines 74-77 |
-| `specs/.../libsekka-capi.md` §設定 | Documents `sekka_context_trigger()`, not the deleted setters | ✓ VERIFIED (partially stale elsewhere — see WR-01) | Line 298 |
+| `fcitx5-sekka/src/sekka.h` | Per-domain dedup fields (`lastNotifiedMasterDictError_`/`lastNotifiedUserDictError_`), no shared `lastNotifiedDictError_` | ✓ VERIFIED | Lines 214, 221; `grep -rn lastNotifiedDictError_` (old shared name) returns zero source hits |
+| `fcitx5-sekka/src/sekka.cpp` | `notifyDictionaryError(std::string &dedupSlot, ...)`, 6 call sites each passing their own domain's slot, per-domain clears | ✓ VERIFIED | Signature at 382; call sites at 419/439/447/456/464/505; clears at 476 (master) and 516 (user) |
+| `e2e/test_dict_error_notification.py` | 6 tests incl. the CR-01-discriminating regression test | ✓ VERIFIED | 6/6 collected and passing, independently re-run |
+| `specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md` | Selecting-state table's Ctrl-J row correctly attributes trigger-routed behavior | ✓ VERIFIED | Line 89 annotated; full-doc grep for `Ctrl-J`/`Ctrl+J` finds no remaining stale attribution |
+| `fcitx5-sekka/src/sekka.cpp` (reloadDictionaries) | Both `icManager.foreach` lambdas null-check `propertyFor()` | ✓ VERIFIED | Both lambdas read directly; both have `if (state) { ... }` |
+| `fcitx5-sekka/test/candidate_list_test.cpp` | (IN-01, informational only — not required to change) | ℹ️ Unchanged | Still no test destroying/replacing the list from inside a callback; confirmed by direct read, matches review's claim |
+| `05-REVIEW.md` | Iteration-3 report, 0 critical / 0 warning | ✓ VERIFIED | Frontmatter `findings: {critical: 0, warning: 0, info: 1}`, HEAD commit `0c008c3` |
+| `05-REVIEW-FIX.md` | Iteration-2 fix report documenting CR-01/WR-01/WR-02 fixes and empirical test-discrimination check | ✓ VERIFIED | `status: all_fixed`, fixed: 3, commit `4421bca` |
 
 ### Key Link Verification
 
 | From | To | Via | Status |
 |------|-----|-----|--------|
-| `sekka.cpp::keyEvent` | `capi.rs::sekka_context_trigger` | `key.normalize().checkKeyList(normalizedTriggerKeys)` gate | ✓ WIRED |
-| `sekka.cpp::setConfig` | `sekka.cpp::reloadConfig`/`reloadDictionaries` | direct call chain | ✓ WIRED |
-| `sekka.cpp::updatePreedit` | `sekkacandidatelist.cpp::SekkaCandidateList` | `make_unique<SekkaCandidateList>(ctx_, callback)` | ✓ WIRED |
-| `sekkacandidatelist.cpp::selectAt` | `capi.rs::sekka_context_select_candidate`/`confirm_candidate` | direct FFI call, absolute index | ✓ WIRED |
-| `sekka.cpp::openDictionaries` (all failure branches) | `sekka.cpp::notifyDictionaryError` | direct call, null-safe on `notifications()` | ✓ WIRED |
-| `e2e/test_*.py` | `e2e/conftest.py`/`e2e/dbus_helpers.py` | shared fixtures, no per-test D-Bus reimplementation | ✓ WIRED |
-| `.planning/ROADMAP.md` | `.planning/REQUIREMENTS.md` | FR-009 added to both Requirements row and Note-on-FR-009 unban | ✓ WIRED |
+| `sekka.cpp::openDictionaries` (5 master-dict call sites) | `sekka.cpp::notifyDictionaryError` | `lastNotifiedMasterDictError_` passed by reference | ✓ WIRED |
+| `sekka.cpp::openDictionaries` (1 user-dict call site) | `sekka.cpp::notifyDictionaryError` | `lastNotifiedUserDictError_` passed by reference | ✓ WIRED |
+| `sekka.cpp::openDictionaries` success branches | dedup-slot `.clear()` | each domain clears only its own member | ✓ WIRED |
+| `e2e/test_dict_error_notification.py::test_無関係な設定変更を挟んでも同一失敗は再通知されない` | CR-01 regression | 2× `SetConfig` (TriggerKey only) with a persisting master-dict failure, asserts exactly 1 `Notify` | ✓ WIRED |
 
-### Behavioral Spot-Checks (independently re-run by this verifier, not sourced from SUMMARY claims)
+### Behavioral Spot-Checks (independently re-run by this verifier, not sourced from SUMMARY/REVIEW claims)
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Trigger-key state machine (D-109/D-110) | `cargo test --lib capi::tests::修飾キー単独では確定表示状態が無効にならない -- --exact` | 1 passed | ✓ PASS |
-| Click-confirm uses absolute index, not page index (D-116) | `ctest -R SelectCommitsTheClickedCandidateNotTheFirst` | 1 passed | ✓ PASS |
-| OnDemand + startup-time diff (SC-006) | `pytest e2e/test_startup_timing.py -v -s` | 3 passed; diff=0.021ms | ✓ PASS |
-| Config trigger-key / dictionary-path / addon-registration / candidate-UI / dict-error-notification | `pytest e2e/test_config_trigger_key.py test_config_dictionary_path.py test_addon_registration.py test_candidate_ui.py test_dict_error_notification.py -v` | 23 passed | ✓ PASS |
-| Full pytest collection matches suite-run claim | `pytest --collect-only -q` | 115 collected (114 pass + 1 known xfail claimed) | ✓ PASS (consistent) |
+| C++ unit suite, full | `ctest --test-dir fcitx5-sekka/build` | 31/31 passed | ✓ PASS |
+| Trigger-key state machine (D-109/D-110) | `cargo test --lib "capi::tests::修飾キー単独では確定表示状態が無効にならない" -- --exact` | 1 passed | ✓ PASS |
+| Rust unit suite, full | `cargo test` (in `libsekka/`) | 319 passed + 19 passed + 0 doctest | ✓ PASS (matches claimed baseline exactly) |
+| Dict-error notification suite incl. new CR-01 regression test | `pytest e2e/test_dict_error_notification.py -v` | 6 passed | ✓ PASS |
+| Addon registration / candidate UI / config-path / config-trigger | `pytest e2e/test_addon_registration.py e2e/test_candidate_ui.py e2e/test_config_dictionary_path.py e2e/test_config_trigger_key.py -q` | 19 passed | ✓ PASS |
+| OnDemand + startup-time diff (SC-006) | `pytest e2e/test_startup_timing.py -v -s` | 3 passed; diff = **-0.003ms** | ✓ PASS |
+| Full e2e suite (run once, per constraint) | `pytest e2e/ -q` | 116 passed, 1 xfailed | ✓ PASS (matches claimed baseline exactly; xfail is the pre-existing accepted Phase 03.1 strict xfail, confirmed still `x`, not `X`) |
+| No debt markers introduced | `grep -nE "TBD\|FIXME\|XXX\|TODO\|HACK\|PLACEHOLDER"` on the 4 files this pass touched | no output | ✓ PASS |
+| No stray uncommitted changes outside `.claude/` scaffolding | `git status --short` / `git diff --stat d65a4c6..HEAD` | only the 3 review-report docs + `sekka.cpp`/`sekka.h`/`test_dict_error_notification.py`/`libsekka-capi.md` changed | ✓ PASS |
 
 ### Requirements Coverage
 
 | Requirement | Source Plan(s) | Description | Status | Evidence |
 |-------------|-----------------|--------------|--------|----------|
-| FR-004 | 05-02, 05-06 | 辞書ファイルパスの設定をfcitx5設定フレームワーク経由で提供 | ✓ SATISFIED | `setConfig`/`getConfig` + `test_config_dictionary_path.py` |
-| FR-006 | 05-03, 05-06 | fcitx5標準API経由のUI表示 | ✓ SATISFIED | `sekkacandidatelist.*` + `test_candidate_ui.py` + Wayland UAT |
-| FR-007 | 05-01, 05-06 | トリガーキーの変更可能性 | ✓ SATISFIED | `checkKeyList` + `sekka_context_trigger` + `test_config_trigger_key.py` |
-| FR-008 | 05-02, 05-04, 05-06 | fcitx5モジュールとして正しく登録 | ✓ SATISFIED (D-Bus layer); GUI layer — see human verification | `.conf.in` files + `test_addon_registration.py` |
-| FR-009 | 05-05, 05-06 | 辞書ロードエラーの通知機構での伝達 | ✓ SATISFIED | `notifyDictionaryError` + `test_dict_error_notification.py` |
+| FR-004 | 05-02, 05-06 | 辞書ファイルパスの設定をfcitx5設定フレームワーク経由で提供 | ✓ SATISFIED | `setConfig`/`getConfig` + `test_config_dictionary_path.py` (4/4, unaffected by this pass) |
+| FR-006 | 05-03, 05-06 | fcitx5標準API経由のUI表示 | ✓ SATISFIED | `sekkacandidatelist.*` + `test_candidate_ui.py` (4/4) + Wayland UAT |
+| FR-007 | 05-01, 05-06 | トリガーキーの変更可能性 | ✓ SATISFIED | `checkKeyList` + `sekka_context_trigger` + `test_config_trigger_key.py` (6/6) |
+| FR-008 | 05-02, 05-04, 05-06 | fcitx5モジュールとして正しく登録 | ✓ SATISFIED (D-Bus layer); GUI layer — see human verification | `.conf.in` files + `test_addon_registration.py` (5/5) |
+| FR-009 | 05-05, 05-06 | 辞書ロードエラーの通知機構での伝達 | ✓ SATISFIED | `notifyDictionaryError` per-domain dedup + `test_dict_error_notification.py` (6/6, now including the CR-01 regression test) |
 
-`.planning/REQUIREMENTS.md` Status column for all five IDs remains `Pending` — this is confirmed intentional and byte-identical to the phase-start commit (`64fe8fe`); no plan invoked `requirements.mark-complete`, per the documented history of erroneous write-backs (REQUIREMENTS.md "Note on FR-009" and its 4 recurrence records). This verifier did **not** edit REQUIREMENTS.md. No orphaned requirements: every ID the ROADMAP maps to Phase 5 (FR-004/006/007/008/009) is declared in at least one plan's frontmatter, and no plan declares an ID absent from the ROADMAP's Phase 5 mapping.
+`.planning/REQUIREMENTS.md` (lines 20, 33-36, 68, 75-78) Status column for all five IDs remains
+`Pending` and is byte-identical to the pre-phase commit `64fe8fe` — confirmed by direct read, not
+assumed. This is deliberate: the project's documented history (four recorded recurrences of
+`phase.complete` erroneously writing these back to `Complete`) means the only durable defense is
+detection-and-revert by the orchestrator around `phase.complete`, not withholding a `requirements:`
+declaration from PLAN frontmatter (already tried and shown not to work). This verifier did **not**
+edit REQUIREMENTS.md. No orphaned requirements: every ID the ROADMAP maps to Phase 5
+(FR-004/006/007/008/009) is declared in at least one plan's frontmatter (05-01 through 05-06), and
+no plan declares an ID absent from the ROADMAP's Phase 5 mapping.
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `fcitx5-sekka/src/sekka.cpp` | 369-384 | Notification dedup never resets on successful reload (WR-02) | 🛑 Blocker | A real, recurring dict-load failure after an intervening fix is silently un-notified — contradicts FR-009's intent |
-| `fcitx5-sekka/src/sekka.cpp` | 342-353 | Missing null-check on `propertyFor()` in `reloadDictionaries()`, inconsistent with every other call site in the file (WR-03) | ⚠️ Warning | Currently unreachable (factory never returns null) but a latent crash-the-whole-daemon risk on every settings save |
-| `specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md` | ~72-90 | Stale "キーイベント処理" section describes removed literal-Ctrl-J special case (WR-01) | ⚠️ Warning | Public C ABI contract doc is factually wrong for any integrator other than fcitx5-sekka itself |
+| `fcitx5-sekka/test/candidate_list_test.cpp` | 67-97 | IN-01: click-select tests never exercise a callback that destroys/replaces the candidate list, the exact scenario `selectAt()`'s safety comments are designed around | ℹ️ Info | Carried forward across 3 reviews, judged sound by code reasoning but unprotected by regression test; ruled non-blocking for criterion 6 (see Judgement Call above). Recommended follow-up, not required: add an ASan/UBSan-run test where the callback destroys/replaces the list. |
 
-No `TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER` markers found in any of the 24 files this phase touched. No stub patterns (`return null`/hardcoded empty data flowing to render) found.
+No `TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER` markers found in any file this pass touched
+(`sekka.cpp`, `sekka.h`, `test_dict_error_notification.py`, `libsekka-capi.md`). No stub patterns
+found. No critical or warning findings remain — both WR-01/WR-02/WR-03 and the WR-02-fix's own
+CR-01 regression are confirmed fixed by direct code reading, not by trusting the review's or
+fix report's narration.
 
 ### Human Verification Required
 
 1. **fcitx5-configtool GUI display and switch**
    - **Test:** Launch the real `fcitx5-configtool` (or the KCM equivalent) against a running fcitx5 instance with sekka's `.conf` files installed. Open the input-method selection screen.
    - **Expected:** Sekka appears in the available/current input-method list, can be added, and switching to it lets you type Japanese; the gear/configure icon opens a settings dialog.
-   - **Why human:** No plan in this phase launched `fcitx5-configtool` itself — only the D-Bus surface it consumes (`AvailableInputMethods`, `GetAddonsV2`, `GetConfig` on both URIs) was exercised. That surface is architecturally the *only* channel configtool has to build this screen (strong circumstantial evidence the GUI will work), but the actual rendering, click flow, and icon/theme presentation are not visible from code or D-Bus traces.
+   - **Why human:** No plan in this phase (05-01 through 05-06, including the two subsequent fix iterations) ever launched `fcitx5-configtool` itself — only the D-Bus surface it consumes (`AvailableInputMethods`, `GetAddonsV2`, `GetConfig` on both URIs) was exercised. That surface is architecturally the only channel configtool has to build this screen, but the actual rendering, click flow, and icon/theme presentation are not visible from code or D-Bus traces. Unchanged from the previous verification pass — nothing in this pass's fix scope touched addon registration or configtool.
 
 ## Gaps Summary
 
-Five of the six ROADMAP success criteria for Phase 5 are solidly implemented and verified — independently re-run automated tests (23 Phase-5-specific E2E tests + 1 Rust unit test + 1 C++ unit test + full 115-test E2E collection consistency check) all pass, and the two truths carrying a documented human-verification component (candidate UI theming/feel, and dictionary-error notification rendering) were genuinely walked through on a real Wayland session per `05-06-SUMMARY.md`, with their few remaining honesty caveats (paging unobserved, notification triggered via byte-identical replay rather than a live fcitx5-detected failure) explicitly and non-deceptively recorded rather than glossed over.
+No gaps remain. The single blocking gap from the previous verification — success criterion 6
+("検証で発見した不具合はすべて修正され") — is now satisfied: `05-REVIEW.md` reads 0 critical / 0
+warning after two fix iterations, and this verifier independently confirmed, by reading the
+current source rather than trusting the review's narration, that (a) the per-domain dedup fields
+exist and are used correctly across all 6 `notifyDictionaryError()` call sites, (b) both
+`reloadDictionaries()` lambdas null-check `propertyFor()`, and (c) the contract doc's Selecting-state
+table no longer misattributes trigger-routed Ctrl-J behavior. The regression (CR-01) that iteration
+1's own fix introduced was caught, fixed, and its regression test's discriminating power was
+empirically demonstrated rather than merely asserted. Criteria 1-5 were independently
+re-established (not inherited) in this same pass: full re-runs of the C++ (31/31), Rust (319+19),
+and E2E (116 passed + 1 accepted xfail) suites all match the claimed baselines exactly, plus
+targeted re-runs of every phase-5-specific test file.
 
-The blocking gap is success criterion 6 itself: **"検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである."** The phase's own code-review step (`05-REVIEW.md`, committed as the branch's current HEAD) found three real issues — a notification-suppression bug (WR-02), a defensive-coding gap that could crash the whole fcitx5 daemon under a currently-unreached but plausible future condition (WR-03), and a factually incorrect section of the public C ABI contract documentation (WR-01) — and none of the three has a corresponding fix commit. `05-REVIEW.md`'s own frontmatter status is `issues_found`, not `resolved`. This is not a matter of interpretation: the criterion is explicit that *all* discovered defects must be fixed, and this verifier independently re-read every flagged line and confirmed each issue is still present in the code exactly as described.
+The phase is not marked `passed` for two reasons, both carried forward honestly rather than
+resolved by fiat:
 
-This does not mean criteria 1-5 are false — they hold, and are itemized above with independently-reproduced evidence. It means the phase cannot honestly be marked `passed` while its own review sits at `issues_found` with zero follow-up commits. The separate, smaller gap — SC1's literal "fcitx5-configtool画面に表示" claim never having had `fcitx5-configtool` itself run against it — is recorded as a human-verification item rather than a hard fail, since the underlying D-Bus mechanism configtool depends on is fully and independently verified.
+1. **Criterion 1's literal GUI claim** ("`fcitx5-configtool`の入力メソッド選択画面にSekkaが表示され")
+   has never had `fcitx5-configtool` itself launched against it in any plan across the whole phase.
+   The underlying D-Bus mechanism is thoroughly and independently verified, which is strong
+   circumstantial evidence, but the GUI-level claim itself remains unobserved. This routes to
+   human verification, not a fail, since the only channel configtool has to build that screen is
+   fully exercised.
+2. **IN-01** (a missing regression test for a currently-correct safety property in
+   `sekkacandidatelist.cpp`) remains open, carried across three review iterations and out of the
+   fix scope both times a fix ran. This verifier's judgement (argued explicitly above) is that it
+   is not a "不具合" criterion 6 requires closed, since the underlying code was verified sound and
+   the finding is advisory, not a report of a malfunction — but this is a judgement call, not a
+   fact, and is surfaced rather than silently dropped so a human can override it if they weigh it
+   differently.
 
-**Suggested path to close:** either (a) land a small follow-up plan that fixes WR-01/WR-02/WR-03 and re-confirms criteria 1-5 still hold (the fixes are narrow — a `.clear()` call, a null-check, and a doc-section rewrite — none touch the verified behavior), or (b) if the team judges these three specific warnings acceptable to ship with, add explicit `overrides:` entries to this VERIFICATION.md's frontmatter naming each one and the reasoning, and re-run verification.
+Two honesty caveats from `05-06-SUMMARY.md`'s human Wayland UAT are preserved, not upgraded, by
+this pass: candidate-window paging (>10 candidates) was not observed (mini-dict yields only 7
+candidates), and the dictionary-error notification's real-desktop rendering was verified by replay
+of 05-05's exact `Notify` arguments rather than by fcitx5 itself emitting that notification on the
+real session bus during the UAT.
 
 ---
 
-_Verified: 2026-09-26T06:42:58Z_
+_Verified: 2026-09-26T16:30:00Z_
 _Verifier: Claude (gsd-verifier)_
