@@ -1,30 +1,40 @@
-//! 候補列の全件を層・スコア・頻度つきで実測するための再実行可能な測定ツール
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Re-runnable measurement tool that dumps a whole candidate list with tier,
+//! score and frequency
 //!
-//! (a) このツールは D-89②（候補列が変化したとき、変化した候補を1件ずつ理由つきで
-//!     記録する）と D-89③（第1候補が1つでも変わったら実行を止めて人間に相談する）の
-//!     運用のために存在する。E2E の候補ウィンドウは1ページぶんしか届かず、
-//!     SymSpell 層で数百件に伸びた候補列の差分を確認できないため、候補列の全件を
-//!     順序どおり見られる手段が必要になった。
+//! (a) This tool exists for the practice of D-89 (2) (when the candidate list
+//!     changes, record each changed candidate with the reason) and D-89 (3) (stop
+//!     and consult a human as soon as any first candidate changes). The E2E
+//!     candidate window only reaches one page, so the diff of a candidate list
+//!     grown to several hundred entries by the SymSpell layer cannot be checked
+//!     that way; we needed a way to see every candidate in order.
 //!
-//! (b) Phase 3 の `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md` §Ⅰ の
-//!     ベースライン表を作った測定（`cargo run --example inspect-dict`）は使い捨てで
-//!     git 管理下に残っておらず、`libsekka/src/capi.rs` のコメントがその名前を参照した
-//!     まま宙に浮いていた。今回は役割が違う（辞書キーの生データではなく候補列そのもの）
-//!     ため別名 `inspect-candidates` として置き直し、同じ数字を再現できる形にした。
-//!     `capi.rs` のコメントには触れていない。
+//! (b) The measurement that produced the baseline table in
+//!     `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md` section I
+//!     during Phase 3 (`cargo run --example inspect-dict`) was throwaway and was
+//!     never committed, leaving the comment in `libsekka/src/capi.rs` referring
+//!     to a name that no longer existed. This tool has a different job (the
+//!     candidate list itself, not the raw dictionary keys), so it was placed
+//!     under the separate name `inspect-candidates` in a form that reproduces the
+//!     same numbers. The comment in `capi.rs` was left untouched.
 //!
-//! (c) このツールが `SekkaContext` に載せるのはマスター辞書1本だけである。ユーザーの
-//!     学習履歴を持つ辞書は一切開かない。標準出力に出るのは、与えられたマスター辞書と
-//!     ローマ字入力から機械的に導かれる候補列だけである。
+//! (c) This tool loads exactly one master dictionary into `SekkaContext`. It never
+//!     opens a dictionary holding the user's learning history. Everything printed
+//!     to stdout is derived mechanically from the given master dictionary and
+//!     romaji input.
 //!
-//! # 使い方
+//! # Usage
 //! ```sh
-//! cargo run --release --example inspect-candidates -- <辞書パス> <ローマ字入力>...
+//! cargo run --release --example inspect-candidates -- <dictionary path> <romaji input>...
 //! ```
 //!
-//! 候補生成のロジックはここに一切持たない。`SekkaContext` と `ImmutableFileDict` を
-//! 本番と同じ経路（1文字ずつ `process_key` → Ctrl-J で確定表示 → もう一度 Ctrl-J で
-//! 選び直し → `get_candidates()`）で組み立てるだけである。
+//! It contains no candidate-generation logic of its own. It only drives
+//! `SekkaContext` and `ImmutableFileDict` through the same path as production
+//! (`process_key` one character at a time -> Ctrl-J to stage the commit display ->
+//! Ctrl-J again to reselect -> `get_candidates()`).
 
 use std::process;
 use std::sync::Arc;
@@ -34,18 +44,20 @@ use sekka::dictionary::immutable_dict::ImmutableFileDict;
 use sekka::dictionary::Dictionary;
 
 fn print_usage() {
-    eprintln!("使い方: inspect-candidates <辞書パス> <ローマ字入力>...");
+    eprintln!("usage: inspect-candidates <dictionary path> <romaji input>...");
     eprintln!();
-    eprintln!("マスター辞書1本を読み込み、指定したローマ字入力それぞれについて");
-    eprintln!("確定表示（第1候補）と候補列の全件を層・スコア・頻度つきで出力する。");
+    eprintln!("Loads one master dictionary and, for each romaji input given, prints the");
+    eprintln!("commit display (the first candidate) and every candidate with its tier, score and frequency.");
 }
 
-/// ローマ字入力→Ctrl-J（プリエディットに確定表示を配置）→Ctrl-J（選び直しへ）を行い、
-/// (確定表示の文字列, 候補列の全件) を返す。
+/// Feeds romaji input, presses Ctrl-J (staging the commit display in the preedit)
+/// and Ctrl-J again (entering reselection), then returns
+/// (the commit display string, every candidate).
 ///
-/// `libsekka/src/context.rs` のテストヘルパー `確定して選び直す` と同じ打鍵の
-/// 流れを踏む（本番と別経路で測らないため、ここでロジックを再実装しない）。
-fn 確定して候補列を取り出す(
+/// Follows the same keystroke sequence as the test helper `commit_then_reselect`
+/// in `libsekka/src/context.rs` (logic is not reimplemented here, so that this
+/// never measures a path different from production).
+fn commit_and_collect_candidates(
     ctx: &mut SekkaContext,
     input: &str,
 ) -> Result<(String, Vec<sekka::candidate::Candidate>), String> {
@@ -55,7 +67,7 @@ fn 確定して候補列を取り出す(
     let staged = ctx.process_key('\0', true);
     if !staged {
         return Err(format!(
-            "入力 {} でCtrl-Jが第1候補をプリエディットに置きませんでした",
+            "Ctrl-J did not stage the first candidate in the preedit for input {}",
             input
         ));
     }
@@ -63,7 +75,7 @@ fn 確定して候補列を取り出す(
     let entered = ctx.process_key('\0', true);
     if !entered {
         return Err(format!(
-            "入力 {} で確定表示状態からの再Ctrl-Jが選び直しに入りませんでした",
+            "a second Ctrl-J from the commit display state did not enter reselection for input {}",
             input
         ));
     }
@@ -84,7 +96,7 @@ fn main() {
     let dict = match ImmutableFileDict::open(dict_path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("辞書ファイルを開けません: {}: {}", dict_path, e);
+            eprintln!("cannot open the dictionary file: {}: {}", dict_path, e);
             process::exit(1);
         }
     };
@@ -94,11 +106,11 @@ fn main() {
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::clone(&dict)]);
 
-        match 確定して候補列を取り出す(&mut ctx, input) {
+        match commit_and_collect_candidates(&mut ctx, input) {
             Ok((committed, candidates)) => {
-                println!("=== 入力: {} ===", input);
-                println!("確定表示: {}", committed);
-                println!("候補数: {}", candidates.len());
+                println!("=== input: {} ===", input);
+                println!("commit display: {}", committed);
+                println!("candidates: {}", candidates.len());
                 for (rank, candidate) in candidates.iter().enumerate() {
                     println!(
                         "{}\t{}\t{}\t{}\t{}",
@@ -111,7 +123,7 @@ fn main() {
                 }
             }
             Err(e) => {
-                eprintln!("入力 {} の測定に失敗しました: {}", input, e);
+                eprintln!("measuring input {} failed: {}", input, e);
                 process::exit(1);
             }
         }

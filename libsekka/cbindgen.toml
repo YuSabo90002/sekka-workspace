@@ -2,7 +2,7 @@ language = "C"
 cpp_compat = true
 style = "both"
 include_guard = "SEKKA_H"
-autogen_warning = "/* このファイルはcbindgenにより自動生成されています。手動で編集しないでください。 */"
+autogen_warning = "/* This file is generated automatically by cbindgen. Do not edit it by hand. */"
 include_version = true
 sys_includes = ["stdint.h", "stdbool.h"]
 
@@ -16,12 +16,13 @@ exclude = []
 [enum]
 rename_variants = "QualifiedScreamingSnakeCase"
 
-# [fn] prefix/postfix は「関数宣言の前後に差し込むトークン」（__declspec や
-# エクスポートマクロ用）であって、関数名のプレフィックスではない。Rust側の
-# 関数はもともと sekka_* という名前なので prefix = "sekka_" は冗長なうえ、
-# 生成ヘッダの全宣言が `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void)`
-# となり、未定義の識別子 `sekka_` のせいでCとしてコンパイルできなくなっていた。
-# fcitx5-sekka は手書き宣言を使っていたため踏んでいなかっただけ。
+# The [fn] prefix/postfix options are "tokens injected before and after a function
+# declaration" (for __declspec and export macros), not a prefix for function names. The
+# functions on the Rust side are already named sekka_*, so prefix = "sekka_" was both
+# redundant and actively broken: every declaration in the generated header came out as
+# `sekka_ struct SekkaSekkaContextFfi *sekka_context_new(void)`, which does not compile as C
+# because of the undefined identifier `sekka_`. fcitx5-sekka simply never hit it, because it
+# uses hand-written declarations.
 
 [struct]
 rename_fields = "SnakeCase"

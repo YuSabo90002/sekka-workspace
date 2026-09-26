@@ -1,49 +1,62 @@
-//! 変換リクエストとモード判定ロジック
-//!
-//! ローマ字入力中の大文字パターンを解析し、適切な変換モードを決定する。
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+// SPDX-FileCopyrightText: 2010-2026 Kiyoka Nishiyama <kiyoka@sumibi.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Parts of this file are ported from Sekka (https://github.com/kiyoka/sekka),
+// master @ 0f73ee9 (retrieved 2026-09-23): emacs/sekka-henkan.el.
 
-/// 変換モード — 大文字パターンから決定される
+//! Conversion requests and mode detection
+//!
+//! Analyses the uppercase pattern of romaji input and decides which conversion
+//! mode applies.
+
+/// Conversion mode, decided from the uppercase pattern
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversionMode {
-    /// 全小文字: "kanji" → "かんじ" (ひらがなのまま確定)
+    /// All lowercase: "kanji" -> "かんじ" (committed as hiragana).
     HiraganaOnly,
-    /// 先頭大文字のみ: "Kanji" → 漢字変換
+    /// Leading uppercase only: "Kanji" -> kanji conversion.
     KanjiConvert,
-    /// 先頭小文字 + 途中に大文字: "kanJi" → 送り仮名付き漢字変換
+    /// Lowercase head plus an uppercase letter inside: "kanJi" -> kanji
+    /// conversion with okurigana.
     KanjiWithOkuri,
-    /// 先頭大文字 + 末尾/途中に大文字: "OkonaU" → 送り仮名マーカー付き漢字変換
+    /// Uppercase head plus an uppercase letter inside or at the end: "OkonaU" ->
+    /// kanji conversion with an okurigana marker.
     OkuriMarker,
 }
 
-/// 変換リクエスト — 入力解析結果を保持する構造体
+/// Conversion request, holding the result of input analysis
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConversionRequest {
-    /// 生のローマ字入力
+    /// The raw romaji input.
     pub raw_input: String,
-    /// かな変換後の読み (小文字化したローマ字; 将来的にかな変換モジュールと連携)
+    /// The reading after kana conversion (currently the lowercased romaji; will
+    /// be wired to the kana conversion module later).
     pub kana_reading: String,
-    /// 大文字パターンから決定した変換モード
+    /// The conversion mode decided from the uppercase pattern.
     pub mode: ConversionMode,
-    /// 送り仮名の開始位置 (バイト位置)
+    /// Byte offset where the okurigana starts.
     pub okuri_position: Option<usize>,
 }
 
-/// 生のローマ字入力を解析し、大文字パターンから変換モードを決定する。
+/// Analyses raw romaji input and decides the conversion mode from its uppercase
+/// pattern.
 ///
-/// # 大文字パターンの規則
+/// # Uppercase pattern rules
 ///
-/// - 全小文字 → `HiraganaOnly`
-/// - 先頭のみ大文字 → `KanjiConvert`
-/// - 先頭大文字 + 途中/末尾に大文字 → `OkuriMarker`
-/// - 先頭小文字 + 途中に大文字 → `KanjiWithOkuri`
+/// - all lowercase -> `HiraganaOnly`
+/// - leading uppercase only -> `KanjiConvert`
+/// - uppercase head plus uppercase inside or at the end -> `OkuriMarker`
+/// - lowercase head plus uppercase inside -> `KanjiWithOkuri`
 ///
-/// # 引数
+/// # Arguments
 ///
-/// * `raw_input` - 生のローマ字入力文字列
+/// * `raw_input` - the raw romaji input string
 ///
-/// # 戻り値
+/// # Returns
 ///
-/// 解析結果を格納した `ConversionRequest`
+/// A `ConversionRequest` holding the analysis result.
 pub fn analyze_input(raw_input: &str) -> ConversionRequest {
     if raw_input.is_empty() {
         return ConversionRequest {
@@ -57,22 +70,22 @@ pub fn analyze_input(raw_input: &str) -> ConversionRequest {
     let first_char = raw_input.chars().next().unwrap();
     let first_is_upper = first_char.is_ascii_uppercase();
 
-    // 2文字目以降で最初の大文字の位置を探す (バイト位置)
+    // Find the first uppercase letter from the second character on (byte offset).
     let second_upper_pos = find_second_uppercase(raw_input);
 
     let (mode, okuri_position) = match (first_is_upper, second_upper_pos) {
-        // 先頭小文字 + 大文字なし → ひらがなのみ
+        // lowercase head, no uppercase -> hiragana only
         (false, None) => (ConversionMode::HiraganaOnly, None),
-        // 先頭大文字 + 2文字目以降に大文字なし → 漢字変換
+        // uppercase head, no uppercase after it -> kanji conversion
         (true, None) => (ConversionMode::KanjiConvert, None),
-        // 先頭大文字 + 途中/末尾に大文字 → 送り仮名マーカー
+        // uppercase head plus uppercase inside or at the end -> okurigana marker
         (true, Some(pos)) => (ConversionMode::OkuriMarker, Some(pos)),
-        // 先頭小文字 + 途中に大文字 → 送り仮名付き漢字変換
+        // lowercase head plus uppercase inside -> kanji conversion with okurigana
         (false, Some(pos)) => (ConversionMode::KanjiWithOkuri, Some(pos)),
     };
 
-    // かな読みは小文字化したローマ字を仮設定
-    // (将来的にはromaji.rsのかな変換器を使用する)
+    // The kana reading is provisionally the lowercased romaji
+    // (the kana converter in romaji.rs will take over later).
     let kana_reading = raw_input.to_ascii_lowercase();
 
     ConversionRequest {
@@ -83,49 +96,56 @@ pub fn analyze_input(raw_input: &str) -> ConversionRequest {
     }
 }
 
-/// 入力形 — 本家`sekka-henkan`の`cond`分岐（D-22）と同じ優先順位で決まる、
-/// 候補構築の経路を選ぶための分類
+/// Input shape - the classification that picks the candidate-building path,
+/// decided in the same priority order as the `cond` branches of upstream
+/// `sekka-henkan` (D-22)
 ///
-/// variantにペイロードは持たせない。分岐2（`CaseBased`）/ 分岐5
-/// （`HiraganaConvertible`）の腕は既存の`analyze_input`/`ConversionMode`を
-/// 無改造で実行することでD-24（既存挙動を変えない）を保証する。モードの
-/// 詳細は従来どおり`build_candidate_list`の中で`analyze_input`が決める。
+/// The variants carry no payload. The arms for branch 2 (`CaseBased`) and
+/// branch 5 (`HiraganaConvertible`) run the existing `analyze_input` /
+/// `ConversionMode` code unmodified, which is what guarantees D-24 (do not
+/// change existing behaviour). The mode details are still decided by
+/// `analyze_input` inside `build_candidate_list`, as before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputShape {
-    /// ASCII大文字を1文字以上含む（本家の分岐2。既存`KanjiConvert`/
-    /// `KanjiWithOkuri`/`OkuriMarker`経路をそのまま使う）
+    /// Contains at least one ASCII uppercase letter (upstream branch 2; uses the
+    /// existing `KanjiConvert` / `KanjiWithOkuri` / `OkuriMarker` paths as they
+    /// are).
     CaseBased,
-    /// 大文字を含まず、全文字が数字のみ（1文字以上。本家の分岐3、D-21）
+    /// No uppercase, every character is a digit (one or more; upstream branch 3,
+    /// D-21).
     NumberOnly,
-    /// 大文字を含まず、先頭が数字で全文字が`0-9`/`a-z`/`A-Z`/`@`/`;`/`-`のみ
-    /// （2文字以上。本家の分岐4、D-21）。`#`置換辞書引きの対象になる
+    /// No uppercase, starts with a digit and every character is one of
+    /// `0-9`/`a-z`/`A-Z`/`@`/`;`/`-` (two or more; upstream branch 4, D-21).
+    /// This is what `#`-substitution dictionary lookup applies to.
     NumberPrefixed,
-    /// 大文字を含まず、全文字がローマ字表で変換できる（本家の分岐5。
-    /// 既存`HiraganaOnly`経路をそのまま使う）
+    /// No uppercase, every character is convertible through the romaji table
+    /// (upstream branch 5; uses the existing `HiraganaOnly` path as it is).
     HiraganaConvertible,
-    /// それ以外（記号を含む、またはローマ字変換に失敗。本家の分岐6）
+    /// Anything else (contains a symbol, or romaji conversion failed; upstream
+    /// branch 6).
     Symbol,
 }
 
-/// ローマ字バッファの入力形を判定する（D-22）
+/// Classifies the input shape of the romaji buffer (D-22)
 ///
-/// 本家`emacs/sekka-henkan.el:365-414`の`cond`と同じ優先順位（先勝ち）で固定する:
+/// Pinned to the same priority order (first match wins) as the `cond` in
+/// upstream `emacs/sekka-henkan.el:365-414`:
 ///
-/// 1. ASCII大文字を1文字でも含む → `CaseBased`
-/// 2. 1文字以上で全文字が数字のみ → `NumberOnly`
-/// 3. 先頭が数字で、2文字以上、全文字が`0-9`/`a-z`/`A-Z`/`@`/`;`/`-`のみ →
-///    `NumberPrefixed`
-/// 4. `is_strictly_convertible`が`true` → `HiraganaConvertible`
-/// 5. それ以外 → `Symbol`
+/// 1. contains at least one ASCII uppercase letter -> `CaseBased`
+/// 2. one or more characters, all digits -> `NumberOnly`
+/// 3. starts with a digit, two or more characters, every character is one of
+///    `0-9`/`a-z`/`A-Z`/`@`/`;`/`-` -> `NumberPrefixed`
+/// 4. `is_strictly_convertible` is `true` -> `HiraganaConvertible`
+/// 5. anything else -> `Symbol`
 ///
-/// 空入力は`HiraganaConvertible`（現行の空入力時デフォルトに合わせる）。
-/// 大文字チェックを数字チェックより先に置くのは必須。入れ替えると
-/// `2023Nen`のような入力が`CaseBased`（分岐2）を素通りして数字分岐に誤って
-/// 入ってしまう（RESEARCH.md Pitfall 1）。数字のみチェックを`NumberPrefixed`
-/// 判定より先に置くのも必須（`2023`が`NumberPrefixed`ではなく`NumberOnly`に
-/// なるように）。D-20が受け入れる記号のうち`NumberPrefixed`の文字クラスに
-/// 入るのは`@` `;` `-`の3つだけなので、`2023.`のような入力は`Symbol`に落ちる
-/// （RESEARCH.md Pitfall 2）。
+/// Empty input is `HiraganaConvertible` (matching the current default for empty
+/// input). Checking uppercase before digits is mandatory: swap them and input
+/// like `2023Nen` slips past `CaseBased` (branch 2) into the number branches by
+/// mistake (RESEARCH.md Pitfall 1). Checking all-digits before `NumberPrefixed`
+/// is equally mandatory, so that `2023` becomes `NumberOnly` rather than
+/// `NumberPrefixed`. Of the symbols D-20 accepts, only `@`, `;` and `-` are in
+/// the `NumberPrefixed` character class, so input like `2023.` falls through to
+/// `Symbol` (RESEARCH.md Pitfall 2).
 pub fn classify_input_shape(raw_input: &str) -> InputShape {
     if raw_input.is_empty() {
         return InputShape::HiraganaConvertible;
@@ -151,12 +171,13 @@ pub fn classify_input_shape(raw_input: &str) -> InputShape {
     InputShape::Symbol
 }
 
-/// 2文字目以降で最初の大文字のバイト位置を返す。
+/// Returns the byte offset of the first uppercase letter from the second
+/// character on.
 ///
-/// 見つからなければ `None` を返す。
+/// Returns `None` when there is none.
 fn find_second_uppercase(input: &str) -> Option<usize> {
     let mut chars = input.char_indices();
-    // 先頭文字を読み飛ばす
+    // Skip the first character.
     chars.next();
     for (byte_pos, ch) in chars {
         if ch.is_ascii_uppercase() {
@@ -166,19 +187,19 @@ fn find_second_uppercase(input: &str) -> Option<usize> {
     None
 }
 
-/// 送り仮名の分離 — 入力を語幹部分と送り仮名部分に分割する。
+/// Okurigana split - splits the input into its stem and its okurigana.
 ///
-/// `okuri_position` が `None` の場合は入力全体を語幹として返す。
+/// When `okuri_position` is `None`, the whole input is returned as the stem.
 ///
-/// # 引数
+/// # Arguments
 ///
-/// * `raw_input` - 生のローマ字入力
-/// * `okuri_position` - 送り仮名の開始バイト位置
+/// * `raw_input` - the raw romaji input
+/// * `okuri_position` - byte offset where the okurigana starts
 ///
-/// # 戻り値
+/// # Returns
 ///
-/// `(語幹部分, 送り仮名部分)` のタプル。送り仮名がない場合は空文字列。
-/// どちらも小文字化された状態で返す。
+/// A `(stem, okurigana)` tuple; the okurigana is an empty string when there is
+/// none. Both parts are returned lowercased.
 pub fn split_okuri(raw_input: &str, okuri_position: Option<usize>) -> (String, String) {
     match okuri_position {
         Some(pos) => {
@@ -195,8 +216,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classify_input_shapeの分岐() {
-        // CaseBased（分岐2）: ASCII大文字を1文字でも含む
+    fn classify_input_shape_branches() {
+        // CaseBased (branch 2): contains at least one ASCII uppercase letter.
         for input in ["Kanji", "kanJi", "OkonaU"] {
             assert_eq!(
                 classify_input_shape(input),
@@ -205,7 +226,7 @@ mod tests {
                 input
             );
         }
-        // HiraganaConvertible（分岐5）: 大文字なし・全文字がローマ字表で変換できる
+        // HiraganaConvertible (branch 5): no uppercase, every character convertible through the romaji table.
         for input in ["kanji", ""] {
             assert_eq!(
                 classify_input_shape(input),
@@ -214,7 +235,7 @@ mod tests {
                 input
             );
         }
-        // NumberOnly（分岐3）: 大文字を含まず、全文字が数字のみ
+        // NumberOnly (branch 3): no uppercase, every character a digit.
         for input in ["2023", "0"] {
             assert_eq!(
                 classify_input_shape(input),
@@ -223,7 +244,7 @@ mod tests {
                 input
             );
         }
-        // NumberPrefixed（分岐4）: 先頭が数字で、全文字が0-9/a-z/A-Z/@/;/-のみ
+        // NumberPrefixed (branch 4): starts with a digit, every character in 0-9/a-z/A-Z/@/;/-.
         for input in ["2023nen", "12;34"] {
             assert_eq!(
                 classify_input_shape(input),
@@ -232,7 +253,7 @@ mod tests {
                 input
             );
         }
-        // Symbol（分岐6）: それ以外
+        // Symbol (branch 6): anything else.
         for input in [".", ",", "nihongodesu."] {
             assert_eq!(
                 classify_input_shape(input),
@@ -244,61 +265,65 @@ mod tests {
     }
 
     #[test]
-    fn classify_input_shapeはハイフンを含む入力を正しく分類する() {
-        // 02-01: `-`（D-20の文字キー集合）を含む入力の入力形を固定する。
-        // "ra-men"は先頭が数字でないためNumberPrefixed対象外（要starts_with_digit）。
-        // 大文字を含まず全文字が数字のみでもないため、is_strictly_convertible経由の
-        // HiraganaConvertible判定に落ちる（"-"はromaji.rsのrule!("-", "ー")で
-        // 変換できるため、"ra"/"-"/"men"すべてがローマ字表でマッチする）。
+    fn classify_input_shape_handles_input_containing_a_hyphen() {
+        // 02-01: pins the input shape of input containing `-` (part of the
+        // character key set of D-20). "ra-men" does not start with a digit, so
+        // NumberPrefixed does not apply (that requires starts_with_digit). It
+        // contains no uppercase and is not all digits either, so it falls to the
+        // HiraganaConvertible decision via is_strictly_convertible ("-" is
+        // convertible by rule!("-", "ー") in romaji.rs, so "ra", "-" and "men"
+        // all match the romaji table).
         assert_eq!(
             classify_input_shape("ra-men"),
             InputShape::HiraganaConvertible
         );
-        // "2023-nen"は先頭が数字・2文字以上・全文字が数字/英字/`@` `;` `-`のみ
-        // （NumberPrefixedの文字クラスに`-`が含まれることを固定する。実装事実:
-        // `matches!(c, '@' | ';' | '-')`）。
+        // "2023-nen" starts with a digit, has two or more characters and every
+        // character is a digit, a letter or one of `@` `;` `-` (this pins that
+        // `-` is in the NumberPrefixed character class; implementation fact:
+        // `matches!(c, '@' | ';' | '-')`).
         assert_eq!(classify_input_shape("2023-nen"), InputShape::NumberPrefixed);
     }
 
     #[test]
-    fn 数字分岐の境界をまとめて固定する() {
-        // RESEARCH.md Pitfall 1/2 を1本のテストで並べて固定する。
+    fn number_branch_boundaries_pinned_together() {
+        // Pins RESEARCH.md Pitfall 1 and 2 side by side in a single test.
         assert_eq!(
             classify_input_shape("2023nen"),
             InputShape::NumberPrefixed,
-            "数字で始まりD-20の文字クラスに収まる入力はNumberPrefixed"
+            "input starting with a digit and staying inside the D-20 character class is NumberPrefixed"
         );
         assert_eq!(
             classify_input_shape("12;34"),
             InputShape::NumberPrefixed,
-            "セミコロンはNumberPrefixedの文字クラスに含まれる"
+            "a semicolon is in the NumberPrefixed character class"
         );
         assert_eq!(
             classify_input_shape("2023."),
             InputShape::Symbol,
-            "ピリオドはNumberPrefixedの文字クラスに含まれないためSymbolに落ちる（Pitfall 2）"
+            "a period is not in the NumberPrefixed character class, so it falls to Symbol (Pitfall 2)"
         );
         assert_eq!(
             classify_input_shape("2023"),
             InputShape::NumberOnly,
-            "全文字が数字のみはNumberOnly（NumberPrefixedより優先）"
+            "all digits means NumberOnly (which takes priority over NumberPrefixed)"
         );
         assert_eq!(
             classify_input_shape("2023Nen"),
             InputShape::CaseBased,
-            "大文字を含む数字始まり入力はCaseBased（Pitfall 1）"
+            "digit-leading input containing uppercase is CaseBased (Pitfall 1)"
         );
     }
 
     #[test]
-    fn 大文字を含む数字始まり入力は分岐2になる() {
-        // RESEARCH.md Pitfall 1: "2023Nen"は大文字を含むため分岐2（CaseBased）
-        // に入り、数字分岐（NumberOnly/NumberPrefixed）には入らない。
+    fn digit_leading_input_with_uppercase_takes_branch_2() {
+        // RESEARCH.md Pitfall 1: "2023Nen" contains uppercase, so it takes
+        // branch 2 (CaseBased) and never enters the number branches
+        // (NumberOnly/NumberPrefixed).
         assert_eq!(classify_input_shape("2023Nen"), InputShape::CaseBased);
     }
 
     #[test]
-    /// 全小文字入力はHiraganaOnlyモードになる
+    /// All-lowercase input yields HiraganaOnly mode.
     fn test_hiragana_only_kanji() {
         let req = analyze_input("kanji");
         assert_eq!(req.mode, ConversionMode::HiraganaOnly);
@@ -307,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    /// 全小文字入力 "nihongo" もHiraganaOnlyモードになる
+    /// All-lowercase input "nihongo" also yields HiraganaOnly mode.
     fn test_hiragana_only_nihongo() {
         let req = analyze_input("nihongo");
         assert_eq!(req.mode, ConversionMode::HiraganaOnly);
@@ -316,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    /// 先頭大文字のみはKanjiConvertモードになる
+    /// Leading uppercase only yields KanjiConvert mode.
     fn test_kanji_convert() {
         let req = analyze_input("Kanji");
         assert_eq!(req.mode, ConversionMode::KanjiConvert);
@@ -325,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    /// 先頭大文字のみ "Nihongo" もKanjiConvertモードになる
+    /// Leading uppercase only, "Nihongo", also yields KanjiConvert mode.
     fn test_kanji_convert_nihongo() {
         let req = analyze_input("Nihongo");
         assert_eq!(req.mode, ConversionMode::KanjiConvert);
@@ -334,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    /// 先頭小文字 + 途中大文字はKanjiWithOkuriモードになる
+    /// Lowercase head plus uppercase inside yields KanjiWithOkuri mode.
     fn test_kanji_with_okuri() {
         let req = analyze_input("kanJi");
         assert_eq!(req.mode, ConversionMode::KanjiWithOkuri);
@@ -344,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    /// 先頭大文字 + 途中/末尾大文字はOkuriMarkerモードになる
+    /// Uppercase head plus uppercase inside or at the end yields OkuriMarker mode.
     fn test_okuri_marker() {
         let req = analyze_input("OkonaU");
         assert_eq!(req.mode, ConversionMode::OkuriMarker);
@@ -354,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    /// 空入力はHiraganaOnlyモードで空文字列を返す
+    /// Empty input yields HiraganaOnly mode and empty strings.
     fn test_empty_input() {
         let req = analyze_input("");
         assert_eq!(req.mode, ConversionMode::HiraganaOnly);
@@ -364,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    /// 送り仮名の分離テスト — KanjiWithOkuriモード
+    /// Okurigana split - KanjiWithOkuri mode.
     fn test_split_okuri_with_position() {
         let (stem, okuri) = split_okuri("kanJi", Some(3));
         assert_eq!(stem, "kan");
@@ -372,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    /// 送り仮名の分離テスト — OkuriMarkerモード
+    /// Okurigana split - OkuriMarker mode.
     fn test_split_okuri_marker() {
         let (stem, okuri) = split_okuri("OkonaU", Some(5));
         assert_eq!(stem, "okona");
@@ -380,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    /// 送り仮名なしの場合は全体が語幹になる
+    /// With no okurigana, the whole input is the stem.
     fn test_split_okuri_none() {
         let (stem, okuri) = split_okuri("kanji", None);
         assert_eq!(stem, "kanji");

@@ -1,7 +1,12 @@
-//! 入力コンテキストの状態管理
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Input context state management
 //!
-//! SekkaContextはローマ字入力の受け取りから変換候補の生成・選択・確定まで、
-//! 入力メソッドの全状態遷移を管理する状態機械である。
+//! `SekkaContext` is the state machine that manages every state transition of the
+//! input method, from accepting romaji input through generating, selecting and
+//! committing conversion candidates.
 
 use crate::candidate::{
     alphabet_hankaku_candidate, alphabet_zenkaku_candidate, build_candidates, hiragana_candidate,
@@ -17,36 +22,39 @@ use crate::romaji::RomajiConverter;
 use crate::roman_index;
 use crate::symspell;
 
-/// SymSpell tier1候補の`score`値（D-96、03.1-01）。tierが異なれば
-/// `sort_candidates`はscoreを比較しないため、tier1のscoreは同一tier内の
-/// タイブレークにしか効かない。定数1.0を選ぶのは、`merge_candidate`がscoreを
-/// 最大値で束ねるため、1.0以外にするとtier2（JW<1.0）と表示文字列が衝突した
-/// 候補だけscoreが下がってtier1内の並びが崩れるのを防ぐため。距離ベースの
-/// 正規化値は入れない（03.1-01 Open Questions 2 RESOLVED）。
+/// The `score` value of a SymSpell tier-1 candidate (D-96, 03.1-01). Since
+/// `sort_candidates` never compares scores across different tiers, a tier-1 score
+/// only breaks ties within tier 1. The constant 1.0 is chosen because
+/// `merge_candidate` folds scores by taking the maximum: any other value would lower
+/// the score of exactly those candidates whose display string collides with tier 2
+/// (JW<1.0) and break the ordering inside tier 1. No distance-based normalized value
+/// is used (03.1-01 Open Questions 2 RESOLVED).
 const SYMSPELL_TIER_SCORE: f64 = 1.0;
 
-/// 変換状態 — 入力コンテキストの現在の状態を表す列挙型
+/// Conversion state - the current state of the input context
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversionState {
-    /// 入力中 — ローマ字バッファにキー入力を蓄積している状態
+    /// Input - key input is accumulating in the romaji buffer.
     Input,
-    /// 変換中 — 変換処理を実行中の一時的な状態（即確定の内部処理のみで観測されない）
+    /// Converting - a transient state while conversion runs (never observed; it only occurs inside the immediate-commit path).
     Converting,
-    /// 選び直し中 — 確定直後の再Ctrl-Jで、直前に確定した候補群から選び直している状態（D-06/D-08）。
-    /// 候補ウィンドウはこの状態のときだけ表示される。
+    /// Selecting - a second Ctrl-J right after a commit is reselecting among the
+    /// candidates of the word just committed (D-06/D-08). The candidate window is
+    /// shown only in this state.
     Selecting,
 }
 
-/// 送り仮名のローマ字から、SKK-JISYO.L の okuri-ari キー慣習における
-/// 辞書キーサフィックスを求める
+/// Derives the dictionary key suffix of the okuri-ari key convention of SKK-JISYO.L
+/// from the romaji of the okurigana
 ///
-/// SKK-JISYO.L（およびそれを取り込んだ辞書）は送り仮名あり語を「語幹読み＋
-/// 送り仮名ローマ字の先頭1文字」というキーで格納する（例: かん+j=かんj、
-/// おこな+u=おこなu。.planning/debug/g-01.1-6a-candidate-dedup.md /
-/// g-01.1-6b-kanji-ranking.md で実データを確認済み）。この関数は送り仮名の
-/// ローマ字から、辞書キーに連結すべき先頭1文字を求める。
-/// 先頭が非ASCII文字、または送り仮名が空文字（送りなし）の場合は`None`を
-/// 返す。非ASCII文字を連結すると辞書に実在しないキーを構築してしまうため。
+/// SKK-JISYO.L (and dictionaries derived from it) stores words with okurigana under
+/// the key "stem reading + the first character of the okurigana romaji" (e.g.
+/// かん+j=かんj, おこな+u=おこなu; verified against real data in
+/// .planning/debug/g-01.1-6a-candidate-dedup.md and g-01.1-6b-kanji-ranking.md).
+/// This function derives the single leading character to append to the dictionary
+/// key. It returns `None` when the first character is non-ASCII or the okurigana is
+/// empty (okuri-nashi), because appending a non-ASCII character would build a key
+/// that does not exist in the dictionary.
 fn okuri_key_suffix(okuri_romaji: &str) -> Option<char> {
     let first = okuri_romaji.chars().next()?;
     if first.is_ascii_alphabetic() {
@@ -56,32 +64,35 @@ fn okuri_key_suffix(okuri_romaji: &str) -> Option<char> {
     }
 }
 
-/// 辞書由来の候補を表示文字列でマージする（display をキーに重複除去）
+/// Merges dictionary-derived candidates by display string (deduplicating on display)
 ///
-/// 最初に現れた候補（＝完全一致経路の score 1.0 の候補）を残し、頻度・スコア
-/// だけ最大値を取り込む。辞書が送りあり動詞を活用子音ごとに複数キーで持つこと
-/// （G-01.1-6a）、マスター辞書とユーザー辞書に同じ語があることのどちらでも
-/// 同一表記が複数回生成されるため、マージの時点で畳む。
+/// Keeps the first candidate that appears (the score-1.0 candidate from the exact
+/// match path) and only folds in the maximum frequency and score. The same spelling
+/// gets generated several times both because the dictionary holds okuri-ari verbs
+/// under one key per conjugating consonant (G-01.1-6a) and because the same word
+/// exists in the master and user dictionaries, so it is folded at merge time.
 ///
-/// 重複除去の範囲はここ（辞書由来の候補）だけに限る。`build_candidate_list`が
-/// 足すひらがな・カタカナ・全角英字・半角英字の4フォールバック候補は対象外
-/// （spec.md:228-229 が4件以上を要求し、D-09 の Ctrl-U/I/K/L/E 直接切替が
-/// それぞれの kind の先頭候補を指せなくなるため）。
+/// Deduplication is confined to this scope (dictionary-derived candidates). The four
+/// fallback candidates `build_candidate_list` appends - hiragana, katakana,
+/// full-width alphabet and half-width alphabet - are excluded (spec.md:228-229
+/// requires at least four, and the Ctrl-U/I/K/L/E direct switches of D-09 would no
+/// longer be able to point at the first candidate of each kind).
 ///
-/// フィールドごとの統合規則:
-/// - `frequency`: 最大値を採る
-/// - `score`: 最大値を採る
-/// - `learn_pair`: **先勝ち**（最初に`Some`になったものをそのまま保持し、
-///   後から来た候補の`learn_pair`では上書きしない）
+/// Per-field merge rules:
+/// - `frequency`: take the maximum
+/// - `score`: take the maximum
+/// - `learn_pair`: **first wins** (whatever became `Some` first is kept and is never
+///   overwritten by the `learn_pair` of a later candidate)
 ///
-/// `learn_pair`だけ先勝ちである理由: `learn_pair`は「この候補を確定した
-/// とき、どの読み・語の組をユーザー辞書へ記録するか」という**来歴**
-/// （D-32 / D-33）であり、最初に候補を生成した辞書引きの読みが記録対象
-/// として正しい。辞書が送りあり動詞を活用子音ごとに複数キーで持つため
-/// （G-01.1-6a）、同じ表記が別の読みキーから複数回生成されうるが、記録
-/// すべきなのは最初に当たった読みである。`frequency`に合わせて「後勝ち」
-/// や「マージ」へ変えると、記録される読みがずれて学習が効かない／別の
-/// 読みに記録されるという形で表面化する。この非対称は意図的である。
+/// Why only `learn_pair` is first-wins: `learn_pair` is the **provenance** (D-32 /
+/// D-33) of "which reading and word pair to record into the user dictionary when this
+/// candidate is committed", and the reading of the lookup that first generated the
+/// candidate is the correct thing to record. Because the dictionary holds okuri-ari
+/// verbs under one key per conjugating consonant (G-01.1-6a), the same spelling can be
+/// generated from several reading keys, but the one to record is the reading that hit
+/// first. Changing it to "last wins" or "merge", as `frequency` does, would surface as
+/// learning that does not take effect or that is recorded against a different reading.
+/// This asymmetry is intentional.
 fn merge_candidate(
     all: &mut Vec<Candidate>,
     seen: &mut HashMap<String, usize>,
@@ -101,11 +112,12 @@ fn merge_candidate(
     }
 }
 
-/// 連続する数字の並びを出現順に抜き出し、各並びを1文字の`#`に置換した文字列を返す
-/// （本家`emacs/sekka-henkan.el:150-155`の移植、D-21分岐4）
+/// Extracts the runs of consecutive digits in order of appearance and returns the
+/// string with each run replaced by a single `#` (ported from upstream
+/// `emacs/sekka-henkan.el:150-155`, branch 4 of D-21)
 ///
-/// `"2023nen"` → `("#nen".to_string(), vec!["2023".to_string()])`。
-/// `"12;34"` → `("#;#".to_string(), vec!["12".to_string(), "34".to_string()])`。
+/// `"2023nen"` -> `("#nen".to_string(), vec!["2023".to_string()])`.
+/// `"12;34"` -> `("#;#".to_string(), vec!["12".to_string(), "34".to_string()])`.
 fn replace_digit_runs_with_hash(raw: &str) -> (String, Vec<String>) {
     let mut result = String::new();
     let mut runs: Vec<String> = Vec::new();
@@ -133,22 +145,25 @@ fn replace_digit_runs_with_hash(raw: &str) -> (String, Vec<String>) {
     (result, runs)
 }
 
-/// 語中の`#`とその直後の1桁の数字からなるマーカーを出現順にすべて集め、
-/// `num_runs`で位置ベースに置換する（本家`emacs/sekka-henkan.el:169-182`の移植、
-/// D-21分岐4）
+/// Collects every marker consisting of a `#` and the single digit right after it, in
+/// order of appearance, and substitutes them positionally from `num_runs` (ported from
+/// upstream `emacs/sekka-henkan.el:169-182`, branch 4 of D-21)
 ///
-/// マーカーの個数が`num_runs.len()`と一致しなければ`None`を返して候補ごと落とす
-/// （本家のスキップ規則）。一致すれば左から順に、i番目のマーカーを
-/// `sharp_number(マーカー文字列, &num_runs[i])`の結果で1回だけ置き換える。
-/// **対応付けはマーカーの数値ではなく出現位置で行う** — `#N`のNは辞書側が定める
-/// 変換タイプ（`#1`全角/`#2`各桁漢数字/`#3`位取り漢数字/それ以外は無変換）で
-/// あって「何番目の数字列か」ではない。同じ`#3`が2回出る語で誤った数字が入る
-/// 事故を避けるため、`String::replacen`のような値ベースの置換ではなく元の文字
-/// 位置を1回だけ辿って組み立てる。
+/// Returns `None` - dropping the candidate entirely - when the number of markers does
+/// not equal `num_runs.len()` (upstream's skip rule). On a match, the i-th marker from
+/// the left is replaced exactly once by the result of
+/// `sharp_number(marker string, &num_runs[i])`.
+/// **The pairing is by position of appearance, not by the marker's number** - the N in
+/// `#N` is the conversion type the dictionary specifies (`#1` full-width / `#2` per-digit
+/// kanji numerals / `#3` positional kanji numerals / anything else no conversion), not
+/// "which digit run this is". To avoid the accident of inserting the wrong number in a
+/// word where the same `#3` appears twice, the result is built by walking the original
+/// character positions exactly once rather than by a value-based replacement like
+/// `String::replacen`.
 fn substitute_sharp_markers(word: &str, num_runs: &[String]) -> Option<String> {
     let chars: Vec<char> = word.chars().collect();
 
-    // 1周目: マーカーの個数を数える（個数不一致の早期判定に使う）
+    // First pass: count the markers (used for the early count-mismatch check).
     let mut marker_count = 0;
     let mut i = 0;
     while i < chars.len() {
@@ -164,7 +179,7 @@ fn substitute_sharp_markers(word: &str, num_runs: &[String]) -> Option<String> {
         return None;
     }
 
-    // 2周目: 出現順に置換しながら組み立てる
+    // Second pass: substitute while building in order of appearance.
     let mut result = String::new();
     let mut marker_index = 0;
     let mut i = 0;
@@ -184,40 +199,42 @@ fn substitute_sharp_markers(word: &str, num_runs: &[String]) -> Option<String> {
     Some(result)
 }
 
-/// 確定表示状態でプリエディットに置かれている、未送信の確定候補（D-08改）
+/// The unsent committed candidate placed in the preedit in the commit display state
+/// (revised D-08)
 ///
-/// Ctrl-Jによるステージング（`convert_and_stage`）または選び直し中の確定
-/// （`confirm`）のたびに更新される。まだアプリへは送られておらず、
-/// `flush_last_commit`が呼ばれて初めて`committed_output`へ出る（D-10/D-12）。
+/// Updated on every staging by Ctrl-J (`convert_and_stage`) and on every confirmation
+/// during reselection (`confirm`). It has not been sent to the application yet and
+/// only reaches `committed_output` once `flush_last_commit` is called (D-10/D-12).
 struct LastCommit {
-    /// 確定表示状態でプリエディットに置かれている文字列
+    /// The string placed in the preedit in the commit display state.
     text: String,
-    /// ステージング時点の候補リスト（選び直しで復元する）
+    /// The candidate list as of staging (restored on reselection).
     candidates: Vec<Candidate>,
-    /// ステージング時に選ばれていたインデックス
+    /// The index that was selected at staging time.
     index: usize,
 }
 
-/// 日本語入力コンテキスト
+/// Japanese input context
 ///
-/// ローマ字入力の受け取り、かな変換、辞書検索、候補選択、確定出力を
-/// 一元管理する状態機械。fcitx5等の入力フレームワークから利用する。
+/// The state machine that centrally manages accepting romaji input, kana conversion,
+/// dictionary lookup, candidate selection and committed output. Used from input
+/// frameworks such as fcitx5.
 pub struct SekkaContext {
-    /// 未変換のローマ字入力バッファ
+    /// The unconverted romaji input buffer.
     romaji_buffer: String,
-    /// プリエディット表示用文字列
+    /// The string to display as the preedit.
     preedit: String,
-    /// 現在の変換状態
+    /// The current conversion state.
     state: ConversionState,
-    /// 現在の変換候補リスト
+    /// The current conversion candidate list.
     candidates: Vec<Candidate>,
-    /// 選択中の候補インデックス（-1=未選択）
+    /// The index of the selected candidate (-1 = nothing selected).
     candidate_index: i32,
-    /// 参照する辞書リスト
+    /// The dictionary list to consult.
     dictionaries: Vec<Arc<dyn Dictionary>>,
-    /// 確定済みの出力テキスト（poll_outputで取り出す）
+    /// Committed output text (taken with poll_output).
     committed_output: Option<String>,
-    /// 直前に確定した内容のキャッシュ（選び直し用。D-06により他キー入力・リセットで無効化）
+    /// Cache of what was just committed (for reselection; invalidated by any other key input or by a reset, per D-06).
     last_commit: Option<LastCommit>,
 }
 
@@ -228,7 +245,7 @@ impl Default for SekkaContext {
 }
 
 impl SekkaContext {
-    /// 新しい入力コンテキストを生成する
+    /// Creates a new input context
     pub fn new() -> Self {
         SekkaContext {
             romaji_buffer: String::new(),
@@ -242,20 +259,22 @@ impl SekkaContext {
         }
     }
 
-    /// キー入力を処理する
+    /// Processes key input
     ///
-    /// `is_ctrl_j`がtrueの場合:
-    /// - Selecting状態なら次の候補へ進む（本家の「次の候補」キー）
-    /// - Input状態でローマ字バッファが非空なら、変換して第1候補をプリエディットに
-    ///   置く（D-08改。まだアプリへは送らない）
-    /// - Input状態でローマ字バッファが空、かつ確定表示中の候補があれば選び直しモードに入る（D-06）
-    /// - それ以外は消費しない
+    /// When `is_ctrl_j` is true:
+    /// - in the Selecting state, advance to the next candidate (upstream's "next
+    ///   candidate" key)
+    /// - in the Input state with a non-empty romaji buffer, convert and place the first
+    ///   candidate in the preedit (revised D-08; nothing is sent to the application yet)
+    /// - in the Input state with an empty romaji buffer, enter reselection mode when
+    ///   there is a staged candidate (D-06)
+    /// - otherwise, do not consume the key
     ///
-    /// `is_ctrl_j`がfalseの場合はInput状態でのみ文字をローマ字バッファに追加する。
-    /// このとき未送信の確定表示候補があればここでコミットされる（D-12）。
+    /// When `is_ctrl_j` is false, the character is appended to the romaji buffer, only
+    /// in the Input state. Any unsent staged candidate is committed here (D-12).
     ///
-    /// # 戻り値
-    /// 入力を消費した場合はtrue、処理しなかった場合はfalse
+    /// # Returns
+    /// true when the input was consumed, false when nothing was done.
     pub fn process_key(&mut self, ch: char, is_ctrl_j: bool) -> bool {
         if is_ctrl_j {
             return match self.state {
@@ -271,36 +290,37 @@ impl SekkaContext {
             };
         }
 
-        // Input状態でのみ文字入力を受け付ける
+        // Character input is accepted only in the Input state.
         if self.state != ConversionState::Input {
             return false;
         }
 
-        // 未送信の確定表示候補があればここでコミットされる（D-12）。
-        // ローマ字バッファへのpushより前に行うこと — 逆順にするとflushの
-        // preedit.clear()が新しいローマ字を消してしまう。
+        // Any unsent staged candidate is committed here (D-12).
+        // This must happen before pushing into the romaji buffer - in the other order,
+        // the preedit.clear() of the flush would wipe out the new romaji.
         self.flush_last_commit();
-        // ローマ字バッファに追加
+        // Append to the romaji buffer.
         self.romaji_buffer.push(ch);
-        // プリエディットをローマ字バッファの内容で更新
+        // Update the preedit with the contents of the romaji buffer.
         self.preedit = self.romaji_buffer.clone();
         true
     }
 
-    /// ローマ字バッファの内容をそのまま（大文字小文字を保持して）確定する（D-03）
+    /// Commits the contents of the romaji buffer as they are, preserving case (D-03)
     ///
-    /// Input状態でローマ字バッファが非空なら、その内容をそのまま確定出力し、
-    /// バッファとプリエディットをクリアする。バッファが空なら何もしない。
-    /// いずれの場合も未送信の確定表示候補があればここでコミットされる（D-12）。
+    /// In the Input state with a non-empty romaji buffer, emits the contents as committed
+    /// output and clears the buffer and the preedit. Does nothing when the buffer is
+    /// empty. In either case, any unsent staged candidate is committed here (D-12).
     ///
-    /// # 戻り値
-    /// 確定した場合、またはフラッシュだけが起きた場合はtrue、
-    /// バッファが空で確定表示候補もなく何もしなかった場合はfalse
+    /// # Returns
+    /// true when something was committed, or when only a flush happened,
+    /// false when the buffer was empty, there was no staged candidate and nothing happened
     pub fn commit_raw_romaji(&mut self) -> bool {
-        // RESEARCH.md Pitfall 1: 確定表示状態でバッファが空のまま非文字キーを
-        // 受けたとき、フラッシュで出力が生まれているのにfalseを返すと
-        // capi.rsがconsumed=0を返し、コミットが次のイベントで上書きされて
-        // 静かに消える。早期リターンは必ずこの戻り値を使うこと。
+        // RESEARCH.md Pitfall 1: when a non-character key arrives in the commit display
+        // state with an empty buffer, returning false even though the flush produced
+        // output would make capi.rs return consumed=0, and the commit would be
+        // overwritten by the next event and silently disappear. Early returns must always
+        // use this return value.
         let flushed = self.flush_last_commit();
         if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
             return flushed;
@@ -311,16 +331,17 @@ impl SekkaContext {
         true
     }
 
-    /// プリエディットのローマ字バッファ末尾を1文字削除する（BackSpace）
+    /// Deletes the last character of the romaji buffer in the preedit (BackSpace)
     ///
-    /// Input状態でバッファが非空なら末尾の1文字を削除し、プリエディットを
-    /// バッファの内容に更新する（D-13の「バッファに文字があるときのBackSpace」）。
-    /// バッファが空なら、未送信の確定表示候補があればここでコミットされる
-    /// （D-12/D-13。呼び出し側のcapi.rsがそのままBackSpaceをアプリへ転送する）。
+    /// In the Input state with a non-empty buffer, deletes the last character and updates
+    /// the preedit with the buffer contents (the "BackSpace while there are characters in
+    /// the buffer" case of D-13). When the buffer is empty, any unsent staged candidate is
+    /// committed here (D-12/D-13; the calling capi.rs then forwards the BackSpace to the
+    /// application as it is).
     ///
-    /// # 戻り値
-    /// バッファを編集した場合、またはフラッシュだけが起きた場合はtrue、
-    /// バッファが空で確定表示候補もなく何もしなかった場合はfalse
+    /// # Returns
+    /// true when the buffer was edited, or when only a flush happened,
+    /// false when the buffer was empty, there was no staged candidate and nothing happened
     pub fn backspace(&mut self) -> bool {
         let flushed = self.flush_last_commit();
         if self.state != ConversionState::Input || self.romaji_buffer.is_empty() {
@@ -331,41 +352,43 @@ impl SekkaContext {
         true
     }
 
-    /// プリエディット文字列の参照を返す
+    /// Returns a reference to the preedit string
     pub fn get_preedit(&self) -> &str {
         &self.preedit
     }
 
-    /// 現在の変換候補リストの参照を返す
+    /// Returns a reference to the current conversion candidate list
     pub fn get_candidates(&self) -> &[Candidate] {
         &self.candidates
     }
 
-    /// 選択中の候補インデックスを返す（-1=未選択）
+    /// Returns the index of the selected candidate (-1 = nothing selected)
     pub fn get_candidate_index(&self) -> i32 {
         self.candidate_index
     }
 
-    /// 確定済みの出力テキストを取り出す
+    /// Takes the committed output text
     ///
-    /// 出力がある場合はSome(String)を返し、内部バッファをクリアする。
-    /// 出力がない場合はNoneを返す。
+    /// Returns Some(String) and clears the internal buffer when there is output, and
+    /// None otherwise.
     pub fn poll_output(&mut self) -> Option<String> {
         self.committed_output.take()
     }
 
-    /// 未送信の確定表示候補を初めてアプリへ送る唯一の出口（D-10/D-12）
+    /// The single exit through which an unsent staged candidate first reaches the
+    /// application (D-10/D-12)
     ///
-    /// `last_commit`がSomeなら、その文字列を`committed_output`へ出し、
-    /// プリエディットをクリアして`true`を返す。呼び出し側はこの戻り値で
-    /// キー転送の要否を判断する。`last_commit`がNoneなら何もせず`false`を返す。
+    /// When `last_commit` is Some, emits its string into `committed_output`, clears the
+    /// preedit and returns `true`. The caller uses this return value to decide whether to
+    /// forward the key. When `last_commit` is None, it does nothing and returns `false`.
     ///
-    /// 確定した候補の`learn_pair`が`Some`のときだけ、学習を記録する
-    /// （D-34: 実コミットの唯一の出口に記録点を置く）。記録先は
-    /// `mode() == ReadWrite`の辞書のうち先頭1件だけ（D-37。`set_dictionaries`
-    /// が既にReadWrite辞書を先頭へ安定並び替え済みなのでfindで十分、D-39）。
-    /// 記録の失敗（sledエラー・読み取り専用FS等）はコミットをブロックしない
-    /// （D-35。`?`による伝播もpanic系の展開もしない）。
+    /// Learning is recorded only when the `learn_pair` of the committed candidate is
+    /// `Some` (D-34: the recording point sits at the single exit of a real commit). It
+    /// records into just the first dictionary whose `mode() == ReadWrite` (D-37; `find`
+    /// suffices because `set_dictionaries` has already stably moved ReadWrite
+    /// dictionaries to the front, D-39). A recording failure (a sled error, a read-only
+    /// filesystem and so on) never blocks the commit (D-35; neither `?` propagation nor
+    /// panic unwinding happens).
     pub fn flush_last_commit(&mut self) -> bool {
         if let Some(last) = self.last_commit.take() {
             if let Some(candidate) = last.candidates.get(last.index) {
@@ -378,7 +401,7 @@ impl SekkaContext {
                         let _ = dict.record_selection(reading, word);
                     }
                 }
-            } // ← ここでself.dictionariesの不変借用が終わる（発見2）
+            } // <- the immutable borrow of self.dictionaries ends here (finding 2)
             self.committed_output = Some(last.text);
             self.preedit.clear();
             true
@@ -387,7 +410,7 @@ impl SekkaContext {
         }
     }
 
-    /// 入力コンテキストを初期状態にリセットする
+    /// Resets the input context to its initial state
     pub fn reset(&mut self) {
         self.romaji_buffer.clear();
         self.preedit.clear();
@@ -395,38 +418,39 @@ impl SekkaContext {
         self.candidates.clear();
         self.candidate_index = -1;
         self.committed_output = None;
-        // D-06: フォーカス移動・入力メソッド切替・リセットで直前確定を無効化する
+        // D-06: a focus change, an input method switch or a reset invalidates the last commit.
         self.last_commit = None;
     }
 
-    /// 現在の変換状態を返す
+    /// Returns the current conversion state
     pub fn state(&self) -> ConversionState {
         self.state
     }
 
-    /// 辞書を追加する
+    /// Adds a dictionary
     ///
-    /// 辞書は複数のコンテキストで共有できる。
+    /// A dictionary can be shared by several contexts.
     pub fn add_dictionary(&mut self, dict: Arc<dyn Dictionary>) {
         self.dictionaries.push(dict);
     }
 
-    /// 辞書リストを置き換える
+    /// Replaces the dictionary list
     ///
-    /// `mode() == ReadWrite`の辞書を先頭へ安定並び替えする（D-39）。stable
-    /// sortなので同じmode内の相対順序は呼び出し側が渡した順のまま残る。
-    /// 分岐4/6（`sort_candidates`を通らない経路）が依存する「ユーザー辞書が
-    /// 辞書リストの先頭」という前提を、呼び出し側に任せずここで保証する
-    /// （D-38 Pitfall 3）。
+    /// Stably moves dictionaries whose `mode() == ReadWrite` to the front (D-39). The
+    /// sort is stable, so the relative order within one mode stays exactly as the caller
+    /// passed it. This guarantees here, rather than leaving it to the caller, the
+    /// assumption that "the user dictionary is at the head of the dictionary list" that
+    /// branches 4 and 6 (the paths that do not go through `sort_candidates`) depend on
+    /// (D-38 Pitfall 3).
     pub fn set_dictionaries(&mut self, mut dicts: Vec<Arc<dyn Dictionary>>) {
         dicts.sort_by_key(|d| d.mode() != DictionaryMode::ReadWrite);
         self.dictionaries = dicts;
     }
 
-    /// 保持しているすべての辞書へ保存を指示する（D-102）
+    /// Tells every dictionary it holds to save (D-102)
     ///
-    /// 1つでも失敗すれば最初のエラーを返す（他の辞書への保存は試行し続ける）。
-    /// 辞書が1つも設定されていない場合は`Ok(())`を返す（no-op）。
+    /// Returns the first error if any of them fails (while still trying to save the
+    /// others). Returns `Ok(())` when no dictionary is set (a no-op).
     pub fn save_dictionaries(&self) -> Result<(), DictError> {
         let mut first_err = None;
         for dict in &self.dictionaries {
@@ -442,7 +466,7 @@ impl SekkaContext {
         }
     }
 
-    /// 次の候補を選択する（選び直し中のCtrl-J等）
+    /// Selects the next candidate (Ctrl-J during reselection, and so on)
     pub fn next_candidate(&mut self) {
         if self.state != ConversionState::Selecting || self.candidates.is_empty() {
             return;
@@ -451,13 +475,13 @@ impl SekkaContext {
         if self.candidate_index < max_index {
             self.candidate_index += 1;
         } else {
-            // 末尾を超えたら先頭に戻る
+            // Wrap to the start when going past the end.
             self.candidate_index = 0;
         }
         self.update_preedit_from_candidate();
     }
 
-    /// 前の候補を選択する（選び直し中のCtrl-P）
+    /// Selects the previous candidate (Ctrl-P during reselection)
     pub fn prev_candidate(&mut self) {
         if self.state != ConversionState::Selecting || self.candidates.is_empty() {
             return;
@@ -465,16 +489,18 @@ impl SekkaContext {
         if self.candidate_index > 0 {
             self.candidate_index -= 1;
         } else {
-            // 先頭を超えたら末尾に移動
+            // Wrap to the end when going past the start.
             self.candidate_index = self.candidates.len() as i32 - 1;
         }
         self.update_preedit_from_candidate();
     }
 
-    /// 選び直し中の候補を確定表示状態へ移す（Enter、D-08改）
+    /// Moves the candidate selected during reselection into the commit display state
+    /// (Enter, revised D-08)
     ///
-    /// まだアプリへは送らない。確定した文字列と候補一式を`last_commit`に
-    /// 更新するので、確定表示状態からの再Ctrl-Jでこの選択から選び直せる（D-06）。
+    /// Nothing is sent to the application yet. It updates `last_commit` with the confirmed
+    /// string and the whole candidate list, so a second Ctrl-J from the commit display
+    /// state can reselect starting from this choice (D-06).
     pub fn confirm(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
@@ -485,7 +511,7 @@ impl SekkaContext {
         {
             self.candidate_index as usize
         } else {
-            // 未選択の場合は先頭候補を確定
+            // Confirm the first candidate when nothing is selected.
             0
         };
 
@@ -503,7 +529,7 @@ impl SekkaContext {
         });
         debug_assert!(
             self.last_commit.is_none() || self.romaji_buffer.is_empty(),
-            "確定表示状態ではローマ字バッファは空である（D-08改）"
+            "the romaji buffer is empty in the commit display state (revised D-08)"
         );
 
         self.romaji_buffer.clear();
@@ -512,11 +538,13 @@ impl SekkaContext {
         self.candidate_index = -1;
     }
 
-    /// 選び直しを取り消し、元の第1候補をプリエディットに戻す（Esc、D-19で意味変更）
+    /// Cancels reselection and puts the original first candidate back in the preedit
+    /// (Esc; the meaning changed in D-19)
     ///
-    /// 遅延コミットではまだ一度もアプリへ送っていないので、`last_commit`の
-    /// 元の文字列をプリエディットへ戻すだけでよい（再コミットは不要）。
-    /// `last_commit`自体は変更しないので、取消直後の再Ctrl-Jでもう一度選び直せる。
+    /// With the deferred commit, nothing has ever been sent to the application, so it is
+    /// enough to put the original string of `last_commit` back into the preedit (no
+    /// re-commit is needed). `last_commit` itself is left unchanged, so a second Ctrl-J
+    /// right after cancelling can reselect again.
     pub fn cancel(&mut self) {
         if self.state != ConversionState::Selecting {
             return;
@@ -531,24 +559,26 @@ impl SekkaContext {
         self.candidate_index = -1;
         debug_assert!(
             self.last_commit.is_none() || self.romaji_buffer.is_empty(),
-            "確定表示状態ではローマ字バッファは空である（D-08改）"
+            "the romaji buffer is empty in the commit display state (revised D-08)"
         );
     }
 
-    /// いま画面に出ているものを今すぐコミットする（D-15）
+    /// Commits whatever is currently on screen, right now (D-15)
     ///
-    /// Selecting状態なら選択中の候補を確定表示状態へ移してからフラッシュし、
-    /// 確定表示状態ならそのままフラッシュする。フォーカス・入力メソッド切替・
-    /// 明示的リセットで「いま出ているものを確定する」ためにC++側が使う。
+    /// In the Selecting state it moves the selected candidate into the commit display
+    /// state and then flushes; in the commit display state it flushes as it is. The C++
+    /// side uses it to "commit what is on screen" on a focus change, an input method
+    /// switch or an explicit reset.
     pub fn finalize_staged(&mut self) {
         self.confirm();
         self.flush_last_commit();
     }
 
-    /// 選び直し中に、指定した種類のうち先頭の候補へ直接移る（D-09）
+    /// During reselection, moves directly to the first candidate of the given kind (D-09)
     ///
-    /// Selecting状態以外、または該当する種類の候補がなければ何もせずfalseを返す
-    /// （本家sekka-select-by-typeと同じく、選択は変えない）。
+    /// Outside the Selecting state, or when there is no candidate of that kind, it does
+    /// nothing and returns false (leaving the selection unchanged, like upstream
+    /// sekka-select-by-type).
     fn select_first_of(&mut self, kinds: &[CandidateKind]) -> bool {
         if self.state != ConversionState::Selecting {
             return false;
@@ -561,62 +591,64 @@ impl SekkaContext {
         true
     }
 
-    /// 選び直し中に漢字（送りあり/なし）の先頭候補へ直接移る（Ctrl-A、D-09）
+    /// During reselection, moves directly to the first kanji candidate (with or without okurigana) (Ctrl-A, D-09)
     pub fn select_kanji(&mut self) -> bool {
         self.select_first_of(&[CandidateKind::Kanji, CandidateKind::KanjiWithOkuri])
     }
 
-    /// 選び直し中にひらがな候補へ直接移る（Ctrl-U、D-09）
+    /// During reselection, moves directly to the hiragana candidate (Ctrl-U, D-09)
     pub fn select_hiragana(&mut self) -> bool {
         self.select_first_of(&[CandidateKind::Hiragana])
     }
 
-    /// 選び直し中にカタカナ候補へ直接移る（Ctrl-I/Ctrl-K、D-09）
+    /// During reselection, moves directly to the katakana candidate (Ctrl-I/Ctrl-K, D-09)
     pub fn select_katakana(&mut self) -> bool {
         self.select_first_of(&[CandidateKind::Katakana])
     }
 
-    /// 選び直し中に半角英字候補へ直接移る（Ctrl-L、D-09）
+    /// During reselection, moves directly to the half-width alphabet candidate (Ctrl-L, D-09)
     pub fn select_hankaku(&mut self) -> bool {
         self.select_first_of(&[CandidateKind::AlphabetHankaku])
     }
 
-    /// 選び直し中に全角英字候補へ直接移る（Ctrl-E、D-09）
+    /// During reselection, moves directly to the full-width alphabet candidate (Ctrl-E, D-09)
     pub fn select_zenkaku(&mut self) -> bool {
         self.select_first_of(&[CandidateKind::AlphabetZenkaku])
     }
 
-    /// 変換して第1候補をプリエディットに置く（Ctrl-J、ローマ字バッファが非空のとき、D-08改）
+    /// Converts and places the first candidate in the preedit (Ctrl-J with a non-empty
+    /// romaji buffer, revised D-08)
     ///
-    /// ローマ字バッファの内容を解析し、変換モードに応じた処理を行い候補リストを
-    /// 構築したあと、第1候補をプリエディットに置く。コミットは次のキーまで
-    /// 遅らせる（D-08改）。候補ウィンドウは出さない。第1候補と候補一式は
-    /// `last_commit`にキャッシュし、確定表示状態からの再Ctrl-Jで選び直せる
-    /// ようにする（D-06）。
+    /// Analyses the contents of the romaji buffer, does the work for the conversion mode,
+    /// builds the candidate list and then places the first candidate in the preedit. The
+    /// commit is deferred until the next key (revised D-08) and no candidate window is
+    /// shown. The first candidate and the whole candidate list are cached in
+    /// `last_commit`, so a second Ctrl-J from the commit display state can reselect
+    /// (D-06).
     fn convert_and_stage(&mut self) -> bool {
         if self.romaji_buffer.is_empty() {
             return false;
         }
 
-        // 状態をConvertingに遷移
+        // Move to the Converting state.
         self.state = ConversionState::Converting;
 
-        // 全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
-        // 本家どおりの並び（D-07）で構築する
+        // Consult the dictionary in every mode and build the hiragana, katakana and
+        // alphabet candidates in upstream's order (D-07).
         self.candidates = self.build_candidate_list();
 
-        // 候補構築はローマ字バッファの内容を読み終えたので、ここで直ちに
-        // 空にする（last_commitを設定する前に空にすること）。こうすると
-        // 「last_commitがSomeならromaji_bufferは必ず空」という不変条件
-        // （RESEARCH.md Pitfall 2）が代入と同時に成立する。この順序を守らず
-        // last_commit代入後にバッファをクリアすると、代入直後の不変条件
-        // チェックが本物のバグとして検出する（このタスクのRED評価で実際に
-        // 確認済み）。
+        // Candidate building has finished reading the romaji buffer, so empty it right
+        // here (before setting last_commit). That way the invariant "if last_commit is
+        // Some then romaji_buffer is empty" (RESEARCH.md Pitfall 2) holds from the moment
+        // of the assignment. Clearing the buffer after assigning last_commit instead makes
+        // the invariant check right after the assignment report a genuine bug (actually
+        // observed during the RED evaluation of this task).
         let raw_romaji = std::mem::take(&mut self.romaji_buffer);
 
         if self.candidates.is_empty() {
-            // 候補が空だった場合（D-05により通常は起きない想定の防御）:
-            // ローマ字バッファの内容をそのまま確定し、選び直しはできない
+            // When the candidate list came out empty (a defensive case that D-05 should
+            // normally prevent): commit the romaji buffer contents as they are, with no
+            // reselection available.
             self.committed_output = Some(raw_romaji);
             self.last_commit = None;
             self.preedit.clear();
@@ -630,7 +662,7 @@ impl SekkaContext {
             });
             debug_assert!(
                 self.last_commit.is_none() || self.romaji_buffer.is_empty(),
-                "確定表示状態ではローマ字バッファは空である（D-08改）"
+                "the romaji buffer is empty in the commit display state (revised D-08)"
             );
         }
 
@@ -641,12 +673,14 @@ impl SekkaContext {
         true
     }
 
-    /// 確定表示状態から選び直しモードに入る（Ctrl-J、バッファ空・確定表示候補あり、D-06）
+    /// Enters reselection mode from the commit display state (Ctrl-J with an empty buffer
+    /// and a staged candidate, D-06)
     ///
-    /// 確定表示状態の候補一式を復元してSelecting状態に遷移し、選ばれていた
-    /// インデックスをそのまま選択状態にする（本家sekka-rK-transと同じく、選び直しに
-    /// 入った時点で自動的に次候補へは進めない）。遅延コミットでは語をまだ
-    /// アプリへ送っていないため、削除要求は一切生成しない（D-18第1段）。
+    /// Restores the whole candidate list of the commit display state, moves to the
+    /// Selecting state and selects exactly the index that was selected (like upstream
+    /// sekka-rK-trans, entering reselection does not automatically advance to the next
+    /// candidate). With the deferred commit the word has not been sent to the application
+    /// yet, so no delete request is generated at all (stage 1 of D-18).
     fn begin_reselect(&mut self) -> bool {
         let Some(last) = self.last_commit.as_ref() else {
             return false;
@@ -660,13 +694,14 @@ impl SekkaContext {
         true
     }
 
-    /// 入力形（D-22）で分岐し、候補リストを構築する
+    /// Branches on the input shape (D-22) and builds the candidate list
     ///
-    /// `classify_input_shape`の結果に応じて経路を分ける。`CaseBased`
-    /// （大文字あり、分岐2）と`HiraganaConvertible`（全小文字、分岐5）は
-    /// 既存の本体（全モードで辞書を引き、ひらがな・カタカナ・英字候補をそろえて
-    /// 本家の並び（D-07）で構築する処理）を無改造で実行する（D-24）。
-    /// `Symbol`（記号・その他、分岐6）は`build_symbol_candidates`に委譲する。
+    /// The path is chosen from the result of `classify_input_shape`. `CaseBased` (contains
+    /// uppercase, branch 2) and `HiraganaConvertible` (all lowercase, branch 5) run the
+    /// existing body unmodified (consult the dictionary in every mode and build the
+    /// hiragana, katakana and alphabet candidates in upstream's order, D-07) (D-24).
+    /// `Symbol` (symbols and anything else, branch 6) is delegated to
+    /// `build_symbol_candidates`.
     fn build_candidate_list(&self) -> Vec<Candidate> {
         match classify_input_shape(&self.romaji_buffer) {
             InputShape::CaseBased | InputShape::HiraganaConvertible => {
@@ -700,14 +735,18 @@ impl SekkaContext {
         }
     }
 
-    /// 分岐3（数字のみ）の候補構築（D-21、本家`emacs/sekka-henkan.el:273-279`）
+    /// Candidate building for branch 3 (digits only) (D-21, upstream
+    /// `emacs/sekka-henkan.el:273-279`)
     ///
-    /// 辞書は一切引かない。候補は本家と同じ4件固定で、順は`#1`（全角）→素の半角→
-    /// `#2`（各桁漢数字）→`#3`（位取り漢数字）。`CandidateKind`は4件とも`Kanji`
-    /// （既存`classify_dictionary_kind`が漢字もひらがなも含まない語を`Kanji`に
-    /// 分類するのと同じ扱い）。かな候補・カタカナ候補は作らず、`sort_candidates`
-    /// も呼ばない（D-23/D-24）。全角/半角英字候補も**追加しない** — 本家の分岐3
-    /// だけが英字候補を呼んでおらず、分岐4/6とは非対称（RESEARCH.md Pitfall 6）。
+    /// No dictionary is consulted at all. As upstream, there are exactly 4 candidates, in
+    /// the order `#1` (full-width) -> the bare half-width digits -> `#2` (per-digit kanji
+    /// numerals) -> `#3` (positional kanji numerals). All four get `CandidateKind::Kanji`
+    /// (the same treatment as the existing `classify_dictionary_kind`, which classifies a
+    /// word containing neither kanji nor hiragana as `Kanji`). No kana or katakana
+    /// candidate is built and `sort_candidates` is not called (D-23/D-24). Full-width and
+    /// half-width alphabet candidates are **not** added either - only upstream's branch 3
+    /// does not call for alphabet candidates, asymmetrically with branches 4 and 6
+    /// (RESEARCH.md Pitfall 6).
     fn build_number_candidates(&self, digits: &str) -> Vec<Candidate> {
         vec![
             Candidate {
@@ -716,7 +755,7 @@ impl SekkaContext {
                 kind: CandidateKind::Kanji,
                 score: 1.0,
                 frequency: 0,
-                // D-32: 辞書を一切引いていないので学習対象外（Noneのまま）
+                // D-32: no dictionary was consulted at all, so nothing is learned (stays None).
                 tier: 0,
                 learn_pair: None,
             },
@@ -750,23 +789,25 @@ impl SekkaContext {
         ]
     }
 
-    /// 分岐4（数字始まりの`#`置換辞書引き）の候補構築（D-21、本家
-    /// `emacs/sekka-henkan.el:147-183`）
+    /// Candidate building for branch 4 (digit-leading, `#`-substituted dictionary lookup)
+    /// (D-21, upstream `emacs/sekka-henkan.el:147-183`)
     ///
-    /// `replace_digit_runs_with_hash`で数字部分を`#`に置換した`replaced`と、
-    /// 抜き出した数字列`num_runs`を作る。`replaced`を既存の`romaji_to_kana`に
-    /// 通して読みにする（`#`はローマ字表に無いため`try_convert`の素通し規則で
-    /// そのまま残る）。読みを既存の`lookup_dictionary`にそのまま渡す（送りなし
-    /// として`okuri_kana`と`okuri_romaji`は空）。完全一致のみの
-    /// `lookup_dictionary_exact`ではなく`lookup_dictionary`を呼ぶことがD-23の
-    /// 訂正の実装点である — 本家`sekka-henkan--okuri-nashi-and-number`は
-    /// `#`置換後の文字列を`sekka-henkan--okuri-nashi`へ渡しており、この関数は
-    /// 完全一致に加えてJaro-Winklerのあいまい検索も行う。得た各候補の`display`
-    /// を`substitute_sharp_markers`に通し、`None`の候補（`#`の個数と数字列の
-    /// 個数が不一致）は捨てる。最後に全角/半角英字候補（D-05）をこの順で
-    /// 末尾に足す（分岐4は本家が英字候補を呼ぶ。分岐3との非対称に注意、
-    /// RESEARCH.md Pitfall 6）。かな候補・カタカナ候補は作らず、候補の
-    /// 並べ替えも行わない（D-23/D-24）。
+    /// Builds `replaced` (with the digit parts replaced by `#`) and the extracted digit
+    /// runs `num_runs` via `replace_digit_runs_with_hash`. `replaced` goes through the
+    /// existing `romaji_to_kana` to become a reading (`#` is not in the romaji table, so
+    /// the pass-through rule of `try_convert` leaves it as it is). The reading is passed
+    /// straight to the existing `lookup_dictionary` (as okuri-nashi, with empty
+    /// `okuri_kana` and `okuri_romaji`). Calling `lookup_dictionary` rather than the
+    /// exact-match-only `lookup_dictionary_exact` is where the correction of D-23 is
+    /// implemented - upstream `sekka-henkan--okuri-nashi-and-number` passes the
+    /// `#`-substituted string to `sekka-henkan--okuri-nashi`, and that function does
+    /// Jaro-Winkler fuzzy search in addition to exact matching. The `display` of each
+    /// candidate obtained goes through `substitute_sharp_markers` and candidates that come
+    /// back `None` (a mismatch between the number of `#` markers and the number of digit
+    /// runs) are dropped. Finally the full-width and half-width alphabet candidates (D-05)
+    /// are appended in that order (branch 4 does call for alphabet candidates upstream;
+    /// note the asymmetry with branch 3, RESEARCH.md Pitfall 6). No kana or katakana
+    /// candidate is built and the candidates are not reordered (D-23/D-24).
     fn build_number_prefixed_candidates(&self, raw_input: &str) -> Vec<Candidate> {
         let (replaced, num_runs) = replace_digit_runs_with_hash(raw_input);
         let reading = self.romaji_to_kana(&replaced);
@@ -786,14 +827,15 @@ impl SekkaContext {
         list
     }
 
-    /// 分岐6（記号・その他）の候補構築（D-23/D-25）
+    /// Candidate building for branch 6 (symbols and anything else) (D-23/D-25)
     ///
-    /// `lookup_dictionary_exact`による完全一致結果だけを、辞書格納順のまま
-    /// 先頭に置く（D-25。候補の並べ替えは行わない。`sort_candidates`を呼ぶと
-    /// `group_rank`で辞書由来候補が末尾に沈み、D-25の「学習に任せる」設計が
-    /// 崩れる）。ひらがな候補・カタカナ候補は作らず、あいまい検索も行わない
-    /// （D-23。本家`sekka-henkan--non-kanji`、`emacs/sekka-henkan.el:286-293`は
-    /// 完全一致のみ）。末尾に全角/半角英字候補（D-05）を追加する。
+    /// Places only the exact-match results from `lookup_dictionary_exact` at the front, in
+    /// the order the dictionary stores them (D-25; the candidates are not reordered.
+    /// Calling `sort_candidates` would sink the dictionary-derived candidates to the end
+    /// via `group_rank` and break the "leave it to learning" design of D-25). No hiragana
+    /// or katakana candidate is built and no fuzzy search is done (D-23; upstream
+    /// `sekka-henkan--non-kanji`, `emacs/sekka-henkan.el:286-293`, is exact-match only).
+    /// The full-width and half-width alphabet candidates (D-05) are appended at the end.
     fn build_symbol_candidates(&self) -> Vec<Candidate> {
         let reading = self.romaji_to_kana(&self.romaji_buffer);
         let mut list = self.lookup_dictionary_exact(&reading);
@@ -802,15 +844,15 @@ impl SekkaContext {
         list
     }
 
-    /// 完全一致辞書引きだけを行う（あいまい検索は行わない）
+    /// Performs exact-match dictionary lookup only (no fuzzy search)
     ///
-    /// `lookup_dictionary`の完全一致部分から切り出したヘルパー。分岐2/5の
-    /// `lookup_dictionary`（このあとあいまい検索を続ける）と分岐6の
-    /// `build_symbol_candidates`（完全一致のみで終える、D-23）の両方から
-    /// 呼ばれる。送り仮名の付加は呼び出し元の責務（`lookup_dictionary`は
-    /// `okuri_kana`を結果に付加するが、記号分岐には送り仮名という概念が
-    /// ないためここでは行わない）。切り出しによって分岐2/5の候補列が
-    /// 変わってはならない（Task 1 のゴールデンテストで検出する）。
+    /// A helper carved out of the exact-match part of `lookup_dictionary`. It is called
+    /// both from `lookup_dictionary` for branches 2 and 5 (which then continue with fuzzy
+    /// search) and from `build_symbol_candidates` for branch 6 (which stops at exact
+    /// matching, D-23). Appending okurigana is the caller's job (`lookup_dictionary`
+    /// appends `okuri_kana` to the results, but the symbol branch has no notion of
+    /// okurigana, so it is not done here). Carving this out must not change the candidate
+    /// lists of branches 2 and 5 (the golden test of Task 1 detects that).
     fn lookup_dictionary_exact(&self, exact_key: &str) -> Vec<Candidate> {
         let mut candidates: Vec<Candidate> = Vec::new();
         let mut seen: HashMap<String, usize> = HashMap::new();
@@ -828,56 +870,63 @@ impl SekkaContext {
         candidates
     }
 
-    /// 語幹のローマ字クエリと語幹のかな（と送り仮名があれば付加して）で
-    /// 辞書検索・あいまい検索を行う（D-57/D-59/D-74）
+    /// Performs dictionary lookup and fuzzy search with the stem romaji query and the stem
+    /// kana (appending okurigana when there is any) (D-57/D-59/D-74)
     ///
-    /// 全小文字モードでも送りなしで辞書を引く（D-07「小文字の読みで送りなし検索した結果」）。
+    /// Even in all-lowercase mode the dictionary is consulted okuri-nashi (D-07: "the
+    /// result of an okuri-nashi search with the lowercase reading").
     ///
-    /// **完全一致部分（変更なし）:** 送りあり変換（`okuri_romaji`が非空）では、
-    /// 完全一致検索のキーをSKK-JISYO.Lのokuri-ari慣習（stem_kana + 送り仮名
-    /// ローマ字の先頭1文字。`okuri_key_suffix`）に合わせて構築する。
-    /// SKK-JISYO.Lでは かん（送りなし名詞、先頭は缶）と かんj（送りあり、
-    /// 感のみ）が別エントリであり、これを区別しないと送り仮名モードで
-    /// 無関係な名詞候補が score=1.0 で第1候補を奪う（G-01.1-6b）。
+    /// **Exact-match part (unchanged):** for okuri-ari conversion (a non-empty
+    /// `okuri_romaji`), the exact-match key is built to follow the okuri-ari convention of
+    /// SKK-JISYO.L (stem_kana plus the first character of the okurigana romaji; see
+    /// `okuri_key_suffix`). In SKK-JISYO.L, かん (okuri-nashi noun, headed by 缶) and かんj
+    /// (okuri-ari, 感 only) are separate entries, and failing to distinguish them lets an
+    /// unrelated noun candidate steal the first slot at score=1.0 in okurigana mode
+    /// (G-01.1-6b).
     ///
-    /// **あいまい検索部分（D-57/D-59/D-74で作り直し）:** 送りあり変換
-    /// （`okuri_romaji`が非空）はここで完全一致だけで終える（D-74。ローマ字
-    /// 空間での送りありキーの正準化規則を自前定義することになるため、対象外
-    /// とする）。送りなし変換は`stem_romaji`を小文字化したものをクエリとし
-    /// （本家`sekka-henkan--okuri-nashi`の`raw-roman = (sekka-downcase keyword)`
-    /// に対応。索引側が小文字の正準ヘボンなので小文字化を忘れると`Nihongo`が
-    /// 一切当たらない）、`roman_index::query_prefix`で適応プレフィックス長を
-    /// 切り出して各辞書の`roman_bucket`を1回ずつ引く（Ctrl-Jごとの辞書全走査は
-    /// 行わない、D-59）。集めたバケットから完全一致で処理済みのキーを除き、
-    /// `fuzzy::fuzzy_filter_roman`（閾値0.94、長さ差足切り）に通して候補化する。
+    /// **Fuzzy search part (rebuilt in D-57/D-59/D-74):** okuri-ari conversion (a non-empty
+    /// `okuri_romaji`) stops at exact matching here (D-74; going further would mean defining
+    /// our own canonicalization rules for okuri-ari keys in romaji space, which is out of
+    /// scope). Okuri-nashi conversion uses the lowercased `stem_romaji` as the query
+    /// (matching `raw-roman = (sekka-downcase keyword)` in upstream
+    /// `sekka-henkan--okuri-nashi`; the index side is lowercase canonical Hepburn, so
+    /// forgetting to lowercase means `Nihongo` never hits anything), cuts an adaptive prefix
+    /// with `roman_index::query_prefix` and reads the `roman_bucket` of each dictionary
+    /// exactly once (no full dictionary scan per Ctrl-J, D-59). Keys already handled by
+    /// exact matching are removed from the collected buckets, and the rest go through
+    /// `fuzzy::fuzzy_filter_roman` (threshold 0.94, with the length-difference cutoff) to
+    /// become candidates.
     ///
-    /// 辞書由来の候補は`merge_candidate`で表示文字列ごとに重複除去する
-    /// （G-01.1-6a: 送りあり動詞が活用子音ごとに複数キーを持つこと、複数辞書に
-    /// 同じ語があることのどちらでも同一表記が複数回生成されるため）。
+    /// Dictionary-derived candidates are deduplicated per display string with
+    /// `merge_candidate` (G-01.1-6a: the same spelling gets generated several times both
+    /// because okuri-ari verbs have one key per conjugating consonant and because the same
+    /// word exists in several dictionaries).
     ///
-    /// 並び順: 完全一致（tier0、score 1.0）を先に積み、次にSymSpell（tier1）、
-    /// 最後にJW<1.0のあいまい一致（tier2）を積む。本家の「完全一致 → JW=1.0 →
-    /// SymSpell → JW<1.0」の4段構造（D-58のDeferredを解除、03.1-01）と一致する。
-    /// tierの昇順は`sort_candidates`（D-96）が保証するため、ここでの積む順序は
-    /// 同一tier内でのみ意味を持つ。
+    /// Order: exact matches (tier 0, score 1.0) are pushed first, then SymSpell (tier 1),
+    /// then the JW<1.0 fuzzy matches (tier 2). This matches upstream's four-stage structure
+    /// "exact match -> JW=1.0 -> SymSpell -> JW<1.0" (lifting the Deferred of D-58,
+    /// 03.1-01). Ascending tier order is guaranteed by `sort_candidates` (D-96), so the
+    /// push order here only matters within one tier.
     ///
-    /// **SymSpell部分（tier1、03.1-01/03.1-02、4経路すべて）:** 本家
-    /// `sekka-symspell-search`（181-238行目）の4経路をすべて踏む:
-    /// 経路2（`stem_kana`の削除バリアントが辞書キーそのもの、距離1固定・
-    /// 再検算なし）・経路3（`stem_kana`自身が索引にヒット＝辞書キーが1文字
-    /// 長い）・経路4（`stem_kana`の削除バリアントが索引にヒット＝置換）。
-    /// 索引ヒット（経路3/4）は`strsim::levenshtein`で距離を再検算し、
-    /// `0 < dist <= 1`のものだけ採用する（ハッシュ衝突による偽陽性はここで
-    /// 落ちる。距離0は完全一致で処理済みという本家`sekka-henkan--okuri-nashi`
-    /// の`(> dist 0)`に対応）。4経路を通して**かなキー1本の集合**で先勝ち
-    /// 重複除去し（本家の`seen`ハッシュ1本に対応）、全経路が終わってから
-    /// 本家`sekka-jisyo-approximate-search`（403-434行目）準拠のソート
-    /// （距離昇順→送りありキー後回し→クエリとの長さ差昇順→かなキー昇順、
-    /// 最後の1段はfuzzy.rsの流儀に合わせた決定的タイブレーク）で1回だけ
-    /// 並べてから候補化する（同じキーを複数経路から二度辞書引きしない、
-    /// D-97の件数上限なしと両立させる）。ユーザー辞書索引（D-95）は
-    /// `Dictionary::symspell_bucket`の実装側（`UserDict`）の責務であり、
-    /// ここでは呼び出し元を区別しない。
+    /// **SymSpell part (tier 1, 03.1-01/03.1-02, all four paths):** it walks all four paths
+    /// of upstream `sekka-symspell-search` (lines 181-238): path 2 (a delete variant of
+    /// `stem_kana` is itself a dictionary key; distance fixed at 1, no recomputation), path
+    /// 3 (`stem_kana` itself hits the index, i.e. the dictionary key is one character
+    /// longer) and path 4 (a delete variant of `stem_kana` hits the index, i.e. a
+    /// substitution). For index hits (paths 3 and 4) the distance is recomputed with
+    /// `strsim::levenshtein` and only `0 < dist <= 1` is accepted (false positives from
+    /// hash collisions are dropped here; distance 0 is already handled by exact matching,
+    /// matching the `(> dist 0)` of upstream `sekka-henkan--okuri-nashi`). Across all four
+    /// paths, deduplication is first-wins over **a single set of kana keys** (matching
+    /// upstream's single `seen` hash), and only after every path has finished are they
+    /// sorted once, following upstream `sekka-jisyo-approximate-search` (lines 403-434)
+    /// (ascending distance -> okuri-ari keys last -> ascending length difference from the
+    /// query -> ascending kana key, the last stage being a deterministic tie-break in the
+    /// style of fuzzy.rs), before becoming candidates (so the same key is never looked up
+    /// twice from several paths, which is what makes the absence of a cap in D-97
+    /// workable). The user dictionary index (D-95) is the responsibility of the
+    /// `Dictionary::symspell_bucket` implementation (`UserDict`); no distinction is made
+    /// here by caller.
     fn lookup_dictionary(
         &self,
         stem_romaji: &str,
@@ -894,9 +943,9 @@ impl SekkaContext {
             None => stem_kana.to_string(),
         };
 
-        // 辞書検索（完全一致）— 変更なし
+        // Dictionary lookup (exact match) - unchanged.
         let mut exact_candidates = self.lookup_dictionary_exact(&exact_key);
-        // 送り仮名がある場合は表示文字列に付加
+        // Append the okurigana to the display string when there is any.
         if !okuri_kana.is_empty() {
             for c in &mut exact_candidates {
                 c.display = format!("{}{}", c.display, okuri_kana);
@@ -906,19 +955,20 @@ impl SekkaContext {
             merge_candidate(&mut all_candidates, &mut seen, c);
         }
 
-        // D-74: 送りあり変換はあいまい検索を一切行わず、完全一致だけで終える
+        // D-74: okuri-ari conversion does no fuzzy search at all and stops at exact matching.
         if !okuri_romaji.is_empty() {
             return all_candidates;
         }
 
-        // tier1: SymSpell（03.1-02、4経路すべて）。かなキー1本の集合
-        // （symspell_seen）で先勝ち重複除去し、全経路が終わってから1回だけ
-        // ソート・候補化する（同じキーを複数経路から二度辞書引きしない）。
-        let mut symspell_hits: Vec<(String, usize)> = Vec::new(); // (かなキー, 距離)
+        // tier 1: SymSpell (03.1-02, all four paths). Deduplicated first-wins over a
+        // single set of kana keys (symspell_seen); sorted and turned into candidates once,
+        // only after every path has finished (so the same key is never looked up twice
+        // from several paths).
+        let mut symspell_hits: Vec<(String, usize)> = Vec::new(); // (kana key, distance)
         let mut symspell_seen: HashMap<String, ()> = HashMap::new();
 
-        // 経路2: stem_kanaの削除バリアントが辞書キーそのもの（距離1固定、
-        // 本家はここで再検算しない。1文字削除の結果なので距離1が自明）。
+        // Path 2: a delete variant of stem_kana is itself a dictionary key (distance fixed
+        // at 1; upstream does not recompute here, since a single deletion makes distance 1 obvious).
         for variant in symspell::delete_variants(stem_kana) {
             if variant == exact_key || symspell_seen.contains_key(&variant) {
                 continue;
@@ -934,16 +984,16 @@ impl SekkaContext {
             }
         }
 
-        // 経路3: stem_kana自身が「誰かの削除バリアント」として索引にヒット
-        // （辞書キーがstem_kanaより1文字長いケース）。
+        // Path 3: stem_kana itself hits the index as "somebody's delete variant"
+        // (the case where the dictionary key is one character longer than stem_kana).
         for dict in &self.dictionaries {
             for key in dict.symspell_bucket(stem_kana).unwrap_or_default() {
                 if key == exact_key || symspell_seen.contains_key(&key) {
                     continue;
                 }
-                // ハッシュ衝突による偽陽性はここで落ちる（D-92）。距離0は
-                // 完全一致で処理済み（本家sekka-henkan--okuri-nashiの
-                // (> dist 0)に対応）。
+                // False positives from hash collisions are dropped here (D-92). Distance 0
+                // is already handled by exact matching (matching the (> dist 0) of upstream
+                // sekka-henkan--okuri-nashi).
                 let dist = strsim::levenshtein(stem_kana, &key);
                 if dist == 0 || dist > 1 {
                     continue;
@@ -953,8 +1003,8 @@ impl SekkaContext {
             }
         }
 
-        // 経路4: stem_kanaの削除バリアントが索引にヒット（置換のケース。
-        // 両者から1文字削除すると同じ削除バリアントを共有する）。
+        // Path 4: a delete variant of stem_kana hits the index (the substitution case;
+        // deleting one character from each leaves them sharing the same delete variant).
         for variant in symspell::delete_variants(stem_kana) {
             for dict in &self.dictionaries {
                 for key in dict.symspell_bucket(&variant).unwrap_or_default() {
@@ -971,14 +1021,14 @@ impl SekkaContext {
             }
         }
 
-        // 本家準拠のソート（`sekka-jisyo-approximate-search`403-434行目の
-        // `(or (< da db) (and (= da db) (< oa ob)))`＋
-        // `sekka-symspell-search`222-233行目のクエリとの長さ差昇順）:
-        // 距離昇順 → 送りありキー後回し（この関数へ来るstem_kanaは常に
-        // かな側なので`query-is-kana`の条件分岐は置かない）→
-        // クエリとの長さ差昇順 → かなキー昇順（最後の1段は本家には無いが、
-        // fuzzy.rsが既に採っている「同点はかなキー昇順」の流儀に揃えた
-        // 決定的タイブレーク。CONTEXT.md Claude's Discretion）。
+        // The upstream-conformant sort (lines 403-434 of `sekka-jisyo-approximate-search`
+        // plus the ascending length difference from the query of lines 222-233 of
+        // `sekka-symspell-search`):
+        // ascending distance -> okuri-ari keys last (no `query-is-kana` branch is needed
+        // here because the stem_kana reaching this function is always on the kana side) ->
+        // ascending length difference from the query -> ascending kana key (the last stage
+        // does not exist upstream; it is a deterministic tie-break aligned with the "ties by
+        // ascending kana key" style fuzzy.rs already uses. CONTEXT.md Claude's Discretion).
         let stem_kana_len = stem_kana.chars().count() as isize;
         symspell_hits.sort_by(|(a_key, a_dist), (b_key, b_dist)| {
             a_dist
@@ -995,7 +1045,7 @@ impl SekkaContext {
                 .then_with(|| a_key.cmp(b_key))
         });
 
-        // D-97: 件数上限を置かない。ソート後の全キーを候補化する。
+        // D-97: no cap on the count. Every key after the sort becomes a candidate.
         for (key, _dist) in &symspell_hits {
             for dict in &self.dictionaries {
                 if let Ok(entries) = dict.lookup(key) {
@@ -1008,8 +1058,8 @@ impl SekkaContext {
             }
         }
 
-        // D-57/D-59: ローマ字同士のあいまい検索。クエリは生ローマ字を
-        // 小文字化したもの（本家 sekka-henkan--okuri-nashi の raw-roman）
+        // D-57/D-59: fuzzy search between romaji strings. The query is the raw romaji
+        // lowercased (the raw-roman of upstream sekka-henkan--okuri-nashi).
         let query = stem_romaji.to_lowercase();
         let Some(prefix) = roman_index::query_prefix(&query) else {
             return all_candidates;
@@ -1019,7 +1069,7 @@ impl SekkaContext {
         for dict in &self.dictionaries {
             if let Ok(results) = dict.roman_bucket(&prefix) {
                 for rk in results {
-                    // 完全一致ですでに処理済みのキーは除く
+                    // Exclude keys already handled by exact matching.
                     if rk.reading != exact_key {
                         bucket.push(rk);
                     }
@@ -1029,7 +1079,7 @@ impl SekkaContext {
 
         let fuzzy_matches = fuzzy_filter_roman(&query, &bucket, &FuzzySearchConfig::default());
 
-        // okuri_kana はここでは必ず空（okuri_romajiが空のときだけここへ来るため、D-74）
+        // okuri_kana is necessarily empty here (we only reach this point when okuri_romaji is empty, D-74).
         for fm in &fuzzy_matches {
             for dict in &self.dictionaries {
                 if let Ok(entries) = dict.lookup(&fm.key) {
@@ -1046,7 +1096,7 @@ impl SekkaContext {
         all_candidates
     }
 
-    /// ローマ字文字列をかなに変換するヘルパー
+    /// Helper that converts a romaji string into kana
     fn romaji_to_kana(&self, romaji: &str) -> String {
         let mut converter = RomajiConverter::new();
         let mut result = String::new();
@@ -1061,7 +1111,7 @@ impl SekkaContext {
         result
     }
 
-    /// 現在選択中の候補でプリエディットを更新する
+    /// Updates the preedit with the currently selected candidate
     fn update_preedit_from_candidate(&mut self) {
         if self.candidate_index >= 0 && (self.candidate_index as usize) < self.candidates.len() {
             self.preedit = self.candidates[self.candidate_index as usize]
@@ -1072,7 +1122,7 @@ impl SekkaContext {
 }
 
 #[cfg(test)]
-#[allow(non_snake_case)] // テスト名に状態名（Input 等）を含めるため
+#[allow(non_snake_case)] // so that test names can contain state names (Input and so on)
 mod tests {
     use super::*;
     use crate::dictionary::dict_format;
@@ -1085,20 +1135,20 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// テスト用のモック辞書
+    /// Mock dictionary for tests
     ///
-    /// インメモリで読み→エントリのマッピングを保持するテスト専用辞書。
+    /// A test-only dictionary that keeps a reading -> entries mapping in memory.
     struct MockDictionary {
         entries: Vec<(String, Vec<DictEntry>)>,
         path: PathBuf,
-        /// `save()` が呼ばれた回数（`save_dictionaries` の委譲テスト用）
+        /// How many times `save()` was called (for the delegation test of `save_dictionaries`).
         save_calls: AtomicUsize,
-        /// `true` なら `save()` がエラーを返す（`save_dictionaries` のエラー伝播テスト用）
+        /// When `true`, `save()` returns an error (for the error propagation test of `save_dictionaries`).
         save_should_fail: bool,
     }
 
     impl MockDictionary {
-        /// 空のモック辞書を生成する
+        /// Creates an empty mock dictionary
         fn new() -> Self {
             MockDictionary {
                 entries: Vec::new(),
@@ -1108,18 +1158,18 @@ mod tests {
             }
         }
 
-        /// `save()` が呼ばれるたびに失敗を返すモックにする
+        /// Makes the mock return a failure every time `save()` is called
         fn with_save_failure(mut self) -> Self {
             self.save_should_fail = true;
             self
         }
 
-        /// `save()` が呼ばれた回数を返す
+        /// Returns how many times `save()` was called
         fn save_call_count(&self) -> usize {
             self.save_calls.load(Ordering::SeqCst)
         }
 
-        /// 読みとエントリのペアを追加する
+        /// Adds a reading/entry pair
         fn add_entry(&mut self, reading: &str, word: &str) {
             if let Some((_, entries)) = self.entries.iter_mut().find(|(k, _)| k == reading) {
                 entries.push(DictEntry::new(word));
@@ -1129,7 +1179,7 @@ mod tests {
             }
         }
 
-        /// 読みとエントリのペアを頻度付きで追加する
+        /// Adds a reading/entry pair with a frequency
         fn add_entry_with_frequency(&mut self, reading: &str, word: &str, freq: u32) {
             if let Some((_, entries)) = self.entries.iter_mut().find(|(k, _)| k == reading) {
                 entries.push(DictEntry::new(word).with_frequency(freq));
@@ -1169,8 +1219,8 @@ mod tests {
             DictionaryMode::ReadOnly
         }
 
-        /// `save()` の呼び出し回数を記録する（テスト用）。
-        /// `save_should_fail` が `true` なら常にエラーを返す。
+        /// Records how many times `save()` was called (for tests).
+        /// Always returns an error when `save_should_fail` is `true`.
         fn save(&self) -> Result<(), DictError> {
             self.save_calls.fetch_add(1, Ordering::SeqCst);
             if self.save_should_fail {
@@ -1182,14 +1232,14 @@ mod tests {
             }
         }
 
-        /// ローマ字索引バケットを引く（テスト用）。
+        /// Reads a romaji index bucket (for tests).
         ///
-        /// 除外規則は `dictionary::dict_format::write_dict`（02.1-01）の
-        /// `is_roman_index_eligible` と同一にする: (a) 正準ローマ字長が
-        /// `MIN_INDEX_ROMAN_LEN` 以上、かつ (b) かなキーの末尾1文字が
-        /// ASCII英字でない（SKK-JISYO.L の okuri-ari 慣習キー、`かんj` /
-        /// `おこなu` を除外）。この2条件がずれると context のテストが
-        /// 実辞書と異なる振る舞いを固定してしまう。
+        /// The exclusion rules are kept identical to `is_roman_index_eligible` in
+        /// `dictionary::dict_format::write_dict` (02.1-01): (a) the canonical romaji length
+        /// is at least `MIN_INDEX_ROMAN_LEN`, and (b) the last character of the kana key is
+        /// not an ASCII letter (excluding the okuri-ari conventional keys of SKK-JISYO.L,
+        /// `かんj` / `おこなu`). If these two conditions drift apart, the context tests would
+        /// pin behaviour that differs from the real dictionary.
         fn roman_bucket(&self, roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
             let mut result = Vec::new();
             for (reading, _) in &self.entries {
@@ -1211,30 +1261,37 @@ mod tests {
         }
     }
 
-    /// ローマ字入力→Ctrl-J（プリエディットに配置）→Ctrl-J（選び直し）を行い、
-    /// プリエディットに置かれた第1候補の文字列を返す。呼び出し側で戻り値・
-    /// 状態をさらにassertできる（D-08改: Ctrl-Jはコミットせずプリエディットに
-    /// 置くだけなので、poll_outputはNoneのままであることを前提として確認する）。
-    fn 確定して選び直す(ctx: &mut SekkaContext, input: &str) -> String {
+    /// Feeds romaji input, presses Ctrl-J (staging it in the preedit) and Ctrl-J again
+    /// (reselection), then returns the string of the first candidate placed in the preedit.
+    /// The caller can assert further on the return value and the state (revised D-08:
+    /// Ctrl-J only stages into the preedit without committing, so this also confirms the
+    /// precondition that poll_output stays None).
+    fn commit_then_reselect(ctx: &mut SekkaContext, input: &str) -> String {
         for ch in input.chars() {
             ctx.process_key(ch, false);
         }
         let staged = ctx.process_key('\0', true);
-        assert!(staged, "Ctrl-Jで第1候補がプリエディットに置かれるはず");
+        assert!(
+            staged,
+            "Ctrl-J should place the first candidate in the preedit"
+        );
         assert!(
             ctx.poll_output().is_none(),
-            "遅延コミットではCtrl-J直後にpoll_outputはNoneのはず"
+            "with the deferred commit, poll_output should be None right after Ctrl-J"
         );
         let committed = ctx.get_preedit().to_string();
         let entered = ctx.process_key('\0', true);
-        assert!(entered, "確定表示状態の再Ctrl-Jは選び直しに入るはず");
+        assert!(
+            entered,
+            "a second Ctrl-J in the commit display state should enter reselection"
+        );
         committed
     }
 
-    // === 状態遷移テスト ===
+    // === State transition tests ===
 
     #[test]
-    fn 初期状態はInputである() {
+    fn the_initial_state_is_input() {
         let ctx = SekkaContext::new();
         assert_eq!(ctx.state(), ConversionState::Input);
         assert_eq!(ctx.get_candidate_index(), -1);
@@ -1243,15 +1300,15 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jで第1候補がプリエディットに置かれコミットされない() {
+    fn ctrl_j_stages_the_first_candidate_without_committing() {
         let mut ctx = SekkaContext::new();
-        // ローマ字入力
+        // Romaji input.
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
-        // committed_outputも出さない、D-08改）
+        // Ctrl-J places the first candidate in the preedit (no candidate window and no
+        // committed_output either; revised D-08).
         let consumed = ctx.process_key('\0', true);
         assert!(consumed);
         assert_eq!(ctx.state(), ConversionState::Input);
@@ -1264,9 +1321,9 @@ mod tests {
     }
 
     #[test]
-    fn 確定でSelectingからInputに遷移する() {
+    fn confirming_moves_from_selecting_to_input() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "ka");
+        commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.confirm();
@@ -1274,21 +1331,21 @@ mod tests {
     }
 
     #[test]
-    fn キャンセルでSelectingからInputに遷移する() {
+    fn cancelling_moves_from_selecting_to_input() {
         let mut ctx = SekkaContext::new();
-        let committed = 確定して選び直す(&mut ctx, "ka");
+        let committed = commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
-        // 取消時はコミットせず、元の第1候補をプリエディットに戻すだけ（D-08改）
+        // Cancelling does not commit; it only puts the original first candidate back in the preedit (revised D-08).
         assert_eq!(ctx.get_preedit(), committed);
         assert!(ctx.poll_output().is_none());
     }
 
     #[test]
-    fn 状態遷移の完全サイクル() {
-        // Input →（プリエディットに配置）→ Input → 選び直し（Selecting）→ 確定 → Input
+    fn the_full_state_transition_cycle() {
+        // Input -> (staged in the preedit) -> Input -> reselection (Selecting) -> confirm -> Input
         let mut ctx = SekkaContext::new();
         assert_eq!(ctx.state(), ConversionState::Input);
 
@@ -1307,10 +1364,10 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "あ");
     }
 
-    // === ローマ字バッファとプリエディットのテスト ===
+    // === Romaji buffer and preedit tests ===
 
     #[test]
-    fn ローマ字入力でプリエディットが更新される() {
+    fn romaji_input_updates_the_preedit() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         assert_eq!(ctx.get_preedit(), "k");
@@ -1329,7 +1386,7 @@ mod tests {
     }
 
     #[test]
-    fn リセットで全状態がクリアされる() {
+    fn reset_clears_all_state() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
@@ -1343,20 +1400,20 @@ mod tests {
         assert!(ctx.poll_output().is_none());
     }
 
-    // === 空入力の処理テスト ===
+    // === Empty input handling tests ===
 
     #[test]
-    fn 空入力で変換しない() {
+    fn empty_input_does_not_convert() {
         let mut ctx = SekkaContext::new();
         let consumed = ctx.process_key('\0', true);
         assert!(!consumed);
         assert_eq!(ctx.state(), ConversionState::Input);
     }
 
-    // === ひらがなのみモード変換テスト ===
+    // === Hiragana-only mode conversion tests ===
 
     #[test]
-    fn 全小文字入力はひらがなが第1候補としてプリエディットに置かれる() {
+    fn all_lowercase_input_stages_hiragana_as_the_first_candidate() {
         let mut ctx = SekkaContext::new();
         for ch in "kanji".chars() {
             ctx.process_key(ch, false);
@@ -1369,145 +1426,145 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "かんじ");
     }
 
-    // === 大文字パターン変換テスト ===
+    // === Uppercase pattern conversion tests ===
 
     #[test]
-    fn 先頭大文字で漢字変換モードになる() {
-        // "Kanji" → KanjiConvertモード
+    fn an_uppercase_head_gives_kanji_conversion_mode() {
+        // "Kanji" -> KanjiConvert mode
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 選び直しで入ったSelectingの候補一覧を確認する
+        // Check the candidate list of the Selecting state entered through reselection.
         let candidates = ctx.get_candidates();
-        // 辞書からの候補 + ひらがな + カタカナ
+        // Dictionary candidates + hiragana + katakana
         assert!(candidates.len() >= 3);
-        // 辞書候補が含まれること
+        // The dictionary candidates are present.
         assert!(candidates.iter().any(|c| c.display == "漢字"));
         assert!(candidates.iter().any(|c| c.display == "感じ"));
-        // フォールバック候補が含まれること
+        // The fallback candidates are present.
         assert!(candidates.iter().any(|c| c.display == "かんじ"));
         assert!(candidates.iter().any(|c| c.display == "カンジ"));
     }
 
     #[test]
-    fn 先頭小文字途中大文字で送り仮名付き変換になる() {
-        // "kanJi" → KanjiWithOkuriモード
+    fn lowercase_head_with_uppercase_inside_gives_conversion_with_okurigana() {
+        // "kanJi" -> KanjiWithOkuri mode
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんj", "感");
         dict.add_entry("かん", "缶");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "kanJi");
+        commit_then_reselect(&mut ctx, "kanJi");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let candidates = ctx.get_candidates();
-        // 送りありキー（かんj）由来の候補が送り仮名付きで表示されること
+        // The candidate derived from the okuri-ari key (かんj) is shown with its okurigana.
         assert!(candidates.iter().any(|c| c.display == "感じ"));
-        // 無関係な送りなし読みキー（かん）由来の候補は混入しないこと（G-01.1-6b）
+        // No candidate derived from the unrelated okuri-nashi reading key (かん) creeps in (G-01.1-6b).
         assert!(!candidates.iter().any(|c| c.display == "缶じ"));
     }
 
     #[test]
-    fn 先頭大文字末尾大文字で送り仮名マーカーになる() {
-        // "OkonaU" → OkuriMarkerモード
+    fn uppercase_head_and_tail_gives_the_okurigana_marker() {
+        // "OkonaU" -> OkuriMarker mode
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("おこなu", "行");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "OkonaU");
+        commit_then_reselect(&mut ctx, "OkonaU");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let candidates = ctx.get_candidates();
-        // 辞書候補が送り仮名付きで表示されること
+        // The dictionary candidate is shown with its okurigana.
         assert!(candidates.iter().any(|c| c.display == "行う"));
     }
 
     #[test]
-    fn 辞書なしの漢字変換モードではフォールバック候補のみ() {
-        // "Kanji" だが辞書が空
+    fn kanji_conversion_mode_without_a_dictionary_yields_only_fallback_candidates() {
+        // "Kanji", but the dictionary is empty.
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let candidates = ctx.get_candidates();
-        // ひらがな・カタカナフォールバック候補のみ
+        // Only the hiragana and katakana fallback candidates.
         assert!(candidates.len() >= 2);
         assert!(candidates.iter().any(|c| c.display == "かんじ"));
         assert!(candidates.iter().any(|c| c.display == "カンジ"));
     }
 
-    // === 候補選択テスト ===
+    // === Candidate selection tests ===
 
     #[test]
-    fn 次候補と前候補で選択が変わる() {
+    fn next_and_previous_candidate_change_the_selection() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 選び直しの初期選択は直前に確定した候補（先頭）
+        // The initial selection of reselection is the candidate just committed (the first one).
         assert_eq!(ctx.get_candidate_index(), 0);
 
-        // 次候補
+        // Next candidate.
         ctx.next_candidate();
         assert_eq!(ctx.get_candidate_index(), 1);
 
-        // 前候補
+        // Previous candidate.
         ctx.prev_candidate();
         assert_eq!(ctx.get_candidate_index(), 0);
     }
 
     #[test]
-    fn 候補選択がラップアラウンドする() {
+    fn candidate_selection_wraps_around() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("か", "蚊");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Ka");
+        commit_then_reselect(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         let count = ctx.get_candidates().len() as i32;
-        // 末尾まで進める
+        // Advance to the end.
         for _ in 0..count - 1 {
             ctx.next_candidate();
         }
         assert_eq!(ctx.get_candidate_index(), count - 1);
 
-        // さらに次で先頭に戻る
+        // One more wraps back to the start.
         ctx.next_candidate();
         assert_eq!(ctx.get_candidate_index(), 0);
 
-        // 先頭から前で末尾に移動
+        // Going back from the start moves to the end.
         ctx.prev_candidate();
         assert_eq!(ctx.get_candidate_index(), count - 1);
     }
 
-    // === 確定と出力テスト ===
+    // === Commit and output tests ===
 
     #[test]
-    fn 確定ではコミットせずプリエディットに候補が置かれる() {
+    fn confirming_stages_the_candidate_in_the_preedit_without_committing() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry_with_frequency("かんじ", "漢字", 10);
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 選び直し中の候補を確定表示状態へ移す（D-08改。まだアプリへは送らない）
+        // Move the candidate selected during reselection into the commit display state (revised D-08; nothing is sent to the application yet).
         ctx.confirm();
 
         assert!(ctx.poll_output().is_none());
@@ -1515,7 +1572,7 @@ mod tests {
     }
 
     #[test]
-    fn ひらがなのみモードでプリエディットに置かれる() {
+    fn it_is_staged_in_the_preedit_in_hiragana_only_mode() {
         let mut ctx = SekkaContext::new();
         for ch in "kanji".chars() {
             ctx.process_key(ch, false);
@@ -1526,54 +1583,54 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "かんじ");
     }
 
-    // === Selecting状態での入力拒否テスト ===
+    // === Input refusal tests for the Selecting state ===
 
     #[test]
-    fn selecting状態では文字入力を受け付けない() {
+    fn character_input_is_refused_in_the_selecting_state() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "a");
+        commit_then_reselect(&mut ctx, "a");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // Selecting状態で文字入力は処理されない
+        // Character input is not processed in the Selecting state.
         let consumed = ctx.process_key('b', false);
         assert!(!consumed);
     }
 
-    // === 複数回の変換サイクルテスト ===
+    // === Repeated conversion cycle tests ===
 
     #[test]
-    fn 確定後に再度入力と変換ができる() {
+    fn input_and_conversion_work_again_after_a_commit() {
         let mut ctx = SekkaContext::new();
 
-        // 第1サイクル: プリエディットに置かれるだけでコミットされない
+        // First cycle: only staged in the preedit, not committed.
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
         assert_eq!(ctx.get_preedit(), "あ");
 
-        // 次の文字入力でフラッシュされ、新しいローマ字入力が始まる（D-12）
+        // The next character input flushes it and new romaji input begins (D-12).
         ctx.process_key('i', false);
         let out1 = ctx.poll_output();
         assert_eq!(out1, Some("あ".to_string()));
         assert_eq!(ctx.get_preedit(), "i");
 
-        // 第2サイクル
+        // Second cycle.
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
         assert_eq!(ctx.get_preedit(), "い");
     }
 
     #[test]
-    fn キャンセル後に再変換できる() {
+    fn conversion_works_again_after_cancelling() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "ka");
+        commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
 
-        // 取消後に新しく入力すると、取消でプリエディットに戻っていた語がフラッシュされ
-        // （D-12）、通常どおり新しい変換ができる
+        // After cancelling, typing something new flushes the word that cancelling had put
+        // back into the preedit (D-12) and conversion proceeds as usual.
         ctx.process_key('i', false);
         assert!(ctx.poll_output().is_some());
 
@@ -1583,35 +1640,35 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "い");
     }
 
-    // === プリエディット更新テスト ===
+    // === Preedit update tests ===
 
     #[test]
-    fn 候補選択時にプリエディットが更新される() {
+    fn selecting_a_candidate_updates_the_preedit() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("か", "蚊");
         dict.add_entry("か", "火");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Ka");
+        commit_then_reselect(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 初期プリエディットは先頭候補
+        // The initial preedit is the first candidate.
         let initial_preedit = ctx.get_preedit().to_string();
         assert!(!initial_preedit.is_empty());
 
-        // 次候補でプリエディットが変わる
+        // The next candidate changes the preedit.
         ctx.next_candidate();
         let next_preedit = ctx.get_preedit().to_string();
-        // 候補が複数ある場合、プリエディットが変わるはず
-        // (ソート順により先頭が何になるかは辞書依存)
+        // With several candidates the preedit should change
+        // (what ends up first depends on the dictionary, through the sort order).
         assert!(!next_preedit.is_empty());
     }
 
-    // === 即確定・選び直し・取消テスト（D-04/D-06/D-08） ===
+    // === Immediate commit, reselection and cancel tests (D-04/D-06/D-08) ===
 
     #[test]
-    fn 確定直後の再ctrl_jで選び直しモードに入る() {
+    fn a_second_ctrl_j_right_after_a_commit_enters_reselection_mode() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('K', false);
         ctx.process_key('a', false);
@@ -1624,12 +1681,12 @@ mod tests {
         assert_eq!(ctx.state(), ConversionState::Selecting);
         assert_eq!(ctx.get_candidate_index(), 0);
         assert_eq!(ctx.get_preedit(), "か");
-        // 選び直しの入口ではコミットが一切発生しない（D-18第1段）
+        // Entering reselection causes no commit at all (stage 1 of D-18).
         assert!(ctx.poll_output().is_none());
     }
 
     #[test]
-    fn 選び直しに入っても複数文字の確定語はコミットされない() {
+    fn a_multi_character_committed_word_is_not_committed_when_entering_reselection() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
@@ -1645,14 +1702,14 @@ mod tests {
         let entered = ctx.process_key('\0', true);
         assert!(entered);
         assert_eq!(ctx.state(), ConversionState::Selecting);
-        // "漢字"のような複数文字の確定語でも、選び直しの入口でコミットは発生しない
+        // Even for a multi-character committed word such as 「漢字」, entering reselection causes no commit.
         assert!(ctx.poll_output().is_none());
     }
 
     #[test]
-    fn 選び直し中のctrl_jは次候補に進む() {
+    fn ctrl_j_during_reselection_advances_to_the_next_candidate() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "Ka");
+        commit_then_reselect(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
         assert_eq!(ctx.get_candidate_index(), 0);
 
@@ -1663,28 +1720,28 @@ mod tests {
     }
 
     #[test]
-    fn 取消で元の確定語のプリエディットに戻る() {
+    fn cancelling_returns_to_the_preedit_of_the_originally_committed_word() {
         let mut ctx = SekkaContext::new();
-        let committed = 確定して選び直す(&mut ctx, "Ka");
+        let committed = commit_then_reselect(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
-        // 次候補に進めてから取消しても、元の確定語に戻る
+        // Even after advancing to the next candidate, cancelling returns to the originally committed word.
         ctx.next_candidate();
         ctx.cancel();
         assert_eq!(ctx.state(), ConversionState::Input);
         assert_eq!(ctx.get_preedit(), committed);
         assert!(ctx.poll_output().is_none());
 
-        // 取消直後のCtrl-Jで再び選び直せる
+        // A Ctrl-J right after cancelling can reselect again.
         let entered = ctx.process_key('\0', true);
         assert!(entered);
         assert_eq!(ctx.state(), ConversionState::Selecting);
     }
 
     #[test]
-    fn 確定すると直前確定が選んだ候補に更新される() {
+    fn confirming_updates_the_last_commit_to_the_selected_candidate() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "Ka");
+        commit_then_reselect(&mut ctx, "Ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.next_candidate();
@@ -1700,7 +1757,7 @@ mod tests {
     }
 
     #[test]
-    fn 文字入力で直前確定が無効になる() {
+    fn character_input_invalidates_the_last_commit() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
@@ -1712,7 +1769,7 @@ mod tests {
     }
 
     #[test]
-    fn リセットで直前確定が無効になる() {
+    fn reset_invalidates_the_last_commit() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
@@ -1720,21 +1777,21 @@ mod tests {
         assert!(ctx.last_commit.is_some());
 
         ctx.reset();
-        // ローマ字バッファも空なので、直前確定が無効なCtrl-Jは消費されない
+        // The romaji buffer is empty too, so a Ctrl-J with an invalidated last commit is not consumed.
         let consumed = ctx.process_key('\0', true);
         assert!(!consumed);
     }
 
-    // === 候補の構成と並び（D-07/D-05） ===
+    // === Candidate composition and order (D-07/D-05) ===
 
     #[test]
-    fn 全小文字入力の候補はひらがなから始まり漢字が末尾() {
+    fn all_lowercase_input_starts_with_hiragana_and_ends_with_kanji() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, "kanji");
+        let committed = commit_then_reselect(&mut ctx, "kanji");
         assert_eq!(committed, "かんじ");
 
         let displays: Vec<&str> = ctx
@@ -1749,14 +1806,14 @@ mod tests {
     }
 
     #[test]
-    fn 大文字ありの候補は漢字から始まり英字が末尾() {
+    fn with_uppercase_the_candidates_start_with_kanji_and_end_with_the_alphabet() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        let committed = commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(committed, "漢字");
 
         let displays: Vec<&str> = ctx
@@ -1771,13 +1828,13 @@ mod tests {
     }
 
     #[test]
-    fn 途中大文字の英字候補は入力どおりの大小文字() {
+    fn the_alphabet_candidate_for_inner_uppercase_keeps_the_typed_case() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんj", "感");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        let committed = commit_then_reselect(&mut ctx, "kanJi");
         assert_eq!(committed, "感じ");
 
         let displays: Vec<&str> = ctx
@@ -1792,13 +1849,13 @@ mod tests {
     }
 
     #[test]
-    fn 送り仮名マーカーの候補構成() {
+    fn the_candidate_composition_of_the_okurigana_marker() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("おこなu", "行");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        let committed = commit_then_reselect(&mut ctx, "OkonaU");
         assert_eq!(committed, "行う");
 
         let displays: Vec<&str> = ctx
@@ -1811,23 +1868,23 @@ mod tests {
         assert_eq!(&displays[len - 2..], ["ＯｋｏｎａＵ", "OkonaU"]);
     }
 
-    // === D-57/D-59: ローマ字同士のあいまい検索回帰（ROADMAP Background実測） ===
+    // === D-57/D-59: regression for fuzzy search between romaji strings (measured in the ROADMAP Background) ===
 
-    /// RED target（02.1-02 Task 2）: タイプミス`Nihogno`から`にほんご`の
-    /// `日本語`エントリへ到達する回帰テスト。ROADMAP Backgroundが実測した
-    /// 「タイプミスNihogno→二歩（意図した日本語に戻れない）」の再発防止。
+    /// RED target (02.1-02 Task 2): a regression test that the typo `Nihogno` reaches the
+    /// `日本語` entry of `にほんご`. It prevents a recurrence of what the ROADMAP Background
+    /// measured: "the typo Nihogno -> 二歩 (no way back to the intended 日本語)".
     ///
-    /// `MockDictionary`が`Dictionary::roman_bucket`をオーバーライドするまでは
-    /// 既定実装（空を返す）のままなので、あいまい検索経路が静かに何も
-    /// 検証しなくなり、このテストは失敗する（02.1-01 key_links の警告どおり）。
+    /// Until `MockDictionary` overrides `Dictionary::roman_bucket`, the default
+    /// implementation (returning nothing) applies, the fuzzy search path silently verifies
+    /// nothing and this test fails (exactly as the key_links warning of 02.1-01 says).
     #[test]
-    fn タイプミスnihognoから日本語に到達する() {
+    fn the_typo_nihogno_reaches_nihongo() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("にほんご", "日本語");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Nihogno");
+        commit_then_reselect(&mut ctx, "Nihogno");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -1836,22 +1893,22 @@ mod tests {
             .collect();
         assert!(
             displays.contains(&"日本語"),
-            "タイプミスNihognoの候補列に日本語が含まれるはず: {:?}",
+            "the candidate list for the typo Nihogno should contain 日本語: {:?}",
             displays
         );
     }
 
-    // === 実SKK-JISYO.L構成の回帰テスト（G-01.1-6a / G-01.1-6b） ===
+    // === Regression tests for a real SKK-JISYO.L setup (G-01.1-6a / G-01.1-6b) ===
 
-    /// SKK-JISYO.L の実データ構成を再現したモック辞書
+    /// Mock dictionary reproducing the real data layout of SKK-JISYO.L
     ///
-    /// 送りあり動詞は活用語尾の子音ごとに別キーを持ち、送りなし読みキーとは
-    /// 別エントリである。実SKK-JISYO.Lを直接確認して構成した
-    /// （.planning/debug/g-01.1-6a-candidate-dedup.md、
-    /// .planning/debug/g-01.1-6b-kanji-ranking.md）。
-    fn 実辞書構成のモック辞書() -> MockDictionary {
+    /// Okuri-ari verbs have a separate key per conjugating consonant and are separate
+    /// entries from the okuri-nashi reading key. Built by inspecting the real SKK-JISYO.L
+    /// directly (.planning/debug/g-01.1-6a-candidate-dedup.md,
+    /// .planning/debug/g-01.1-6b-kanji-ranking.md).
+    fn realistic_mock_dictionary() -> MockDictionary {
         let mut dict = MockDictionary::new();
-        // 「行う」8キー（活用語尾の子音ごと）。w/u/iのみ「行な」も持つ
+        // 「行う」 has 8 keys (one per conjugating consonant). Only w/u/i also carry 「行な」.
         dict.add_entry("おこなw", "行");
         dict.add_entry("おこなw", "行な");
         dict.add_entry("おこなu", "行");
@@ -1863,12 +1920,12 @@ mod tests {
         dict.add_entry("おこなh", "行");
         dict.add_entry("おこなe", "行");
         dict.add_entry("おこなc", "行");
-        // 「おこない」は送りなし読みキー（別エントリ）
+        // 「おこない」 is the okuri-nashi reading key (a separate entry).
         dict.add_entry("おこない", "行い");
         dict.add_entry("おこない", "行ない");
-        // 送りありキー「かんj」（感のみ）と、無関係な送りなし名詞キー「かん」
-        // （先頭は缶。実SKK-JISYO.Lの かん /缶/勘;山勘/間/感/観/.../ を再現し、
-        // 4番目に感を含む点も込みで実データ構成とする）
+        // The okuri-ari key 「かんj」 (感 only) and the unrelated okuri-nashi noun key
+        // 「かん」 (headed by 缶; this reproduces かん /缶/勘;山勘/間/感/観/.../ from the real
+        // SKK-JISYO.L, including the fact that 感 is the fourth entry).
         dict.add_entry("かんj", "感");
         for word in ["缶", "勘", "間", "感", "観"] {
             dict.add_entry("かん", word);
@@ -1879,11 +1936,11 @@ mod tests {
     }
 
     #[test]
-    fn 送りあり変換は送りありキーの候補を第1候補にする() {
+    fn okuri_ari_conversion_puts_the_okuri_ari_key_candidate_first() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        let committed = commit_then_reselect(&mut ctx, "kanJi");
         assert_eq!(committed, "感じ");
 
         let displays: Vec<&str> = ctx
@@ -1898,11 +1955,11 @@ mod tests {
     }
 
     #[test]
-    fn 送りあり変換に送りなし読みキーの候補が混入しない() {
+    fn okuri_ari_conversion_does_not_mix_in_candidates_of_the_okuri_nashi_reading_key() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        確定して選び直す(&mut ctx, "kanJi");
+        commit_then_reselect(&mut ctx, "kanJi");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -1912,24 +1969,25 @@ mod tests {
         for forbidden in ["缶じ", "勘じ", "間じ", "観じ", "漢字じ", "幹事じ"] {
             assert!(
                 !displays.contains(&forbidden),
-                "{} が混入している: {:?}",
+                "{} crept in: {:?}",
                 forbidden,
                 displays
             );
         }
     }
 
-    /// D-74: 送りあり変換（`KanJi`）はあいまい検索を一切行わないため、
-    /// かん由来の候補（缶/勘/間/感/観）が1件も現れない。既存の
-    /// `送りあり変換に送りなし読みキーの候補が混入しない`は「じ」付加後の
-    /// 表記だけを確認しているのに対し、本テストはD-74の早期returnによって
-    /// バケット探索自体が一度も走らないことを、かんの素の表記でも確認する。
+    /// D-74: okuri-ari conversion (`KanJi`) does no fuzzy search at all, so not one
+    /// candidate derived from かん (缶/勘/間/感/観) appears. Where the existing
+    /// `okuri_ari_conversion_does_not_mix_in_candidates_of_the_okuri_nashi_reading_key`
+    /// checks only the spellings after 「じ」 is appended, this test confirms - using the
+    /// bare spellings of かん - that the early return of D-74 keeps the bucket search from
+    /// ever running.
     #[test]
-    fn 送りあり変換はかん由来の候補が一切現れない() {
+    fn okuri_ari_conversion_shows_no_candidate_derived_from_kan() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        確定して選び直す(&mut ctx, "KanJi");
+        commit_then_reselect(&mut ctx, "KanJi");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -1939,7 +1997,7 @@ mod tests {
         for forbidden in ["缶", "勘", "間", "感", "観"] {
             assert!(
                 !displays.contains(&forbidden),
-                "{} が混入している（D-74違反）: {:?}",
+                "{} crept in (a D-74 violation): {:?}",
                 forbidden,
                 displays
             );
@@ -1947,18 +2005,18 @@ mod tests {
     }
 
     #[test]
-    fn 送りなし変換に送りありキーの候補が混入しない() {
-        // D-77: 「行い」（おこない、正準ローマ字okonai）は本テストの旧版では
-        // 閾値0.8のかな同士あいまい検索で候補に含まれていたが、ローマ字同士・
-        // 閾値0.94（本家準拠）では jaro_winkler("okonau", "okonai") = 0.9333...
-        // （実測値）が0.94未満のため候補から消える。「送りありキーが混入しない」
-        // という本テストの核心（おこなw/u/i/t/o/h/e/cはASCII英字末尾で索引から
-        // 除外されているため決して候補化されない）は変わらないので、その
-        // アサーションだけを残す。
+    fn okuri_nashi_conversion_does_not_mix_in_okuri_ari_key_candidates() {
+        // D-77: 「行い」 (おこない, canonical romaji okonai) was among the candidates in the
+        // old version of this test through kana-to-kana fuzzy search at threshold 0.8, but
+        // with romaji-to-romaji search at threshold 0.94 (as upstream) it disappears,
+        // because jaro_winkler("okonau", "okonai") = 0.9333... (measured) is below 0.94. The
+        // core of this test - that okuri-ari keys never creep in (おこなw/u/i/t/o/h/e/c end
+        // in an ASCII letter and are excluded from the index, so they can never become
+        // candidates) - is unchanged, so only that assertion is kept.
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        確定して選び直す(&mut ctx, "Okonau");
+        commit_then_reselect(&mut ctx, "Okonau");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -1970,11 +2028,11 @@ mod tests {
     }
 
     #[test]
-    fn 実辞書構成でも候補表記が重複しない() {
+    fn candidate_spellings_do_not_duplicate_in_a_realistic_setup() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        let committed = commit_then_reselect(&mut ctx, "OkonaU");
         assert_eq!(committed, "行う");
 
         let displays: Vec<&str> = ctx
@@ -1996,15 +2054,15 @@ mod tests {
     }
 
     #[test]
-    fn 複数辞書に同じ表記があっても候補は1件になる() {
+    fn the_same_spelling_in_several_dictionaries_yields_one_candidate() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
-        // マスター辞書に加え、同じ表記「行」を持つユーザー辞書相当のもう1つの辞書
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
+        // In addition to the master dictionary, a second dictionary standing in for a user dictionary with the same spelling 「行」.
         let mut dict2 = MockDictionary::new();
         dict2.add_entry("おこなu", "行");
         ctx.add_dictionary(Arc::new(dict2));
 
-        let committed = 確定して選び直す(&mut ctx, "OkonaU");
+        let committed = commit_then_reselect(&mut ctx, "OkonaU");
         assert_eq!(committed, "行う");
 
         let displays: Vec<&str> = ctx
@@ -2026,7 +2084,7 @@ mod tests {
     }
 
     #[test]
-    fn 重複除去では頻度とスコアの高い方の値が残る() {
+    fn deduplication_keeps_the_higher_frequency_and_score() {
         let mut ctx = SekkaContext::new();
         let mut dict1 = MockDictionary::new();
         dict1.add_entry("かんj", "感");
@@ -2035,7 +2093,7 @@ mod tests {
         dict2.add_entry_with_frequency("かんj", "感", 7);
         ctx.add_dictionary(Arc::new(dict2));
 
-        確定して選び直す(&mut ctx, "kanJi");
+        commit_then_reselect(&mut ctx, "kanJi");
 
         let matches: Vec<&Candidate> = ctx
             .get_candidates()
@@ -2048,11 +2106,11 @@ mod tests {
     }
 
     #[test]
-    fn 実辞書構成でも必須フォールバック4件が先頭10件に入る() {
+    fn the_4_mandatory_fallbacks_stay_within_the_first_10_in_a_realistic_setup() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(実辞書構成のモック辞書()));
+        ctx.add_dictionary(Arc::new(realistic_mock_dictionary()));
 
-        確定して選び直す(&mut ctx, "OkonaU");
+        commit_then_reselect(&mut ctx, "OkonaU");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -2062,8 +2120,8 @@ mod tests {
             .collect();
         for fallback in ["おこなう", "オコナウ", "ＯｋｏｎａＵ", "OkonaU"] {
             assert!(
-                displays.contains(&fallback),
-                "{} が先頭10件に見つからない: {:?}",
+                displays[..10.min(displays.len())].contains(&fallback),
+                "{} is not among the first 10: {:?}",
                 fallback,
                 displays
             );
@@ -2071,34 +2129,37 @@ mod tests {
     }
 
     #[test]
-    fn 実辞書に近い構成での分岐2と分岐5の候補列固定() {
-        // ディスパッチャ導入前の分岐2（先頭大文字・送り仮名マーカー）と
-        // 分岐5（全小文字）の候補列を、実辞書に近い構成（複数辞書キー・
-        // あいまい検索混入込み）で順序込みに固定する（Task 2 のディスパッチャ
-        // 導入前後で1件も変わらないことを保証するcharacterization test、D-24）。
+    fn pins_the_candidate_lists_of_branches_2_and_5_in_a_realistic_setup() {
+        // Pins, in order, the candidate lists of branch 2 (uppercase head, okurigana
+        // marker) and branch 5 (all lowercase) as they were before the dispatcher was
+        // introduced, in a realistic setup (several dictionary keys, fuzzy search results
+        // included) - a characterization test guaranteeing that not one entry changes
+        // across the introduction of the dispatcher (D-24).
         //
-        // D-77（02.1-02 Task 2の実測）: 「缶/勘/間/感/観」（かん、正準ローマ字
-        // "kan"、3文字）は旧版ではかな同士あいまい検索（閾値0.8）で候補に
-        // 含まれていたが、ローマ字同士・長さ差足切り（min/max >= 0.70）では
-        // roman_index::length_ok(5, 3) = (100*3=300) < (70*5=350) で長さ差
-        // 足切りにより落ちる（クエリ"kanji"は5文字、"かん"のローマ字は3文字）。
+        // D-77 (measured in 02.1-02 Task 2): 「缶/勘/間/感/観」 (かん, canonical romaji
+        // "kan", 3 characters) were among the candidates in the old version through
+        // kana-to-kana fuzzy search (threshold 0.8), but with romaji-to-romaji search and
+        // the length-difference cutoff (min/max >= 0.70) they are dropped by
+        // roman_index::length_ok(5, 3) = (100*3=300) < (70*5=350) (the query "kanji" is 5
+        // characters, the romaji of 「かん」 is 3).
         //
-        // 03.1-02（本プラン、D-89②実測記録）: SymSpell経路2
-        // （`symspell::delete_variants("かんじ")`の1つ「かん」が実在の辞書キー
-        // にヒット、距離1）により「缶/勘/間/感/観」がtier1候補として復活した。
-        // D-77がローマ字同士のJW（tier2）で落としたのと同じ語group_rankが、
-        // かな同士の編集距離を見るSymSpell（tier1）では本家準拠で拾われる
-        // ためで、本家`sekka-symspell-search`の経路2をMockDictionaryが
-        // 忠実にexerciseした結果である（RESEARCH.md Pitfall 1が予測した
-        // とおり）。第1候補（先頭要素、kanji→「かんじ」/Kanji→「漢字」)は
-        // どちらも変わっていないため、期待値の更新のみで対応する（D-89③:
-        // 第1候補が変わった場合のみユーザーに相談する。ここでは非該当）。
-        // 実測値は`cargo test`の実際の出力をそのまま採用した（推測で書かない）。
+        // 03.1-02 (this plan; the measurement record of D-89 (2)): through SymSpell path 2
+        // (one delete variant of `symspell::delete_variants("かんじ")`, 「かん」, hits a real
+        // dictionary key at distance 1), 「缶/勘/間/感/観」 came back as tier-1 candidates.
+        // The same words D-77 dropped from romaji-to-romaji JW (tier 2) are picked up, as
+        // upstream does, by SymSpell (tier 1), which measures edit distance between kana -
+        // the result of MockDictionary faithfully exercising path 2 of upstream
+        // `sekka-symspell-search` (exactly as RESEARCH.md Pitfall 1 predicted). The first
+        // candidate (the leading element; kanji -> 「かんじ」 / Kanji -> 「漢字」) is unchanged
+        // in both cases, so this is handled by updating the expected values only (D-89 (3):
+        // consult the user only when the first candidate changes; not the case here). The
+        // expected values are taken straight from the actual `cargo test` output (never
+        // written from guesswork).
 
-        // 分岐5: 全小文字（かんじ に 漢字/幹事 の2件＋SymSpell経路2由来のかん5件）
+        // Branch 5: all lowercase (かんじ has 漢字/幹事 plus the 5 かん entries from SymSpell path 2).
         let mut ctx_kanji = SekkaContext::new();
-        ctx_kanji.add_dictionary(Arc::new(実辞書構成のモック辞書()));
-        確定して選び直す(&mut ctx_kanji, "kanji");
+        ctx_kanji.add_dictionary(Arc::new(realistic_mock_dictionary()));
+        commit_then_reselect(&mut ctx_kanji, "kanji");
         let displays_kanji: Vec<&str> = ctx_kanji
             .get_candidates()
             .iter()
@@ -2121,11 +2182,11 @@ mod tests {
             ]
         );
 
-        // 分岐2: 先頭大文字（同じくSymSpell経路2由来のかん5件が辞書グループ
-        // 内でtier0の漢字/幹事の直後・フォールバック候補群の手前に入る）
+        // Branch 2: uppercase head (the same 5 かん entries from SymSpell path 2 land inside
+        // the dictionary group, right after the tier-0 漢字/幹事 and before the fallbacks).
         let mut ctx_kanji_upper = SekkaContext::new();
-        ctx_kanji_upper.add_dictionary(Arc::new(実辞書構成のモック辞書()));
-        確定して選び直す(&mut ctx_kanji_upper, "Kanji");
+        ctx_kanji_upper.add_dictionary(Arc::new(realistic_mock_dictionary()));
+        commit_then_reselect(&mut ctx_kanji_upper, "Kanji");
         let displays_kanji_upper: Vec<&str> = ctx_kanji_upper
             .get_candidates()
             .iter()
@@ -2148,11 +2209,11 @@ mod tests {
             ]
         );
 
-        // 分岐2: 送り仮名マーカー（おこなw/u系の複数キーとあいまい検索が絡む
-        // 最も列が長いケース）
+        // Branch 2: okurigana marker (the longest list, where the several おこなw/u keys and
+        // fuzzy search are all involved).
         let mut ctx_okona = SekkaContext::new();
-        ctx_okona.add_dictionary(Arc::new(実辞書構成のモック辞書()));
-        確定して選び直す(&mut ctx_okona, "OkonaU");
+        ctx_okona.add_dictionary(Arc::new(realistic_mock_dictionary()));
+        commit_then_reselect(&mut ctx_okona, "OkonaU");
         let displays_okona: Vec<&str> = ctx_okona
             .get_candidates()
             .iter()
@@ -2171,42 +2232,43 @@ mod tests {
         );
     }
 
-    // === SymSpell tier1（03.1-01、経路4のみ） ===
+    // === SymSpell tier 1 (03.1-01, path 4 only) ===
 
-    /// D-82の根本原因を解消する一本道: 実フォーマットの辞書ファイルを
-    /// `write_dict`で書き、`ImmutableFileDict::open`でmmapし、`SekkaContext`
-    /// 越しに`Konnitiha`（かな変換結果「こんいちは」）を打つと、SymSpell経路4
-    /// （削除バリアント「こんちは」を共有）で「こんにちは」を引き当て、tier1
-    /// 候補として積み、第1候補「今日は」に到達する（`cargo test --lib
-    /// 訓令式Konnitiha`で単体実行できる名前にする）。
+    /// The single path that removes the root cause of D-82: write a real-format dictionary
+    /// file with `write_dict`, mmap it with `ImmutableFileDict::open`, and typing
+    /// `Konnitiha` (whose kana conversion is 「こんいちは」) through `SekkaContext` finds
+    /// 「こんにちは」 via SymSpell path 4 (they share the delete variant 「こんちは」), pushes
+    /// it as a tier-1 candidate and reaches the first candidate 「今日は」 (the test name is
+    /// chosen so it can be run alone with `cargo test --lib kunrei_konnitiha`).
     #[test]
-    fn 訓令式Konnitihaが実辞書フォーマット経由で今日はになる() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn kunrei_konnitiha_becomes_kyouha_through_the_real_dictionary_format() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("こんにちは".to_string(), vec![DictEntry::new("今日は")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, "Konnitiha");
+        let committed = commit_then_reselect(&mut ctx, "Konnitiha");
         assert_eq!(committed, "今日は");
     }
 
-    /// D-74: 送りあり変換（`okuri_romaji`が非空）ではSymSpell層が一切走らない
-    /// （既存の早期returnより後ろに挿入されているため）。同じ「こんにちは」
-    /// 辞書に対し`okuri_romaji`を非空にして`lookup_dictionary`を直接呼ぶと、
-    /// 完全一致もSymSpellも一切走らず候補が空になることを確認する。
+    /// D-74: the SymSpell layer does not run at all for okuri-ari conversion (a non-empty
+    /// `okuri_romaji`), because it is inserted after the existing early return. Calling
+    /// `lookup_dictionary` directly with a non-empty `okuri_romaji` against the same
+    /// 「こんにちは」 dictionary confirms that neither exact matching nor SymSpell runs and the
+    /// candidates come back empty.
     #[test]
-    fn 送りあり変換ではsymspell層が走らない() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn the_symspell_layer_does_not_run_for_okuri_ari_conversion() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("こんにちは".to_string(), vec![DictEntry::new("今日は")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2214,30 +2276,31 @@ mod tests {
         let candidates = ctx.lookup_dictionary("konnitiha", "こんいちは", "", "a");
         assert!(
             candidates.is_empty(),
-            "送りあり変換ではSymSpellが走らずcandidatesは空のはず: {:?}",
+            "for okuri-ari conversion SymSpell should not run and candidates should be empty: {:?}",
             candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
         );
     }
 
-    // === SymSpell 4経路と本家準拠ソート（03.1-02） ===
-    //
-    // ローマ字クエリには常に"zzz"を使う。BTreeMap::range("zz"..)は辞書索引の
-    // すべての正準ヘボンローマ字（アルファベット小文字先頭）より辞書順で
-    // 後ろになるため、`roman_index::query_prefix`によるローマ字あいまい検索
-    // （tier2）は必ず空バケットを返し、SymSpell（tier1）の検証をローマ字層の
-    // 混入なしに行える。
+    // === The four SymSpell paths and the upstream-conformant sort (03.1-02) ===
 
-    /// 経路2: `stem_kana`の削除バリアントが辞書キーそのもの（距離1固定）。
-    /// クエリ「かんじ」の削除バリアント「かん」が辞書キーそのものなので、
-    /// 索引ヒットの再検算を経ずに距離1として拾われる。
+    // The romaji query is always "zzz". `BTreeMap::range("zz"..)` sorts after every
+    // canonical Hepburn romaji in the dictionary index (which all start with a lowercase
+    // letter), so the romaji fuzzy search via `roman_index::query_prefix` (tier 2) always
+    // returns an empty bucket and SymSpell (tier 1) can be verified without any
+    // interference from the romaji layer.
+
+    /// Path 2: a delete variant of `stem_kana` is itself a dictionary key (distance fixed
+    /// at 1). The delete variant 「かん」 of the query 「かんじ」 is itself a dictionary key, so
+    /// it is picked up at distance 1 without going through index-hit recomputation.
     #[test]
-    fn symspell経路2_クエリの削除バリアントが辞書キーのとき距離1で拾う() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn symspell_path_2_a_query_delete_variant_that_is_a_dictionary_key_is_picked_up_at_distance_1()
+    {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2247,22 +2310,22 @@ mod tests {
         assert_eq!(
             displays,
             vec!["缶"],
-            "経路2（削除バリアントが辞書キーそのもの）で距離1として拾われるはず: {:?}",
+            "path 2 (a delete variant that is itself a dictionary key) should pick it up at distance 1: {:?}",
             displays
         );
     }
 
-    /// 経路3: `stem_kana`自身が「誰かの削除バリアント」として索引にヒット
-    /// （辞書キーがクエリより1文字長いケース）。クエリ「とうきょ」に対し
-    /// 辞書キー「とうきょう」が索引経由で拾われる。
+    /// Path 3: `stem_kana` itself hits the index as "somebody's delete variant" (the case
+    /// where the dictionary key is one character longer than the query). For the query
+    /// 「とうきょ」, the dictionary key 「とうきょう」 is picked up through the index.
     #[test]
-    fn symspell経路3_辞書キーが1文字長いとき索引経由で拾う() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn symspell_path_3_a_dictionary_key_one_character_longer_is_picked_up_through_the_index() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("とうきょう".to_string(), vec![DictEntry::new("東京")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2272,21 +2335,21 @@ mod tests {
         assert_eq!(
             displays,
             vec!["東京"],
-            "経路3（クエリが索引にヒット）で拾われるはず: {:?}",
+            "path 3 (the query hits the index) should pick it up: {:?}",
             displays
         );
     }
 
-    /// 経路4: `stem_kana`の削除バリアントが索引にヒット（置換のケース）。
-    /// クエリ「かんじ」と辞書キー「かんj」は削除バリアント「かん」を共有する。
+    /// Path 4: a delete variant of `stem_kana` hits the index (the substitution case). The
+    /// query 「かんじ」 and the dictionary key 「かんj」 share the delete variant 「かん」.
     #[test]
-    fn symspell経路4_一文字置換のとき索引経由で拾う() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn symspell_path_4_a_single_character_substitution_is_picked_up_through_the_index() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2296,22 +2359,23 @@ mod tests {
         assert_eq!(
             displays,
             vec!["感"],
-            "経路4（削除バリアントが索引にヒット、置換）で拾われるはず: {:?}",
+            "path 4 (a delete variant hits the index; substitution) should pick it up: {:?}",
             displays
         );
     }
 
-    /// 転置は索引に当たるが編集距離が2のため採用されない。クエリ「あいう」と
-    /// 辞書キー「あうい」は削除バリアント「あい」「あう」を共有し索引には
-    /// 当たるが、`strsim::levenshtein`の再検算で距離2と判定され落ちる。
+    /// A transposition hits the index but is not accepted because its edit distance is 2.
+    /// The query 「あいう」 and the dictionary key 「あうい」 share the delete variants 「あい」 and
+    /// 「あう」 and do hit the index, but the recomputation with `strsim::levenshtein` finds
+    /// distance 2 and drops them.
     #[test]
-    fn symspell距離2のキーは拾わない() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn keys_at_symspell_distance_2_are_not_picked_up() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("あうい".to_string(), vec![DictEntry::new("試")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2319,23 +2383,23 @@ mod tests {
         let candidates = ctx.lookup_dictionary("zzz", "あいう", "", "");
         assert!(
             candidates.is_empty(),
-            "距離2のキーは索引に当たっても再検算で落ちるはず: {:?}",
+            "a key at distance 2 should be dropped by the recomputation even when it hits the index: {:?}",
             candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
         );
     }
 
-    /// D-94: 同じ距離（1）の中では送りあり慣習キー（末尾ASCII英字）が
-    /// 後回しになる。クエリ「かんじ」に対し、経路2で拾う「かん」（非送り
-    /// あり）が、経路4で拾う「かんj」（送りあり）より先に来る。
+    /// D-94: within the same distance (1), okuri-ari conventional keys (ending in an ASCII
+    /// letter) come last. For the query 「かんじ」, 「かん」 (not okuri-ari), picked up by path 2,
+    /// comes before 「かんj」 (okuri-ari), picked up by path 4.
     #[test]
-    fn symspell送りありキーは同距離内で後回しになる() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn symspell_sorts_okuri_ari_keys_last_within_the_same_distance() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2345,27 +2409,27 @@ mod tests {
         assert_eq!(
             displays,
             vec!["缶", "感"],
-            "非送りありキー由来の候補が送りありキー由来より前に来るはず: {:?}",
+            "candidates from a non-okuri-ari key should come before those from an okuri-ari key: {:?}",
             displays
         );
     }
 
-    /// D-97: SymSpell層に件数上限を置かない。距離1のキーを10件持つ辞書で
-    /// 10件すべてが候補化される。10件は経路4（削除バリアント「い」を共有）
-    /// 経由でクエリ「あい」から距離1として拾われる。
+    /// D-97: no cap is placed on the SymSpell layer. With a dictionary holding 10 keys at
+    /// distance 1, all 10 become candidates. The 10 are picked up from the query 「あい」 at
+    /// distance 1 through path 4 (they share the delete variant 「い」).
     #[test]
-    fn symspell件数上限を置かない() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn no_cap_is_placed_on_the_symspell_count() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let first_chars = ["い", "う", "え", "お", "か", "き", "く", "け", "こ", "さ"];
         for c in first_chars.iter() {
             let key = format!("{}い", c);
-            let display = format!("{}い_候補", c);
+            let display = format!("{}い_candidate", c);
             entries.insert(key, vec![DictEntry::new(display)]);
         }
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2374,23 +2438,23 @@ mod tests {
         assert_eq!(
             candidates.len(),
             10,
-            "距離1の10件すべてが上限なしで候補化されるはず: {:?}",
+            "all 10 keys at distance 1 should become candidates, with no cap: {:?}",
             candidates.iter().map(|c| &c.display).collect::<Vec<_>>()
         );
     }
 
-    /// 決定性: 同じ辞書・同じ入力で`lookup_dictionary`を2回呼んでも、
-    /// SymSpell由来の候補列が完全に同じ並びで返る。
+    /// Determinism: calling `lookup_dictionary` twice with the same dictionary and the same
+    /// input returns the SymSpell-derived candidates in exactly the same order.
     #[test]
-    fn symspellの並びが決定的である() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn the_symspell_order_is_deterministic() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かん".to_string(), vec![DictEntry::new("缶")]);
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         entries.insert("かんじゃ".to_string(), vec![DictEntry::new("患者")]);
         let path = tmp.path().join("test.dict");
-        dict_format::write_dict(&path, &entries).expect("write_dictに失敗");
-        let dict = ImmutableFileDict::open(&path).expect("辞書のオープンに失敗");
+        dict_format::write_dict(&path, &entries).expect("write_dict failed");
+        let dict = ImmutableFileDict::open(&path).expect("failed to open the dictionary");
 
         let mut ctx = SekkaContext::new();
         ctx.add_dictionary(Arc::new(dict));
@@ -2406,20 +2470,20 @@ mod tests {
         let second = displays_of(&ctx);
         assert_eq!(
             first, second,
-            "同じ入力で2回引くと完全に同じ並びが返るはず: {:?} vs {:?}",
+            "looking up the same input twice should return exactly the same order: {:?} vs {:?}",
             first, second
         );
     }
 
-    // === 記号分岐（分岐6、D-22〜D-25） ===
+    // === The symbol branch (branch 6, D-22 to D-25) ===
 
     #[test]
-    fn ドット記号はCtrl_Jで辞書の記号候補列になる() {
-        // トレーサ: 「.」を打ってCtrl-Jを押すと辞書キー「.」が引かれ、本家
-        // emacs/sekka-tests.el:686と同じ6件・同じ並びの候補が出る道を、
-        // キー受理（is_romaji_char）→ディスパッチャ（classify_input_shape）→
-        // 完全一致辞書引き（build_symbol_candidates/lookup_dictionary_exact）
-        // まで端から端まで踏む。
+    fn the_dot_symbol_becomes_the_dictionary_symbol_candidate_list_on_ctrl_j() {
+        // Tracer: typing 「.」 and pressing Ctrl-J looks up the dictionary key 「.」 and
+        // yields the same 6 candidates in the same order as upstream
+        // emacs/sekka-tests.el:686, walking the whole path end to end - key acceptance
+        // (is_romaji_char) -> the dispatcher (classify_input_shape) -> exact-match
+        // dictionary lookup (build_symbol_candidates/lookup_dictionary_exact).
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry(".", "．");
@@ -2428,7 +2492,7 @@ mod tests {
         dict.add_entry(".", "…");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, ".");
+        let committed = commit_then_reselect(&mut ctx, ".");
         assert_eq!(committed, "．");
 
         let displays: Vec<&str> = ctx
@@ -2440,14 +2504,14 @@ mod tests {
     }
 
     #[test]
-    fn カンマ記号はCtrl_Jで辞書の記号候補列になる() {
+    fn the_comma_symbol_becomes_the_dictionary_symbol_candidate_list_on_ctrl_j() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry(",", "，");
         dict.add_entry(",", "、");
         ctx.add_dictionary(Arc::new(dict));
 
-        let committed = 確定して選び直す(&mut ctx, ",");
+        let committed = commit_then_reselect(&mut ctx, ",");
         assert_eq!(committed, "，");
 
         let displays: Vec<&str> = ctx
@@ -2459,14 +2523,15 @@ mod tests {
     }
 
     #[test]
-    fn 混在バッファはひらがな候補を出さずに記号分岐に落ちる() {
-        // D-26: "nihongodesu."はis_strictly_convertibleがfalseを返すため
-        // 分岐6（記号）に落ち、完全一致辞書引きがミスして全角/半角英字候補
-        // だけになる。「にほんごです.」というひらがな候補は出ない
-        // （辞書には何も登録しない＝キー自体が存在しなくても検証できる）。
+    fn a_mixed_buffer_produces_no_hiragana_candidate_and_falls_to_the_symbol_branch() {
+        // D-26: "nihongodesu." makes is_strictly_convertible return false, so it falls to
+        // branch 6 (symbols); the exact-match lookup misses and only the full-width and
+        // half-width alphabet candidates remain. No hiragana candidate 「にほんごです.」 is
+        // produced (nothing is registered in the dictionary, so this can be verified even
+        // though the key itself does not exist).
         let mut ctx = SekkaContext::new();
 
-        let committed = 確定して選び直す(&mut ctx, "nihongodesu.");
+        let committed = commit_then_reselect(&mut ctx, "nihongodesu.");
         assert_eq!(committed, "ｎｉｈｏｎｇｏｄｅｓｕ．");
 
         let displays: Vec<&str> = ctx
@@ -2478,20 +2543,20 @@ mod tests {
     }
 
     #[test]
-    fn 記号分岐はあいまい検索を行わない() {
-        // D-23: 分岐6（記号）は完全一致のみ。キー「.」の完全一致候補群に
-        // 加え、あいまい一致しうる別キー（1文字違いの「!」、どちらも
-        // D-20の受け入れ記号）を辞書に入れても、その値は候補に混入しない。
+    fn the_symbol_branch_runs_no_fuzzy_search() {
+        // D-23: branch 6 (symbols) is exact-match only. Even with another key that could
+        // fuzzy-match (「!」, one character away, both accepted symbols of D-20) in the
+        // dictionary, its value does not creep into the candidates.
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry(".", "．");
         dict.add_entry(".", "・");
         dict.add_entry(".", "。");
         dict.add_entry(".", "…");
-        dict.add_entry("!", "。"); // あいまい一致しうる別キー
+        dict.add_entry("!", "。"); // another key that could fuzzy-match
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, ".");
+        commit_then_reselect(&mut ctx, ".");
 
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -2501,20 +2566,21 @@ mod tests {
         assert_eq!(
             displays,
             vec!["．", "・", "。", "…", "．", "."],
-            "キー.の完全一致ぶん(4件)+英字2件の合計6件だけのはず: {:?}",
+            "there should be exactly 6: the 4 exact matches of the key . plus the 2 alphabet candidates: {:?}",
             displays
         );
     }
 
-    // === 数字のみ分岐（分岐3、D-21） ===
+    // === The digits-only branch (branch 3, D-21) ===
 
     #[test]
-    fn 数字のみはCtrl_Jで4件固定の候補になる() {
-        // D-21/Pitfall 6: 辞書は一切引かない。候補は#1（全角）→素の半角→
-        // #2（各桁漢数字）→#3（位取り漢数字）の4件ちょうど（全角/半角英字候補は
-        // 足さない。本家emacs/sekka-henkan.el:273-279と同じ非対称）。
+    fn digits_only_yields_exactly_4_candidates_on_ctrl_j() {
+        // D-21/Pitfall 6: no dictionary is consulted at all. There are exactly 4 candidates,
+        // #1 (full-width) -> the bare half-width digits -> #2 (per-digit kanji numerals) ->
+        // #3 (positional kanji numerals) (no full-width/half-width alphabet candidates are
+        // added - the same asymmetry as upstream emacs/sekka-henkan.el:273-279).
         let mut ctx = SekkaContext::new();
-        let committed = 確定して選び直す(&mut ctx, "2023");
+        let committed = commit_then_reselect(&mut ctx, "2023");
         assert_eq!(committed, "２０２３");
 
         let displays: Vec<&str> = ctx
@@ -2525,23 +2591,24 @@ mod tests {
         assert_eq!(
             displays,
             vec!["２０２３", "2023", "二〇二三", "二千二十三"],
-            "件数はちょうど4のはず（全角/半角英字候補が混ざっていない）: {:?}",
+            "the count should be exactly 4 (no alphabet candidates mixed in): {:?}",
             displays
         );
     }
 
     #[test]
-    fn 大文字を含む数字始まり入力は分岐2に入る() {
-        // RESEARCH.md Pitfall 1: "2023Nen"は大文字を含むためCaseBased（分岐2）に
-        // 入り、数字分岐には入らない。辞書引き＋かな候補＋英字候補の従来構成になる。
+    fn digit_leading_input_containing_uppercase_takes_branch_2() {
+        // RESEARCH.md Pitfall 1: "2023Nen" contains uppercase, so it takes CaseBased
+        // (branch 2) and never enters the number branches. It gets the usual composition of
+        // dictionary lookup plus kana candidates plus alphabet candidates.
         assert_eq!(
             classify_input_shape("2023Nen"),
             InputShape::CaseBased,
-            "大文字を含む数字始まり入力はCaseBasedのはず"
+            "digit-leading input containing uppercase should be CaseBased"
         );
 
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "2023Nen");
+        commit_then_reselect(&mut ctx, "2023Nen");
         let displays: Vec<&str> = ctx
             .get_candidates()
             .iter()
@@ -2549,20 +2616,20 @@ mod tests {
             .collect();
         assert!(
             displays.contains(&"2023ねん"),
-            "分岐2は辞書に一致がなければひらがな候補（読みそのまま）を出すはず: {:?}",
+            "branch 2 should produce the hiragana candidate (the reading as it is) when the dictionary has no match: {:?}",
             displays
         );
         assert!(
             displays.contains(&"2023Nen"),
-            "分岐2は半角英字候補（入力どおりの大小文字）を出すはず: {:?}",
+            "branch 2 should produce the half-width alphabet candidate (the case as typed): {:?}",
             displays
         );
     }
 
-    // === 数字で始まる分岐（分岐4、D-21） ===
+    // === The digit-leading branch (branch 4, D-21) ===
 
     #[test]
-    fn replace_digit_runs_with_hashは数字の並びを出現順に抜き出しハッシュへ置換する() {
+    fn replace_digit_runs_with_hash_extracts_digit_runs_in_order_and_substitutes_hashes() {
         assert_eq!(
             replace_digit_runs_with_hash("2023nen"),
             ("#nen".to_string(), vec!["2023".to_string()])
@@ -2574,18 +2641,18 @@ mod tests {
     }
 
     #[test]
-    fn substitute_sharp_markersは個数が一致しなければnoneを返す() {
-        // "#3年"は#が1個、num_runsも1個なので一致する
+    fn substitute_sharp_markers_returns_none_on_a_count_mismatch() {
+        // "#3年" has one # and num_runs also has one, so they match.
         assert_eq!(
             substitute_sharp_markers("#3年", &["2023".to_string()]),
             Some("二千二十三年".to_string())
         );
-        // "#3年#3月"は#が2個、num_runsは1個なので個数不一致でNone（候補ごと落とす）
+        // "#3年#3月" has two # but num_runs has one, so the count mismatch yields None (dropping the candidate).
         assert_eq!(
             substitute_sharp_markers("#3年#3月", &["2023".to_string()]),
             None
         );
-        // 出現順の対応: #1と#2が別々の数字列に対応する（タイプ値ではなく位置で対応）
+        // Pairing by order of appearance: #1 and #2 map to different digit runs (by position, not by type value).
         assert_eq!(
             substitute_sharp_markers("#1年#2月", &["12".to_string(), "34".to_string()]),
             Some("１２年三四月".to_string())
@@ -2593,20 +2660,20 @@ mod tests {
     }
 
     #[test]
-    fn 数字で始まる語はハッシュ置換辞書引きであいまい検索を含めて変換される() {
-        // D-23【訂正】: 分岐4は本家sekka-henkan--okuri-nashi-and-numberが
-        // sekka-henkan--okuri-nashiを再利用しているため、完全一致に加えて
-        // あいまい検索も流れる。#ねんを含む読みキーに#0/#1/#2/#3すべてが
-        // 実在する辞書構成を模して固定する。
+    fn digit_leading_words_convert_through_hash_substituted_lookup_including_fuzzy_search() {
+        // D-23 [correction]: branch 4 also flows through fuzzy search in addition to exact
+        // matching, because upstream sekka-henkan--okuri-nashi-and-number reuses
+        // sekka-henkan--okuri-nashi. This pins it with a dictionary layout imitating one
+        // where #0/#1/#2/#3 all really exist under a reading key containing #ねん.
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("#ねん", "#3年");
         dict.add_entry("#ねん", "#1年");
-        // #を2個含む語: 数字列1個の入力(2023nen)の候補列には現れないはず
+        // A word containing two #: it must not appear in the candidate list for input with one digit run (2023nen).
         dict.add_entry("#ねん", "#3年#3月");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "2023nen");
+        commit_then_reselect(&mut ctx, "2023nen");
         let displays: Vec<&str> = ctx
             .get_candidates()
             .iter()
@@ -2615,21 +2682,21 @@ mod tests {
         assert_eq!(
             displays,
             vec!["二千二十三年", "２０２３年", "２０２３ｎｅｎ", "2023nen"],
-            "先頭が二千二十三年、2番目が２０２３年、末尾2件が全角/半角英字のはず: {:?}",
+            "the first should be 二千二十三年, the second ２０２３年 and the last two the full-width/half-width alphabet: {:?}",
             displays
         );
     }
 
     #[test]
-    fn 数字列が2個ある入力では2個マーカーの語も候補に残る() {
-        // 位置ベース対応の確認: "12;34"はnum_runsが2個（["12","34"]）なので、
-        // #を2個含む辞書語（"#1年#2月"）が個数一致で候補に残る。
+    fn with_two_digit_runs_a_two_marker_word_also_stays_a_candidate() {
+        // Checking the positional pairing: "12;34" has two num_runs (["12","34"]), so a
+        // dictionary word containing two # ("#1年#2月") matches on count and stays a candidate.
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("#;#", "#1年#2月");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "12;34");
+        commit_then_reselect(&mut ctx, "12;34");
         let displays: Vec<&str> = ctx
             .get_candidates()
             .iter()
@@ -2637,15 +2704,15 @@ mod tests {
             .collect();
         assert!(
             displays.contains(&"１２年三四月"),
-            "#1年#2月は位置ベースで#1→12、#2→34に対応するはず: {:?}",
+            "#1年#2月 should map # 1 -> 12 and # 2 -> 34 positionally: {:?}",
             displays
         );
     }
 
     #[test]
-    fn 辞書に一致がない大文字入力はひらがなが第1候補() {
+    fn uppercase_input_with_no_dictionary_match_puts_hiragana_first() {
         let mut ctx = SekkaContext::new();
-        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        let committed = commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(committed, "かんじ");
 
         let displays: Vec<&str> = ctx
@@ -2657,13 +2724,13 @@ mod tests {
     }
 
     #[test]
-    fn 辞書由来のカタカナ語は生成したひらがなより前() {
+    fn a_dictionary_katakana_word_comes_before_the_generated_hiragana() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "カンジ");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
 
         let candidates = ctx.get_candidates();
         assert_eq!(candidates[0].display, "カンジ");
@@ -2672,20 +2739,20 @@ mod tests {
         assert_eq!(candidates[1].kind, CandidateKind::Hiragana);
     }
 
-    // === 選び直し中の直接切替（D-09） ===
+    // === Direct switching during reselection (D-09) ===
 
     #[test]
-    fn 直接切替で各種類の先頭候補に移る() {
+    fn a_direct_switch_moves_to_the_first_candidate_of_each_kind() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         dict.add_entry("かんじ", "感じ");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.get_candidate_index(), 0);
 
-        // 候補順: 漢字(0), 感じ(1), かんじ(2), カンジ(3), Ｋａｎｊｉ(4), Kanji(5)
+        // Candidate order: 漢字(0), 感じ(1), かんじ(2), カンジ(3), Ｋａｎｊｉ(4), Kanji(5)
         assert!(ctx.select_hankaku());
         assert_eq!(ctx.get_candidate_index(), 5);
         assert_eq!(ctx.get_preedit(), "Kanji");
@@ -2708,34 +2775,34 @@ mod tests {
     }
 
     #[test]
-    fn 全小文字でselect_kanjiは末尾の漢字候補に移る() {
+    fn select_kanji_moves_to_the_trailing_kanji_candidate_in_all_lowercase() {
         let mut ctx = SekkaContext::new();
         let mut dict = MockDictionary::new();
         dict.add_entry("かんじ", "漢字");
         ctx.add_dictionary(Arc::new(dict));
 
-        確定して選び直す(&mut ctx, "kanji");
+        commit_then_reselect(&mut ctx, "kanji");
 
-        // 候補順: かんじ(0), カンジ(1), ｋａｎｊｉ(2), kanji(3), 漢字(4)
+        // Candidate order: かんじ(0), カンジ(1), ｋａｎｊｉ(2), kanji(3), 漢字(4)
         assert!(ctx.select_kanji());
         assert_eq!(ctx.get_candidate_index(), 4);
         assert_eq!(ctx.get_preedit(), "漢字");
     }
 
     #[test]
-    fn 該当する種類がなければ直接切替は選択を変えない() {
+    fn direct_switch_changes_nothing_when_the_kind_is_absent() {
         let mut ctx = SekkaContext::new();
-        確定して選び直す(&mut ctx, "Kanji");
+        commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(ctx.get_candidate_index(), 0);
 
-        // 辞書なしなのでKanji/KanjiWithOkuriの候補がない
+        // With no dictionary there is no Kanji/KanjiWithOkuri candidate.
         let selected = ctx.select_kanji();
         assert!(!selected);
         assert_eq!(ctx.get_candidate_index(), 0);
     }
 
     #[test]
-    fn Input状態では直接切替は何もしない() {
+    fn direct_switch_does_nothing_in_the_input_state() {
         let mut ctx = SekkaContext::new();
         assert_eq!(ctx.state(), ConversionState::Input);
 
@@ -2746,17 +2813,17 @@ mod tests {
         assert!(!ctx.select_zenkaku());
     }
 
-    // === ローマ字のまま確定・BackSpace（D-03） ===
+    // === Committing romaji as it is, and BackSpace (D-03) ===
 
     #[test]
-    fn ローマ字のまま確定すると未送信の確定表示候補が先にフラッシュされる() {
+    fn committing_romaji_as_is_flushes_the_unsent_staged_candidate_first() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
         assert!(ctx.last_commit.is_some());
 
-        // 文字入力で未送信の確定表示候補がフラッシュされる（D-12）
+        // Character input flushes the unsent staged candidate (D-12).
         ctx.process_key('k', false);
         assert_eq!(ctx.poll_output(), Some("あ".to_string()));
         assert!(ctx.last_commit.is_none());
@@ -2768,30 +2835,30 @@ mod tests {
     }
 
     #[test]
-    fn バックスペースは空バッファで直前の確定表示候補もなければ偽を返す() {
+    fn backspace_returns_false_with_an_empty_buffer_and_no_staged_candidate() {
         let mut ctx = SekkaContext::new();
         assert!(!ctx.backspace());
     }
 
     #[test]
-    fn 確定表示状態のバックスペースはフラッシュしてtrueを返す() {
+    fn backspace_in_the_commit_display_state_flushes_and_returns_true() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
         assert!(ctx.last_commit.is_some());
 
-        // 確定表示状態のBackSpaceはコミットしてから転送される（D-13）
+        // BackSpace in the commit display state commits first and is then forwarded (D-13).
         let flushed = ctx.backspace();
         assert!(flushed);
         assert_eq!(ctx.poll_output(), Some("あ".to_string()));
         assert!(ctx.last_commit.is_none());
     }
 
-    // === 確定表示状態の不変条件と遷移テスト（VALIDATION.md Wave 0 Gaps 1・2） ===
+    // === Invariants and transitions of the commit display state (VALIDATION.md Wave 0 Gaps 1 and 2) ===
 
-    /// 候補が2件以上ある入力を作るための共通ヘルパー辞書
-    fn 候補2件の辞書() -> MockDictionary {
+    /// Shared helper dictionary for producing input with two or more candidates
+    fn two_candidate_dictionary() -> MockDictionary {
         let mut dict = MockDictionary::new();
         dict.add_entry("か", "蚊");
         dict.add_entry("か", "火");
@@ -2799,8 +2866,8 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態ではローマ字バッファが空である() {
-        // convert_and_stage経由（Ctrl-J）
+    fn the_romaji_buffer_is_empty_in_the_commit_display_state() {
+        // Through convert_and_stage (Ctrl-J).
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
@@ -2808,19 +2875,19 @@ mod tests {
         assert!(ctx.last_commit.is_some());
         assert!(ctx.romaji_buffer.is_empty());
 
-        // confirm経由（Selecting → Enter）
+        // Through confirm (Selecting -> Enter).
         let mut ctx2 = SekkaContext::new();
-        ctx2.add_dictionary(Arc::new(候補2件の辞書()));
-        確定して選び直す(&mut ctx2, "ka");
+        ctx2.add_dictionary(Arc::new(two_candidate_dictionary()));
+        commit_then_reselect(&mut ctx2, "ka");
         assert_eq!(ctx2.state(), ConversionState::Selecting);
         ctx2.confirm();
         assert!(ctx2.last_commit.is_some());
         assert!(ctx2.romaji_buffer.is_empty());
 
-        // cancel経由（Selecting → Esc）
+        // Through cancel (Selecting -> Esc).
         let mut ctx3 = SekkaContext::new();
-        ctx3.add_dictionary(Arc::new(候補2件の辞書()));
-        確定して選び直す(&mut ctx3, "ka");
+        ctx3.add_dictionary(Arc::new(two_candidate_dictionary()));
+        commit_then_reselect(&mut ctx3, "ka");
         assert_eq!(ctx3.state(), ConversionState::Selecting);
         ctx3.cancel();
         assert!(ctx3.last_commit.is_some());
@@ -2828,7 +2895,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jの次のキーで語がコミットされる() {
+    fn the_key_after_ctrl_j_commits_the_word() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
@@ -2839,42 +2906,42 @@ mod tests {
         let consumed = ctx.process_key('d', false);
         assert!(consumed);
         assert_eq!(ctx.poll_output(), Some("か".to_string()));
-        // 2回目のpoll_outputはNone（二重コミットしない）
+        // The second poll_output is None (no double commit).
         assert!(ctx.poll_output().is_none());
         assert_eq!(ctx.get_preedit(), "d");
         assert!(ctx.last_commit.is_none());
     }
 
     #[test]
-    fn 確定表示状態のローマ字確定はバッファが空でも真を返す() {
+    fn committing_romaji_in_the_commit_display_state_returns_true_even_with_an_empty_buffer() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
 
-        // Pitfall 1の直接の再発防止: バッファが空でもtrueを返す
+        // Directly preventing a recurrence of Pitfall 1: it returns true even with an empty buffer.
         let committed = ctx.commit_raw_romaji();
         assert!(committed);
         assert_eq!(ctx.poll_output(), Some("か".to_string()));
     }
 
     #[test]
-    fn 確定表示状態のバックスペースはバッファが空でも真を返す() {
+    fn backspace_returns_true_in_the_commit_display_state_even_with_an_empty_buffer() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
 
-        // Pitfall 1・D-13: バッファが空でもtrueを返し語がコミットされる
+        // Pitfall 1 and D-13: it returns true even with an empty buffer and the word is committed.
         let flushed = ctx.backspace();
         assert!(flushed);
         assert_eq!(ctx.poll_output(), Some("か".to_string()));
     }
 
     #[test]
-    fn ローマ字があるときのバックスペースはコミットしない() {
+    fn backspace_does_not_commit_while_there_is_romaji() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
@@ -2886,7 +2953,7 @@ mod tests {
     }
 
     #[test]
-    fn 選び直しに入ってもコミットは発生しない() {
+    fn entering_reselection_causes_no_commit() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
@@ -2901,10 +2968,10 @@ mod tests {
     }
 
     #[test]
-    fn 選び直しの確定は確定表示状態に戻るだけでコミットしない() {
+    fn confirming_a_reselection_only_returns_to_the_commit_display_state_without_committing() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(候補2件の辞書()));
-        確定して選び直す(&mut ctx, "ka");
+        ctx.add_dictionary(Arc::new(two_candidate_dictionary()));
+        commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.next_candidate();
@@ -2916,10 +2983,10 @@ mod tests {
     }
 
     #[test]
-    fn 取消で確定表示状態のプリエディットに戻る() {
+    fn cancelling_returns_to_the_preedit_of_the_commit_display_state() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(候補2件の辞書()));
-        let committed = 確定して選び直す(&mut ctx, "ka");
+        ctx.add_dictionary(Arc::new(two_candidate_dictionary()));
+        let committed = commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.next_candidate();
@@ -2929,10 +2996,10 @@ mod tests {
     }
 
     #[test]
-    fn 取消の直後にもう一度選び直せる() {
+    fn reselection_works_again_right_after_cancelling() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(候補2件の辞書()));
-        確定して選び直す(&mut ctx, "ka");
+        ctx.add_dictionary(Arc::new(two_candidate_dictionary()));
+        commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.cancel();
@@ -2944,24 +3011,24 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態のfinalize_stagedで語がコミットされる() {
+    fn finalize_staged_commits_the_word_in_the_commit_display_state() {
         let mut ctx = SekkaContext::new();
         ctx.process_key('k', false);
         ctx.process_key('a', false);
         ctx.process_key('\0', true);
         assert!(ctx.poll_output().is_none());
 
-        // Selecting状態ではないのでconfirm()は何もせず、staged中の語をそのまま
-        // フラッシュする（D-15）
+        // We are not in the Selecting state, so confirm() does nothing and the staged word
+        // is flushed as it is (D-15).
         ctx.finalize_staged();
         assert_eq!(ctx.poll_output(), Some("か".to_string()));
     }
 
     #[test]
-    fn 選び直し中のfinalize_stagedで選択中の候補がコミットされる() {
+    fn finalize_staged_during_reselection_commits_the_selected_candidate() {
         let mut ctx = SekkaContext::new();
-        ctx.add_dictionary(Arc::new(候補2件の辞書()));
-        確定して選び直す(&mut ctx, "ka");
+        ctx.add_dictionary(Arc::new(two_candidate_dictionary()));
+        commit_then_reselect(&mut ctx, "ka");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
         ctx.next_candidate();
@@ -2970,34 +3037,35 @@ mod tests {
         assert_eq!(ctx.poll_output(), Some(second));
     }
 
-    // === 学習の配線（D-32〜D-39、Task 1のトレーサ） ===
+    // === Learning wiring (D-32 to D-39; the tracer of Task 1) ===
 
     #[test]
-    fn ドット記号を確定すると次回変換で先頭に来る() {
-        // トレーサ: 「.」を打ってCtrl-J→選び直しで「。」を確定→次のキーで
-        // コミット→その語がユーザー辞書に記録される→同じセッションで再度
-        // 「.」+Ctrl-Jを打つと「。」が第1候補になる、という一本道を
-        // Candidate→Dictionaryトレイト→UserDict→SekkaContextの4層すべてに
-        // 通す（D-34の記録点、D-39の安定並び替え、D-32/D-33の来歴判定）。
+    fn committing_the_dot_symbol_puts_it_first_next_time() {
+        // Tracer: typing 「.」 then Ctrl-J -> reselecting and confirming 「。」 -> committing on
+        // the next key -> that word being recorded into the user dictionary -> typing 「.」 +
+        // Ctrl-J again in the same session putting 「。」 first. It walks this single path
+        // through all four layers: Candidate -> the Dictionary trait -> UserDict ->
+        // SekkaContext (the recording point of D-34, the stable reordering of D-39, and the
+        // provenance decision of D-32/D-33).
         let mut master = MockDictionary::new();
         master.add_entry(".", "．");
         master.add_entry(".", "・");
         master.add_entry(".", "。");
         master.add_entry(".", "…");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
-        let user_dict =
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗");
-        // 記録後の検証にも同じハンドルを使う（sledの再オープンを避ける）
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
+        let user_dict = UserDict::open(tmp.path().join("user_dict"))
+            .expect("failed to open the user dictionary");
+        // The same handle is used for the post-recording verification (avoiding a sled reopen).
         let user_dict = Arc::new(user_dict);
 
         let mut ctx = SekkaContext::new();
-        // D-39の並び替えが効いていないと落ちる並び: マスタを先、ユーザー辞書を後
+        // An order that fails unless the reordering of D-39 works: master first, user dictionary second.
         ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
 
-        // 1回目: "." を確定して選び直しに入り、next_candidateを2回呼んで
-        // 「。」（候補列の3番目）を選ぶ
-        let committed = 確定して選び直す(&mut ctx, ".");
+        // First round: commit ".", enter reselection and call next_candidate twice to select
+        // 「。」 (the third entry of the candidate list).
+        let committed = commit_then_reselect(&mut ctx, ".");
         assert_eq!(committed, "．");
         assert_eq!(ctx.state(), ConversionState::Selecting);
 
@@ -3011,18 +3079,18 @@ mod tests {
         ctx.confirm();
         assert!(ctx.poll_output().is_none());
 
-        // D-34: flush_last_commitの1回の呼び出しで記録が走る
+        // D-34: a single call to flush_last_commit runs the recording.
         assert!(ctx.flush_last_commit());
         assert_eq!(ctx.poll_output(), Some("。".to_string()));
 
-        // 2回目: 同じコンテキストで再度 "." + Ctrl-J → 選び直しに入り、
-        // get_candidates()のdisplay列の先頭が「。」であることを確認する
-        // （convert_and_stageはステージング直後にself.candidatesを空にする
-        // ので、候補一覧を見るには選び直し=2回目のCtrl-Jまで進む必要がある）
-        let recommitted = 確定して選び直す(&mut ctx, ".");
+        // Second round: "." + Ctrl-J again on the same context -> enter reselection and
+        // confirm that the head of the display list from get_candidates() is 「。」
+        // (convert_and_stage empties self.candidates right after staging, so seeing the
+        // candidate list requires going as far as reselection, i.e. the second Ctrl-J).
+        let recommitted = commit_then_reselect(&mut ctx, ".");
         assert_eq!(
             recommitted, "。",
-            "学習した語が第1候補としてプリエディットに置かれるはず"
+            "the learned word should be staged in the preedit as the first candidate"
         );
 
         let displays: Vec<&str> = ctx
@@ -3033,29 +3101,30 @@ mod tests {
         assert_eq!(
             displays.first(),
             Some(&"。"),
-            "学習した語が先頭に来るはず: {:?}",
+            "the learned word should come first: {:?}",
             displays
         );
 
-        // UserDict::lookup(".")が「。」をfreq 1以上で返す
-        let entries = user_dict.lookup(".").expect("検索に失敗");
+        // UserDict::lookup(".") returns 「。」 with a frequency of at least 1.
+        let entries = user_dict.lookup(".").expect("lookup failed");
         assert!(
             entries.iter().any(|e| e.word == "。" && e.frequency >= 1),
-            "UserDict::lookup(\".\")に「。」がfreq 1以上で含まれるはず: {:?}",
+            "UserDict::lookup(\".\") should contain 「。」 with a frequency of at least 1: {:?}",
             entries
         );
     }
 
-    // === D-38の2機構とD-32/D-33/D-35/D-37/D-39の境界固定（Task 2） ===
-    //
-    // このセクションはproductionコードを一切変更せず、#[cfg(test)]だけを触る。
-    // Task 1のトレーサが通したのは分岐6（辞書リスト順）の機構1本だけなので、
-    // D-38が「併存を是とする」と決めたもう一方の機構（分岐2/5、sort_candidates
-    // 経由）と、D-32/D-33/D-35/D-37の境界を、それぞれ独立したテストで固定する。
+    // === Pinning the two mechanisms of D-38 and the boundaries of D-32/D-33/D-35/D-37/D-39 (Task 2) ===
 
-    /// `mode() -> ReadWrite`を返すが`record_selection`が常に`Err`を返す
-    /// テスト用辞書（D-35の固定に使う。記録の失敗がコミットをブロックしない
-    /// ことを確認するためだけの最小実装）
+    // This section changes no production code and touches only `#[cfg(test)]`. The tracer of
+    // Task 1 exercised just one mechanism, branch 6 (dictionary list order), so the other
+    // mechanism D-38 decided to keep alongside it (branches 2 and 5, through
+    // sort_candidates) and the boundaries of D-32/D-33/D-35/D-37 are each pinned by their
+    // own independent test.
+
+    /// Test dictionary that reports `mode() -> ReadWrite` but whose `record_selection`
+    /// always returns `Err` (used to pin D-35; a minimal implementation that exists only to
+    /// confirm a recording failure does not block the commit)
     struct AlwaysFailingDictionary {
         path: PathBuf,
     }
@@ -3091,29 +3160,32 @@ mod tests {
     }
 
     #[test]
-    fn 分岐2と5はsort_candidates経由でグループ内先頭に学習が効きグループを越えない() {
-        // D-38上段の機構: group_rank -> 頻度降順で並ぶsort_candidates経由。
-        // 全小文字入力（分岐5）ではKanjiグループが末尾に来るので、学習で
-        // Kanjiグループ内の順序だけが変わり、先頭グループ（Hiragana）は
-        // 変わらないこと（D-07温存）を同時に示す。
+    fn branches_2_and_5_let_learning_lead_within_a_group_through_sort_candidates_without_crossing_groups(
+    ) {
+        // The upper mechanism of D-38: through sort_candidates, which orders by group_rank
+        // and then by descending frequency. With all-lowercase input (branch 5) the Kanji
+        // group comes last, so this simultaneously shows that learning changes only the
+        // order inside the Kanji group and leaves the leading group (Hiragana) untouched
+        // (preserving D-07).
         let mut master = MockDictionary::new();
         master.add_entry("かんじ", "漢字");
         master.add_entry("かんじ", "幹事");
         master.add_entry("かんじ", "監事");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
 
-        // 1回目: Kanjiグループの2番目「幹事」を選んで確定する
-        確定して選び直す(&mut ctx, "kanji");
+        // First round: select and confirm 「幹事」, the second entry of the Kanji group.
+        commit_then_reselect(&mut ctx, "kanji");
         assert!(
             ctx.select_kanji(),
-            "Kanji種別の先頭候補へ直接切り替えられるはず"
+            "it should be possible to switch directly to the first candidate of the Kanji kind"
         );
         assert_eq!(
             ctx.get_candidates()[ctx.get_candidate_index() as usize].display,
@@ -3129,8 +3201,8 @@ mod tests {
         assert!(ctx.flush_last_commit());
         ctx.poll_output();
 
-        // 2回目: 同じ入力を再変換すると、Kanjiグループ内で「幹事」が先頭に来る
-        確定して選び直す(&mut ctx, "kanji");
+        // Second round: reconverting the same input puts 「幹事」 first inside the Kanji group.
+        commit_then_reselect(&mut ctx, "kanji");
         let displays: Vec<&str> = ctx
             .get_candidates()
             .iter()
@@ -3138,36 +3210,38 @@ mod tests {
             .collect();
         assert_eq!(
             displays[0], "かんじ",
-            "先頭グループはHiraganaのまま（D-07温存）: {:?}",
+            "the leading group stays Hiragana (preserving D-07): {:?}",
             displays
         );
         assert_eq!(
             displays[4], "幹事",
-            "学習した語がKanjiグループ内で先頭に来るはず: {:?}",
+            "the learned word should come first inside the Kanji group: {:?}",
             displays
         );
         assert_eq!(displays.len(), 7);
     }
 
     #[test]
-    fn 分岐6は辞書リスト順経由で先頭に学習が効き候補の集合は変わらない() {
-        // D-38中段の機構: sort_candidatesを通らず、辞書リスト順
-        // （lookup_dictionary_exact + merge_candidateの初出順保持）で
-        // 順序が決まる分岐。学習で候補の件数・内容（集合）は変わらないことも
-        // 併せて示す。
+    fn branch_6_lets_learning_lead_through_the_dictionary_list_order_without_changing_the_candidate_set(
+    ) {
+        // The middle mechanism of D-38: the branch whose order is decided by the dictionary
+        // list order (lookup_dictionary_exact plus the first-appearance order preserved by
+        // merge_candidate) rather than by sort_candidates. It also shows that learning does
+        // not change the number or the contents (the set) of the candidates.
         let mut master = MockDictionary::new();
         master.add_entry(",", "，");
         master.add_entry(",", "、");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
 
-        let committed = 確定して選び直す(&mut ctx, ",");
+        let committed = commit_then_reselect(&mut ctx, ",");
         assert_eq!(committed, "，");
         let before: Vec<String> = ctx
             .get_candidates()
@@ -3184,8 +3258,8 @@ mod tests {
         assert!(ctx.flush_last_commit());
         ctx.poll_output();
 
-        let recommitted = 確定して選び直す(&mut ctx, ",");
-        assert_eq!(recommitted, "、", "学習した語が先頭に来るはず");
+        let recommitted = commit_then_reselect(&mut ctx, ",");
+        assert_eq!(recommitted, "、", "the learned word should come first");
         let after: Vec<String> = ctx
             .get_candidates()
             .iter()
@@ -3198,43 +3272,44 @@ mod tests {
         after_sorted.sort();
         assert_eq!(
             before_sorted, after_sorted,
-            "学習で候補の集合（件数・内容）が変わってはならない: before={:?} after={:?}",
+            "learning must not change the candidate set (count or contents): before={:?} after={:?}",
             before, after
         );
     }
 
     #[test]
-    fn 送りありの学習は送り仮名付加前の生の語を記録し二重付加を起こさない() {
-        // D-33の表の1行目: display（送り仮名付加後の「感じ」）ではなく
-        // learn_pairが持つ生の語「感」が記録されること、および再変換で
-        // 「感じじ」のような二重送り仮名が出ないことを固定する。
+    fn okuri_ari_learning_records_the_raw_word_before_okurigana_is_appended_and_never_doubles_it() {
+        // Row 1 of the D-33 table: pins that the raw word 「感」 held by learn_pair is recorded
+        // rather than the display (「感じ」, after the okurigana was appended), and that
+        // reconverting does not produce a doubled okurigana such as 「感じじ」.
         let mut master = MockDictionary::new();
         master.add_entry("かんj", "感");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
 
-        let committed = 確定して選び直す(&mut ctx, "kanJi");
+        let committed = commit_then_reselect(&mut ctx, "kanJi");
         assert_eq!(committed, "感じ");
         ctx.confirm();
         assert!(ctx.flush_last_commit());
         ctx.poll_output();
 
-        let entries = user_dict.lookup("かんj").expect("検索に失敗");
+        let entries = user_dict.lookup("かんj").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(
             entries[0].word, "感",
-            "記録される語は送り仮名付加前の生の語のはず（D-33）"
+            "the recorded word should be the raw word before the okurigana was appended (D-33)"
         );
         assert!(entries[0].frequency >= 1);
 
-        // 続けて同じ入力を再変換しても、送り仮名が二重に付いた語は出ない
-        let recommitted = 確定して選び直す(&mut ctx, "kanJi");
+        // Reconverting the same input does not produce a word with doubled okurigana.
+        let recommitted = commit_then_reselect(&mut ctx, "kanJi");
         assert_eq!(recommitted, "感じ");
         let displays: Vec<&str> = ctx
             .get_candidates()
@@ -3243,49 +3318,50 @@ mod tests {
             .collect();
         assert!(
             !displays.iter().any(|d| d.contains("感じじ")),
-            "送り仮名が二重に付いた語が混入している: {:?}",
+            "a word with doubled okurigana crept in: {:?}",
             displays
         );
     }
 
     #[test]
-    fn 分岐4の学習は置換前の生の語を記録しゴミを残さない() {
-        // D-33の表の2行目: display（#置換後の「二千二十三年」）ではなく
-        // learn_pairが持つ生の語「#3年」が記録されること、および
-        // 記録した語で次の数字列（2024nen）を変換しても#置換が成立した
-        // 候補が出ること（ゴミが残っていれば置換に失敗して候補から落ちる）を
-        // 固定する。
+    fn learning_in_branch_4_records_the_raw_word_before_substitution_and_leaves_no_garbage() {
+        // Row 2 of the D-33 table: pins that the raw word 「#3年」 held by learn_pair is
+        // recorded rather than the display (「二千二十三年」, after the # substitution), and that
+        // converting the next digit run (2024nen) with the recorded word still yields a
+        // candidate whose # substitution succeeded (leftover garbage would make the
+        // substitution fail and drop the candidate).
         let mut master = MockDictionary::new();
         master.add_entry("#ねん", "#3年");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::new(master), user_dict.clone()]);
 
-        let committed = 確定して選び直す(&mut ctx, "2023nen");
+        let committed = commit_then_reselect(&mut ctx, "2023nen");
         assert_eq!(committed, "二千二十三年");
         ctx.confirm();
         assert!(ctx.flush_last_commit());
         ctx.poll_output();
 
-        let entries = user_dict.lookup("#ねん").expect("検索に失敗");
+        let entries = user_dict.lookup("#ねん").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(
             entries[0].word, "#3年",
-            "記録される語は#置換前の生の語のはず（D-33）"
+            "the recorded word should be the raw word before the # substitution (D-33)"
         );
         assert!(
             !entries.iter().any(|e| e.word == "二千二十三年"),
-            "#置換済みの表示文字列が記録されてはならない: {:?}",
+            "the display string with the # already substituted must not be recorded: {:?}",
             entries
         );
 
-        // 続けて2024nenを変換すると、#置換が成立した候補が出る
-        確定して選び直す(&mut ctx, "2024nen");
+        // Converting 2024nen next yields a candidate whose # substitution succeeded.
+        commit_then_reselect(&mut ctx, "2024nen");
         let displays: Vec<&str> = ctx
             .get_candidates()
             .iter()
@@ -3293,99 +3369,104 @@ mod tests {
             .collect();
         assert!(
             displays.contains(&"二千二十四年"),
-            "#置換が成立した候補が出るはず（ゴミが残っていれば置換に失敗して候補から落ちる）: {:?}",
+            "a candidate with a successful # substitution should appear (leftover garbage would make the substitution fail and drop it): {:?}",
             displays
         );
     }
 
     #[test]
-    fn 生成候補は記録されない() {
-        // D-32: 辞書を一切引いていない生成候補（ここではひらがなフォールバック）
-        // を確定・flushしても、ユーザー辞書は空のままである。
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn generated_candidates_are_not_recorded() {
+        // D-32: committing and flushing a generated candidate that consulted no dictionary
+        // at all (here the hiragana fallback) leaves the user dictionary empty.
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![user_dict.clone()]);
 
-        let committed = 確定して選び直す(&mut ctx, "Kanji");
+        let committed = commit_then_reselect(&mut ctx, "Kanji");
         assert_eq!(
             committed, "かんじ",
-            "辞書なしなのでひらがな生成候補が第1候補のはず"
+            "with no dictionary the generated hiragana candidate should be first"
         );
         ctx.confirm();
         assert!(ctx.flush_last_commit());
 
-        let results = user_dict.prefix_search("").expect("前方一致検索に失敗");
+        let results = user_dict.prefix_search("").expect("prefix_search failed");
         assert!(
             results.is_empty(),
-            "生成候補はユーザー辞書に記録されてはならない（D-32）: {:?}",
+            "generated candidates must not be recorded into the user dictionary (D-32): {:?}",
             results
         );
     }
 
     #[test]
-    fn 数字のみ分岐の候補は記録されない() {
-        // D-32/Pitfall 1: 分岐3（数字のみ）の4候補はCandidateKind::Kanjiに
-        // 分類されるが、辞書を一切引いていないのでlearn_pairはNoneのまま。
-        // 「候補の種類で来歴を判定した実装」だけを落とす唯一のケース。
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn candidates_from_the_digits_only_branch_are_not_recorded() {
+        // D-32/Pitfall 1: the 4 candidates of branch 3 (digits only) are classified as
+        // CandidateKind::Kanji, but no dictionary was consulted at all, so learn_pair stays
+        // None. The single case that fails only "an implementation that decides provenance
+        // from the candidate kind".
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict = Arc::new(
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp.path().join("user_dict"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![user_dict.clone()]);
 
-        let committed = 確定して選び直す(&mut ctx, "2023");
+        let committed = commit_then_reselect(&mut ctx, "2023");
         assert_eq!(committed, "２０２３");
         ctx.confirm();
         assert!(ctx.flush_last_commit());
 
-        let results = user_dict.prefix_search("").expect("前方一致検索に失敗");
+        let results = user_dict.prefix_search("").expect("prefix_search failed");
         assert!(
             results.is_empty(),
-            "分岐3（数字のみ）の候補は辞書を引いていないので記録されてはならない（D-32）: {:?}",
+            "candidates of branch 3 (digits only) consulted no dictionary and must not be recorded (D-32): {:?}",
             results
         );
     }
 
     #[test]
-    fn 書き込み可能辞書が0件でもコミットは成功する() {
-        // D-37: ReadOnlyのマスタ辞書だけをset_dictionariesに渡した状態（書き込み
-        // 可能辞書0件）で確定しても、flush_last_commitはtrueを返しコミットが
-        // 必ず成功する。
+    fn committing_succeeds_with_zero_writable_dictionaries() {
+        // D-37: even committing with only the ReadOnly master dictionary passed to
+        // set_dictionaries (zero writable dictionaries), flush_last_commit returns true and
+        // the commit always succeeds.
         let mut master = MockDictionary::new();
         master.add_entry("かんじ", "漢字");
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![Arc::new(master)]);
 
-        確定して選び直す(&mut ctx, "kanji");
+        commit_then_reselect(&mut ctx, "kanji");
         ctx.confirm();
         assert!(ctx.poll_output().is_none());
 
         assert!(
             ctx.flush_last_commit(),
-            "書き込み可能辞書が0件でもflushは成功するはず（D-37）"
+            "the flush should succeed even with zero writable dictionaries (D-37)"
         );
         assert!(ctx.poll_output().is_some());
     }
 
     #[test]
-    fn 書き込み可能辞書が複数でも先頭1件だけに記録し記録失敗でもコミットは成功する() {
-        // (a) D-37: 書き込み可能辞書が複数あるとき、先頭1件にだけ記録される
+    fn only_the_first_writable_dictionary_records_and_a_recording_failure_still_commits() {
+        // (a) D-37: with several writable dictionaries, only the first one is recorded into.
         let mut master = MockDictionary::new();
         master.add_entry("かんじ", "漢字");
-        let tmp1 = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp1 = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict1 = Arc::new(
-            UserDict::open(tmp1.path().join("user_dict1")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp1.path().join("user_dict1"))
+                .expect("failed to open the user dictionary"),
         );
-        let tmp2 = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp2 = tempfile::tempdir().expect("failed to create a temporary directory");
         let user_dict2 = Arc::new(
-            UserDict::open(tmp2.path().join("user_dict2")).expect("ユーザー辞書のオープンに失敗"),
+            UserDict::open(tmp2.path().join("user_dict2"))
+                .expect("failed to open the user dictionary"),
         );
 
         let mut ctx = SekkaContext::new();
@@ -3395,28 +3476,28 @@ mod tests {
             user_dict2.clone(),
         ]);
 
-        確定して選び直す(&mut ctx, "kanji");
+        commit_then_reselect(&mut ctx, "kanji");
         assert!(ctx.select_kanji());
         ctx.confirm();
         assert!(ctx.flush_last_commit());
 
-        let entries1 = user_dict1.lookup("かんじ").expect("検索に失敗");
+        let entries1 = user_dict1.lookup("かんじ").expect("lookup failed");
         assert_eq!(
             entries1.len(),
             1,
-            "先頭のReadWrite辞書にだけ記録されるはず（D-37）"
+            "only the first ReadWrite dictionary should be recorded into (D-37)"
         );
         assert_eq!(entries1[0].word, "漢字");
 
-        let entries2 = user_dict2.lookup("かんじ").expect("検索に失敗");
+        let entries2 = user_dict2.lookup("かんじ").expect("lookup failed");
         assert!(
             entries2.is_empty(),
-            "2つ目のReadWrite辞書には記録されないはず（D-37）: {:?}",
+            "the second ReadWrite dictionary should not be recorded into (D-37): {:?}",
             entries2
         );
 
-        // (b) D-35: 先頭のReadWrite辞書のrecord_selectionがErrを返しても、
-        // コミットは必ず成功する
+        // (b) D-35: even when record_selection of the first ReadWrite dictionary returns Err,
+        // the commit always succeeds.
         let mut ctx2 = SekkaContext::new();
         let mut master2 = MockDictionary::new();
         master2.add_entry("かんじ", "漢字");
@@ -3425,33 +3506,33 @@ mod tests {
             Arc::new(master2),
         ]);
 
-        確定して選び直す(&mut ctx2, "kanji");
+        commit_then_reselect(&mut ctx2, "kanji");
         assert!(ctx2.select_kanji());
         ctx2.confirm();
         assert!(
             ctx2.flush_last_commit(),
-            "record_selectionがErrを返してもflushは成功するはず（D-35）"
+            "the flush should succeed even when record_selection returns Err (D-35)"
         );
         assert!(ctx2.poll_output().is_some());
     }
 
     #[test]
-    fn set_dictionariesはreadwrite辞書を先頭へ安定並び替えし同mode内の相対順序を保つ() {
-        // D-39: ReadOnly -> ReadWrite -> ReadOnly の3件を渡しても、
-        // ReadWrite辞書が先頭へ移動し（先頭化）、2件のReadOnlyの相対順序は
-        // 渡した順のまま保たれる（stable sort）。分岐6の候補display列で
-        // 両方を同時に観測する。
+    fn set_dictionaries_stably_moves_readwrite_dictionaries_first_keeping_relative_order() {
+        // D-39: even passing three dictionaries as ReadOnly -> ReadWrite -> ReadOnly, the
+        // ReadWrite one moves to the front while the relative order of the two ReadOnly ones
+        // stays as passed (a stable sort). Both are observed at once in the candidate display
+        // list of branch 6.
         let mut master1 = MockDictionary::new();
         master1.add_entry("!", "one");
         let mut master2 = MockDictionary::new();
         master2.add_entry("!", "two");
 
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
-        let user_dict =
-            UserDict::open(tmp.path().join("user_dict")).expect("ユーザー辞書のオープンに失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
+        let user_dict = UserDict::open(tmp.path().join("user_dict"))
+            .expect("failed to open the user dictionary");
         user_dict
             .record_selection("!", "user_word")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![
@@ -3460,10 +3541,10 @@ mod tests {
             Arc::new(master2),
         ]);
 
-        let committed = 確定して選び直す(&mut ctx, "!");
+        let committed = commit_then_reselect(&mut ctx, "!");
         assert_eq!(
             committed, "user_word",
-            "ReadWrite辞書が先頭へ並び替えられているはず（D-39）"
+            "the ReadWrite dictionary should have been reordered to the front (D-39)"
         );
 
         let displays: Vec<&str> = ctx
@@ -3475,14 +3556,14 @@ mod tests {
         let pos_one = displays
             .iter()
             .position(|d| *d == "one")
-            .expect("one が見つからない");
+            .expect("one not found");
         let pos_two = displays
             .iter()
             .position(|d| *d == "two")
-            .expect("two が見つからない");
+            .expect("two not found");
         assert!(
             pos_one < pos_two,
-            "ReadOnly2件の相対順序は渡した順のまま（D-39）: {:?}",
+            "the relative order of the two ReadOnly dictionaries stays as passed (D-39): {:?}",
             displays
         );
     }
@@ -3490,14 +3571,14 @@ mod tests {
     // === D-102: save_dictionaries ===
 
     #[test]
-    fn save_dictionariesは辞書が無いときOkを返す() {
+    fn save_dictionaries_returns_ok_without_dictionaries() {
         let mut ctx = SekkaContext::new();
         ctx.set_dictionaries(vec![]);
         assert!(ctx.save_dictionaries().is_ok());
     }
 
     #[test]
-    fn save_dictionariesは全辞書のsaveを呼ぶ() {
+    fn save_dictionaries_calls_save_on_every_dictionary() {
         let dict1 = Arc::new(MockDictionary::new());
         let dict2 = Arc::new(MockDictionary::new());
 
@@ -3510,7 +3591,7 @@ mod tests {
     }
 
     #[test]
-    fn save_dictionariesは最初のエラーを返しつつ後続の辞書も試行する() {
+    fn save_dictionaries_returns_the_first_error_while_still_trying_the_rest() {
         let dict1 = Arc::new(MockDictionary::new().with_save_failure());
         let dict2 = Arc::new(MockDictionary::new());
 
@@ -3522,7 +3603,7 @@ mod tests {
         assert_eq!(
             dict2.save_call_count(),
             1,
-            "1つ目が失敗しても2つ目のsaveは試行されるはず"
+            "the save of the second should still be attempted even when the first fails"
         );
     }
 }

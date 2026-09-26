@@ -1,72 +1,88 @@
-//! 変換候補の構造体とソートロジック
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+// SPDX-FileCopyrightText: 2010-2026 Kiyoka Nishiyama <kiyoka@sumibi.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Parts of this file are ported from Sekka (https://github.com/kiyoka/sekka),
+// master @ 0f73ee9 (retrieved 2026-09-23): emacs/sekka-sharp-number.el, emacs/sekka-tests.el.
+
+//! Conversion candidate structs and sorting logic
 //!
-//! 辞書検索結果から変換候補を生成し、ユーザーへの表示順序を決定する。
+//! Builds conversion candidates from dictionary lookup results and decides the
+//! order in which they are shown to the user.
 
 use crate::conversion::ConversionMode;
 use crate::dictionary::DictEntry;
 
-/// 候補の種類
+/// Candidate kind
 ///
-/// 変換候補がどのような文字種であるかを表す列挙型。
-/// ソート時のグループ判定にも使用する。
+/// Describes which script a conversion candidate is written in. It is also used
+/// to decide sort groups.
 ///
-/// `Kanji` / `KanjiWithOkuri` は辞書由来の候補（本家の漢字グループ。送りなし / 送りあり）。
-/// `Hiragana` / `Katakana` / `AlphabetZenkaku` / `AlphabetHankaku` は入力から生成した候補。
+/// `Kanji` / `KanjiWithOkuri` are dictionary-derived candidates (upstream's kanji
+/// group, without and with okurigana). `Hiragana` / `Katakana` /
+/// `AlphabetZenkaku` / `AlphabetHankaku` are generated from the input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CandidateKind {
-    /// 漢字（辞書由来・送りなし）
+    /// Kanji (from the dictionary, no okurigana).
     Kanji,
-    /// ひらがな（入力から生成）
+    /// Hiragana (generated from the input).
     Hiragana,
-    /// カタカナ（入力から生成）
+    /// Katakana (generated from the input).
     Katakana,
-    /// 送り仮名付き漢字（辞書由来・送りあり）
+    /// Kanji with okurigana (from the dictionary, okuri-ari).
     KanjiWithOkuri,
-    /// 全角英字（入力から生成）
+    /// Full-width alphabet (generated from the input).
     AlphabetZenkaku,
-    /// 半角英字（入力から生成）
+    /// Half-width alphabet (generated from the input).
     AlphabetHankaku,
 }
 
-/// 変換候補
+/// Conversion candidate
 ///
-/// 辞書検索から得られた1つの変換候補を表す。
-/// 表示文字列・読み・種類・類似度スコア・選択頻度を保持する。
+/// One conversion candidate obtained from a dictionary lookup. It holds the
+/// display string, the reading, the kind, the similarity score and the selection
+/// frequency.
 #[derive(Debug, Clone)]
 pub struct Candidate {
-    /// 表示用文字列（例: "漢字"）
+    /// The string to display (e.g. "漢字").
     pub display: String,
-    /// 読み仮名（例: "かんじ"）
+    /// The kana reading (e.g. "かんじ").
     pub reading: String,
-    /// 候補の種類
+    /// The candidate kind.
     pub kind: CandidateKind,
-    /// Jaro-Winkler類似度スコア（0.0〜1.0）
+    /// Jaro-Winkler similarity score (0.0 to 1.0).
     pub score: f64,
-    /// ユーザー辞書における選択頻度
+    /// Selection frequency in the user dictionary.
     pub frequency: u32,
-    /// 候補の層（D-96、03.1-01）。0 = 完全一致 と JW=1.0、1 = SymSpell（距離1）、
-    /// 2 = JW<1.0。値が小さいほど優先。JW<1.0のスコアは0.94〜1.0未満で連続する
-    /// ため、SymSpellを「JW=1.0の後・JW<1.0の前」に置くことは単一のscore値では
-    /// 表現できず、独立フィールドとして持つ。生成候補（ひらがな・カタカナ・
-    /// 全角英字・半角英字）は`group_rank`で辞書候補とは別グループに分かれる
-    /// ため、常に`0`固定でよい。
+    /// Candidate tier (D-96, 03.1-01). 0 = exact match and JW=1.0, 1 = SymSpell
+    /// (distance 1), 2 = JW<1.0. Lower wins. Scores for JW<1.0 run continuously
+    /// from 0.94 up to just below 1.0, so placing SymSpell "after JW=1.0 and
+    /// before JW<1.0" cannot be expressed by a single score value and needs its
+    /// own field. Generated candidates (hiragana, katakana, full-width and
+    /// half-width alphabet) are always `0`, since `group_rank` already separates
+    /// them from dictionary candidates.
     pub tier: u8,
-    /// 学習用の組（辞書キー, 辞書上の生の語）（D-33）
+    /// Learning pair (dictionary key, raw word as stored in the dictionary) (D-33)
     ///
-    /// 辞書引きで得た候補（`build_candidates`経由）だけが`Some`になる。
-    /// 生成候補（ひらがな・カタカナ・全角英字・半角英字）は`None`（D-32の
-    /// 来歴判定はこのフィールドの`Some`/`None`だけで行う。`CandidateKind`は
-    /// 使わない）。`display`/`reading`が送り仮名付加や`#`置換で変形した
-    /// あとも、ここには辞書の生データ（変形前の読みと語）が残る。
+    /// Only candidates obtained from a dictionary lookup (through
+    /// `build_candidates`) get `Some`. Generated candidates (hiragana, katakana,
+    /// full-width and half-width alphabet) get `None` (the provenance decision of
+    /// D-32 looks only at whether this field is `Some` or `None`, never at
+    /// `CandidateKind`). Even after `display`/`reading` are reshaped by appending
+    /// okurigana or by `#` substitution, this field keeps the raw dictionary data
+    /// (the reading and word before any reshaping).
     pub learn_pair: Option<(String, String)>,
 }
 
-/// 変換モードごとのグループ順位を返す（値が小さいほど優先。D-07）
+/// Returns the group rank for a conversion mode (lower wins; D-07)
 ///
-/// - 大文字あり（`KanjiConvert` / `KanjiWithOkuri` / `OkuriMarker`）:
-///   漢字（送りあり/なし、同一グループ）→ ひらがな → カタカナ → 全角英字 → 半角英字
-/// - 全小文字（`HiraganaOnly`）:
-///   ひらがな → カタカナ → 全角英字 → 半角英字 → 漢字（送りあり/なし、同一グループ）
+/// - With uppercase (`KanjiConvert` / `KanjiWithOkuri` / `OkuriMarker`):
+///   kanji (with and without okurigana, one group) -> hiragana -> katakana ->
+///   full-width alphabet -> half-width alphabet
+/// - All lowercase (`HiraganaOnly`):
+///   hiragana -> katakana -> full-width alphabet -> half-width alphabet ->
+///   kanji (with and without okurigana, one group)
 fn group_rank(kind: &CandidateKind, mode: ConversionMode) -> u8 {
     match mode {
         ConversionMode::HiraganaOnly => match kind {
@@ -88,15 +104,15 @@ fn group_rank(kind: &CandidateKind, mode: ConversionMode) -> u8 {
     }
 }
 
-/// 変換候補リストをソートする
+/// Sorts a list of conversion candidates
 ///
-/// 以下の優先順位でソートを行う（D-07 / D-96）:
-/// 1. グループ順位（昇順） - 変換モードに応じた固定カテゴリ順
-/// 2. 選択頻度（降順） - グループ内でのみ効く
-/// 3. 層（tier、昇順） - 完全一致/JW=1.0(0) → SymSpell(1) → JW<1.0(2)。
-///    frequencyの後ろに置くことで、学習した候補がグループ内で最優先という
-///    既存の振る舞い（D-07/Phase 01.4）が変わらない
-/// 4. 類似度スコア（降順） - 同一tier内でのみ効く
+/// Sorting follows this priority (D-07 / D-96):
+/// 1. group rank (ascending) - the fixed category order for the conversion mode
+/// 2. selection frequency (descending) - only effective within a group
+/// 3. tier (ascending) - exact match/JW=1.0 (0) -> SymSpell (1) -> JW<1.0 (2).
+///    Placing it after frequency keeps the existing behaviour where a learned
+///    candidate wins inside its group (D-07/Phase 01.4)
+/// 4. similarity score (descending) - only effective within one tier
 pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
     candidates.sort_by(|a, b| {
         group_rank(&a.kind, mode)
@@ -111,14 +127,15 @@ pub fn sort_candidates(candidates: &mut [Candidate], mode: ConversionMode) {
     });
 }
 
-/// 辞書エントリから変換候補リストを生成する
+/// Builds a list of conversion candidates from dictionary entries
 ///
-/// 指定された読み・類似度スコア・層（tier、D-96）を使って、辞書エントリ群を
-/// 変換候補に変換する。候補の種類は表示文字列の文字種から自動判定する。
-/// 辞書由来の候補を作る**唯一**の関数であり、`learn_pair`に
-/// `(reading, entry.word)`（変形前の生データ）を設定する（D-33）。
-/// `tier`は呼び出し元（`lookup_dictionary_exact`は0、SymSpell層は1、
-/// JW<1.0のあいまい検索は2）が明示的に渡す。
+/// Converts dictionary entries into conversion candidates using the given
+/// reading, similarity score and tier (D-96). The candidate kind is detected
+/// automatically from the scripts in the display string. This is the **only**
+/// function that creates dictionary-derived candidates, and it sets `learn_pair`
+/// to `(reading, entry.word)` (the raw data before any reshaping) (D-33). `tier`
+/// is passed explicitly by the caller (0 from `lookup_dictionary_exact`, 1 from
+/// the SymSpell layer, 2 from the JW<1.0 fuzzy search).
 pub fn build_candidates(
     reading: &str,
     entries: &[DictEntry],
@@ -142,10 +159,11 @@ pub fn build_candidates(
         .collect()
 }
 
-/// ひらがなフォールバック候補を生成する
+/// Builds the hiragana fallback candidate
 ///
-/// 辞書に該当する変換候補がない場合に、読みそのものをひらがな候補として返す。
-/// スコアは1.0（完全一致）、頻度は0とする。
+/// Returns the reading itself as a hiragana candidate when the dictionary has no
+/// matching conversion candidate. The score is 1.0 (an exact match) and the
+/// frequency is 0.
 pub fn hiragana_candidate(reading: &str) -> Candidate {
     Candidate {
         display: reading.to_string(),
@@ -158,10 +176,10 @@ pub fn hiragana_candidate(reading: &str) -> Candidate {
     }
 }
 
-/// カタカナ候補を生成する
+/// Builds the katakana candidate
 ///
-/// ひらがなの読みをカタカナに変換して候補を生成する。
-/// スコアは1.0（完全一致）、頻度は0とする。
+/// Converts a hiragana reading to katakana and builds a candidate from it. The
+/// score is 1.0 (an exact match) and the frequency is 0.
 pub fn katakana_candidate(reading: &str) -> Candidate {
     let katakana = hiragana_to_katakana(reading);
     Candidate {
@@ -175,10 +193,10 @@ pub fn katakana_candidate(reading: &str) -> Candidate {
     }
 }
 
-/// 全角英字候補を生成する（D-05）
+/// Builds the full-width alphabet candidate (D-05)
 ///
-/// 入力したローマ字バッファそのもの（大文字小文字を保持）を全角に変換して表示する。
-/// スコアは1.0（完全一致）、頻度は0とする。
+/// Displays the romaji buffer as typed (preserving case) converted to full-width
+/// characters. The score is 1.0 (an exact match) and the frequency is 0.
 pub fn alphabet_zenkaku_candidate(raw: &str) -> Candidate {
     Candidate {
         display: ascii_to_fullwidth(raw),
@@ -191,10 +209,10 @@ pub fn alphabet_zenkaku_candidate(raw: &str) -> Candidate {
     }
 }
 
-/// 半角英字候補を生成する（D-05）
+/// Builds the half-width alphabet candidate (D-05)
 ///
-/// 入力したローマ字バッファそのもの（大文字小文字を保持）をそのまま表示する。
-/// スコアは1.0（完全一致）、頻度は0とする。
+/// Displays the romaji buffer as typed (preserving case), unchanged. The score is
+/// 1.0 (an exact match) and the frequency is 0.
 pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
     Candidate {
         display: raw.to_string(),
@@ -207,11 +225,12 @@ pub fn alphabet_hankaku_candidate(raw: &str) -> Candidate {
     }
 }
 
-/// 半角ASCIIを全角（Fullwidth Forms）に変換する
+/// Converts half-width ASCII to full-width (Fullwidth Forms)
 ///
-/// 印字可能ASCII（U+0021〜U+007E）は固定オフセット+0xFEE0でU+FF01〜U+FF5Eに、
-/// 半角スペース（U+0020）はU+3000（全角スペース）に個別対応する。
-/// それ以外の文字（すでに全角の文字等）はそのまま保持する。
+/// Printable ASCII (U+0021 to U+007E) maps to U+FF01 to U+FF5E by the fixed
+/// offset +0xFEE0, and the half-width space (U+0020) maps individually to U+3000
+/// (the ideographic space). Any other character (including already full-width
+/// ones) is preserved as it is.
 fn ascii_to_fullwidth(input: &str) -> String {
     input
         .chars()
@@ -223,16 +242,16 @@ fn ascii_to_fullwidth(input: &str) -> String {
         .collect()
 }
 
-/// ひらがなをカタカナに変換する
+/// Converts hiragana to katakana
 ///
-/// Unicodeコードポイントにおいて、ひらがな（ぁ U+3041 〜 ん U+3093）は
-/// 対応するカタカナ（ァ U+30A1 〜 ン U+30B3）と0x60の差がある。
-/// この差を利用して変換を行う。ひらがな範囲外の文字はそのまま保持する。
+/// In Unicode, hiragana (ぁ U+3041 to ん U+3093) sits 0x60 below the
+/// corresponding katakana (ァ U+30A1 to ン U+30F3); the conversion uses that
+/// difference. Characters outside the hiragana range are preserved.
 fn hiragana_to_katakana(input: &str) -> String {
     input
         .chars()
         .map(|c| {
-            // ぁ(U+3041) 〜 ん(U+3093) の範囲をカタカナに変換
+            // Convert the range ぁ(U+3041) to ん(U+3093) into katakana.
             if ('\u{3041}'..='\u{3093}').contains(&c) {
                 char::from_u32(c as u32 + 0x60).unwrap_or(c)
             } else {
@@ -242,12 +261,13 @@ fn hiragana_to_katakana(input: &str) -> String {
         .collect()
 }
 
-/// 辞書エントリの表示文字列から候補の種類を判定する（D-07）
+/// Decides the candidate kind from the display string of a dictionary entry (D-07)
 ///
-/// 漢字とひらがなの両方を含めば送り仮名付き（`KanjiWithOkuri`）、
-/// それ以外（漢字のみ・ひらがなのみ・カタカナのみ）は`Kanji`とする。
-/// 辞書由来の語はかな・カタカナ表記でも辞書（漢字）グループに入る
-/// （本家sekka-henkanが辞書結果をそのまま先頭に置くことに合わせた解釈）。
+/// A word containing both kanji and hiragana counts as having okurigana
+/// (`KanjiWithOkuri`); everything else (kanji only, hiragana only, katakana only)
+/// counts as `Kanji`. Dictionary-derived words go into the dictionary (kanji)
+/// group even when written in kana or katakana - our reading of the fact that
+/// upstream sekka-henkan puts dictionary results first as they are.
 fn classify_dictionary_kind(word: &str) -> CandidateKind {
     let has_kanji = word.chars().any(is_kanji);
     let has_hiragana = word.chars().any(is_hiragana);
@@ -259,41 +279,45 @@ fn classify_dictionary_kind(word: &str) -> CandidateKind {
     }
 }
 
-/// 文字がCJK統合漢字であるか判定する
+/// Decides whether a character is a CJK unified ideograph
 fn is_kanji(c: char) -> bool {
     ('\u{4E00}'..='\u{9FFF}').contains(&c)
         || ('\u{3400}'..='\u{4DBF}').contains(&c)
         || ('\u{F900}'..='\u{FAFF}').contains(&c)
 }
 
-/// 文字がひらがなであるか判定する
+/// Decides whether a character is hiragana
 fn is_hiragana(c: char) -> bool {
     ('\u{3041}'..='\u{309F}').contains(&c)
 }
 
-/// 数字（0-9）に対応する漢数字（位の重みなし）
+/// Kanji numerals for the digits 0-9 (without positional weight)
 const KANJI_DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
-/// グループ内（4桁）の位（本家`sekka-kurai1`と同じ4要素）
+/// Positions within a 4-digit group (the same 4 elements as upstream `sekka-kurai1`)
 const KURAI1: [&str; 4] = ["", "十", "百", "千"];
 
-/// 4桁グループ間の位。本家`sekka-kurai2`（`["", "万", "億", "兆", "京"]`）の5要素を
-/// 京の上へ日本語の標準的な万進の位で継ぎ足し、13要素（上限52桁）に拡張した（D-31）。
-/// 先頭5要素は本家と同一なので、20桁以下の出力は本家テストベクタと1文字も変わらない。
-/// `秭`はBMP内の異体字を採る（非BMPの`𥝱`は避けた）。
+/// Positions between 4-digit groups. Upstream `sekka-kurai2`
+/// (`["", "万", "億", "兆", "京"]`) has 5 elements; we extended it above 京 with
+/// the standard Japanese myriad-scale positions to 13 elements (a 52-digit
+/// ceiling) (D-31). The first 5 elements are identical to upstream, so output up
+/// to 20 digits does not differ from upstream's test vectors by a single
+/// character. For 秭 we take the BMP variant (avoiding the non-BMP 𥝱).
 const KURAI2: [&str; 13] = [
     "", "万", "億", "兆", "京", "垓", "秭", "穣", "溝", "澗", "正", "載", "極",
 ];
 
-/// `#1`/`#2`/`#3`の数字変換を行う（本家`emacs/sekka-sharp-number.el:84-102`の移植、D-21）
+/// Performs the `#1`/`#2`/`#3` number conversions (ported from upstream
+/// `emacs/sekka-sharp-number.el:84-102`, D-21)
 ///
-/// - `#1`: 半角→全角（既存`ascii_to_fullwidth`に委譲）
-/// - `#2`: 各桁を独立に漢数字へ写す（位の重みなし）
-/// - `#3`: 位取り漢数字（`kansuuji`）
-/// - それ以外（`#0`等の未知タイプ）: 無変換（本家の`(t num-str)`フォールバック）
+/// - `#1`: half-width to full-width (delegated to the existing `ascii_to_fullwidth`)
+/// - `#2`: map each digit independently to a kanji numeral (no positional weight)
+/// - `#3`: positional kanji numerals (`kansuuji`)
+/// - anything else (an unknown type such as `#0`): no conversion (upstream's
+///   `(t num-str)` fallback)
 ///
-/// 桁の取り出しは`char::to_digit(10)`を使い、数字以外の文字が混ざっていた場合は
-/// その文字だけ変換せずそのまま残す（`unwrap_or`によるフォールバック、T-01.3-02）。
+/// Digits are extracted with `char::to_digit(10)`; any non-digit character mixed
+/// in is left as it is without conversion (the `unwrap_or` fallback, T-01.3-02).
 pub fn sharp_number(type_str: &str, num_str: &str) -> String {
     match type_str {
         "#1" => ascii_to_fullwidth(num_str),
@@ -310,17 +334,20 @@ pub fn sharp_number(type_str: &str, num_str: &str) -> String {
     }
 }
 
-/// 位取り漢数字（本家`emacs/sekka-sharp-number.el:53-82`の移植、D-21/D-31）
+/// Positional kanji numerals (ported from upstream
+/// `emacs/sekka-sharp-number.el:53-82`, D-21/D-31)
 ///
-/// 下位4桁ずつのグループに区切り、グループごとに`kansuuji_sen`で位取りしたうえで
-/// `KURAI2`の位を連結する。全桁が`0`のグループはスキップする（`"1000000000002"`が
-/// `"一兆二"`になるのはこの規則）。グループ添字が`KURAI2`の範囲を超えたら
-/// （53桁以上、D-31の終端）位取り漢数字への変換を諦め、`num_str`をそのまま返す
-/// 無変換フォールバックにする。`KURAI2`の直接インデックス参照はせず、
-/// `get`による境界安全な取り出しにする（T-01.3-01）。
+/// Splits the number into groups of 4 digits from the least significant end,
+/// applies `kansuuji_sen` within each group and joins them with the positions
+/// from `KURAI2`. Groups whose digits are all `0` are skipped (this is the rule
+/// that makes `"1000000000002"` become `"一兆二"`). When the group index goes past
+/// the end of `KURAI2` (53 digits or more, the terminus of D-31), positional
+/// conversion is abandoned and `num_str` is returned unchanged as a no-conversion
+/// fallback. `KURAI2` is never indexed directly; elements are taken safely with
+/// `get` (T-01.3-01).
 fn kansuuji(num_str: &str) -> String {
     let chars: Vec<char> = num_str.chars().collect();
-    // 下位4桁ずつに区切る。groups[0] が一の位グループ（末尾4桁）になる順で積む
+    // Split into groups of 4 digits from the end, so groups[0] is the ones group (the last 4 digits).
     let mut groups: Vec<String> = Vec::new();
     let mut end = chars.len();
     while end > 0 {
@@ -332,8 +359,9 @@ fn kansuuji(num_str: &str) -> String {
     let mut result = String::new();
     for (gi, group) in groups.iter().enumerate() {
         let Some(kurai2) = KURAI2.get(gi) else {
-            // 53桁以上（KURAI2の範囲外）。中身が全ゼロでも無条件にフォールバックする
-            // （WR-01: ゼロスキップより先に境界チェックする）（T-01.3-01）
+            // 53 digits or more (past the end of KURAI2). Fall back unconditionally
+            // even when the group is all zeros (WR-01: check the bound before
+            // skipping zeros) (T-01.3-01).
             return num_str.to_string();
         };
         if group.chars().all(|c| c == '0') {
@@ -343,20 +371,23 @@ fn kansuuji(num_str: &str) -> String {
     }
 
     if result.is_empty() {
-        // 全桁が0（例: "0"、"00"）のときは「〇」を返す（CR-01: 全桁ゼロで空文字列になる穴を塞ぐ）
+        // All digits are 0 (e.g. "0", "00"): return 「〇」 (CR-01: closes the hole where an all-zero input became an empty string).
         KANJI_DIGITS[0].to_string()
     } else {
         result
     }
 }
 
-/// 4桁グループの位取り漢数字（本家`emacs/sekka-sharp-number.el:30-51`の移植、D-21）
+/// Positional kanji numerals for one 4-digit group (ported from upstream
+/// `emacs/sekka-sharp-number.el:30-51`, D-21)
 ///
-/// 最大4桁のグループを下位桁から処理し、桁の重み（`KURAI1`）を付ける。桁の値が`0`
-/// のときは何も出さない。桁の値が`1`でかつ位が空でないとき（十／百／千）は数字を
-/// 出さず位だけ出す（`"10"`が`"十"`、`"1000"`が`"千"`になるのはこの規則）。位が空
-/// （一の位）のときは数字だけを出す。下位から積んだので最後に上位→下位の順へ
-/// 並べ直して連結する。
+/// Processes a group of at most 4 digits from the least significant end, adding
+/// the positional weight (`KURAI1`). A digit of `0` emits nothing. A digit of `1`
+/// whose position is non-empty (十/百/千) emits the position only, without the
+/// digit (this is the rule that makes `"10"` into `"十"` and `"1000"` into
+/// `"千"`). When the position is empty (the ones place) only the digit is
+/// emitted. Since it accumulates from the least significant end, the result is
+/// reversed into most-significant-first order before being joined.
 fn kansuuji_sen(group: &str) -> String {
     let digits: Vec<u32> = group
         .chars()
@@ -383,23 +414,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ひらがなからカタカナへの変換() {
+    fn hiragana_converts_to_katakana() {
         assert_eq!(hiragana_to_katakana("かんじ"), "カンジ");
         assert_eq!(hiragana_to_katakana("ひらがな"), "ヒラガナ");
         assert_eq!(hiragana_to_katakana("あいうえお"), "アイウエオ");
     }
 
     #[test]
-    fn ひらがな以外の文字はそのまま保持() {
-        // 漢字やASCII文字はそのまま
+    fn non_hiragana_characters_are_preserved() {
+        // Kanji and ASCII characters stay as they are.
         assert_eq!(hiragana_to_katakana("abc"), "abc");
         assert_eq!(hiragana_to_katakana("漢字"), "漢字");
-        // 混在した場合はひらがな部分のみ変換
+        // In mixed input only the hiragana part is converted.
         assert_eq!(hiragana_to_katakana("あbc"), "アbc");
     }
 
     #[test]
-    fn 辞書候補の種類判定() {
+    fn dictionary_candidate_kind_detection() {
         assert_eq!(classify_dictionary_kind("漢字"), CandidateKind::Kanji);
         assert_eq!(
             classify_dictionary_kind("感じる"),
@@ -410,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn 頻度によるソート() {
+    fn sorting_by_frequency() {
         let mut candidates = vec![
             Candidate {
                 display: "漢字A".to_string(),
@@ -449,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn スコアによるソート() {
+    fn sorting_by_score() {
         let mut candidates = vec![
             Candidate {
                 display: "感じ".to_string(),
@@ -482,18 +513,18 @@ mod tests {
 
         sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
 
-        // 頻度が同じなのでスコア降順
+        // The frequencies are equal, so the order is by descending score.
         assert_eq!(candidates[0].display, "漢字");
         assert_eq!(candidates[1].display, "幹事");
         assert_eq!(candidates[2].display, "感じ");
     }
 
     #[test]
-    fn 大文字ありモードのグループ順() {
-        // 6種を逆順（AlphabetHankaku → AlphabetZenkaku → Katakana → Hiragana →
-        // KanjiWithOkuri → Kanji）に並べても、大文字ありモードでは
-        // Kanji・KanjiWithOkuri（同一グループ、元の順）→ Hiragana → Katakana →
-        // AlphabetZenkaku → AlphabetHankaku になる（D-07）。
+    fn group_order_in_the_uppercase_mode() {
+        // Even listed in reverse order (AlphabetHankaku -> AlphabetZenkaku ->
+        // Katakana -> Hiragana -> KanjiWithOkuri -> Kanji), the uppercase mode
+        // yields Kanji and KanjiWithOkuri (one group, original order) -> Hiragana
+        // -> Katakana -> AlphabetZenkaku -> AlphabetHankaku (D-07).
         let mut candidates = vec![
             Candidate {
                 display: "Ka".to_string(),
@@ -562,9 +593,10 @@ mod tests {
     }
 
     #[test]
-    fn 全小文字モードのグループ順() {
-        // 全小文字モードでは Hiragana → Katakana → AlphabetZenkaku →
-        // AlphabetHankaku → Kanji・KanjiWithOkuri（同一グループ、元の順）になる（D-07）。
+    fn group_order_in_the_all_lowercase_mode() {
+        // In the all-lowercase mode the order is Hiragana -> Katakana ->
+        // AlphabetZenkaku -> AlphabetHankaku -> Kanji and KanjiWithOkuri (one
+        // group, original order) (D-07).
         let mut candidates = vec![
             Candidate {
                 display: "漢字".to_string(),
@@ -633,8 +665,8 @@ mod tests {
     }
 
     #[test]
-    fn 頻度はグループをまたがない() {
-        // 大文字ありで frequency 100 の Katakana は frequency 0 の Kanji より後
+    fn frequency_never_crosses_groups() {
+        // With uppercase, a Katakana candidate with frequency 100 still comes after a Kanji one with frequency 0.
         let mut candidates = vec![
             Candidate {
                 display: "カンジ".to_string(),
@@ -659,7 +691,7 @@ mod tests {
         assert_eq!(candidates[0].kind, CandidateKind::Kanji);
         assert_eq!(candidates[1].kind, CandidateKind::Katakana);
 
-        // 全小文字で frequency 100 の Kanji は frequency 0 の Hiragana より後
+        // All lowercase: a Kanji candidate with frequency 100 comes after a Hiragana one with frequency 0.
         let mut candidates2 = vec![
             Candidate {
                 display: "漢字".to_string(),
@@ -686,10 +718,10 @@ mod tests {
     }
 
     #[test]
-    fn tierが低い方が優先されfrequencyとscoreの間で効く() {
-        // D-96: tierはfrequencyの後ろ・scoreの前で比較される。tier1の候補が
-        // tier0の候補よりscoreが高くても、tier0が勝つ（同一グループ・同一
-        // frequency）。
+    fn a_lower_tier_wins_and_is_compared_between_frequency_and_score() {
+        // D-96: tier is compared after frequency and before score. A tier-1
+        // candidate loses to a tier-0 one even with a higher score (same group,
+        // same frequency).
         let mut candidates = vec![
             Candidate {
                 display: "SymSpell候補".to_string(),
@@ -716,9 +748,9 @@ mod tests {
     }
 
     #[test]
-    fn tierが同じならscore降順は既存どおり() {
-        // tierが同じなら従来どおりscore降順で比較される（D-96で既存の振る舞いは
-        // 変わらないことの確認）。
+    fn with_equal_tiers_descending_score_still_applies() {
+        // With equal tiers the comparison is by descending score as before
+        // (confirming D-96 did not change existing behaviour).
         let mut candidates = vec![
             Candidate {
                 display: "低スコア".to_string(),
@@ -745,7 +777,7 @@ mod tests {
     }
 
     #[test]
-    fn 複合条件のソート() {
+    fn sorting_with_combined_conditions() {
         let mut candidates = vec![
             Candidate {
                 display: "かんじ".to_string(),
@@ -778,14 +810,14 @@ mod tests {
 
         sort_candidates(&mut candidates, ConversionMode::KanjiConvert);
 
-        // 頻度5の候補が先、その中でスコア順
+        // The frequency-5 candidates come first, ordered by score among themselves.
         assert_eq!(candidates[0].display, "漢字");
         assert_eq!(candidates[1].display, "幹事");
         assert_eq!(candidates[2].display, "かんじ");
     }
 
     #[test]
-    fn 辞書エントリから候補を生成() {
+    fn candidates_are_built_from_dictionary_entries() {
         let entries = vec![
             DictEntry::new("漢字"),
             DictEntry::new("感じる").with_frequency(3),
@@ -806,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    fn ひらがなフォールバック候補の生成() {
+    fn the_hiragana_fallback_candidate_is_built() {
         let candidate = hiragana_candidate("かんじ");
 
         assert_eq!(candidate.display, "かんじ");
@@ -817,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    fn カタカナ候補の生成() {
+    fn the_katakana_candidate_is_built() {
         let candidate = katakana_candidate("かんじ");
 
         assert_eq!(candidate.display, "カンジ");
@@ -828,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn 全角英字への変換() {
+    fn conversion_to_full_width_alphabet() {
         assert_eq!(ascii_to_fullwidth("Kanji"), "Ｋａｎｊｉ");
         assert_eq!(ascii_to_fullwidth("ko-hi-"), "ｋｏ－ｈｉ－");
         assert_eq!(ascii_to_fullwidth("~"), "～");
@@ -837,7 +869,7 @@ mod tests {
     }
 
     #[test]
-    fn 英字候補の生成() {
+    fn the_alphabet_candidates_are_built() {
         let hankaku = alphabet_hankaku_candidate("kanJi");
         assert_eq!(hankaku.display, "kanJi");
         assert_eq!(hankaku.kind, CandidateKind::AlphabetHankaku);
@@ -852,13 +884,13 @@ mod tests {
     }
 
     #[test]
-    fn 空のエントリリストから候補を生成() {
+    fn building_candidates_from_an_empty_entry_list() {
         let candidates = build_candidates("かんじ", &[], 0.9, 0);
         assert!(candidates.is_empty());
     }
 
     #[test]
-    fn 空文字列の候補生成() {
+    fn building_a_candidate_from_an_empty_string() {
         let candidate = hiragana_candidate("");
         assert_eq!(candidate.display, "");
 
@@ -866,10 +898,10 @@ mod tests {
         assert_eq!(candidate.display, "");
     }
 
-    // === #1/#2/#3変換・位取り漢数字（D-21/D-31。本家emacs/sekka-tests.el:139-216のテストベクタ） ===
+    // === #1/#2/#3 conversion and positional kanji numerals (D-21/D-31; test vectors from upstream emacs/sekka-tests.el:139-216) ===
 
     #[test]
-    fn sharp_numberの1は半角を全角にする() {
+    fn sharp_number_1_converts_half_width_to_full_width() {
         for (input, expected) in [
             ("1", "１"),
             ("0123456789", "０１２３４５６７８９"),
@@ -883,7 +915,7 @@ mod tests {
     }
 
     #[test]
-    fn sharp_numberの2は各桁を漢数字にする() {
+    fn sharp_number_2_maps_each_digit_to_a_kanji_numeral() {
         for (input, expected) in [
             ("1", "一"),
             ("5500", "五五〇〇"),
@@ -894,7 +926,7 @@ mod tests {
     }
 
     #[test]
-    fn kansuuji_senの各ケース() {
+    fn kansuuji_sen_cases() {
         for (input, expected) in [
             ("1", "一"),
             ("10", "十"),
@@ -909,9 +941,9 @@ mod tests {
     }
 
     #[test]
-    fn kansuujiの各ケース() {
+    fn kansuuji_cases() {
         for (input, expected) in [
-            // CR-01: 全桁ゼロの入力は空文字列ではなく「〇」を返す
+            // CR-01: an all-zero input returns 「〇」 rather than an empty string.
             ("0", "〇"),
             ("00", "〇"),
             ("10000", "一万"),
@@ -930,12 +962,12 @@ mod tests {
     }
 
     #[test]
-    fn sharp_numberの3は位取り漢数字にする() {
+    fn sharp_number_3_produces_positional_kanji_numerals() {
         for (input, expected) in [
             ("5500", "五千五百"),
             ("55555", "五万五千五百五十五"),
             ("0123456789", "一億二千三百四十五万六千七百八十九"),
-            // CR-01: 全桁ゼロの入力は「〇」になる（NumberOnly/NumberPrefixedの#3経路）
+            // CR-01: an all-zero input becomes 「〇」 (the #3 path of NumberOnly/NumberPrefixed).
             ("0", "〇"),
             ("00", "〇"),
         ] {
@@ -944,20 +976,21 @@ mod tests {
     }
 
     #[test]
-    fn sharp_numberの未知タイプは無変換() {
+    fn an_unknown_sharp_number_type_is_left_unconverted() {
         assert_eq!(sharp_number("#0", "2023"), "2023");
     }
 
     #[test]
-    fn kansuujiは52桁で極を含み53桁以上は無変換でpanicしない() {
-        // D-31の終端: 52桁（KURAI2の上限ちょうど）は位取り漢数字になり「極」を含む。
-        // 53桁（KURAI2の範囲外）は無変換フォールバックで入力の数字列そのものが返る。
-        // どちらもpanicしない（T-01.3-01）。
+    fn kansuuji_includes_goku_at_52_digits_and_does_not_panic_past_53() {
+        // The terminus of D-31: 52 digits (exactly the KURAI2 ceiling) becomes
+        // positional kanji numerals and includes 「極」. 53 digits (past the end
+        // of KURAI2) falls back unconverted and returns the input digits as they
+        // are. Neither panics (T-01.3-01).
         let digits_52 = "9".repeat(52);
         let result_52 = sharp_number("#3", &digits_52);
         assert!(
             result_52.contains('極'),
-            "52桁は位取り漢数字になり「極」を含むはず: {:?}",
+            "52 digits should become positional kanji numerals including 「極」: {:?}",
             result_52
         );
 
@@ -965,19 +998,20 @@ mod tests {
         let result_53 = sharp_number("#3", &digits_53);
         assert_eq!(
             result_53, digits_53,
-            "53桁は無変換フォールバックで入力そのままが返るはず"
+            "53 digits should fall back unconverted and return the input as it is"
         );
     }
 
     #[test]
-    fn kansuujiは超過グループが全ゼロでも53桁は無変換フォールバックする() {
-        // WR-01: 53桁目（KURAI2の範囲外、13番目のグループ）が全ゼロでも、
-        // ゼロスキップより先に境界チェックするため無条件にフォールバックする。
+    fn kansuuji_falls_back_at_53_digits_even_when_the_excess_group_is_all_zeros() {
+        // WR-01: even when the 53rd digit (past the end of KURAI2, the 13th
+        // group) is all zeros, the bound is checked before skipping zeros, so the
+        // fallback is unconditional.
         let digits_53_leading_zero = format!("0{}", "9".repeat(52));
         let result = sharp_number("#3", &digits_53_leading_zero);
         assert_eq!(
             result, digits_53_leading_zero,
-            "先頭桁が0でも53桁は無変換フォールバックで入力そのままが返るはず"
+            "even with a leading 0, 53 digits should fall back unconverted and return the input as it is"
         );
     }
 }

@@ -1,40 +1,56 @@
-//! ローマ字索引の引き当て規則（純粋関数）と、ユーザー辞書用のメモリ索引
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+// SPDX-FileCopyrightText: 2010-2026 Kiyoka Nishiyama <kiyoka@sumibi.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Parts of this file are ported from Sekka (https://github.com/kiyoka/sekka),
+// master @ 0f73ee9 (retrieved 2026-09-23): emacs/sekka-jarowinkler.el, emacs/sekka-jisyo.el.
+
+//! Romaji index lookup rules (pure functions) plus the in-memory index for the
+//! user dictionary
 //!
-//! ビルド時のローマ字索引構築（`dictionary::dict_format::write_dict`）と、
-//! 実行時のバケット引き当て（`dictionary::immutable_dict::ImmutableFileDict::roman_bucket`）
-//! が共有する、適応プレフィックス長・長さ差足切りの規則を持つ。
-//! バケットそのものの構築・保持は行わない（D-59: 実行時はバケットを引くだけ）。
+//! Holds the adaptive prefix length and the length-difference cutoff shared by
+//! build-time index construction (`dictionary::dict_format::write_dict`) and
+//! runtime bucket lookup
+//! (`dictionary::immutable_dict::ImmutableFileDict::roman_bucket`).
+//! It never builds or owns the buckets themselves (D-59: at runtime we only read
+//! buckets).
 //!
-//! 本家 kiyoka/sekka `emacs/sekka-jarowinkler.el` の
-//! `sekka-jarowinkler--pick-prefix-length` / `sekka-jarowinkler--length-ok-p` の移植。
+//! Ported from `sekka-jarowinkler--pick-prefix-length` and
+//! `sekka-jarowinkler--length-ok-p` in `emacs/sekka-jarowinkler.el` of upstream
+//! Sekka.
 //!
-//! `MemoryRomanIndex`（D-73）はこの規則を使ってユーザー辞書用のオンメモリ索引を
-//! 構築する唯一の例外（バケットを保持する側）。マスター辞書（不変・ビルド時索引）
-//! とは異なり、ユーザー辞書は実行時に増分追加が必要なため、専用のメモリ構造を持つ。
+//! `MemoryRomanIndex` (D-73) is the single exception that does own buckets: it
+//! uses these rules to build an in-memory index for the user dictionary. Unlike
+//! the master dictionary (immutable, indexed at build time), the user dictionary
+//! needs incremental additions at runtime, so it gets its own memory structure.
 
 use std::collections::BTreeMap;
 
 use crate::dictionary::RomanKey;
 use crate::kana_romaji::kana_to_hepburn;
 
-/// 正準ローマ字長がこれ未満のキーは索引に入れない（本家準拠）。
+/// Keys whose canonical romaji is shorter than this are not indexed (as upstream).
 pub const MIN_INDEX_ROMAN_LEN: usize = 2;
 
-/// かなキー`kana_key`が送りあり慣習キー（SKK-JISYO.Lのokuri-ari慣習キー、
-/// 例: `かんj`・`おこなu`）かどうかを、末尾1文字がASCII英字かどうかで判定する。
+/// Decides whether the kana key `kana_key` is an okuri-ari conventional key
+/// (the okuri-ari convention in SKK-JISYO.L, e.g. `かんj` or `おこなu`) by
+/// checking whether its last character is an ASCII letter.
 ///
-/// 本家 kiyoka/sekka `emacs/sekka-jisyo.el` の `sekka-jisyo--okuri-key-p`
-/// （511-515行目）の移植。
+/// Ported from `sekka-jisyo--okuri-key-p` (lines 511-515) in
+/// `emacs/sekka-jisyo.el` of upstream Sekka.
 ///
-/// この判定は2箇所で非対称に使われる（D-94の意図された非対称）:
-/// (a) ローマ字索引（`MemoryRomanIndex::insert`・`dict_format::write_dict`の
-/// `is_roman_index_eligible`）は**入口除外**にこれを使う。ローマ字索引は
-/// ローマ字空間での正準化が必要なため、送りあり慣習キーを索引に入れると
-/// 誤ったローマ字プレフィックスヒットを生むため除外が要る。
-/// (b) SymSpell（`context::lookup_dictionary`のtier1）は**入口除外には
-/// 使わない**（D-94: 全キーを索引に入れる）。かな空間で編集距離を見るため
-/// 除外の必要がなく、代わりに同じ距離内での**後回しソート**にだけ使う
-/// （本家 `sekka-jisyo--okuri-key-score` 相当）。
+/// This predicate is used asymmetrically in two places (the asymmetry is
+/// intended, D-94):
+/// (a) The romaji index (`MemoryRomanIndex::insert` and `is_roman_index_eligible`
+/// in `dict_format::write_dict`) uses it to **exclude keys at the entrance**.
+/// The romaji index requires canonicalization in romaji space, so indexing
+/// okuri-ari conventional keys would produce bogus romaji prefix hits.
+/// (b) SymSpell (tier 1 of `context::lookup_dictionary`) does **not** use it for
+/// exclusion (D-94: every key is indexed). It measures edit distance in kana
+/// space, where exclusion is unnecessary; instead the predicate only **sorts
+/// such keys last** within the same distance (equivalent to upstream
+/// `sekka-jisyo--okuri-key-score`).
 pub fn ends_with_ascii_alpha(kana_key: &str) -> bool {
     kana_key
         .chars()
@@ -43,10 +59,11 @@ pub fn ends_with_ascii_alpha(kana_key: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// クエリ長 `query_len` に応じた適応型プレフィックス長を返す。
+/// Returns the adaptive prefix length for a query of length `query_len`.
 ///
-/// 本家 `sekka-jarowinkler--pick-prefix-length` の移植: 11以上→4、7以上→3、それ以外→2。
-/// 長いクエリほど厳しいプレフィックス一致を要求してバケットサイズを抑える。
+/// Ported from `sekka-jarowinkler--pick-prefix-length`: >= 11 -> 4, >= 7 -> 3,
+/// otherwise 2. Longer queries demand a stricter prefix match, which keeps
+/// bucket sizes down.
 pub fn pick_prefix_length(query_len: usize) -> usize {
     if query_len >= 11 {
         4
@@ -57,9 +74,11 @@ pub fn pick_prefix_length(query_len: usize) -> usize {
     }
 }
 
-/// クエリの先頭 `pick_prefix_length(query.chars().count())` 文字を返す。
+/// Returns the first `pick_prefix_length(query.chars().count())` characters of
+/// the query.
 ///
-/// 文字数が `MIN_INDEX_ROMAN_LEN` 未満なら索引を引かず `None` を返す。
+/// Returns `None` when the character count is below `MIN_INDEX_ROMAN_LEN`, in
+/// which case the index is not consulted at all.
 pub fn query_prefix(query: &str) -> Option<String> {
     let char_count = query.chars().count();
     if char_count < MIN_INDEX_ROMAN_LEN {
@@ -69,41 +88,45 @@ pub fn query_prefix(query: &str) -> Option<String> {
     Some(query.chars().take(plen).collect())
 }
 
-/// 長さ差による足切り。`100 * min(a_len, b_len) >= 70 * max(a_len, b_len)`。
+/// Length-difference cutoff: `100 * min(a_len, b_len) >= 70 * max(a_len, b_len)`.
 ///
-/// 本家 `sekka-jarowinkler--length-ok-p` の移植。本家の docstring は
-/// 「長さ差28%以内（min/max ≥ 0.72程度）」と書いているが、実装コードが定義であり
-/// 従うのはコード側（`(>= (* 100 mn) (* 70 mx))` = min/max ≥ 0.70）。
+/// Ported from `sekka-jarowinkler--length-ok-p`. The upstream docstring says
+/// "within a 28% length difference (min/max >= roughly 0.72)", but the
+/// implementation is the definition and we follow the code
+/// (`(>= (* 100 mn) (* 70 mx))` = min/max >= 0.70).
 pub fn length_ok(a_len: usize, b_len: usize) -> bool {
     let mn = a_len.min(b_len);
     let mx = a_len.max(b_len);
     mn > 0 && 100 * mn >= 70 * mx
 }
 
-/// ユーザー辞書用のローマ字メモリ索引（D-73）
+/// In-memory romaji index for the user dictionary (D-73)
 ///
-/// キー = 正準ヘボンローマ字、値 = そのローマ字になるかなキー群（D-75: 同音
-/// ローマ字の衝突は全部拾う。本家の roman→かな 1対1ハッシュの欠落は移植しない）。
+/// Key = canonical Hepburn romaji, value = the kana keys that romanize to it
+/// (D-75: every collision between homophonous romaji is kept; we do not port
+/// upstream's lossy one-to-one romaji->kana hash).
 #[derive(Debug, Default)]
 pub struct MemoryRomanIndex {
     buckets: BTreeMap<String, Vec<String>>,
 }
 
 impl MemoryRomanIndex {
-    /// 空の索引を作る
+    /// Creates an empty index.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// かなキー`reading`を索引へ追加する。
+    /// Adds the kana key `reading` to the index.
     ///
-    /// `kana_to_hepburn(reading)`を求め、(a) 文字数が`MIN_INDEX_ROMAN_LEN`未満、
-    /// または (b) `reading`の末尾1文字がASCII英字（SKK-JISYO.Lのokuri-ari慣習
-    /// キー）なら何もしない。除外規則は`dict_format::write_dict`（02.1-01）・
-    /// `MockDictionary::roman_bucket`（Task 2）と同一にする。既に同じ`reading`
-    /// が入っていれば何もしない（本家`sekka-jisyo--register-jarowinkler-key`の
-    /// 先勝ちガード相当。D-75: 同じローマ字に複数のかなキーが対応する場合は
-    /// 両方保持する）。
+    /// Computes `kana_to_hepburn(reading)` and does nothing when (a) the
+    /// character count is below `MIN_INDEX_ROMAN_LEN`, or (b) the last character
+    /// of `reading` is an ASCII letter (an okuri-ari conventional key in
+    /// SKK-JISYO.L). These exclusion rules are kept identical to
+    /// `dict_format::write_dict` (02.1-01) and `MockDictionary::roman_bucket`
+    /// (Task 2). If the same `reading` is already present, nothing happens
+    /// (equivalent to the first-wins guard in upstream
+    /// `sekka-jisyo--register-jarowinkler-key`; D-75: when several kana keys map
+    /// to the same romaji, all of them are kept).
     pub fn insert(&mut self, reading: &str) {
         let roman = kana_to_hepburn(reading);
         let roman_len_ok = roman.chars().count() >= MIN_INDEX_ROMAN_LEN;
@@ -122,10 +145,10 @@ impl MemoryRomanIndex {
         }
     }
 
-    /// ローマ字プレフィックス`roman_prefix`に一致する`RomanKey`を返す。
+    /// Returns the `RomanKey`s matching the romaji prefix `roman_prefix`.
     ///
-    /// `BTreeMap::range(roman_prefix..)`を`starts_with`が成り立つ間だけ走査する
-    /// （`BTreeMap`のキー昇順反復により、プレフィックス一致範囲は連続する）。
+    /// Walks `BTreeMap::range(roman_prefix..)` only while `starts_with` holds
+    /// (ascending key iteration makes the prefix-matching range contiguous).
     pub fn bucket(&self, roman_prefix: &str) -> Vec<RomanKey> {
         let mut result = Vec::new();
         for (roman, readings) in self.buckets.range(roman_prefix.to_string()..) {
@@ -142,12 +165,12 @@ impl MemoryRomanIndex {
         result
     }
 
-    /// 索引に入っている（ローマ字, かなキー）の組の総数
+    /// Total number of (romaji, kana key) pairs in the index.
     pub fn len(&self) -> usize {
         self.buckets.values().map(Vec::len).sum()
     }
 
-    /// 索引が空かどうか
+    /// Whether the index is empty.
     pub fn is_empty(&self) -> bool {
         self.buckets.is_empty()
     }
@@ -158,7 +181,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ends_with_ascii_alphaが送りありキーを検出する() {
+    fn ends_with_ascii_alpha_detects_okuri_ari_keys() {
         assert!(ends_with_ascii_alpha("かんj"));
         assert!(ends_with_ascii_alpha("おこなu"));
         assert!(!ends_with_ascii_alpha("かん"));
@@ -166,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn pick_prefix_lengthの境界() {
+    fn pick_prefix_length_boundaries() {
         assert_eq!(pick_prefix_length(2), 2);
         assert_eq!(pick_prefix_length(6), 2);
         assert_eq!(pick_prefix_length(7), 3);
@@ -175,33 +198,34 @@ mod tests {
     }
 
     #[test]
-    fn query_prefixがクエリの先頭を適応長で切り出す() {
+    fn query_prefix_cuts_the_head_at_the_adaptive_length() {
         assert_eq!(query_prefix("nihogno").as_deref(), Some("nih"));
         assert_eq!(query_prefix("ka").as_deref(), Some("ka"));
     }
 
     #[test]
-    fn query_prefixは最小長未満でnoneを返す() {
+    fn query_prefix_returns_none_below_the_minimum_length() {
         assert_eq!(query_prefix("k"), None);
         assert_eq!(query_prefix(""), None);
     }
 
     #[test]
-    fn length_okがちょうど070で通る() {
+    fn length_ok_passes_at_exactly_0_70() {
         assert!(length_ok(7, 10));
         assert!(length_ok(10, 7));
     }
 
     #[test]
-    fn length_okが070未満で落ちる() {
+    fn length_ok_fails_below_0_70() {
         assert!(!length_ok(6, 10));
     }
 
-    // === MemoryRomanIndex（D-73、RED対象） ===
+    // === MemoryRomanIndex (D-73, RED target) ===
 
-    /// RED target: スタブは常に空を返すため、挿入したキーが見つからず失敗する。
+    /// RED target: the stub always returns empty, so the inserted key is not
+    /// found and this fails.
     #[test]
-    fn 挿入した読みがbucketで引ける() {
+    fn inserted_reading_is_found_through_bucket() {
         let mut index = MemoryRomanIndex::new();
         index.insert("にほんご");
 
@@ -211,14 +235,14 @@ mod tests {
                 reading: "にほんご".to_string(),
                 roman: "nihongo".to_string(),
             }),
-            "挿入したにほんごがbucketに現れるはず: {:?}",
+            "the inserted にほんご should appear in the bucket: {:?}",
             results
         );
     }
 
     #[test]
-    fn 同じローマ字になる2つの読みが両方返る() {
-        // D-75: かんい/かに はどちらも正準ローマ字 kani（kana_romaji.rs参照）
+    fn two_readings_with_the_same_romaji_are_both_returned() {
+        // D-75: かんい and かに both canonicalize to the romaji kani (see kana_romaji.rs).
         let mut index = MemoryRomanIndex::new();
         index.insert("かんい");
         index.insert("かに");
@@ -230,23 +254,27 @@ mod tests {
     }
 
     #[test]
-    fn 同じ読みを2回挿入しても重複しない() {
+    fn inserting_the_same_reading_twice_does_not_duplicate_it() {
         let mut index = MemoryRomanIndex::new();
         index.insert("にほんご");
         index.insert("にほんご");
 
-        assert_eq!(index.len(), 1, "2回挿入しても索引の総件数は1のはず");
+        assert_eq!(
+            index.len(),
+            1,
+            "inserting twice should still leave a total of 1 entry"
+        );
     }
 
     #[test]
-    fn 短い読みと送りあり慣習キーは索引に入らない() {
+    fn short_readings_and_okuri_ari_conventional_keys_are_not_indexed() {
         let mut index = MemoryRomanIndex::new();
-        index.insert("あ"); // 正準ローマ字"a"は1文字（MIN_INDEX_ROMAN_LEN未満）
-        index.insert("かんj"); // 末尾がASCII英字（送りあり慣習キー）
+        index.insert("あ"); // canonical romaji "a" is 1 char (below MIN_INDEX_ROMAN_LEN)
+        index.insert("かんj"); // ends with an ASCII letter (okuri-ari conventional key)
 
         assert!(
             index.is_empty(),
-            "短い読みと送りあり慣習キーはどちらも索引に入らないはず: len={}",
+            "neither a short reading nor an okuri-ari conventional key should be indexed: len={}",
             index.len()
         );
     }

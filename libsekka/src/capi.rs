@@ -1,11 +1,15 @@
-//! C ABIバインディング
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! C ABI bindings
 //!
-//! libsekkaの機能をC ABIとして公開する。
-//! unsafeブロックはこのモジュールに限定する。
+//! Exposes libsekka's functionality as a C ABI. `unsafe` blocks are confined to
+//! this module.
 //!
-//! すべてのFFI関数は `catch_unwind` でパニックを捕捉し、
-//! FFI境界を越えてパニックが伝播しないようにする。
-//! NULLポインタを受け取った場合は安全にno-opで処理する。
+//! Every FFI function catches panics with `catch_unwind` so that no panic
+//! propagates across the FFI boundary. A NULL pointer is handled safely as a
+//! no-op.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
@@ -19,28 +23,28 @@ use crate::dictionary::immutable_dict::ImmutableFileDict;
 use crate::dictionary::user_dict::UserDict;
 use crate::dictionary::{DictError, Dictionary};
 
-/// Ctrl+英字キーの判定ヘルパー
+/// Helper that recognizes a Ctrl + letter key
 ///
-/// fcitx5はCtrl+英字を大文字のkeysymに正規化するため、小文字・大文字の
-/// 両方のkeysymを受け付ける必要がある（D-09、RESEARCH Pitfall 4）。
+/// fcitx5 normalizes Ctrl + letter to the uppercase keysym, so both the lowercase
+/// and uppercase keysyms must be accepted (D-09, RESEARCH Pitfall 4).
 fn ctrl_letter(keysym: u32, lower: u8) -> bool {
     let upper = lower.to_ascii_uppercase();
     keysym == lower as u32 || keysym == upper as u32
 }
 
-/// Ctrl修飾ビット（fcitx5の`KeyState::Ctrl`と同じ値）
+/// Ctrl modifier bit (the same value as fcitx5's `KeyState::Ctrl`)
 const MOD_CTRL: u32 = 0x4;
-/// Alt修飾ビット（fcitx5の`KeyState::Alt`と同じ値）
+/// Alt modifier bit (the same value as fcitx5's `KeyState::Alt`)
 const MOD_ALT: u32 = 0x8;
-/// Super修飾ビット（fcitx5の`KeyState::Super`と同じ値）
+/// Super modifier bit (the same value as fcitx5's `KeyState::Super`)
 const MOD_SUPER: u32 = 0x40;
 
-/// 修飾キー単独の押下かどうかを判定する（D-03）
+/// Decides whether a key press is a lone modifier key (D-03)
 ///
-/// Shift_L〜Hyper_R（0xFFE1-0xFFEE）、ISO_Lock〜ISO_Level5_Lock
-/// （0xFE01-0xFE13、ISO_Level3_Shift 0xFE03を含む）、Mode_switch
-/// （0xFF7E）、Num_Lock（0xFF7F）が対象。これらは状態・バッファ・
-/// 直前確定を一切変えず、未消費として扱う。
+/// Covers Shift_L to Hyper_R (0xFFE1-0xFFEE), ISO_Lock to ISO_Level5_Lock
+/// (0xFE01-0xFE13, including ISO_Level3_Shift 0xFE03), Mode_switch (0xFF7E) and
+/// Num_Lock (0xFF7F). These change no state, no buffer and no last commit, and
+/// count as unconsumed.
 fn is_modifier_keysym(keysym: u32) -> bool {
     (0xFFE1..=0xFFEE).contains(&keysym)
         || (0xFE01..=0xFE13).contains(&keysym)
@@ -48,14 +52,18 @@ fn is_modifier_keysym(keysym: u32) -> bool {
         || keysym == 0xFF7F
 }
 
-/// ローマ字バッファに溜める対象の文字キーかどうかを判定する（D-03/D-20/D-21）
+/// Decides whether a key is a character key to accumulate in the romaji buffer
+/// (D-03/D-20/D-21)
 ///
-/// ASCIIの`a`-`z`、`A`-`Z`、`0`-`9`、長音記号`-`（romaji.rsの規則により`ー`になる）
-/// に加え、本家`sekka-skip-chars`（`emacs/sekka.el:122`）から本家で別の変換分岐を
-/// 持つ文字（`=`のフレーズ検索、`` ` ``/`+`の送り仮名マーカー、いずれも未実装の
-/// ため今回は受け入れない）を除いた記号`.` `,` `@` `:` `!` `[` `]` `?` `;` `'`が
-/// ローマ字文字（D-20/D-21）。数字は本家の数字変換分岐（D-21、`InputShape::NumberOnly`
-/// / `NumberPrefixed`）と同時に受け入れる。上記以外の記号・空白はすべて非文字キー。
+/// Romaji characters (D-20/D-21) are ASCII `a`-`z`, `A`-`Z`, `0`-`9`, the long
+/// vowel mark `-` (which becomes `ー` by the rules in romaji.rs), plus the symbols
+/// `.` `,` `@` `:` `!` `[` `]` `?` `;` `'` - that is, upstream `sekka-skip-chars`
+/// (`emacs/sekka.el:122`) minus the characters that have their own conversion
+/// branch upstream (`=` for phrase search and `` ` ``/`+` as okurigana markers;
+/// neither is implemented, so they are not accepted here). Digits are accepted
+/// together with upstream's number conversion branch (D-21,
+/// `InputShape::NumberOnly` / `NumberPrefixed`). Every other symbol and
+/// whitespace is a non-character key.
 fn is_romaji_char(keysym: u32) -> bool {
     matches!(
         keysym,
@@ -75,15 +83,15 @@ fn is_romaji_char(keysym: u32) -> bool {
     ) || keysym == b'-' as u32
 }
 
-/// 選び直し中（Selecting状態）のキー分岐（D-09）
+/// Key dispatch during reselection (the Selecting state) (D-09)
 ///
-/// Alt/Superのいずれかが立っていれば判定せずfalse（その他のキー扱い）。
-/// D-09の明示的なキー表をすべて判定し切ってから、該当なしをfalseで返す
-/// （RESEARCH Pitfall 5: `q`の判定順を含め、キー表を先にすべて判定し
-/// 切ってから「その他のキー」に落とす構造にする）。
-/// falseを返した場合の「その他のキー」処理（confirmしてから同じキーを
-/// dispatch_inputに回す）は呼び出し元（`sekka_context_process_key_event`）
-/// が行う。
+/// Returns false without deciding anything when Alt or Super is set (treated as an
+/// other key). Every explicit key in the table of D-09 is decided first and only
+/// then does a non-match return false (RESEARCH Pitfall 5: including where `q` is
+/// decided, the structure decides the whole key table before falling through to
+/// "other key"). The "other key" handling for a false return (confirm, then feed
+/// the same key to dispatch_input) is done by the caller
+/// (`sekka_context_process_key_event`).
 fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> bool {
     let ctrl = (modifiers & MOD_CTRL) != 0;
     let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
@@ -147,40 +155,43 @@ fn handle_selecting_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) 
     false
 }
 
-/// 入力中（Input状態）のキー分岐（D-03/D-12/D-13）
+/// Key dispatch during input (the Input state) (D-03/D-12/D-13)
 ///
-/// トリガー（変換開始/選び直し開始/次候補）は`sekka_context_trigger()`
-/// （D-110）に分離されており、この関数はもう呼ばない。かつてはCtrl-Jを
-/// ここでハードコードして`process_key('\0', true)`へ委譲していたが、
-/// D-108（トリガーキーを`Key::checkKeyList`でC++側が判定し、一致したキーは
-/// `sekka_context_trigger()`へ、それ以外はこの関数へ渡す）の導入により、
-/// 「トリガーキーかどうか」はC++側の設定（`SekkaConfig::triggerKey`）だけが
-/// 決める。この関数に渡ってくる時点で、そのキーはトリガーではないと確定して
-/// いる（デフォルト設定のCtrl-Jも、C++側でトリガーに一致すれば
-/// `sekka_context_trigger()`へ回るため、ここには来ない）。したがって
-/// **文字通りのCtrl-Jであっても**特別扱いせず、他のCtrl+英字キーと同じく
-/// 下記の「それ以外」の分岐（ローマ字のまま確定して転送、D-03）に落ちる。
-/// これによりTriggerKeyを変更した直後は旧Ctrl-Jで変換が起きなくなる
-/// （D-106/D-108/D-111のE2Eで固定）。
+/// The trigger (start conversion / start reselection / next candidate) is split
+/// out into `sekka_context_trigger()` (D-110) and this function no longer handles
+/// it. Ctrl-J used to be hardcoded here and delegated to
+/// `process_key('\0', true)`, but since D-108 (the C++ side decides the trigger
+/// key with `Key::checkKeyList`, routes matching keys to
+/// `sekka_context_trigger()` and everything else to this function), "is this the
+/// trigger key" is decided solely by the C++-side configuration
+/// (`SekkaConfig::triggerKey`). By the time a key reaches this function it is
+/// certain not to be the trigger (even the default Ctrl-J never arrives here,
+/// because a match on the C++ side routes it to `sekka_context_trigger()`).
+/// Therefore **even a literal Ctrl-J** gets no special treatment and falls into
+/// the "anything else" branch below (commit the romaji as it is and forward,
+/// D-03), like any other Ctrl + letter key. This is what makes conversion stop
+/// happening on the old Ctrl-J right after the TriggerKey is changed (pinned by
+/// the E2E tests of D-106/D-108/D-111).
 ///
-/// 以下はすべて非トリガーキーの処理: まず`flush_last_commit`で未送信の
-/// 確定表示候補を1回だけコミットしてから処理する（D-12:
-/// 「トリガー以外のすべてのキー=コミットしてそのキーをアプリへ転送」の
-/// 唯一の規則）。BackSpaceはフラッシュ済みならそのまま転送し（D-13）、
-/// 未フラッシュならプリエディット編集、ローマ字文字キーはバッファへ蓄積、
-/// それ以外の非文字キーはローマ字のまま確定するかフラッシュ結果を転送する。
+/// Everything below is non-trigger key handling: first `flush_last_commit`
+/// commits any unsent staged candidate exactly once (D-12: the single rule that
+/// "every key other than the trigger commits and forwards that key to the
+/// application"). BackSpace is forwarded as it is when a flush happened (D-13) and
+/// edits the preedit otherwise; romaji character keys accumulate in the buffer;
+/// any other non-character key either commits the romaji as it is or forwards the
+/// flush result.
 fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int {
     let ctrl = (modifiers & MOD_CTRL) != 0;
     let other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0;
 
-    // D-12の単一フラッシュ点: ここで1回だけ未送信の確定表示候補をコミットする
-    // （RESEARCH.mdのAnti-Patterns「フラッシュを複数箇所で重複して行う」に
-    // 従い、1キーイベントにつきここ1回だけ）。
+    // The single flush point of D-12: commit any unsent staged candidate exactly
+    // once, here (following the Anti-Patterns entry "flushing in several places"
+    // in RESEARCH.md, this happens once per key event and only here).
     let flushed = ctx.ctx.flush_last_commit();
 
     if !ctrl && !other && keysym == 0xFF08 {
         if flushed {
-            // D-13: 語をコミットしてからBackSpaceをアプリへ転送する
+            // D-13: commit the word and then forward the BackSpace to the application.
             ctx.forward_key = true;
             return 1;
         }
@@ -192,14 +203,14 @@ fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_i
         return 1;
     }
 
-    // それ以外（Ctrl/Alt/Super付きのキーを含む非文字キー）:
-    // ローマ字のまま確定してキーも転送する（D-03）
+    // Anything else (non-character keys, including keys with Ctrl/Alt/Super):
+    // commit the romaji as it is and forward the key too (D-03).
     if ctx.ctx.commit_raw_romaji() {
         ctx.forward_key = true;
         return 1;
     }
-    // 不変条件（flushedが真ならローマ字バッファは空）により、上のcommit_raw_romajiと
-    // この分岐が同時に成立することはない
+    // The invariant (a true `flushed` means the romaji buffer is empty) makes it
+    // impossible for commit_raw_romaji above and this branch to both apply.
     if flushed {
         ctx.forward_key = true;
         return 1;
@@ -208,43 +219,44 @@ fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_i
 }
 
 // ---------------------------------------------------------------------------
-// 不透明ポインタ型
+// Opaque pointer types
 // ---------------------------------------------------------------------------
 
-/// FFI用の入力コンテキスト（不透明ポインタ）
+/// Input context for the FFI (an opaque pointer)
 ///
-/// C側からはポインタとしてのみ扱われる。
-/// 内部に `SekkaContext` を保持する。
+/// The C side only ever handles it as a pointer.
+/// It holds a `SekkaContext` internally.
 pub struct SekkaContextFfi {
     ctx: SekkaContext,
-    /// 直前のキーイベントの生のキーをアプリへ転送すべきかのフラグ（D-03）。
-    /// `sekka_context_take_forward_key`で取り出すとfalseに戻る。
+    /// Whether the raw key of the previous key event should be forwarded to the
+    /// application (D-03). Taking it with `sekka_context_take_forward_key` resets
+    /// it to false.
     forward_key: bool,
 }
 
-/// FFI用の辞書ハンドル（不透明ポインタ）
+/// Dictionary handle for the FFI (an opaque pointer)
 ///
-/// C側からはポインタとしてのみ扱われる。
-/// 内部に `Arc<dyn Dictionary>` を保持し、複数のコンテキストで共有できる。
+/// The C side only ever handles it as a pointer.
+/// It holds an `Arc<dyn Dictionary>` internally and can be shared by several contexts.
 pub struct SekkaDictionaryFfi {
     dict: Arc<dyn Dictionary>,
 }
 
 // ---------------------------------------------------------------------------
-// バージョン文字列
+// Version string
 // ---------------------------------------------------------------------------
 
-/// ライブラリのバージョン文字列（NUL終端）
+/// The library version string (NUL-terminated)
 static VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
 
 // ---------------------------------------------------------------------------
-// T026a: コンテキスト管理
+// T026a: context management
 // ---------------------------------------------------------------------------
 
-/// 新しい入力コンテキストを生成する
+/// Creates a new input context
 ///
-/// 呼び出し元は使用後に `sekka_context_free` で解放する責務を持つ。
-/// 生成に失敗した場合（パニック発生時）はNULLを返す。
+/// The caller is responsible for freeing it with `sekka_context_free` after use.
+/// Returns NULL when creation fails (on panic).
 #[no_mangle]
 pub extern "C" fn sekka_context_new() -> *mut SekkaContextFfi {
     catch_unwind(|| {
@@ -257,14 +269,14 @@ pub extern "C" fn sekka_context_new() -> *mut SekkaContextFfi {
     .unwrap_or(ptr::null_mut())
 }
 
-/// 入力コンテキストを解放する
+/// Frees an input context
 ///
-/// NULLポインタを渡した場合は何もしない。
-/// 同一ポインタに対して複数回呼び出してはならない（未定義動作）。
+/// Passing a NULL pointer does nothing.
+/// It must not be called more than once for the same pointer (undefined behaviour).
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
-/// 呼び出し後 `ctx` は無効になる。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
+/// After the call, `ctx` is invalid.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_free(ctx: *mut SekkaContextFfi) {
     if ctx.is_null() {
@@ -275,14 +287,14 @@ pub unsafe extern "C" fn sekka_context_free(ctx: *mut SekkaContextFfi) {
     }));
 }
 
-/// 入力コンテキストの状態をリセットする
+/// Resets the state of an input context
 ///
-/// プリエディット・出力キュー・ローマ字バッファをクリアする。
-/// 辞書リストはリセットされない。
-/// NULLポインタを渡した場合は何もしない。
+/// Clears the preedit, the output queue and the romaji buffer. The dictionary list
+/// is not reset.
+/// Passing a NULL pointer does nothing.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_reset(ctx: *mut SekkaContextFfi) {
     if ctx.is_null() {
@@ -294,14 +306,14 @@ pub unsafe extern "C" fn sekka_context_reset(ctx: *mut SekkaContextFfi) {
     }));
 }
 
-/// C側で確保された文字列を解放する
+/// Frees a string allocated for the C side
 ///
-/// `sekka_context_get_preedit` や `sekka_context_poll_output` 等が返した
-/// 文字列ポインタを解放するために使用する。
-/// NULLポインタを渡した場合は何もしない。
+/// Used to free string pointers returned by `sekka_context_get_preedit`,
+/// `sekka_context_poll_output` and friends.
+/// Passing a NULL pointer does nothing.
 ///
 /// # Safety
-/// `str_ptr` はNULLか、本ライブラリが返した未解放の文字列でなければならない。
+/// `str_ptr` must be NULL or an unfreed string returned by this library.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_free_string(str_ptr: *mut c_char) {
     if str_ptr.is_null() {
@@ -312,32 +324,32 @@ pub unsafe extern "C" fn sekka_free_string(str_ptr: *mut c_char) {
     });
 }
 
-/// ライブラリのバージョン文字列を返す
+/// Returns the library version string
 ///
-/// 返されるポインタは静的領域を指しており、解放してはならない。
+/// The returned pointer refers to static storage and must not be freed.
 #[no_mangle]
 pub extern "C" fn sekka_get_version() -> *const c_char {
     VERSION.as_ptr() as *const c_char
 }
 
 // ---------------------------------------------------------------------------
-// T026b: キーイベント・プリエディット
+// T026b: key events and preedit
 // ---------------------------------------------------------------------------
 
-/// キーイベントを処理する
+/// Processes a key event
 ///
-/// # 引数
-/// * `ctx` - 入力コンテキストのポインタ
-/// * `keysym` - X11キーシンボル値
-/// * `modifiers` - 修飾キーのビットマスク
-/// * `is_release` - キーリリースの場合は非ゼロ
+/// # Arguments
+/// * `ctx` - pointer to the input context
+/// * `keysym` - the X11 key symbol value
+/// * `modifiers` - the modifier key bitmask
+/// * `is_release` - non-zero for a key release
 ///
-/// # 戻り値
-/// イベントを消費した場合は1、無視した場合は0を返す。
-/// NULLポインタやパニック時は0を返す。
+/// # Returns
+/// Returns 1 when the event was consumed and 0 when it was ignored.
+/// Returns 0 for a NULL pointer or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_process_key_event(
     ctx: *mut SekkaContextFfi,
@@ -351,16 +363,16 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
     catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
         let release = is_release != 0;
-        // キーリリースは無視する
+        // Ignore key releases.
         if release {
             return 0;
         }
 
-        // このイベントの転送フラグを初期化する（前のイベントの値を持ち越さない）
+        // Initialize the forward flag for this event (never carry over the previous one).
         ctx.forward_key = false;
 
-        // 修飾キー単独の押下は未消費とし、状態・バッファ・直前確定を変えない
-        // （Shiftを押しながら大文字を打つ、Ctrlを押してからJを押す、等のため）
+        // A lone modifier key press counts as unconsumed and changes no state, no
+        // buffer and no last commit (so that Shift + a letter, or Ctrl then J, work).
         if is_modifier_keysym(keysym) {
             return 0;
         }
@@ -370,9 +382,9 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
             if handle_selecting_key(ctx, keysym, modifiers) {
                 return 1;
             }
-            // その他のキー（D-09）: 選択中の候補で確定してから、同じキーを
-            // Input状態（バッファ空）として再処理する。文字キーなら新しい
-            // ローマ字入力になり、非文字キーなら転送される。
+            // Other key (D-09): confirm with the selected candidate, then
+            // reprocess the same key as the Input state (with an empty buffer). A
+            // character key starts new romaji input; a non-character key is forwarded.
             ctx.ctx.confirm();
             let result = dispatch_input(ctx, keysym, modifiers);
             if result == 0 {
@@ -387,14 +399,15 @@ pub unsafe extern "C" fn sekka_context_process_key_event(
     .unwrap_or(0)
 }
 
-/// 直前のキーイベントの生のキーをアプリへ転送すべきかを取り出す（D-03）
+/// Takes whether the raw key of the previous key event should be forwarded to the
+/// application (D-03)
 ///
-/// 呼び出し側（fcitx5-sekka）は確定出力とプリエディット更新の後に、
-/// これが1を返したときだけそのキーイベントの生のキーをアプリへ転送する。
-/// 取り出すと内部値は0に戻る。NULLポインタやパニック時は0を返す。
+/// After emitting the committed output and updating the preedit, the caller
+/// (fcitx5-sekka) forwards the raw key of that key event only when this returns 1.
+/// Taking the value resets it to 0. Returns 0 for a NULL pointer or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_take_forward_key(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -412,13 +425,13 @@ pub unsafe extern "C" fn sekka_context_take_forward_key(ctx: *mut SekkaContextFf
     .unwrap_or(0)
 }
 
-/// プリエディット文字列を取得する
+/// Gets the preedit string
 ///
-/// 呼び出し元は返されたポインタを `sekka_free_string` で解放する責務を持つ。
-/// NULLポインタやパニック時はNULLを返す。
+/// The caller is responsible for freeing the returned pointer with `sekka_free_string`.
+/// Returns NULL for a NULL pointer or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_preedit(ctx: *mut SekkaContextFfi) -> *mut c_char {
     if ctx.is_null() {
@@ -435,13 +448,13 @@ pub unsafe extern "C" fn sekka_context_get_preedit(ctx: *mut SekkaContextFfi) ->
     .unwrap_or(ptr::null_mut())
 }
 
-/// プリエディットのカーソル位置を取得する
+/// Gets the cursor position within the preedit
 ///
-/// バイト単位のカーソル位置を返す。
-/// NULLポインタやパニック時は0を返す。
+/// Returns the cursor position in bytes.
+/// Returns 0 for a NULL pointer or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_preedit_cursor_pos(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -454,14 +467,14 @@ pub unsafe extern "C" fn sekka_context_get_preedit_cursor_pos(ctx: *mut SekkaCon
     .unwrap_or(0)
 }
 
-/// 確定済み出力文字列をポーリングする
+/// Polls for a committed output string
 ///
-/// 出力キューから確定済みの文字列を一つ取り出す。
-/// キューが空の場合はNULLを返す。
-/// 呼び出し元は返されたポインタを `sekka_free_string` で解放する責務を持つ。
+/// Takes one committed string out of the output queue. Returns NULL when the queue
+/// is empty.
+/// The caller is responsible for freeing the returned pointer with `sekka_free_string`.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_poll_output(ctx: *mut SekkaContextFfi) -> *mut c_char {
     if ctx.is_null() {
@@ -481,31 +494,32 @@ pub unsafe extern "C" fn sekka_context_poll_output(ctx: *mut SekkaContextFfi) ->
 }
 
 // ---------------------------------------------------------------------------
-// T026c: 辞書管理
+// T026c: dictionary management
 // ---------------------------------------------------------------------------
 
-// --- 辞書エラーコード（D-64） ---
+// --- Dictionary error codes (D-64) ---
 //
-// `fcitx5-sekka/src/sekka.h` の手書き enum と同じ数値を持つ。片方だけ変えると
-// 古いシグネチャのままコンパイルが通ってしまうため、値を変更する場合は両方を
-// 手で同期すること（02.1-RESEARCH.md Pitfall 1）。
+// These hold the same numeric values as the hand-written enum in
+// `fcitx5-sekka/src/sekka.h`. Changing only one side would still compile against
+// the old signature, so the two must be synchronized by hand whenever a value
+// changes (02.1-RESEARCH.md Pitfall 1).
 
-/// 成功
+/// Success
 pub const SEKKA_DICT_OK: c_int = 0;
-/// 引数が不正（NULLパス・非UTF-8パスなど）
+/// Invalid argument (a NULL path, a non-UTF-8 path, and so on)
 pub const SEKKA_DICT_ERROR_INVALID_ARG: c_int = 1;
-/// 辞書ファイルが見つからない（`DictError::NotFound`）
+/// The dictionary file was not found (`DictError::NotFound`)
 pub const SEKKA_DICT_ERROR_NOT_FOUND: c_int = 2;
-/// 辞書ファイルを開けない（権限等、`DictError::IoError`）
+/// The dictionary file cannot be opened (permissions and so on, `DictError::IoError`)
 pub const SEKKA_DICT_ERROR_UNREADABLE: c_int = 3;
-/// 辞書ファイルの内容が壊れている（`DictError::CorruptFormat`）
+/// The dictionary file is corrupt (`DictError::CorruptFormat`)
 pub const SEKKA_DICT_ERROR_CORRUPT: c_int = 4;
-/// 上記以外のエラー
+/// Any other error
 pub const SEKKA_DICT_ERROR_OTHER: c_int = 5;
 
-/// `DictError` をC ABI向けの整数コードへ写す唯一の変換点。
+/// The single place where a `DictError` is mapped to an integer code for the C ABI.
 ///
-/// この対応表を`capi.rs`の外に散らさない（C++側は数値を解釈するだけにする）。
+/// This table is never scattered outside `capi.rs` (the C++ side only interprets numbers).
 fn dict_error_code(e: &DictError) -> c_int {
     match e {
         DictError::NotFound(_) => SEKKA_DICT_ERROR_NOT_FOUND,
@@ -517,32 +531,33 @@ fn dict_error_code(e: &DictError) -> c_int {
     }
 }
 
-/// ファイル辞書（読み取り専用）を開き、失敗時にエラー種別を受け取る
+/// Opens a file dictionary (read-only) and reports the error kind on failure
 ///
-/// 不変フォーマット（`ImmutableFileDict`）のマスター辞書を指定パスで開く。
-/// 辞書ロード失敗の3種別（存在しない／開けない／壊れている）を`out_error`へ
-/// 書き込む（D-64、SC6の検知側）。
+/// Opens the immutable-format (`ImmutableFileDict`) master dictionary at the given path.
+/// Writes the three kinds of dictionary load failure (missing / unopenable /
+/// corrupt) into `out_error` (D-64, the detection side of SC6).
 ///
-/// # 引数
-/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
-/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
-/// * `out_error` - エラー種別の書き込み先。NULLなら何も書かない
+/// # Arguments
+/// * `path` - path of the dictionary file (a NUL-terminated UTF-8 string)
+/// * `encoding` - encoding name (currently ignored; reserved for future use)
+/// * `out_error` - where to write the error kind; nothing is written when NULL
 ///
-/// # 戻り値
-/// 辞書ハンドル。失敗時はNULLを返す。
-/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+/// # Returns
+/// A dictionary handle, or NULL on failure.
+/// The caller is responsible for freeing it with `sekka_free_dictionary`.
 ///
 /// # Safety
-/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
-/// `out_error` はNULLか、書き込み可能な`c_int`を指していなければならない。
+/// `path` must be NULL or point to a valid NUL-terminated string.
+/// `out_error` must be NULL or point to a writable `c_int`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_file_dict_new_with_error(
     path: *const c_char,
     _encoding: *const c_char,
     out_error: *mut c_int,
 ) -> *mut SekkaDictionaryFfi {
-    // クロージャの外（catch_unwindの外）で書くと、途中でreturnするあらゆる
-    // 失敗経路（NULLチェック・非UTF-8・パニック）でも確実に一箇所で書ける。
+    // Writing it outside the closure (outside catch_unwind) means every failure
+    // path that returns early (the NULL check, non-UTF-8, a panic) writes it in
+    // exactly one place.
     let write_error = |code: c_int| {
         if !out_error.is_null() {
             unsafe {
@@ -580,28 +595,28 @@ pub unsafe extern "C" fn sekka_file_dict_new_with_error(
             ptr::null_mut()
         }
         Err(_) => {
-            // パニックで`unwrap_or`相当に落ちたときも`out_error`を明示する
+            // Spell out `out_error` even when a panic drops us into the `unwrap_or` equivalent.
             write_error(SEKKA_DICT_ERROR_OTHER);
             ptr::null_mut()
         }
     }
 }
 
-/// ファイル辞書（読み取り専用）を開く
+/// Opens a file dictionary (read-only)
 ///
-/// 不変フォーマット（`ImmutableFileDict`）のマスター辞書を指定パスで開く。
-/// エラー種別が必要な場合は `sekka_file_dict_new_with_error` を使う。
+/// Opens the immutable-format (`ImmutableFileDict`) master dictionary at the given path.
+/// Use `sekka_file_dict_new_with_error` when the error kind is needed.
 ///
-/// # 引数
-/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
-/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
+/// # Arguments
+/// * `path` - path of the dictionary file (a NUL-terminated UTF-8 string)
+/// * `encoding` - encoding name (currently ignored; reserved for future use)
 ///
-/// # 戻り値
-/// 辞書ハンドル。失敗時はNULLを返す。
-/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+/// # Returns
+/// A dictionary handle, or NULL on failure.
+/// The caller is responsible for freeing it with `sekka_free_dictionary`.
 ///
 /// # Safety
-/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
+/// `path` must be NULL or point to a valid NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_file_dict_new(
     path: *const c_char,
@@ -610,21 +625,21 @@ pub unsafe extern "C" fn sekka_file_dict_new(
     unsafe { sekka_file_dict_new_with_error(path, encoding, ptr::null_mut()) }
 }
 
-/// ユーザー辞書（読み書き可能）を開く
+/// Opens a user dictionary (read-write)
 ///
-/// sledバックエンドのユーザー辞書を指定パスで開く。
-/// パスが存在しない場合は新規作成される。
+/// Opens the sled-backed user dictionary at the given path. The database is
+/// created when the path does not exist.
 ///
-/// # 引数
-/// * `path` - 辞書ファイルのパス（NUL終端UTF-8文字列）
-/// * `encoding` - エンコーディング指定（現在は無視される。将来の拡張用）
+/// # Arguments
+/// * `path` - path of the dictionary file (a NUL-terminated UTF-8 string)
+/// * `encoding` - encoding name (currently ignored; reserved for future use)
 ///
-/// # 戻り値
-/// 辞書ハンドル。失敗時はNULLを返す。
-/// 呼び出し元は `sekka_free_dictionary` で解放する責務を持つ。
+/// # Returns
+/// A dictionary handle, or NULL on failure.
+/// The caller is responsible for freeing it with `sekka_free_dictionary`.
 ///
 /// # Safety
-/// `path` はNULLか、有効なNUL終端文字列を指していなければならない。
+/// `path` must be NULL or point to a valid NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_user_dict_new(
     path: *const c_char,
@@ -652,14 +667,14 @@ pub unsafe extern "C" fn sekka_user_dict_new(
     .unwrap_or(ptr::null_mut())
 }
 
-/// 辞書ハンドルを解放する
+/// Frees a dictionary handle
 ///
-/// NULLポインタを渡した場合は何もしない。
-/// 同一ポインタに対して複数回呼び出してはならない（未定義動作）。
+/// Passing a NULL pointer does nothing.
+/// It must not be called more than once for the same pointer (undefined behaviour).
 ///
 /// # Safety
-/// `dict` はNULLか、`sekka_file_dict_new` / `sekka_user_dict_new` が返した未解放のポインタでなければならない。
-/// 呼び出し後 `dict` は無効になる。
+/// `dict` must be NULL or an unfreed pointer returned by `sekka_file_dict_new` / `sekka_user_dict_new`.
+/// After the call, `dict` is invalid.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
     if dict.is_null() {
@@ -670,22 +685,23 @@ pub unsafe extern "C" fn sekka_free_dictionary(dict: *mut SekkaDictionaryFfi) {
     }));
 }
 
-/// 辞書ハンドル単体をディスクに保存する（D-102）
+/// Saves a single dictionary handle to disk (D-102)
 ///
-/// `sekka_context_save_dictionaries`は`SekkaContextFfi*`（＝入力コンテキスト）
-/// を要求するため、fcitx5の`AddonInstance::save()`が呼ばれた瞬間に入力
-/// コンテキストが1つも存在しない場合、辿る先が無く何も保存されない
-/// （RESEARCH Assumptions Log A1）。`SekkaEngine`は辞書ハンドル（`userDict_`）
-/// を常に自分で保持しているため、辞書ハンドル単位のこのAPIがあれば
-/// 入力コンテキストの有無に関わらず保存できる。読み取り専用辞書ハンドルに
-/// 対しても`Dictionary::save()`の既定実装（`Ok(())`）により安全に0を返す。
-/// 両者を残すのは、`sekka_context_save_dictionaries`がC ABI契約書
-/// （`libsekka-capi.md:242-243`）が既に約束している公開APIであり、D-102が
-/// その契約を生かすと決めているため。Rust側のパニックは`catch_unwind`で
-/// 捕捉し、C++側へ伝播させず非0に落とす。
+/// `sekka_context_save_dictionaries` requires a `SekkaContextFfi*` (an input
+/// context), so if no input context exists at the moment fcitx5 calls
+/// `AddonInstance::save()`, there is nothing to walk and nothing gets saved
+/// (RESEARCH Assumptions Log A1). `SekkaEngine` always holds the dictionary handle
+/// (`userDict_`) itself, so a per-handle API like this one can save regardless of
+/// whether an input context exists. For a read-only dictionary handle it safely
+/// returns 0 thanks to the default implementation of `Dictionary::save()`
+/// (`Ok(())`). Both are kept because `sekka_context_save_dictionaries` is a public
+/// API the C ABI contract (`libsekka-capi.md:242-243`) already promises and D-102
+/// decided to honour that contract. Panics on the Rust side are caught with
+/// `catch_unwind` and turned into a non-zero return rather than propagated to the
+/// C++ side.
 ///
 /// # Safety
-/// `dict` はNULLか、`sekka_file_dict_new` / `sekka_user_dict_new` が返した未解放のポインタでなければならない。
+/// `dict` must be NULL or an unfreed pointer returned by `sekka_file_dict_new` / `sekka_user_dict_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_dictionary_save(dict: *mut SekkaDictionaryFfi) -> c_int {
     if dict.is_null() {
@@ -701,26 +717,27 @@ pub unsafe extern "C" fn sekka_dictionary_save(dict: *mut SekkaDictionaryFfi) ->
     .unwrap_or(1)
 }
 
-/// コンテキストに辞書リストを設定する
+/// Sets the dictionary list of a context
 ///
-/// 以前設定されていた辞書リストは置き換えられる。
-/// 辞書はコンテキストと共有されるため、同じ辞書ハンドルを複数の
-/// コンテキストに設定できる。`count` が0の場合は辞書リストを空にする。
+/// Any previously set dictionary list is replaced. Dictionaries are shared with the
+/// context, so the same dictionary handle can be set on several contexts. A `count`
+/// of 0 empties the dictionary list.
 ///
-/// # 引数
-/// * `ctx` - 入力コンテキストのポインタ
-/// * `dicts` - 辞書ハンドルのポインタ配列（`count` が0ならNULL可）
-/// * `count` - 配列の要素数
+/// # Arguments
+/// * `ctx` - pointer to the input context
+/// * `dicts` - array of pointers to dictionary handles (may be NULL when `count` is 0)
+/// * `count` - number of elements in the array
 ///
-/// # 注意
-/// 辞書ハンドルの所有権は呼び出し元に残る。呼び出し元は不要になった時点で
-/// `sekka_free_dictionary` で解放する。解放後もコンテキストは辞書を参照し続け、
-/// 辞書本体は最後の参照が消えた時点で閉じられる。
+/// # Note
+/// Ownership of the dictionary handles stays with the caller, who frees them with
+/// `sekka_free_dictionary` once they are no longer needed. The context keeps
+/// referring to the dictionaries after that, and a dictionary itself is closed when
+/// its last reference disappears.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
-/// `dicts` はNULLか、`count` 個の要素を持つ配列を指していなければならない。
-/// 各要素はNULLか、未解放の辞書ハンドルでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
+/// `dicts` must be NULL or point to an array of `count` elements.
+/// Each element must be NULL or an unfreed dictionary handle.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_set_dictionaries(
     ctx: *mut SekkaContextFfi,
@@ -750,13 +767,13 @@ pub unsafe extern "C" fn sekka_context_set_dictionaries(
 }
 
 // ---------------------------------------------------------------------------
-// 候補リスト操作（US2）
+// Candidate list operations (US2)
 // ---------------------------------------------------------------------------
 
-/// 現在の候補数を返す
+/// Returns the current number of candidates
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -769,18 +786,19 @@ pub unsafe extern "C" fn sekka_context_get_candidate_count(ctx: *mut SekkaContex
     .unwrap_or(0)
 }
 
-/// 候補リストを取得する
+/// Gets the candidate list
 ///
-/// # 戻り値
-/// `candidates` に書き込んだスロット数。NUL バイトを含む候補（`CString::new`
-/// が失敗する）のスロットには NULL が書かれるが、その分も数に含む
-/// （folded todo / 01.2-REVIEW WR-01 → 01.4-REVIEW WR-01）。呼び出し側は
-/// この数をそのまま `sekka_free_candidate_list` に渡すこと。`sekka_context_get_candidate_count`
-/// （候補の総数、`offset`/`max_count` を考慮しない）とは意味が異なる。
+/// # Returns
+/// The number of slots written into `candidates`. A candidate containing a NUL byte
+/// (where `CString::new` fails) gets NULL written into its slot, but that slot is
+/// still counted (folded todo / 01.2-REVIEW WR-01 -> 01.4-REVIEW WR-01). The caller
+/// must pass this number straight to `sekka_free_candidate_list`. It means something
+/// different from `sekka_context_get_candidate_count` (the total number of
+/// candidates, which ignores `offset`/`max_count`).
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
-/// `candidates` はNULLか、`max_count` 個以上の書き込み可能な要素を持つ配列を指していなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
+/// `candidates` must be NULL or point to an array with at least `max_count` writable elements.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_candidates(
     ctx: *mut SekkaContextFfi,
@@ -806,9 +824,9 @@ pub unsafe extern "C" fn sekka_context_get_candidates(
                 out[i] = cstr.into_raw();
                 count += 1;
             } else {
-                // NULバイトを含む候補はNULLを書くが、書き込んだスロットである
-                // ことに変わりはないためcountに含める（sekka_free_candidate_list
-                // の走査範囲と一致させる。折り込みtodo / SC7）。
+                // A candidate containing a NUL byte gets NULL written, but it is
+                // still a written slot, so it counts (keeping this in step with the
+                // range sekka_free_candidate_list walks; folded todo / SC7).
                 out[i] = ptr::null_mut();
                 count += 1;
             }
@@ -818,10 +836,10 @@ pub unsafe extern "C" fn sekka_context_get_candidates(
     .unwrap_or(0)
 }
 
-/// 指定インデックスの候補を選択する
+/// Selects the candidate at the given index
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFfi, index: c_int) {
     if ctx.is_null() || index < 0 {
@@ -829,11 +847,12 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
     }
     let _ = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
-        // `next_candidate` / `prev_candidate` は `state != Selecting` なら何もせず
-        // return する。したがって「候補が非空」かつ「state != Selecting」のまま
-        // 下のループに入ると `candidate_index` が永久に動かず、fcitx5全体が
-        // フリーズする（01.2-REVIEW WR-02）。この不変条件をコードに書いておかないと、
-        // 将来C++側が候補ウィンドウのクリック選択でこの関数を呼び始めた瞬間に踏む。
+        // `next_candidate` / `prev_candidate` return without doing anything when
+        // `state != Selecting`. Entering the loop below with a non-empty candidate
+        // list while `state != Selecting` would therefore leave `candidate_index`
+        // frozen forever and freeze all of fcitx5 (01.2-REVIEW WR-02). Unless this
+        // invariant is written into the code, it will be hit the moment the C++ side
+        // starts calling this function for click selection in the candidate window.
         if ctx.ctx.state() != ConversionState::Selecting {
             return;
         }
@@ -841,9 +860,9 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
         if index >= count {
             return;
         }
-        // 二重の歯止め。`next_candidate` / `prev_candidate` は末尾・先頭で
-        // ラップアラウンドするので、任意の目標indexへは高々`count`回で到達する。
-        // 上のガードが将来崩れても、ここでループは必ず終わる。
+        // A second brake. `next_candidate` / `prev_candidate` wrap around at the end
+        // and the start, so any target index is reached in at most `count` steps.
+        // Even if the guard above is broken later, this loop always terminates.
         let mut steps_left = count;
         while ctx.ctx.get_candidate_index() != index && steps_left > 0 {
             if ctx.ctx.get_candidate_index() < index {
@@ -856,13 +875,15 @@ pub unsafe extern "C" fn sekka_context_select_candidate(ctx: *mut SekkaContextFf
     }));
 }
 
-/// 選択中の候補、または確定表示状態のプリエディット上の候補を、その場でコミットする（D-15）
+/// Commits, in place, the selected candidate or the candidate shown in the preedit
+/// in the commit display state (D-15)
 ///
-/// Selecting状態なら選択中の候補を確定表示状態へ移してからコミットし、
-/// 確定表示状態ならそのままコミットする（`finalize_staged`へ委譲）。
+/// In the Selecting state the selected candidate is moved into the commit display
+/// state and then committed; in the commit display state it is committed as it is
+/// (delegated to `finalize_staged`).
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextFfi) {
     if ctx.is_null() {
@@ -874,12 +895,12 @@ pub unsafe extern "C" fn sekka_context_confirm_candidate(ctx: *mut SekkaContextF
     }));
 }
 
-/// 選択中の候補インデックスを取得する
+/// Gets the index of the selected candidate
 ///
-/// 選択なし・NULLポインタ・パニック時は-1を返す。
+/// Returns -1 when nothing is selected, for a NULL pointer, or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_get_candidate_index(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -892,15 +913,15 @@ pub unsafe extern "C" fn sekka_context_get_candidate_index(ctx: *mut SekkaContex
     .unwrap_or(-1)
 }
 
-/// 候補リストのメモリを解放する
+/// Frees the memory of a candidate list
 ///
-/// `count` は `sekka_context_get_candidates` の戻り値をそのまま渡すこと。NULL
-/// スロットは読み飛ばす（NULバイトを含む候補で書かれたNULLも安全にスキップ
-/// される。折り込みtodo / SC7）。
+/// Pass the return value of `sekka_context_get_candidates` straight through as
+/// `count`. NULL slots are skipped (including the NULL written for a candidate
+/// containing a NUL byte, which is skipped safely; folded todo / SC7).
 ///
 /// # Safety
-/// `candidates` はNULLか、`sekka_context_get_candidates` が書き込んだ `count` 個の要素を持つ配列を指していなければならない。
-/// 各要素はNULLか、未解放の文字列でなければならない。
+/// `candidates` must be NULL or point to an array of the `count` elements
+/// `sekka_context_get_candidates` wrote. Each element must be NULL or an unfreed string.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_free_candidate_list(candidates: *mut *mut c_char, count: c_int) {
     if candidates.is_null() || count <= 0 {
@@ -918,17 +939,18 @@ pub unsafe extern "C" fn sekka_free_candidate_list(candidates: *mut *mut c_char,
     });
 }
 
-/// コンテキストが参照する全辞書をディスクに保存する（D-102）
+/// Saves every dictionary the context refers to, to disk (D-102)
 ///
-/// `SekkaContext::save_dictionaries()`（`Task 1`で新設）を呼び、実際の
-/// 成否を返す。C ABI契約（`libsekka-capi.md:242-243`）どおり0=成功、
-/// 非0=エラー。`ctx`がNULLのとき、または保存に失敗する辞書が含まれる
-/// ときは非0を返す。辞書が1つも設定されていないコンテキストに対しては
-/// 保存すべきものが無いので0を返す（no-op成功）。Rust側のパニックは
-/// `catch_unwind`で捕捉し、C++側へ伝播させず非0に落とす。
+/// Calls `SekkaContext::save_dictionaries()` (added in `Task 1`) and returns the
+/// real outcome. As the C ABI contract says (`libsekka-capi.md:242-243`), 0 means
+/// success and non-zero means an error. It returns non-zero when `ctx` is NULL or
+/// when any dictionary fails to save. For a context with no dictionaries set there
+/// is nothing to save, so it returns 0 (a no-op success). Panics on the Rust side
+/// are caught with `catch_unwind` and turned into a non-zero return rather than
+/// propagated to the C++ side.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_save_dictionaries(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -945,33 +967,34 @@ pub unsafe extern "C" fn sekka_context_save_dictionaries(ctx: *mut SekkaContextF
 }
 
 // ---------------------------------------------------------------------------
-// 設定API（US3）
+// Configuration API (US3)
 // ---------------------------------------------------------------------------
 
-/// 変換トリガーが押されたことを通知する（D-110）
+/// Notifies that the conversion trigger was pressed (D-110)
 ///
-/// トリガーは状態によって3通りの意味を持つ:
-/// - 初期状態でローマ字バッファが非空: 変換を開始する
-/// - 確定表示状態（直前に確定した語がある）: 選び直しを開始する
-/// - 選び直し中: 次候補へ進む
+/// The trigger means three different things depending on the state:
+/// - initial state with a non-empty romaji buffer: start conversion
+/// - commit display state (a word was just committed): start reselection
+/// - during reselection: advance to the next candidate
 ///
-/// この3分岐は`SekkaContext::process_key(ch, is_ctrl_j=true)`
-/// （`libsekka/src/context.rs`）に既に実装されている。この関数はC++側が
-/// 持つ「トリガーキーが押された」という1ビットの情報を`is_ctrl_j=true`と
-/// してそこへ委譲するだけで、状態遷移の分岐そのものはlibsekka内部に閉じる。
-/// 本家 kiyoka/sekka が変数`sekka-rK-trans-key`を`sekka-mode-map`と
-/// `sekka-select-mode-map`の両方に束縛している構造と同型（D-109）。
-/// キーがトリガーかどうかの判定（`Key::checkKeyList`によるKeyList照合）は
-/// C++側（`fcitx5-sekka/src/sekka.cpp`）の責務であり、この関数は「トリガーが
-/// 押された」以上の情報を受け取らない（`sekka_context_process_key_event`の
-/// シグネチャは変えない、D-110）。
+/// Those three branches are already implemented in
+/// `SekkaContext::process_key(ch, is_ctrl_j=true)` (`libsekka/src/context.rs`).
+/// This function only delegates the single bit of information the C++ side has -
+/// "the trigger key was pressed" - as `is_ctrl_j=true`, keeping the state
+/// transition branching itself inside libsekka. This mirrors how upstream
+/// kiyoka/sekka binds the variable `sekka-rK-trans-key` in both `sekka-mode-map`
+/// and `sekka-select-mode-map` (D-109). Deciding whether a key is the trigger
+/// (matching against the KeyList with `Key::checkKeyList`) is the C++ side's job
+/// (`fcitx5-sekka/src/sekka.cpp`), and this function receives nothing beyond "the
+/// trigger was pressed" (the signature of `sekka_context_process_key_event` does
+/// not change, D-110).
 ///
-/// # 戻り値
-/// イベントを消費した場合は1、無視した場合は0を返す。NULLポインタや
-/// パニック時は0を返す。
+/// # Returns
+/// Returns 1 when the event was consumed and 0 when it was ignored. Returns 0 for a
+/// NULL pointer or on panic.
 ///
 /// # Safety
-/// `ctx` はNULLか、`sekka_context_new` が返した未解放のポインタでなければならない。
+/// `ctx` must be NULL or an unfreed pointer returned by `sekka_context_new`.
 #[no_mangle]
 pub unsafe extern "C" fn sekka_context_trigger(ctx: *mut SekkaContextFfi) -> c_int {
     if ctx.is_null() {
@@ -979,10 +1002,10 @@ pub unsafe extern "C" fn sekka_context_trigger(ctx: *mut SekkaContextFfi) -> c_i
     }
     catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ctx = unsafe { &mut *ctx };
-        // このイベントの転送フラグを初期化する（前のイベントの値を持ち越さない。
-        // `sekka_context_process_key_event`と同じ規律。ここで初期化しないと、
-        // 前のキーイベントの転送フラグが生き残り、トリガー押下で生キーが
-        // アプリへ二重に届く）
+        // Initialize the forward flag for this event (never carry over the previous
+        // one; the same discipline as `sekka_context_process_key_event`). Without
+        // this, the forward flag of the previous key event would survive and a
+        // trigger press would deliver the raw key to the application twice.
         ctx.forward_key = false;
         if ctx.ctx.process_key('\0', true) {
             1
@@ -994,7 +1017,7 @@ pub unsafe extern "C" fn sekka_context_trigger(ctx: *mut SekkaContextFfi) -> c_i
 }
 
 // ---------------------------------------------------------------------------
-// テスト
+// Tests
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -1006,7 +1029,7 @@ mod tests {
     use std::ffi::CStr;
 
     #[test]
-    fn コンテキストの生成と解放() {
+    fn creating_and_freeing_a_context() {
         unsafe {
             let ctx = sekka_context_new();
             assert!(!ctx.is_null());
@@ -1015,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn nullポインタの解放は安全() {
+    fn freeing_a_null_pointer_is_safe() {
         unsafe {
             sekka_context_free(ptr::null_mut());
             sekka_free_string(ptr::null_mut());
@@ -1024,7 +1047,7 @@ mod tests {
     }
 
     #[test]
-    fn nullコンテキストへの操作は安全() {
+    fn operations_on_a_null_context_are_safe() {
         unsafe {
             sekka_context_reset(ptr::null_mut());
             assert_eq!(sekka_context_process_key_event(ptr::null_mut(), 0, 0, 0), 0);
@@ -1037,25 +1060,27 @@ mod tests {
     }
 
     #[test]
-    fn バージョン文字列を取得できる() {
+    fn the_version_string_can_be_obtained() {
         unsafe {
             let ver = sekka_get_version();
             assert!(!ver.is_null());
             let ver_str = CStr::from_ptr(ver);
-            let ver_str = ver_str.to_str().expect("バージョン文字列のUTF-8変換に失敗");
+            let ver_str = ver_str
+                .to_str()
+                .expect("failed to convert the version string to UTF-8");
             assert!(!ver_str.is_empty());
-            // Cargo.tomlのバージョンと一致することを確認
+            // Confirm it matches the version in Cargo.toml.
             assert_eq!(ver_str, env!("CARGO_PKG_VERSION"));
         }
     }
 
     #[test]
-    fn キー入力でプリエディットが更新される() {
+    fn key_input_updates_the_preedit() {
         unsafe {
             let ctx = sekka_context_new();
             assert!(!ctx.is_null());
 
-            // 'a' を入力 → プリエディットにローマ字"a"が表示される
+            // Type 'a' -> the romaji "a" appears in the preedit.
             let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
             assert_eq!(consumed, 1);
 
@@ -1070,7 +1095,7 @@ mod tests {
     }
 
     #[test]
-    fn リリースイベントは無視される() {
+    fn release_events_are_ignored() {
         unsafe {
             let ctx = sekka_context_new();
             let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0, 1);
@@ -1080,36 +1105,36 @@ mod tests {
     }
 
     #[test]
-    fn 入力中のエンターはローマ字のまま確定して転送する() {
+    fn enter_during_input_commits_the_romaji_as_is_and_forwards() {
         unsafe {
             let ctx = sekka_context_new();
 
-            // "ls" を入力（ローマ字がバッファに蓄積される）
+            // Type "ls" (the romaji accumulates in the buffer).
             sekka_context_process_key_event(ctx, b'l' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b's' as u32, 0, 0);
 
-            // Enterはローマ字のまま確定し、キーも転送される（D-03）
+            // Enter commits the romaji as it is and the key is forwarded too (D-03).
             let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             assert_eq!(consumed, 1);
 
-            // プリエディットは空になる
+            // The preedit becomes empty.
             let preedit = sekka_context_get_preedit(ctx);
             let preedit_str = CStr::from_ptr(preedit);
             assert_eq!(preedit_str.to_str().unwrap(), "");
             sekka_free_string(preedit);
 
-            // 出力をポーリング（ローマ字のまま"ls"）
+            // Poll the output (the romaji as it is, "ls").
             let output = sekka_context_poll_output(ctx);
             assert!(!output.is_null());
             let output_str = CStr::from_ptr(output);
             assert_eq!(output_str.to_str().unwrap(), "ls");
             sekka_free_string(output);
 
-            // キューが空になっていることを確認
+            // Confirm the queue is now empty.
             let output2 = sekka_context_poll_output(ctx);
             assert!(output2.is_null());
 
-            // 同じキー（Enter）が転送される
+            // The same key (Enter) is forwarded.
             assert_eq!(sekka_context_take_forward_key(ctx), 1);
             assert_eq!(sekka_context_take_forward_key(ctx), 0);
 
@@ -1118,7 +1143,7 @@ mod tests {
     }
 
     #[test]
-    fn 入力中の非文字キーはローマ字のまま確定して転送する() {
+    fn non_character_keys_during_input_commit_the_romaji_and_forward() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1141,7 +1166,7 @@ mod tests {
     }
 
     #[test]
-    fn 入力中のエスケープはローマ字のまま確定して転送する() {
+    fn escape_during_input_commits_the_romaji_as_is_and_forwards() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1164,7 +1189,7 @@ mod tests {
     }
 
     #[test]
-    fn 大文字小文字を保ったまま確定する() {
+    fn the_case_is_preserved_on_commit() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1185,10 +1210,11 @@ mod tests {
     }
 
     #[test]
-    fn 入力中の記号は文字キーとしてローマ字バッファに溜まる() {
-        // D-20/D-29: `.`は記号の受け入れ集合に入ったため、非文字キー（即座に
-        // ローマ字バッファを確定してアプリへ転送）ではなく文字キー（バッファに
-        // 溜まる）として扱われる。期待値は反転前のテストの正反対になる。
+    fn symbols_during_input_accumulate_in_the_romaji_buffer() {
+        // D-20/D-29: `.` joined the accepted symbol set, so it is treated as a
+        // character key (accumulating in the buffer) rather than a non-character key
+        // (which would immediately commit the romaji buffer and forward to the
+        // application). The expectations are the exact opposite of the pre-flip test.
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1197,7 +1223,7 @@ mod tests {
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
-            assert!(output.is_null(), "記号キーではコミットされないはず");
+            assert!(output.is_null(), "a symbol key should not commit");
             assert_eq!(sekka_context_take_forward_key(ctx), 0);
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
@@ -1209,9 +1235,10 @@ mod tests {
     }
 
     #[test]
-    fn 入力中の数字は文字キーとしてローマ字バッファに溜まる() {
-        // D-21/D-29: 数字（0-9）は本家の数字変換分岐（NumberOnly/NumberPrefixed）
-        // と同時に受け入れる文字キーになった。期待値は反転前のテストの正反対になる。
+    fn digits_during_input_accumulate_in_the_romaji_buffer() {
+        // D-21/D-29: digits (0-9) became character keys, accepted together with
+        // upstream's number conversion branch (NumberOnly/NumberPrefixed). The
+        // expectations are the exact opposite of the pre-flip test.
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1220,7 +1247,7 @@ mod tests {
             let consumed = sekka_context_process_key_event(ctx, b'1' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
-            assert!(output.is_null(), "数字キーではコミットされないはず");
+            assert!(output.is_null(), "a digit key should not commit");
             assert_eq!(sekka_context_take_forward_key(ctx), 0);
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
@@ -1232,24 +1259,25 @@ mod tests {
     }
 
     #[test]
-    fn is_romaji_charは数字0から9を受理する() {
-        // D-21: is_romaji_char単体でも0x30('0')〜0x39('9')がtrueであることを固定する。
+    fn is_romaji_char_accepts_digits_0_to_9() {
+        // D-21: pins that 0x30('0') to 0x39('9') are true for is_romaji_char on its own.
         for keysym in 0x30u32..=0x39 {
             assert!(is_romaji_char(keysym), "keysym={:#x}", keysym);
         }
     }
 
     #[test]
-    fn is_romaji_charはハイフンを文字キーとして受理する() {
-        // 02-01: `-`（keysym 0x2D）が文字キーであることをis_romaji_char単体で固定する。
-        // spec.md FR-003/FR-014・REQUIREMENTS.md FR-003の文字キー集合に`-`が
-        // 明示的に列挙されており、実装（末尾の`|| keysym == b'-' as u32`）も
-        // 一致していることを確認済み（02-RESEARCH.md Open Question 1 / Assumptions Log A4）。
+    fn is_romaji_char_accepts_a_hyphen_as_a_character_key() {
+        // 02-01: pins with is_romaji_char alone that `-` (keysym 0x2D) is a character
+        // key. The character key set of spec.md FR-003/FR-014 and REQUIREMENTS.md
+        // FR-003 lists `-` explicitly, and the implementation (the trailing
+        // `|| keysym == b'-' as u32`) was confirmed to match (02-RESEARCH.md Open
+        // Question 1 / Assumptions Log A4).
         assert!(is_romaji_char(b'-' as u32));
     }
 
     #[test]
-    fn 長音記号はローマ字として溜まる() {
+    fn the_long_vowel_mark_accumulates_as_romaji() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1270,7 +1298,7 @@ mod tests {
     }
 
     #[test]
-    fn バッファが空の非文字キーは消費しない() {
+    fn a_non_character_key_with_an_empty_buffer_is_not_consumed() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1283,7 +1311,7 @@ mod tests {
     }
 
     #[test]
-    fn 修飾キー単独ではローマ字を確定しない() {
+    fn a_lone_modifier_key_does_not_commit_romaji() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
@@ -1304,7 +1332,7 @@ mod tests {
     }
 
     #[test]
-    fn 修飾キー単独では確定表示状態が無効にならない() {
+    fn a_lone_modifier_key_does_not_invalidate_the_commit_display_state() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
@@ -1318,7 +1346,7 @@ mod tests {
 
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
-            // 選び直しの入口ではコミットも削除要求も発生しない（D-18第1段）
+            // Entering reselection causes neither a commit nor a delete request (stage 1 of D-18).
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
@@ -1327,7 +1355,7 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の他のキーはコミットして転送する() {
+    fn other_keys_in_the_commit_display_state_commit_and_forward() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
@@ -1336,7 +1364,7 @@ mod tests {
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
-            // 確定表示状態ではCtrl-J以外のすべてのキーがコミットして転送される（D-12）
+            // In the commit display state every key other than Ctrl-J commits and forwards (D-12).
             let consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
@@ -1345,7 +1373,7 @@ mod tests {
             sekka_free_string(output);
             assert_eq!(sekka_context_take_forward_key(ctx), 1);
 
-            // コミット済みなので、続くCtrl-Jは選び直しに入る対象がなく未消費
+            // It is already committed, so the following Ctrl-J has nothing to reselect and is unconsumed.
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 0);
 
@@ -1354,7 +1382,7 @@ mod tests {
     }
 
     #[test]
-    fn バックスペースでローマ字を1文字消す() {
+    fn backspace_deletes_one_romaji_character() {
         unsafe {
             let ctx = sekka_context_new();
             for ch in "kan".bytes() {
@@ -1381,7 +1409,7 @@ mod tests {
     }
 
     #[test]
-    fn alt付きやsuper付きのキーは非文字キー() {
+    fn alt_or_super_keys_are_non_character_keys() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1406,7 +1434,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl付きの他のキーは非文字キー() {
+    fn other_ctrl_keys_are_non_character_keys() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1423,7 +1451,7 @@ mod tests {
     }
 
     #[test]
-    fn リセットでプリエディットがクリアされる() {
+    fn reset_clears_the_preedit() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1444,26 +1472,26 @@ mod tests {
     }
 
     #[test]
-    fn カーソル位置が正しく返される() {
+    fn the_cursor_position_is_returned_correctly() {
         unsafe {
             let ctx = sekka_context_new();
 
-            // 'k' を入力（ローマ字バッファに蓄積）
+            // Type 'k' (accumulates in the romaji buffer).
             sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
             let pos = sekka_context_get_preedit_cursor_pos(ctx);
-            assert_eq!(pos, 1); // "k" = 1バイト
+            assert_eq!(pos, 1); // "k" = 1 byte
 
-            // 'a' を入力 → プリエディットは"ka"（ローマ字のまま）
+            // Type 'a' -> the preedit is "ka" (still romaji).
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
             let pos = sekka_context_get_preedit_cursor_pos(ctx);
-            assert_eq!(pos, 2); // "ka" = 2バイト
+            assert_eq!(pos, 2); // "ka" = 2 bytes
 
             sekka_context_free(ctx);
         }
     }
 
     #[test]
-    fn null辞書パスは安全に処理される() {
+    fn a_null_dictionary_path_is_handled_safely() {
         unsafe {
             let dict = sekka_file_dict_new(ptr::null(), ptr::null());
             assert!(dict.is_null());
@@ -1473,15 +1501,15 @@ mod tests {
         }
     }
 
-    // === D-64: sekka_file_dict_new_with_error のエラー種別 ===
+    // === D-64: error kinds of sekka_file_dict_new_with_error ===
 
     #[test]
-    fn 存在しないパスでnot_foundになり何も作られない() {
+    fn a_missing_path_yields_not_found_and_creates_nothing() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let missing_path = tmp.path().join("does-not-exist.dict");
             let path_cstr =
-                CString::new(missing_path.to_str().unwrap()).expect("CString生成に失敗");
+                CString::new(missing_path.to_str().unwrap()).expect("failed to build the CString");
 
             let mut out_error: c_int = SEKKA_DICT_OK;
             let dict =
@@ -1491,18 +1519,19 @@ mod tests {
             assert_eq!(out_error, SEKKA_DICT_ERROR_NOT_FOUND);
             assert!(
                 !missing_path.exists(),
-                "存在しないパスに空の辞書が作られてはならない（sledの旧挙動が消えたことの証明）"
+                "no empty dictionary may be created at a missing path (proof that sled's old behaviour is gone)"
             );
         }
     }
 
     #[test]
-    fn ヘッダを壊したファイルでcorruptになる() {
+    fn a_file_with_a_broken_header_yields_corrupt() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let path = tmp.path().join("corrupt.dict");
-            std::fs::write(&path, [0u8; 64]).expect("書き込みに失敗");
-            let path_cstr = CString::new(path.to_str().unwrap()).expect("CString生成に失敗");
+            std::fs::write(&path, [0u8; 64]).expect("failed to write");
+            let path_cstr =
+                CString::new(path.to_str().unwrap()).expect("failed to build the CString");
 
             let mut out_error: c_int = SEKKA_DICT_OK;
             let dict =
@@ -1514,12 +1543,12 @@ mod tests {
     }
 
     #[test]
-    fn out_errorがnullでも落ちない() {
+    fn a_null_out_error_does_not_crash() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let missing_path = tmp.path().join("does-not-exist.dict");
             let path_cstr =
-                CString::new(missing_path.to_str().unwrap()).expect("CString生成に失敗");
+                CString::new(missing_path.to_str().unwrap()).expect("failed to build the CString");
 
             let dict =
                 sekka_file_dict_new_with_error(path_cstr.as_ptr(), ptr::null(), ptr::null_mut());
@@ -1528,7 +1557,7 @@ mod tests {
     }
 
     #[test]
-    fn pathがnullならinvalid_argになる() {
+    fn a_null_path_yields_invalid_arg() {
         unsafe {
             let mut out_error: c_int = SEKKA_DICT_OK;
             let dict = sekka_file_dict_new_with_error(ptr::null(), ptr::null(), &mut out_error);
@@ -1539,11 +1568,12 @@ mod tests {
     }
 
     #[test]
-    fn ユーザー辞書の生成と解放() {
+    fn creating_and_freeing_a_user_dictionary() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let dict_path = tmp.path().join("test_user_dict");
-            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let path_cstr =
+                CString::new(dict_path.to_str().unwrap()).expect("failed to build the CString");
 
             let dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
             assert!(!dict.is_null());
@@ -1552,26 +1582,27 @@ mod tests {
     }
 
     #[test]
-    fn 辞書ハンドルは複数コンテキストで共有できる() {
+    fn a_dictionary_handle_can_be_shared_by_several_contexts() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let dict_path = tmp.path().join("shared_user_dict");
-            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let path_cstr =
+                CString::new(dict_path.to_str().unwrap()).expect("failed to build the CString");
             let mut dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
             assert!(!dict.is_null());
 
             let ctx1 = sekka_context_new();
             let ctx2 = sekka_context_new();
-            // 同じハンドルを2つのコンテキストに設定し、再設定もしても二重解放しない
+            // Setting the same handle on two contexts, and setting it again, must not double-free.
             sekka_context_set_dictionaries(ctx1, &mut dict, 1);
             sekka_context_set_dictionaries(ctx2, &mut dict, 1);
             sekka_context_set_dictionaries(ctx1, &mut dict, 1);
 
-            // ハンドルを解放してもコンテキストは使える
+            // The context stays usable after the handle is freed.
             sekka_free_dictionary(dict);
             assert_eq!(sekka_context_process_key_event(ctx1, b'a' as u32, 0, 0), 1);
 
-            // 辞書リストを空にできる
+            // The dictionary list can be emptied.
             sekka_context_set_dictionaries(ctx2, ptr::null_mut(), 0);
 
             sekka_context_free(ctx1);
@@ -1580,14 +1611,14 @@ mod tests {
     }
 
     #[test]
-    fn 辞書設定のnullコンテキストは安全() {
+    fn setting_dictionaries_on_a_null_context_is_safe() {
         unsafe {
             sekka_context_set_dictionaries(ptr::null_mut(), ptr::null_mut(), 0);
         }
     }
 
     #[test]
-    fn 大文字のctrl_jでも変換される() {
+    fn an_uppercase_ctrl_j_also_converts() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
@@ -1598,26 +1629,26 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_jで第1候補がプリエディットに置かれコミットされない() {
+    fn ctrl_j_stages_the_first_candidate_without_committing() {
         unsafe {
             let ctx = sekka_context_new();
 
-            // "a" を入力（ローマ字バッファに蓄積）
+            // Type "a" (accumulates in the romaji buffer).
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
 
-            // Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
-            // committed_outputも出さない、D-08改）
+            // Ctrl-J places the first candidate in the preedit (no candidate window,
+            // and no committed_output either; revised D-08).
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
-            // プリエディットに第1候補が置かれる（ひらがなのみモードなので "あ"）
+            // The first candidate lands in the preedit ("あ", since this is hiragana-only mode).
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
             let preedit_str = CStr::from_ptr(preedit);
             assert_eq!(preedit_str.to_str().unwrap(), "あ");
             sekka_free_string(preedit);
 
-            // まだアプリへは送られない
+            // Nothing is sent to the application yet.
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
@@ -1626,7 +1657,7 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の再ctrl_jで選び直しに入り削除要求は発生しない() {
+    fn a_second_ctrl_j_enters_reselection_without_any_delete_request() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -1635,11 +1666,11 @@ mod tests {
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
-            // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+            // Ctrl-J only places it in the preedit and does not commit (revised D-08).
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
-            // 確定表示状態の再Ctrl-Jで選び直しに入る
+            // A second Ctrl-J in the commit display state enters reselection.
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
@@ -1652,7 +1683,7 @@ mod tests {
             assert_eq!(preedit_str.to_str().unwrap(), "か");
             sekka_free_string(preedit);
 
-            // 次候補へ（大文字keysymのCtrl-J、fcitx5はCtrl+英字を大文字に正規化する）
+            // Move to the next candidate (Ctrl-J with the uppercase keysym; fcitx5 normalizes Ctrl + letter to uppercase).
             let consumed = sekka_context_process_key_event(ctx, b'J' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 1);
@@ -1663,7 +1694,7 @@ mod tests {
             assert_eq!(preedit_str.to_str().unwrap(), "カ");
             sekka_free_string(preedit);
 
-            // Enterで確定表示状態へ戻るだけで、まだコミットしない（D-08改）
+            // Enter only returns to the commit display state and does not commit yet (revised D-08).
             let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             assert_eq!(consumed, 1);
             assert_eq!(sekka_context_get_candidate_count(ctx), 0);
@@ -1675,7 +1706,7 @@ mod tests {
             assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "カ");
             sekka_free_string(preedit);
 
-            // 次のキー（Ctrl-J以外）で初めてコミットされる（D-12）
+            // Only the next key (anything but Ctrl-J) commits it (D-12).
             let consumed = sekka_context_process_key_event(ctx, b's' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let output = sekka_context_poll_output(ctx);
@@ -1691,9 +1722,10 @@ mod tests {
         }
     }
 
-    /// "K","a" を入力してCtrl-Jで即確定（辞書なしなので"か"）、再Ctrl-Jで選び直しに入る。
-    /// 選び直しの候補は か(0)・カ(1)・Ｋａ(2)・Ka(3) の4件。
-    unsafe fn 辞書なしのkaで選び直しに入る(ctx: *mut SekkaContextFfi) {
+    /// Types "K","a", commits immediately with Ctrl-J (「か」, since there is no
+    /// dictionary) and enters reselection with a second Ctrl-J. Reselection offers
+    /// four candidates: か(0), カ(1), Ｋａ(2), Ka(3).
+    unsafe fn reselection_is_entered_for_ka_without_a_dictionary(ctx: *mut SekkaContextFfi) {
         unsafe {
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
@@ -1707,8 +1739,8 @@ mod tests {
         }
     }
 
-    /// 選び直し中の候補のプリエディットを取得するヘルパー
-    unsafe fn プリエディットを取得(ctx: *mut SekkaContextFfi) -> String {
+    /// Helper that returns the preedit of the candidate during reselection
+    unsafe fn preedit_string(ctx: *mut SekkaContextFfi) -> String {
         unsafe {
             let preedit = sekka_context_get_preedit(ctx);
             assert!(!preedit.is_null());
@@ -1719,83 +1751,83 @@ mod tests {
     }
 
     #[test]
-    fn 選び直し中のctrl_lとctrl_eで英字候補に切り替わる() {
+    fn ctrl_l_and_ctrl_e_switch_to_alphabet_candidates_during_reselection() {
         unsafe {
             let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
+            reselection_is_entered_for_ka_without_a_dictionary(ctx);
 
-            // Ctrl-L（小文字keysym）で半角英字候補へ
+            // Ctrl-L (lowercase keysym) switches to the half-width alphabet candidate.
             let consumed = sekka_context_process_key_event(ctx, b'l' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "Ka");
+            assert_eq!(preedit_string(ctx), "Ka");
 
-            // Ctrl-L（大文字keysym）でも同じ
+            // Ctrl-L (uppercase keysym) does the same.
             let consumed = sekka_context_process_key_event(ctx, b'L' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "Ka");
+            assert_eq!(preedit_string(ctx), "Ka");
 
-            // Ctrl-E（小文字keysym）で全角英字候補へ
+            // Ctrl-E (lowercase keysym) switches to the full-width alphabet candidate.
             let consumed = sekka_context_process_key_event(ctx, b'e' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "Ｋａ");
+            assert_eq!(preedit_string(ctx), "Ｋａ");
 
-            // Ctrl-E（大文字keysym）でも同じ
+            // Ctrl-E (uppercase keysym) does the same.
             let consumed = sekka_context_process_key_event(ctx, b'E' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "Ｋａ");
+            assert_eq!(preedit_string(ctx), "Ｋａ");
 
             sekka_context_free(ctx);
         }
     }
 
     #[test]
-    fn 選び直し中のctrl_iとctrl_kとctrl_uでかな候補に切り替わる() {
+    fn ctrl_i_ctrl_k_and_ctrl_u_switch_to_kana_candidates_during_reselection() {
         unsafe {
             let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
+            reselection_is_entered_for_ka_without_a_dictionary(ctx);
 
-            // Ctrl-I（小文字/大文字）でカタカナ候補へ
+            // Ctrl-I (lower/uppercase) switches to the katakana candidate.
             let consumed = sekka_context_process_key_event(ctx, b'i' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "カ");
+            assert_eq!(preedit_string(ctx), "カ");
 
             let consumed = sekka_context_process_key_event(ctx, b'I' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "カ");
+            assert_eq!(preedit_string(ctx), "カ");
 
-            // Ctrl-K（小文字/大文字）でも同じくカタカナ候補へ
+            // Ctrl-K (lower/uppercase) switches to the katakana candidate as well.
             let consumed = sekka_context_process_key_event(ctx, b'k' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "カ");
+            assert_eq!(preedit_string(ctx), "カ");
 
             let consumed = sekka_context_process_key_event(ctx, b'K' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "カ");
+            assert_eq!(preedit_string(ctx), "カ");
 
-            // Ctrl-U（小文字/大文字）でひらがな候補へ
+            // Ctrl-U (lower/uppercase) switches to the hiragana candidate.
             let consumed = sekka_context_process_key_event(ctx, b'u' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "か");
+            assert_eq!(preedit_string(ctx), "か");
 
             let consumed = sekka_context_process_key_event(ctx, b'U' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
-            assert_eq!(プリエディットを取得(ctx), "か");
+            assert_eq!(preedit_string(ctx), "か");
 
             sekka_context_free(ctx);
         }
     }
 
     #[test]
-    fn 漢字候補がなければctrl_aは消費して選択を変えない() {
+    fn without_kanji_candidates_ctrl_a_is_consumed_and_changes_nothing() {
         unsafe {
             let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
+            reselection_is_entered_for_ka_without_a_dictionary(ctx);
 
-            // 選び直し直後の選択はindex 0（か）
+            // Right after entering reselection the selection is index 0 (か).
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
 
-            // 辞書なしなのでKanji/KanjiWithOkuriの候補が存在しない。
-            // キーは消費するが選択は変えない（小文字/大文字とも）。
+            // With no dictionary there are no Kanji/KanjiWithOkuri candidates. The key
+            // is consumed but the selection does not change (lower and uppercase alike).
             let consumed = sekka_context_process_key_event(ctx, b'a' as u32, 0x4, 0);
             assert_eq!(consumed, 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
@@ -1808,10 +1840,10 @@ mod tests {
         }
     }
 
-    // === 選び直し中の残りのキー割り当て（D-09） ===
+    // === The remaining key assignments during reselection (D-09) ===
 
     #[test]
-    fn 選択モードの次候補キー() {
+    fn the_next_candidate_key_in_selection_mode() {
         unsafe {
             for (keysym, modifiers) in [
                 (b'n' as u32, 0x4u32),
@@ -1821,7 +1853,7 @@ mod tests {
                 (b'J' as u32, 0x4u32),
             ] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
                 assert_eq!(sekka_context_get_candidate_index(ctx), 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
@@ -1834,11 +1866,11 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードの前候補キー() {
+    fn the_previous_candidate_key_in_selection_mode() {
         unsafe {
             for (keysym, modifiers) in [(b'p' as u32, 0x4u32), (b'P' as u32, 0x4u32)] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
                 let count = sekka_context_get_candidate_count(ctx);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
@@ -1851,7 +1883,7 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードの確定キー() {
+    fn the_confirm_key_in_selection_mode() {
         unsafe {
             for (keysym, modifiers) in [
                 (0xFF0Du32, 0u32),
@@ -1860,14 +1892,14 @@ mod tests {
                 (b'M' as u32, 0x4u32),
             ] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
-                // 次候補へ進めてから確定する（か→カ）
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
+                // Advance to the next candidate and then confirm (か -> カ).
                 sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
                 assert_eq!(consumed, 1);
 
-                // 確定表示状態へ戻るだけで、まだコミットしない（D-08改）
+                // It only returns to the commit display state and does not commit yet (revised D-08).
                 let output = sekka_context_poll_output(ctx);
                 assert!(output.is_null());
                 let preedit = sekka_context_get_preedit(ctx);
@@ -1884,7 +1916,7 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードの取消キー() {
+    fn the_cancel_key_in_selection_mode() {
         unsafe {
             for (keysym, modifiers) in [
                 (b'g' as u32, 0x4u32),
@@ -1893,14 +1925,14 @@ mod tests {
                 (0xFF1Bu32, 0u32),
             ] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
-                // 次候補へ進めてから取消しても元の確定語（か）のプリエディットに戻る
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
+                // Even after advancing and then cancelling, the preedit returns to the originally committed word (か).
                 sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
                 assert_eq!(consumed, 1);
 
-                // 取消はコミットしない（D-19で意味変更）
+                // Cancelling does not commit (the meaning changed in D-19).
                 let output = sekka_context_poll_output(ctx);
                 assert!(output.is_null());
                 let preedit = sekka_context_get_preedit(ctx);
@@ -1916,13 +1948,13 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードの大文字qはその他のキー() {
+    fn an_uppercase_q_in_selection_mode_is_an_other_key() {
         unsafe {
             let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
+            reselection_is_entered_for_ka_without_a_dictionary(ctx);
 
-            // 大文字Qは取消キーではなく「その他のキー」: 選択中の候補(か)で
-            // 確定してから、同じキーが新しいローマ字入力として続く
+            // An uppercase Q is not the cancel key but an "other key": it confirms with
+            // the selected candidate (か) and then the same key continues as new romaji input.
             let consumed = sekka_context_process_key_event(ctx, b'Q' as u32, 0, 0);
             assert_eq!(consumed, 1);
 
@@ -1943,14 +1975,14 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードのその他の文字キーは確定して入力を続ける() {
-        // D-21: 'k'（英字）に加えて'1'（数字）も文字キーとして同じ経路（confirm
-        // してから同じキーをdispatch_inputへ再ディスパッチ）を通ることを確認する。
+    fn other_character_keys_in_selection_mode_commit_and_continue_input() {
+        // D-21: confirms that '1' (a digit), like 'k' (a letter), takes the same path
+        // (confirm, then re-dispatch the same key to dispatch_input).
         unsafe {
             for (keysym, expected_preedit) in [(b'k' as u32, "k"), (b'1' as u32, "1")] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
-                // 次候補へ進めてから文字キーを押す（カで確定し、新しい入力が始まる）
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
+                // Advance to the next candidate and then press a character key (カ is committed and new input begins).
                 sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
@@ -1979,15 +2011,16 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードのその他の非文字キーは確定して転送する() {
-        // D-21: '1'（数字）はD-20/D-21で文字キーになったため、このリストからは
-        // 除いた（上の「選択モードのその他の文字キーは確定して入力を続ける」が
-        // 数字を含む文字キーの経路をカバーする）。
+    fn other_non_character_keys_in_selection_mode_commit_and_forward() {
+        // D-21: '1' (a digit) became a character key in D-20/D-21, so it was removed
+        // from this list (the test
+        // "other_character_keys_in_selection_mode_commit_and_continue_input" above
+        // covers the character key path, digits included).
         unsafe {
             for keysym in [0xFF53u32, 0xFF09, 0xFF08] {
                 let ctx = sekka_context_new();
-                辞書なしのkaで選び直しに入る(ctx);
-                // 次候補へ進めてから非文字キーを押す（カで確定し転送される）
+                reselection_is_entered_for_ka_without_a_dictionary(ctx);
+                // Advance to the next candidate and then press a non-character key (カ is committed and the key forwarded).
                 sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
@@ -2006,10 +2039,10 @@ mod tests {
     }
 
     #[test]
-    fn 選択モードのalt付きキーはその他のキー() {
+    fn an_alt_key_in_selection_mode_is_an_other_key() {
         unsafe {
             let ctx = sekka_context_new();
-            辞書なしのkaで選び直しに入る(ctx);
+            reselection_is_entered_for_ka_without_a_dictionary(ctx);
 
             let consumed = sekka_context_process_key_event(ctx, b'n' as u32, 0x8, 0);
             assert_eq!(consumed, 1);
@@ -2025,11 +2058,12 @@ mod tests {
         }
     }
 
-    // === 確定表示状態のキー種別ごとの網羅テスト（VALIDATION.md Wave 0 Gap 3・Pitfall 1） ===
+    // === Exhaustive per-key-kind tests for the commit display state (VALIDATION.md Wave 0 Gap 3, Pitfall 1) ===
 
-    /// "K","a" を送りCtrl-Jを1回送って確定表示状態を作る（辞書なしなので"か"）。
-    /// poll_outputがまだNULLであることを確認してからコンテキストを返す（D-08改）。
-    unsafe fn 確定表示状態を作る() -> *mut SekkaContextFfi {
+    /// Sends "K","a" and one Ctrl-J to reach make_commit_display_state (「か」, since
+    /// there is no dictionary). Confirms poll_output is still NULL before returning
+    /// the context (revised D-08).
+    unsafe fn make_commit_display_state() -> *mut SekkaContextFfi {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
@@ -2039,17 +2073,18 @@ mod tests {
             let output = sekka_context_poll_output(ctx);
             assert!(
                 output.is_null(),
-                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+                "nothing should be committed right after Ctrl-J (revised D-08)"
             );
             ctx
         }
     }
 
     #[test]
-    fn 確定表示状態の非文字キーは語をコミットして転送する() {
+    fn a_non_character_key_in_the_commit_display_state_commits_and_forwards() {
         unsafe {
-            // Enter / Space / Escape / Tab / 右矢印 / Ctrl付きの'a'（D-12の唯一の例外
-            // であるCtrl-Jを除く、確定表示状態で押しうる非文字キー一式）
+            // Enter / Space / Escape / Tab / Right arrow / Ctrl + 'a' (the full set of
+            // non-character keys that can be pressed in the commit display state,
+            // excluding Ctrl-J, the single exception of D-12).
             for (keysym, modifiers) in [
                 (0xFF0Du32, 0u32),
                 (0x20u32, 0u32),
@@ -2058,7 +2093,7 @@ mod tests {
                 (0xFF53u32, 0u32),
                 (b'a' as u32, 0x4u32),
             ] {
-                let ctx = 確定表示状態を作る();
+                let ctx = make_commit_display_state();
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, modifiers, 0);
                 assert_eq!(
@@ -2075,10 +2110,10 @@ mod tests {
                 assert_eq!(
                     sekka_context_take_forward_key(ctx),
                     1,
-                    "keysym={:#x}はアプリへ転送されるはず",
+                    "keysym={:#x} should be forwarded to the application",
                     keysym
                 );
-                // 2回目のtake_forward_keyは0（取り出すと内部値が戻る）
+                // The second take_forward_key is 0 (taking it resets the internal value).
                 assert_eq!(sekka_context_take_forward_key(ctx), 0);
 
                 sekka_context_free(ctx);
@@ -2087,11 +2122,12 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態のバックスペースは語をコミットして転送する() {
+    fn backspace_in_the_commit_display_state_commits_the_word_and_forwards() {
         unsafe {
-            // D-13: ローマ字バッファに文字があるときのBackSpaceとは結果が異なるため
-            // 別テストにする（バッファがあるときはpreedit編集のみでtake_forward_keyは0）
-            let ctx = 確定表示状態を作る();
+            // D-13: the outcome differs from BackSpace while there are characters in the
+            // romaji buffer, so this is a separate test (with a buffer, BackSpace only
+            // edits the preedit and take_forward_key is 0).
+            let ctx = make_commit_display_state();
 
             let consumed = sekka_context_process_key_event(ctx, 0xFF08, 0, 0);
             assert_eq!(consumed, 1);
@@ -2109,9 +2145,9 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の文字キーは語をコミットして新しい入力を始める() {
+    fn a_character_key_in_the_commit_display_state_commits_and_starts_new_input() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
             let consumed = sekka_context_process_key_event(ctx, b'd' as u32, 0, 0);
             assert_eq!(consumed, 1);
@@ -2121,7 +2157,7 @@ mod tests {
             assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
             sekka_free_string(output);
 
-            // 文字キーは転送しない（新しいローマ字入力になる）
+            // A character key is not forwarded (it becomes new romaji input).
             assert_eq!(sekka_context_take_forward_key(ctx), 0);
 
             let preedit = sekka_context_get_preedit(ctx);
@@ -2134,10 +2170,10 @@ mod tests {
     }
 
     #[test]
-    fn 記号キーのみのバッファはspaceでraw確定される() {
-        // D-27: 素の記号を打ちたいときは、非文字キー（Space）が来たら
-        // ローマ字バッファをそのまま確定する既存規則（D-03）をそのまま使う。
-        // 記号専用の逃げ道は作らない。
+    fn a_symbol_only_buffer_is_raw_committed_by_space() {
+        // D-27: to type a bare symbol, the existing rule (D-03) that a non-character key
+        // (Space) commits the romaji buffer as it is applies unchanged. No symbol-specific
+        // escape hatch is added.
         unsafe {
             let ctx = sekka_context_new();
 
@@ -2162,12 +2198,12 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の記号キーは語を1回だけコミットして転送しない() {
-        // D-28: 確定表示状態で記号キーを押すと、D-12どおり表示中の語を
-        // 1回だけコミットし、キー自身はアプリへ転送せず新しいローマ字入力の
-        // 1文字目になる。
+    fn a_symbol_key_in_the_commit_display_state_commits_once_and_does_not_forward() {
+        // D-28: pressing a symbol key in the commit display state commits the displayed
+        // word exactly once, as D-12 says, and the key itself is not forwarded to the
+        // application but becomes the first character of new romaji input.
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
@@ -2177,9 +2213,12 @@ mod tests {
             assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "か");
             sekka_free_string(output);
 
-            // 二重コミットしないことを確認（2回目はnull）
+            // Confirm there is no double commit (the second poll is null).
             let output2 = sekka_context_poll_output(ctx);
-            assert!(output2.is_null(), "同じ語を二重にコミットしてはならない");
+            assert!(
+                output2.is_null(),
+                "the same word must not be committed twice"
+            );
 
             assert_eq!(sekka_context_take_forward_key(ctx), 0);
 
@@ -2193,12 +2232,12 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の数字キーは語を1回だけコミットして転送しない() {
-        // D-20/D-28: 確定表示状態で数字キーを押しても記号キーと同じく、
-        // D-12どおり表示中の語を1回だけコミットし、キー自身はアプリへ転送せず
-        // 新しいローマ字入力の1文字目になる。
+    fn a_digit_key_in_the_commit_display_state_commits_once_and_does_not_forward() {
+        // D-20/D-28: pressing a digit key in the commit display state behaves like a symbol
+        // key: as D-12 says it commits the displayed word exactly once, and the key itself is
+        // not forwarded to the application but becomes the first character of new romaji input.
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
             let consumed = sekka_context_process_key_event(ctx, b'1' as u32, 0, 0);
             assert_eq!(consumed, 1);
@@ -2220,11 +2259,11 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態のctrl_jだけはコミットしない() {
+    fn only_ctrl_j_does_not_commit_in_the_commit_display_state() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
-            // D-12の唯一の例外: Ctrl-Jはコミットせず選び直しに入る
+            // The single exception of D-12: Ctrl-J does not commit but enters reselection.
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
@@ -2239,10 +2278,10 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の修飾キー単独はコミットしない() {
+    fn a_lone_modifier_key_does_not_commit_in_the_commit_display_state() {
         unsafe {
             for keysym in [0xFFE1u32, 0xFFE3u32] {
-                let ctx = 確定表示状態を作る();
+                let ctx = make_commit_display_state();
 
                 let consumed = sekka_context_process_key_event(ctx, keysym, 0, 0);
                 assert_eq!(consumed, 0, "keysym={:#x}", keysym);
@@ -2263,9 +2302,9 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態の語は二度コミットされない() {
+    fn the_word_in_the_commit_display_state_is_not_committed_twice() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
             sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             let output1 = sekka_context_poll_output(ctx);
@@ -2273,7 +2312,7 @@ mod tests {
             assert_eq!(CStr::from_ptr(output1).to_str().unwrap(), "か");
             sekka_free_string(output1);
 
-            // 2回目のpoll_outputはNULL（同じ語を二重にコミットしない）
+            // The second poll_output is NULL (the same word is not committed twice).
             let output2 = sekka_context_poll_output(ctx);
             assert!(output2.is_null());
 
@@ -2282,11 +2321,11 @@ mod tests {
     }
 
     #[test]
-    fn 確定表示状態のconfirm_candidateで語がコミットされる() {
+    fn confirm_candidate_commits_the_word_in_the_commit_display_state() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
-            // D-15のC ABIレベルの固定: confirm_candidateは確定表示状態でも動く
+            // Pinning D-15 at the C ABI level: confirm_candidate works in the commit display state too.
             sekka_context_confirm_candidate(ctx);
 
             let output = sekka_context_poll_output(ctx);
@@ -2299,11 +2338,11 @@ mod tests {
     }
 
     #[test]
-    fn 選び直し中のconfirm_candidateで選択中の候補がコミットされる() {
+    fn confirm_candidate_during_reselection_commits_the_selected_candidate() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
-            // 選び直しに入って次候補へ移る（辞書なしのKaはか(0)・カ(1)・Ｋａ(2)・Ka(3)）
+            // Enter reselection and move to the next candidate (without a dictionary, Ka gives か(0), カ(1), Ｋａ(2), Ka(3)).
             let entered = sekka_context_trigger(ctx);
             assert_eq!(entered, 1);
             let next = sekka_context_process_key_event(ctx, b'j' as u32, 0x4, 0);
@@ -2321,12 +2360,13 @@ mod tests {
         }
     }
 
-    // === 学習の配線（D-41層2、実UserDict経由のC ABI一巡テスト） ===
+    // === Learning wiring (layer 2 of D-41; a full C ABI round through a real UserDict) ===
 
-    /// `実辞書経由で確定すると次回変換で先頭に来る`用の辞書ハンドル一式。
-    /// tempdirはテスト終了まで生存させる必要がある（先にdropするとディレクトリが
-    /// 消えてsledが失敗する）ので、構造体に保持したまま返す。
-    struct 実辞書ハンドル一式 {
+    /// The set of dictionary handles for
+    /// `committing_through_a_real_dictionary_puts_it_first_next_time`. The tempdir must
+    /// stay alive until the test ends (dropping it first removes the directory and sled
+    /// fails), so it is returned inside the struct.
+    struct RealDictHandles {
         ctx: *mut SekkaContextFfi,
         master_dict: *mut SekkaDictionaryFfi,
         user_dict: *mut SekkaDictionaryFfi,
@@ -2334,16 +2374,15 @@ mod tests {
         _user_tmp: tempfile::TempDir,
     }
 
-    /// 合成マスタ辞書（`dict_format::write_dict`で不変フォーマットを直接構築、
-    /// `immutable_dict.rs`の`create_test_dict`と同じ作法だが`mod tests`に
-    /// 閉じているためここに書き写す）＋tempdir上の実`UserDict`を組み合わせ、
-    /// `sekka_context_set_dictionaries`にマスタを先・ユーザー辞書を後の順で
-    /// 渡す（D-39の並び替えが効いていないと落ちる並び）。
-    unsafe fn 実辞書つきコンテキストを作る(
-        entries: &[(&str, Vec<DictEntry>)],
-    ) -> 実辞書ハンドル一式 {
+    /// Combines a synthetic master dictionary (the immutable format built directly with
+    /// `dict_format::write_dict`, the same practice as `create_test_dict` in
+    /// `immutable_dict.rs`, transcribed here because that one is confined to its own
+    /// `mod tests`) with a real `UserDict` in a tempdir, and passes them to
+    /// `sekka_context_set_dictionaries` with the master first and the user dictionary
+    /// second (an order that fails unless the reordering of D-39 works).
+    unsafe fn context_with_real_dicts(entries: &[(&str, Vec<DictEntry>)]) -> RealDictHandles {
         unsafe {
-            let master_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let master_tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let master_path = master_tmp.path().join("master_dict");
             {
                 let mut map: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
@@ -2351,16 +2390,16 @@ mod tests {
                     map.insert(reading.to_string(), dict_entries.clone());
                 }
                 dict_format::write_dict(&master_path, &map)
-                    .expect("テスト用マスタ辞書の作成に失敗");
+                    .expect("failed to create the test master dictionary");
             }
 
-            let user_tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let user_tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let user_path = user_tmp.path().join("user_dict");
 
             let master_path_cstr =
-                CString::new(master_path.to_str().unwrap()).expect("CString生成に失敗");
+                CString::new(master_path.to_str().unwrap()).expect("failed to build the CString");
             let user_path_cstr =
-                CString::new(user_path.to_str().unwrap()).expect("CString生成に失敗");
+                CString::new(user_path.to_str().unwrap()).expect("failed to build the CString");
 
             let master_dict = sekka_file_dict_new(master_path_cstr.as_ptr(), ptr::null());
             assert!(!master_dict.is_null());
@@ -2370,12 +2409,12 @@ mod tests {
             let ctx = sekka_context_new();
             assert!(!ctx.is_null());
 
-            // マスタを先、ユーザー辞書を後の順で渡す（D-39の並び替えが効いていないと
-            // 落ちる並びにする）
+            // Pass the master first and the user dictionary second (an order that fails
+            // unless the reordering of D-39 works).
             let mut dicts = [master_dict, user_dict];
             sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), 2);
 
-            実辞書ハンドル一式 {
+            RealDictHandles {
                 ctx,
                 master_dict,
                 user_dict,
@@ -2386,7 +2425,7 @@ mod tests {
     }
 
     #[test]
-    fn 実辞書経由で確定すると次回変換で先頭に来る() {
+    fn committing_through_a_real_dictionary_puts_it_first_next_time() {
         unsafe {
             let entries = vec![
                 DictEntry::new("．"),
@@ -2394,10 +2433,10 @@ mod tests {
                 DictEntry::new("。"),
                 DictEntry::new("…"),
             ];
-            let handles = 実辞書つきコンテキストを作る(&[(".", entries)]);
+            let handles = context_with_real_dicts(&[(".", entries)]);
             let ctx = handles.ctx;
 
-            // "." → Ctrl-J で確定表示状態に入る。まだコミットされない（D-08改）
+            // "." -> Ctrl-J enters the commit display state. Nothing is committed yet (revised D-08).
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let consumed = sekka_context_trigger(ctx);
@@ -2405,10 +2444,10 @@ mod tests {
             let output = sekka_context_poll_output(ctx);
             assert!(
                 output.is_null(),
-                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+                "nothing should be committed right after Ctrl-J (revised D-08)"
             );
 
-            // 再度Ctrl-Jで選び直しに入り、候補列2番目（「。」）へ移る
+            // Another Ctrl-J enters reselection and moves to the second candidate (「。」).
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             sekka_context_select_candidate(ctx, 2);
@@ -2419,15 +2458,15 @@ mod tests {
             assert_eq!(CStr::from_ptr(buf[2]).to_str().unwrap(), "。");
             sekka_free_candidate_list(buf.as_mut_ptr(), count);
 
-            // confirm_candidateで確定・コミットされる（finalize_stagedへ委譲。
-            // ここで記録も走る、D-34/D-15）
+            // confirm_candidate confirms and commits (delegated to finalize_staged; the
+            // recording also runs here, D-34/D-15).
             sekka_context_confirm_candidate(ctx);
             let output = sekka_context_poll_output(ctx);
             assert!(!output.is_null());
             assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "。");
             sekka_free_string(output);
 
-            // 続けて再び "." → Ctrl-J → 選び直しに入り、候補列の先頭が「。」になる
+            // Then "." -> Ctrl-J again enters reselection and 「。」 is now first in the candidate list.
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
             assert_eq!(consumed, 1);
             let consumed = sekka_context_trigger(ctx);
@@ -2443,7 +2482,7 @@ mod tests {
             assert_eq!(
                 CStr::from_ptr(buf2[0]).to_str().unwrap(),
                 "。",
-                "学習した語が先頭に来るはず"
+                "the learned word should come first"
             );
             sekka_free_candidate_list(buf2.as_mut_ptr(), got2);
 
@@ -2453,18 +2492,16 @@ mod tests {
         }
     }
 
-    /// `書き込み可能辞書がなくても一巡は成功する`用の辞書ハンドル一式（マスタのみ）。
-    struct マスタのみハンドル一式 {
+    /// The set of dictionary handles for `a_full_round_succeeds_even_without_a_writable_dictionary` (master only).
+    struct MasterOnlyHandles {
         ctx: *mut SekkaContextFfi,
         master_dict: *mut SekkaDictionaryFfi,
         _tmp: tempfile::TempDir,
     }
 
-    unsafe fn マスタのみのコンテキストを作る(
-        entries: &[(&str, Vec<DictEntry>)],
-    ) -> マスタのみハンドル一式 {
+    unsafe fn master_only_context(entries: &[(&str, Vec<DictEntry>)]) -> MasterOnlyHandles {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let master_path = tmp.path().join("master_dict");
             {
                 let mut map: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
@@ -2472,11 +2509,11 @@ mod tests {
                     map.insert(reading.to_string(), dict_entries.clone());
                 }
                 dict_format::write_dict(&master_path, &map)
-                    .expect("テスト用マスタ辞書の作成に失敗");
+                    .expect("failed to create the test master dictionary");
             }
 
             let master_path_cstr =
-                CString::new(master_path.to_str().unwrap()).expect("CString生成に失敗");
+                CString::new(master_path.to_str().unwrap()).expect("failed to build the CString");
             let master_dict = sekka_file_dict_new(master_path_cstr.as_ptr(), ptr::null());
             assert!(!master_dict.is_null());
 
@@ -2486,7 +2523,7 @@ mod tests {
             let mut dicts = [master_dict];
             sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), 1);
 
-            マスタのみハンドル一式 {
+            MasterOnlyHandles {
                 ctx,
                 master_dict,
                 _tmp: tmp,
@@ -2494,36 +2531,38 @@ mod tests {
         }
     }
 
-    /// `sekka_context_select_candidate` の状態ガード（01.2-REVIEW WR-02）
+    /// The state guard of `sekka_context_select_candidate` (01.2-REVIEW WR-02)
     ///
-    /// `next_candidate` / `prev_candidate` は `state != Selecting` なら何もせず
-    /// return するため、ガードが無いと「候補が非空 かつ state != Selecting」で
-    /// 無限ループになる。その組み合わせは現状 FFI 境界をまたがない（`convert_and_stage`
-    /// が関数を抜ける前に必ず候補を空にする）ので、このテストは公開 API から
-    /// 到達できる全状態でこの関数が**必ず戻り、選択を変えない**ことを固定する。
-    /// ガード自体の赤先行テストは、不変条件が公開 API から破れない以上書けない。
+    /// `next_candidate` / `prev_candidate` return without doing anything when
+    /// `state != Selecting`, so without the guard a non-empty candidate list plus
+    /// `state != Selecting` would loop forever. That combination does not currently cross
+    /// the FFI boundary (`convert_and_stage` always empties the candidates before
+    /// returning), so this test pins that the function **always returns and never changes
+    /// the selection** in every state reachable from the public API. A red-first test for
+    /// the guard itself cannot be written as long as the invariant cannot be broken from
+    /// the public API.
     #[test]
-    fn 選び直し中以外のselect_candidateは戻り選択も変えない() {
+    fn select_candidate_outside_reselection_changes_nothing() {
         unsafe {
             let entries = vec![
                 DictEntry::new("．"),
                 DictEntry::new("・"),
                 DictEntry::new("。"),
             ];
-            let handles = 実辞書つきコンテキストを作る(&[(".", entries)]);
+            let handles = context_with_real_dicts(&[(".", entries)]);
             let ctx = handles.ctx;
 
-            // 入力中（Input）: 候補は無い
+            // During input (Input): there are no candidates.
             assert_eq!(sekka_context_get_candidate_index(ctx), -1);
             sekka_context_select_candidate(ctx, 0);
             sekka_context_select_candidate(ctx, 2);
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 -1,
-                "入力中のselect_candidateは選択を作らない"
+                "select_candidate during input creates no selection"
             );
 
-            // 確定表示状態（"." → Ctrl-J。候補は last_commit へ移り candidates は空）
+            // Commit display state ("." -> Ctrl-J; the candidates moved into last_commit and candidates is empty).
             assert_eq!(sekka_context_process_key_event(ctx, b'.' as u32, 0, 0), 1);
             assert_eq!(sekka_context_trigger(ctx), 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), -1);
@@ -2532,36 +2571,36 @@ mod tests {
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 -1,
-                "確定表示状態のselect_candidateは選択を作らない"
+                "select_candidate in the commit display state creates no selection"
             );
 
-            // 選び直し中（Selecting）: ここでだけ動く
+            // During reselection (Selecting): the only state where it does anything.
             assert_eq!(sekka_context_trigger(ctx), 1);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
             sekka_context_select_candidate(ctx, 2);
             assert_eq!(sekka_context_get_candidate_index(ctx), 2);
 
-            // 範囲外indexは選択を変えない（ループにも入らない）
+            // An out-of-range index does not change the selection (and does not even enter the loop).
             let count = sekka_context_get_candidate_count(ctx);
             sekka_context_select_candidate(ctx, count);
             sekka_context_select_candidate(ctx, count + 1000);
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 2,
-                "範囲外indexは選択を変えない"
+                "an out-of-range index does not change the selection"
             );
 
-            // 先頭へ戻る方向（prev側）も所定の回数で止まる
+            // The direction back to the start (prev) also stops after the prescribed number of steps.
             sekka_context_select_candidate(ctx, 0);
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
         }
     }
 
     #[test]
-    fn 書き込み可能辞書がなくても一巡は成功する() {
-        // D-35/D-37のFFI側の確認: 書き込み可能辞書（UserDict）を一切渡さない
-        // 構成でも、"." → Ctrl-J → 選び直し → 確定 の一巡はクラッシュせず、
-        // 「。」がコミットされる。記録できないことが入力をブロックしない。
+    fn a_full_round_succeeds_even_without_a_writable_dictionary() {
+        // The FFI-side check for D-35/D-37: even with no writable dictionary (UserDict)
+        // passed at all, the full round "." -> Ctrl-J -> reselection -> confirm does not
+        // crash and 「。」 is committed. Being unable to record does not block input.
         unsafe {
             let entries = vec![
                 DictEntry::new("．"),
@@ -2569,7 +2608,7 @@ mod tests {
                 DictEntry::new("。"),
                 DictEntry::new("…"),
             ];
-            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let handles = master_only_context(&[(".", entries)]);
             let ctx = handles.ctx;
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
@@ -2578,7 +2617,7 @@ mod tests {
             assert_eq!(consumed, 1);
             assert!(
                 sekka_context_poll_output(ctx).is_null(),
-                "Ctrl-J直後はまだコミットされないはず（D-08改）"
+                "nothing should be committed right after Ctrl-J (revised D-08)"
             );
 
             let consumed = sekka_context_trigger(ctx);
@@ -2589,7 +2628,7 @@ mod tests {
             let output = sekka_context_poll_output(ctx);
             assert!(
                 !output.is_null(),
-                "書き込み可能辞書が無くてもコミットは成功するはず（D-35/D-37）"
+                "committing should succeed even without a writable dictionary (D-35/D-37)"
             );
             assert_eq!(CStr::from_ptr(output).to_str().unwrap(), "。");
             sekka_free_string(output);
@@ -2599,10 +2638,10 @@ mod tests {
         }
     }
 
-    // === D-64/SC7: sekka_context_get_candidates の count/free 契約（folded todo） ===
+    // === D-64/SC7: the count/free contract of sekka_context_get_candidates (folded todo) ===
 
     #[test]
-    fn nulバイトを含む候補があっても戻り値と解放範囲が一致する() {
+    fn a_candidate_with_a_nul_byte_keeps_return_value_and_free_range_consistent() {
         unsafe {
             let entries = vec![
                 DictEntry::new("候補1"),
@@ -2610,7 +2649,7 @@ mod tests {
                 DictEntry::new("候補3\u{0}"),
                 DictEntry::new("候補4"),
             ];
-            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let handles = master_only_context(&[(".", entries)]);
             let ctx = handles.ctx;
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
@@ -2620,14 +2659,15 @@ mod tests {
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
 
-            // 記号分岐（build_symbol_candidates）は辞書エントリの後ろに全角/半角
-            // 英字候補を2件追加する（D-05）ため、総数は辞書エントリ数固定ではない。
-            // 実際の総数は`get_candidate_count`から取り、辞書エントリの並び
-            // （インデックス2がNULバイト、3が「候補4」）だけを固定して検証する。
+            // The symbol branch (build_symbol_candidates) appends two full-width /
+            // half-width alphabet candidates after the dictionary entries (D-05), so the
+            // total is not fixed to the number of dictionary entries. The actual total is
+            // taken from `get_candidate_count`, and only the order of the dictionary
+            // entries (index 2 holds the NUL byte, index 3 holds 「候補4」) is pinned.
             let expected_total = sekka_context_get_candidate_count(ctx);
             assert!(
                 expected_total >= 4,
-                "辞書エントリ4件は少なくとも候補に含まれるはず: {}",
+                "the 4 dictionary entries should at least be among the candidates: {}",
                 expected_total
             );
 
@@ -2636,20 +2676,20 @@ mod tests {
 
             assert_eq!(
                 count, expected_total,
-                "書き込んだスロット数（NULLを含む）が返るはず"
+                "the number of written slots (including NULLs) should be returned"
             );
             assert!(
                 buf[2].is_null(),
-                "NULバイトを含む候補のスロットはNULLになるはず"
+                "the slot of a candidate containing a NUL byte should be NULL"
             );
             assert!(
                 !buf[3].is_null(),
-                "NULスロットより後ろのスロットは書き込まれているはず"
+                "slots after the NUL slot should still be written"
             );
             assert_eq!(CStr::from_ptr(buf[3]).to_str().unwrap(), "候補4");
 
-            // 戻り値どおりの範囲で解放してもクラッシュしない（NULスロットより
-            // 後ろの確保済みポインタが取り残されないことの確認そのもの）
+            // Freeing exactly the range the return value describes does not crash (which is
+            // itself the check that no allocated pointer after the NUL slot is left behind).
             sekka_free_candidate_list(buf.as_mut_ptr(), count);
 
             sekka_free_dictionary(handles.master_dict);
@@ -2658,10 +2698,10 @@ mod tests {
     }
 
     #[test]
-    fn offsetが候補数以上なら戻り値は0になる() {
+    fn an_offset_at_or_past_the_candidate_count_returns_0() {
         unsafe {
             let entries = vec![DictEntry::new("候補1"), DictEntry::new("候補2")];
-            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let handles = master_only_context(&[(".", entries)]);
             let ctx = handles.ctx;
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
@@ -2682,10 +2722,10 @@ mod tests {
     }
 
     #[test]
-    fn max_countが候補数より大きければ書いたスロット数だけを返す() {
+    fn max_count_larger_than_the_candidate_count_returns_only_written_slots() {
         unsafe {
             let entries = vec![DictEntry::new("候補1"), DictEntry::new("候補2")];
-            let handles = マスタのみのコンテキストを作る(&[(".", entries)]);
+            let handles = master_only_context(&[(".", entries)]);
             let ctx = handles.ctx;
 
             let consumed = sekka_context_process_key_event(ctx, b'.' as u32, 0, 0);
@@ -2700,7 +2740,7 @@ mod tests {
             let count = sekka_context_get_candidates(ctx, buf.as_mut_ptr(), 32, 0);
             assert_eq!(
                 count, total,
-                "配列の残りには触れず書いたスロット数だけを返す"
+                "the rest of the array is untouched and only the number of written slots is returned"
             );
             sekka_free_candidate_list(buf.as_mut_ptr(), count);
 
@@ -2709,10 +2749,10 @@ mod tests {
         }
     }
 
-    // === SC5: 現行 / 学習前 / 学習後 の打鍵数を実測する（01.4-03 Task 1） ===
+    // === SC5: measuring the keystroke count for current / before learning / after learning (01.4-03 Task 1) ===
 
-    /// `sekka_context_process_key_event`を呼びながら回数を数える。
-    unsafe fn 打鍵して数える(
+    /// Calls `sekka_context_process_key_event` while counting the presses.
+    unsafe fn press_and_count(
         ctx: *mut SekkaContextFfi,
         keysym: u32,
         modifiers: u32,
@@ -2722,26 +2762,24 @@ mod tests {
         unsafe { sekka_context_process_key_event(ctx, keysym, modifiers, 0) }
     }
 
-    /// `sekka_context_trigger`を呼びながら回数を数える（D-110: トリガー押下は
-    /// 引数なしAPIに委譲するが、ユーザーから見た打鍵数は変わらないので1回と数える）。
-    unsafe fn トリガーを打鍵して数える(
-        ctx: *mut SekkaContextFfi,
-        count: &mut u32,
-    ) -> c_int {
+    /// Calls `sekka_context_trigger` while counting the presses (D-110: a trigger press
+    /// delegates to the argument-less API, but the user still makes one keystroke, so it
+    /// counts as one).
+    unsafe fn press_trigger_and_count(ctx: *mut SekkaContextFfi, count: &mut u32) -> c_int {
         *count += 1;
         unsafe { sekka_context_trigger(ctx) }
     }
 
-    /// ローマ字の文字キーを1文字ずつ打鍵する（各キーが消費されることをassertする）。
-    unsafe fn 語を打鍵する(ctx: *mut SekkaContextFfi, word: &str, count: &mut u32) {
+    /// Types romaji character keys one at a time (asserting that each key is consumed).
+    unsafe fn type_word(ctx: *mut SekkaContextFfi, word: &str, count: &mut u32) {
         for ch in word.chars() {
-            let consumed = unsafe { 打鍵して数える(ctx, ch as u32, 0, count) };
-            assert_eq!(consumed, 1, "文字キー{:?}が消費されるはず", ch);
+            let consumed = unsafe { press_and_count(ctx, ch as u32, 0, count) };
+            assert_eq!(consumed, 1, "the character key {:?} should be consumed", ch);
         }
     }
 
-    /// `sekka_context_poll_output`を1回取り出し、`String`にして返す（NULLなら`None`）。
-    unsafe fn 出力を取り出す(ctx: *mut SekkaContextFfi) -> Option<String> {
+    /// Takes one `sekka_context_poll_output` and returns it as a `String` (`None` for NULL).
+    unsafe fn take_output(ctx: *mut SekkaContextFfi) -> Option<String> {
         unsafe {
             let ptr = sekka_context_poll_output(ctx);
             if ptr.is_null() {
@@ -2754,32 +2792,33 @@ mod tests {
         }
     }
 
-    /// `学習の有無で打鍵数が変わることを実測する`
+    /// `measures_how_learning_changes_the_keystroke_count`
     ///
-    /// SC5（`01.3-UAT.md`テスト4のDeferred Follow-Ups、`01.4-RESEARCH.md`発見3への対応）:
-    /// `01.3-CONTEXT.md` D-25の打鍵列3行（現行/学習前/学習後）に書く数値は、
-    /// **この関数**がC ABI（`sekka_context_process_key_event`）越しに実際に
-    /// キーイベントを送って数えた値である。数値を疑ったときはこのテストを
-    /// 読み直し、再実行して再現すること（旧D-25は机上計算だったための失敗を
-    /// 繰り返さないための一次情報）。
+    /// SC5 (the Deferred Follow-Ups of test 4 in `01.3-UAT.md`, addressing finding 3 of
+    /// `01.4-RESEARCH.md`): the numbers written in the three keystroke rows of D-25 in
+    /// `01.3-CONTEXT.md` (current / before learning / after learning) are the values
+    /// **this function** obtained by actually sending key events across the C ABI
+    /// (`sekka_context_process_key_event`) and counting them. Whenever the numbers are in
+    /// doubt, re-read this test and re-run it to reproduce them (primary evidence, so we
+    /// do not repeat the failure of the old D-25, which was calculated on paper).
     ///
-    /// 例示語「漢字」（読み「かんじ」）と記号「.」の候補列は、ビルド成果物の
-    /// マスタ辞書（`share/sekka/master-dict.db`、gitignored）を`cargo run
-    /// --example inspect-dict -- . かんじ`で検査して得た実データ
-    /// （2026-09-22実測）を、そのままシード値としてハードコードしている。
-    /// このテスト自体はビルド成果物のパスを一切読まないので、ビルド成果物が
-    /// 無い環境でも動く。
+    /// The candidate lists for the example word 「漢字」 (reading 「かんじ」) and the
+    /// symbol 「.」 are hardcoded as seed values straight from real data obtained by
+    /// inspecting the built master dictionary (`share/sekka/master-dict.db`, gitignored)
+    /// with `cargo run --example inspect-dict -- . かんじ` (measured 2026-09-22). The test
+    /// itself never reads any build-output path, so it runs in an environment without
+    /// build outputs.
     ///
-    /// 候補選択中のEnterが確定のみで改行を送らない本家挙動
-    /// （`emacs/sekka.el:137`）により、学習前・学習後の系列ではEnterが
-    /// 2回（1回目=確定のみ、2回目=フラッシュ＋改行転送）必要になる。現行の
-    /// 系列は選び直しに入らないので、Enterは1回で「.」のraw確定と改行転送の
-    /// 両方が起きる。
+    /// Because of the upstream behaviour where Enter during candidate selection only
+    /// commits and sends no newline (`emacs/sekka.el:137`), the before- and after-learning
+    /// sequences need Enter twice (the first only commits, the second flushes and forwards
+    /// the newline). The current sequence never enters reselection, so a single Enter both
+    /// commits 「.」 raw and forwards the newline.
     #[test]
-    fn 学習の有無で打鍵数が変わることを実測する() {
-        // ビルド成果物のマスタ辞書（share/sekka/master-dict.db）の実測データ
-        // （2026-09-22、`cargo run --example inspect-dict -- . かんじ`の
-        // 標準出力をそのまま転記。キーの並びも実データの格納順のまま）:
+    fn measures_how_learning_changes_the_keystroke_count() {
+        // Real data from the built master dictionary (share/sekka/master-dict.db)
+        // (2026-09-22, the stdout of `cargo run --example inspect-dict -- . かんじ`
+        // transcribed as it is, keys in the order the real data stores them):
         //   .      -> [{"word":"．"},{"word":"・"},{"word":"。"},{"word":"…","annotation":"..."}]
         //   かんじ  -> [{"word":"漢字"},{"word":"幹事","annotation":"manager"},
         //               {"word":"監事","annotation":"inspector"},{"word":"感じ"},
@@ -2787,7 +2826,7 @@ mod tests {
         //               {"word":"莞爾","annotation":"にっこり。「-と笑う」"},
         //               {"word":"完爾","annotation":"人名"},{"word":"完治","annotation":"かんち"},
         //               {"word":"官寺","annotation":"⇔私寺"},{"word":"換字"},
-        //               {"word":"冠辞","annotation":"枕言葉"},{"word":"完児","annotation":"人名"}]（12件）
+        //               {"word":"冠辞","annotation":"枕言葉"},{"word":"完児","annotation":"人名"}] (12 entries)
         let dot_entries = || {
             vec![
                 DictEntry::new("．"),
@@ -2817,159 +2856,165 @@ mod tests {
         const CTRL_J: u32 = b'j' as u32;
 
         unsafe {
-            // === 現行: 句点変換を使わず半角ドットのまま「漢字.」＋改行 ===
+            // === Current: no kuten conversion, so 「漢字.」 with a half-width dot plus a newline ===
             let mut count_gendai: u32 = 0;
             let handles =
-                実辞書つきコンテキストを作る(
-                    &[(".", dot_entries()), ("かんじ", kanji_entries())],
-                );
+                context_with_real_dicts(&[(".", dot_entries()), ("かんじ", kanji_entries())]);
             let ctx = handles.ctx;
 
-            語を打鍵する(ctx, "Kanji", &mut count_gendai);
+            type_word(ctx, "Kanji", &mut count_gendai);
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_gendai);
-            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+            let consumed = press_trigger_and_count(ctx, &mut count_gendai);
+            assert_eq!(consumed, 1, "Ctrl-J should stage 漢字");
 
-            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_gendai);
+            let consumed = press_and_count(ctx, b'.' as u32, 0, &mut count_gendai);
             assert_eq!(
                 consumed, 1,
-                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+                "「.」 should flush the staged 漢字 and land in the buffer"
             );
-            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            let word_output = take_output(ctx).expect("漢字 should be flushed");
             assert_eq!(word_output, "漢字");
 
-            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_gendai);
-            assert_eq!(
-                consumed, 1,
-                "Enterで「.」がrawのまま確定されるはず（D-27/D-28）"
-            );
-            let dot_output = 出力を取り出す(ctx).expect("「.」がraw確定されるはず");
+            let consumed = press_and_count(ctx, ENTER, 0, &mut count_gendai);
+            assert_eq!(consumed, 1, "Enter should commit 「.」 raw (D-27/D-28)");
+            let dot_output = take_output(ctx).expect("「.」 should be committed raw");
             assert_eq!(dot_output, ".");
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 1,
-                "現行の系列ではこのEnterが改行としてアプリへ転送されるはず"
+                "in the current sequence this Enter should be forwarded to the application as a newline"
             );
 
             assert_eq!(
                 count_gendai, 8,
-                "現行:「Kanji」(5打鍵) + Ctrl-J(1) + .(1) + Enter(1) = 8打鍵"
+                "current: 「Kanji」 (5 keys) + Ctrl-J(1) + .(1) + Enter(1) = 8 keystrokes"
             );
 
             sekka_free_dictionary(handles.master_dict);
             sekka_free_dictionary(handles.user_dict);
             sekka_context_free(ctx);
 
-            // === 学習前 → 学習後: 同じコンテキスト・同じ辞書で2巡する ===
-            // （学習後は学習前が実際に学習させた状態に依存するため、独立した
-            // コンテキストにはできない。現行はこの2つとは無関係な独立コンテキスト）
+            // === Before learning -> after learning: two rounds on the same context and the same dictionaries ===
+            // (the after-learning round depends on the state the before-learning round
+            // actually learned, so it cannot use an independent context. The current round
+            // above is an independent context unrelated to these two.)
             let mut count_mae: u32 = 0;
             let handles =
-                実辞書つきコンテキストを作る(
-                    &[(".", dot_entries()), ("かんじ", kanji_entries())],
-                );
+                context_with_real_dicts(&[(".", dot_entries()), ("かんじ", kanji_entries())]);
             let ctx = handles.ctx;
 
-            // --- 学習前: ユーザー辞書が空の状態で「漢字。」＋改行 ---
-            語を打鍵する(ctx, "Kanji", &mut count_mae);
+            // --- Before learning: 「漢字。」 plus a newline with an empty user dictionary ---
+            type_word(ctx, "Kanji", &mut count_mae);
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
-            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+            let consumed = press_trigger_and_count(ctx, &mut count_mae);
+            assert_eq!(consumed, 1, "Ctrl-J should stage 漢字");
 
-            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_mae);
+            let consumed = press_and_count(ctx, b'.' as u32, 0, &mut count_mae);
             assert_eq!(
                 consumed, 1,
-                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+                "「.」 should flush the staged 漢字 and land in the buffer"
             );
-            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            let word_output = take_output(ctx).expect("漢字 should be flushed");
             assert_eq!(word_output, "漢字");
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
+            let consumed = press_trigger_and_count(ctx, &mut count_mae);
             assert_eq!(
                 consumed, 1,
-                "Ctrl-Jで「.」の候補（学習前は先頭が「．」）がステージされるはず"
+                "Ctrl-J should stage the candidates of 「.」 (before learning the first one is 「．」)"
             );
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_mae);
-            assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
+            let consumed = press_trigger_and_count(ctx, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "Ctrl-J should enter reselection (begin_reselect)"
+            );
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 0,
-                "選び直し開始直後は先頭候補「．」（index=0）が選択されているはず"
+                "right after reselection starts the first candidate 「．」 (index=0) should be selected"
             );
 
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
-            assert_eq!(consumed, 1, "1回目のnext_candidateで「・」（index=1）へ");
-            let consumed = 打鍵して数える(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
-            assert_eq!(consumed, 1, "2回目のnext_candidateで「。」（index=2）へ");
+            let consumed = press_and_count(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "the first next_candidate moves to 「・」 (index=1)"
+            );
+            let consumed = press_and_count(ctx, CTRL_J, MOD_CTRL, &mut count_mae);
+            assert_eq!(
+                consumed, 1,
+                "the second next_candidate moves to 「。」 (index=2)"
+            );
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 2,
-                "「。」は実測した候補列の3番目（index=2）のはず"
+                "「。」 should be the third entry (index=2) of the measured candidate list"
             );
 
-            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_mae);
+            let consumed = press_and_count(ctx, ENTER, 0, &mut count_mae);
             assert_eq!(
                 consumed, 1,
-                "1回目のEnterは確定のみ（emacs/sekka.el:137、改行は送らない）"
+                "the first Enter only commits (emacs/sekka.el:137; no newline is sent)"
             );
             assert!(
-                出力を取り出す(ctx).is_none(),
-                "1回目のEnter直後はまだフラッシュされないはず（D-08改）"
+                take_output(ctx).is_none(),
+                "nothing should be flushed right after the first Enter (revised D-08)"
             );
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 0,
-                "1回目のEnterでは改行を転送しないはず"
+                "the first Enter should not forward a newline"
             );
 
-            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_mae);
+            let consumed = press_and_count(ctx, ENTER, 0, &mut count_mae);
             assert_eq!(
                 consumed, 1,
-                "2回目のEnterで「。」がフラッシュされ、改行がアプリへ転送されるはず"
+                "the second Enter should flush 「。」 and forward a newline to the application"
             );
-            let dot_output = 出力を取り出す(ctx).expect("「。」がフラッシュされるはず");
+            let dot_output = take_output(ctx).expect("「。」 should be flushed");
             assert_eq!(dot_output, "。");
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 1,
-                "2回目のEnterで改行がアプリへ転送されるはず"
+                "the second Enter should forward a newline to the application"
             );
 
             assert_eq!(
                 count_mae, 13,
-                "学習前:「Kanji」(5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) \
-                 + Ctrl-J×2(2) + Enter×2(2) = 13打鍵"
+                "before learning: 「Kanji」 (5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) \
+                 + Ctrl-J x2 (2) + Enter x2 (2) = 13 keystrokes"
             );
 
-            // --- 学習後: 同じコンテキストのまま、もう一巡（「。」は学習済み） ---
+            // --- After learning: another round on the same context (「。」 has been learned) ---
             let mut count_ato: u32 = 0;
 
-            語を打鍵する(ctx, "Kanji", &mut count_ato);
+            type_word(ctx, "Kanji", &mut count_ato);
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
-            assert_eq!(consumed, 1, "Ctrl-Jで「漢字」がステージされるはず");
+            let consumed = press_trigger_and_count(ctx, &mut count_ato);
+            assert_eq!(consumed, 1, "Ctrl-J should stage 漢字");
 
-            let consumed = 打鍵して数える(ctx, b'.' as u32, 0, &mut count_ato);
+            let consumed = press_and_count(ctx, b'.' as u32, 0, &mut count_ato);
             assert_eq!(
                 consumed, 1,
-                "「.」でステージ中の「漢字」がフラッシュされ、「.」がバッファへ積まれるはず"
+                "「.」 should flush the staged 漢字 and land in the buffer"
             );
-            let word_output = 出力を取り出す(ctx).expect("「漢字」がフラッシュされるはず");
+            let word_output = take_output(ctx).expect("漢字 should be flushed");
             assert_eq!(word_output, "漢字");
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
+            let consumed = press_trigger_and_count(ctx, &mut count_ato);
             assert_eq!(
                 consumed, 1,
-                "Ctrl-Jで「.」の候補をステージ（学習により先頭が「。」に変わっているはず）"
+                "Ctrl-J stages the candidates of 「.」 (learning should have moved 「。」 to the front)"
             );
 
-            let consumed = トリガーを打鍵して数える(ctx, &mut count_ato);
-            assert_eq!(consumed, 1, "Ctrl-Jで選び直しに入るはず（begin_reselect）");
+            let consumed = press_trigger_and_count(ctx, &mut count_ato);
+            assert_eq!(
+                consumed, 1,
+                "Ctrl-J should enter reselection (begin_reselect)"
+            );
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 0,
-                "選び直し開始直後、学習済みの「。」が既に先頭（index=0）で選択されているはず"
+                "right after reselection starts the learned 「。」 should already be first (index=0) and selected"
             );
 
             let mut buf: [*mut c_char; 8] = [ptr::null_mut(); 8];
@@ -2978,42 +3023,42 @@ mod tests {
             assert_eq!(
                 CStr::from_ptr(buf[0]).to_str().unwrap(),
                 "。",
-                "学習した「。」が候補列の先頭に来るはず"
+                "the learned 「。」 should come first in the candidate list"
             );
             sekka_free_candidate_list(buf.as_mut_ptr(), got);
 
-            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_ato);
+            let consumed = press_and_count(ctx, ENTER, 0, &mut count_ato);
             assert_eq!(
                 consumed, 1,
-                "1回目のEnterは確定のみ（emacs/sekka.el:137、改行は送らない）"
+                "the first Enter only commits (emacs/sekka.el:137; no newline is sent)"
             );
             assert!(
-                出力を取り出す(ctx).is_none(),
-                "1回目のEnter直後はまだフラッシュされないはず（D-08改）"
+                take_output(ctx).is_none(),
+                "nothing should be flushed right after the first Enter (revised D-08)"
             );
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 0,
-                "1回目のEnterでは改行を転送しないはず"
+                "the first Enter should not forward a newline"
             );
 
-            let consumed = 打鍵して数える(ctx, ENTER, 0, &mut count_ato);
+            let consumed = press_and_count(ctx, ENTER, 0, &mut count_ato);
             assert_eq!(
                 consumed, 1,
-                "2回目のEnterで「。」がフラッシュされ、改行がアプリへ転送されるはず"
+                "the second Enter should flush 「。」 and forward a newline to the application"
             );
-            let dot_output = 出力を取り出す(ctx).expect("「。」がフラッシュされるはず");
+            let dot_output = take_output(ctx).expect("「。」 should be flushed");
             assert_eq!(dot_output, "。");
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 1,
-                "2回目のEnterで改行がアプリへ転送されるはず"
+                "the second Enter should forward a newline to the application"
             );
 
             assert_eq!(
                 count_ato, 11,
-                "学習後:「Kanji」(5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) + Enter×2(2) \
-                 = 11打鍵（「。」が既に先頭なのでnext_candidate用のCtrl-Jが2回分不要になる）"
+                "after learning: 「Kanji」 (5) + Ctrl-J(1) + .(1) + Ctrl-J(1) + Ctrl-J(1) + Enter x2 (2) \
+                 = 11 keystrokes (「。」 is already first, so the two Ctrl-J presses for next_candidate are unnecessary)"
             );
 
             sekka_free_dictionary(handles.master_dict);
@@ -3025,7 +3070,7 @@ mod tests {
     // === D-102: sekka_context_save_dictionaries / sekka_dictionary_save ===
 
     #[test]
-    fn sekka_context_save_dictionariesはNULLで非0を返す() {
+    fn save_dictionaries_returns_nonzero_for_null() {
         unsafe {
             let result = sekka_context_save_dictionaries(ptr::null_mut());
             assert_ne!(result, 0);
@@ -3033,7 +3078,7 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_save_dictionariesは辞書無しのコンテキストで0を返す() {
+    fn save_dictionaries_returns_0_without_dictionaries() {
         unsafe {
             let ctx = sekka_context_new();
             let result = sekka_context_save_dictionaries(ctx);
@@ -3043,11 +3088,12 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_save_dictionariesはユーザー辞書を載せたコンテキストで0を返す() {
+    fn save_dictionaries_returns_0_with_a_user_dictionary_loaded() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let dict_path = tmp.path().join("save_test_user_dict");
-            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let path_cstr =
+                CString::new(dict_path.to_str().unwrap()).expect("failed to build the CString");
             let mut dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
             assert!(!dict.is_null());
 
@@ -3063,7 +3109,7 @@ mod tests {
     }
 
     #[test]
-    fn sekka_dictionary_saveはNULLで非0を返す() {
+    fn dictionary_save_returns_nonzero_for_null() {
         unsafe {
             let result = sekka_dictionary_save(ptr::null_mut());
             assert_ne!(result, 0);
@@ -3071,11 +3117,12 @@ mod tests {
     }
 
     #[test]
-    fn sekka_dictionary_saveはユーザー辞書ハンドルで0を返す() {
+    fn dictionary_save_returns_0_for_a_user_dictionary_handle() {
         unsafe {
-            let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+            let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
             let dict_path = tmp.path().join("dict_save_user_dict");
-            let path_cstr = CString::new(dict_path.to_str().unwrap()).expect("CString生成に失敗");
+            let path_cstr =
+                CString::new(dict_path.to_str().unwrap()).expect("failed to build the CString");
             let dict = sekka_user_dict_new(path_cstr.as_ptr(), ptr::null());
             assert!(!dict.is_null());
 
@@ -3086,17 +3133,17 @@ mod tests {
         }
     }
 
-    // === D-110: sekka_context_trigger（状態3分岐） ===
+    // === D-110: sekka_context_trigger (the three state branches) ===
 
     #[test]
-    fn sekka_context_triggerはNULLで0を返す() {
+    fn trigger_returns_0_for_null() {
         unsafe {
             assert_eq!(sekka_context_trigger(ptr::null_mut()), 0);
         }
     }
 
     #[test]
-    fn sekka_context_triggerは初期状態のローマ字バッファを変換する() {
+    fn trigger_converts_the_romaji_buffer_in_the_initial_state() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'K' as u32, 0, 0);
@@ -3110,7 +3157,7 @@ mod tests {
             assert_eq!(CStr::from_ptr(preedit).to_str().unwrap(), "か");
             sekka_free_string(preedit);
 
-            // 従来のCtrl-Jと同じくまだコミットされない（D-08改）
+            // As with the old Ctrl-J, nothing is committed yet (revised D-08).
             let output = sekka_context_poll_output(ctx);
             assert!(output.is_null());
 
@@ -3119,15 +3166,15 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_triggerは確定表示状態で選び直しに入る() {
+    fn trigger_enters_reselection_from_the_commit_display_state() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
             let consumed = sekka_context_trigger(ctx);
             assert_eq!(consumed, 1);
             assert!(
                 sekka_context_get_candidate_count(ctx) >= 2,
-                "選び直しの候補は2件以上のはず"
+                "reselection should offer at least 2 candidates"
             );
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
 
@@ -3136,11 +3183,11 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_triggerは選び直し中に次候補へ進む() {
+    fn trigger_advances_to_the_next_candidate_during_reselection() {
         unsafe {
-            let ctx = 確定表示状態を作る();
+            let ctx = make_commit_display_state();
 
-            assert_eq!(sekka_context_trigger(ctx), 1, "選び直し開始のはず");
+            assert_eq!(sekka_context_trigger(ctx), 1, "reselection should start");
             assert_eq!(sekka_context_get_candidate_index(ctx), 0);
 
             let consumed = sekka_context_trigger(ctx);
@@ -3148,7 +3195,7 @@ mod tests {
             assert_eq!(
                 sekka_context_get_candidate_index(ctx),
                 1,
-                "選び直し中の再トリガーは次候補へ進むはず（D-109）"
+                "triggering again during reselection should advance to the next candidate (D-109)"
             );
 
             sekka_context_free(ctx);
@@ -3156,7 +3203,7 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_triggerはバッファも直前確定も無いとき0を返す() {
+    fn trigger_returns_0_with_no_buffer_and_no_last_commit() {
         unsafe {
             let ctx = sekka_context_new();
 
@@ -3169,21 +3216,21 @@ mod tests {
     }
 
     #[test]
-    fn sekka_context_triggerは転送フラグを持ち越さない() {
+    fn trigger_does_not_carry_over_the_forward_flag() {
         unsafe {
             let ctx = sekka_context_new();
             sekka_context_process_key_event(ctx, b'k' as u32, 0, 0);
             sekka_context_process_key_event(ctx, b'a' as u32, 0, 0);
-            // Enterはローマ字のまま確定して転送する（D-03）。forward_keyがtrueになる。
+            // Enter commits the romaji as it is and forwards it (D-03), so forward_key becomes true.
             let consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
             assert_eq!(consumed, 1);
 
-            // take_forward_keyを呼ばないまま trigger を呼ぶ
+            // Call trigger without having called take_forward_key.
             let _ = sekka_context_trigger(ctx);
             assert_eq!(
                 sekka_context_take_forward_key(ctx),
                 0,
-                "triggerが前イベントの転送フラグを引き継いでしまっている"
+                "trigger carried over the forward flag from the previous event"
             );
 
             sekka_context_free(ctx);

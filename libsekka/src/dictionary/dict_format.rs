@@ -1,45 +1,57 @@
-//! 不変マスター辞書のオンディスクレイアウト（sorted-tables、02.1-01 checkpoint決定）
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! On-disk layout of the immutable master dictionary (sorted tables; decided at
+//! the 02.1-01 checkpoint)
 //!
-//! 単一ファイル・読み取り専用・mmap・キー順ソート＋二分探索（D-61）。ローマ字
-//! プレフィックス索引を同梱し、実行時はバケットを引くだけ（D-59）。プレフィックス
-//! 長ごとの専用バケット表は持たない: ローマ字キー表がバイト列昇順に並んでいれば、
-//! あるプレフィックスを持つ要素は必ず連続範囲になるため、2/3/4文字のいずれでも
-//! 同じ二分探索1つで範囲が取れる。
+//! A single read-only file, mmapped, keys sorted so they can be binary-searched
+//! (D-61). A romaji prefix index is bundled in, so at runtime we only read a
+//! bucket (D-59). There is no per-prefix-length bucket table: as long as the
+//! romaji key table is sorted by byte order, the entries sharing a prefix always
+//! form a contiguous range, so a single binary search yields the range for a
+//! 2-, 3- or 4-character prefix alike.
 //!
-//! `FORMAT_VERSION = 2`（03.1-01、D-91〜D-93）でSymSpell削除バリアント索引を
-//! 同梱した。索引はビルド時に焼き込み、実行時はmmap越しに引くだけ（D-91）。
-//! 新テーブルはバリアント文字列を持たずハッシュのみを保持する（D-92）。
-//! `format_version`が2でない辞書ファイルは`CorruptFormat`で弾く（D-93。後方
-//! 互換の読み取り経路は持たない）。
+//! `FORMAT_VERSION = 2` (03.1-01, D-91 to D-93) bundles in the SymSpell
+//! delete-variant index. The index is baked at build time and only read through
+//! the mmap at runtime (D-91). The new table stores hashes only, never the
+//! variant strings (D-92). A dictionary file whose `format_version` is not 2 is
+//! rejected with `CorruptFormat` (D-93; there is no backward-compatible read
+//! path).
 //!
-//! ファイルレイアウト（すべてリトルエンディアン、固定長レコード）:
-//! - ヘッダ 48バイト固定（`HEADER_LEN`）: マジック `SEKKADI1` 8バイト、
-//!   `format_version` u32、`entry_count` u32、`key_table_offset` u32、
-//!   `roman_table_offset` u32、`string_region_offset` u32、
-//!   `blob_region_offset` u32、`roman_count` u32、`symspell_table_offset` u32、
-//!   `symspell_count` u32、`header_crc32`（`[0..44)` のCRC-32、IEEE 802.3）u32
-//! - かなキー表: `entry_count` 個の16バイト固定長レコード
-//!   `{key_off, key_len, blob_off, blob_len}`（すべて絶対ファイルオフセット）。
-//!   かなキーのUTF-8バイト列昇順で並ぶ（＝二分探索対象）
-//! - ローマ字キー表: `roman_count` 個の12バイト固定長レコード
-//!   `{roman_off, roman_len, key_index}`。正準ヘボンのバイト列昇順で並ぶ。
-//!   `key_index` はかなキー表への参照。同じローマ字文字列を持つレコードが
-//!   複数並びうる（D-75: 同音ローマ字の衝突は全部拾う）
-//! - SymSpellハッシュ表（CSR、03.1-01新設）: `symspell_count + 1` 個の12バイト
-//!   固定長レコード `{hash: u64, posting_offset: u32}`。ハッシュ昇順に並び、
-//!   末尾に番兵行を1行持つ（`hash = u64::MAX`、`posting_offset` はポスティング
-//!   配列の総要素数）。区間の終端は「次の行のposting_offset」で決まる
-//!   （`posting_count`フィールドは持たない。string_region/blob_regionが
-//!   「次のオフセット」で暗黙に長さを決める既存の流儀に揃える）
-//! - SymSpellポスティング配列（03.1-01新設）: `u32`固定長要素の配列。各要素は
-//!   かなキー表へのインデックス。ハッシュ表の直後に置く
-//! - 文字列・値領域: かなキー・ローマ字キーの生UTF-8バイト列（string region）と
-//!   `serde_json::to_vec(&Vec<DictEntry>)` の値ブロブ（blob region）
+//! File layout (everything little-endian, fixed-length records):
+//! - Header, fixed 48 bytes (`HEADER_LEN`): magic `SEKKADI1` (8 bytes),
+//!   `format_version` u32, `entry_count` u32, `key_table_offset` u32,
+//!   `roman_table_offset` u32, `string_region_offset` u32,
+//!   `blob_region_offset` u32, `roman_count` u32, `symspell_table_offset` u32,
+//!   `symspell_count` u32, `header_crc32` (CRC-32 of `[0..44)`, IEEE 802.3) u32
+//! - Kana key table: `entry_count` fixed-length 16-byte records
+//!   `{key_off, key_len, blob_off, blob_len}` (all absolute file offsets),
+//!   sorted by the UTF-8 byte order of the kana key (this is what gets
+//!   binary-searched)
+//! - Romaji key table: `roman_count` fixed-length 12-byte records
+//!   `{roman_off, roman_len, key_index}`, sorted by the byte order of the
+//!   canonical Hepburn romaji. `key_index` refers into the kana key table.
+//!   Several records may share the same romaji string (D-75: every collision
+//!   between homophonous romaji is kept)
+//! - SymSpell hash table (CSR, new in 03.1-01): `symspell_count + 1`
+//!   fixed-length 12-byte records `{hash: u64, posting_offset: u32}`, sorted by
+//!   ascending hash, with one sentinel row at the end (`hash = u64::MAX`, and
+//!   `posting_offset` equal to the total number of postings). The end of a range
+//!   is given by the next row's `posting_offset` (there is no `posting_count`
+//!   field; this follows the existing style where string_region/blob_region
+//!   derive their length implicitly from the next offset)
+//! - SymSpell posting array (new in 03.1-01): an array of fixed-length `u32`
+//!   elements, each an index into the kana key table, placed immediately after
+//!   the hash table
+//! - String and value regions: the raw UTF-8 bytes of the kana and romaji keys
+//!   (the string region) and the `serde_json::to_vec(&Vec<DictEntry>)` value
+//!   blobs (the blob region)
 //!
-//! このモジュールに`unsafe`ブロックは1つも置かない。すべての読み取りは
-//! `slice::get(range)` 経由でバウンドチェックし、生ポインタ演算や型再解釈
-//! キャストは使わない（T-02.1-01のmitigation）。mmapの生成だけが`unsafe`で、
-//! それは`immutable_dict.rs`側の責務。
+//! This module contains no `unsafe` block at all. Every read is bounds-checked
+//! through `slice::get(range)`; no raw pointer arithmetic and no type-punning
+//! casts (the mitigation for T-02.1-01). Only creating the mmap is `unsafe`, and
+//! that is the responsibility of `immutable_dict.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -50,20 +62,20 @@ use crate::kana_romaji::kana_to_hepburn;
 use crate::roman_index::MIN_INDEX_ROMAN_LEN;
 use crate::symspell;
 
-/// フォーマット識別子＋暗黙のバージョン1を兼ねるマジックバイト列。
+/// Magic bytes; they double as the format identifier and an implicit version 1.
 pub const MAGIC: &[u8; 8] = b"SEKKADI1";
-/// 現行フォーマットバージョン。値ブロブの直列化形式を変える場合はこれを上げる。
+/// Current format version. Raise it when the serialization of value blobs changes.
 pub const FORMAT_VERSION: u32 = 2;
-/// ヘッダの固定長（バイト）。
+/// Fixed header length in bytes.
 pub const HEADER_LEN: usize = 48;
-/// かなキー表の1レコードの長さ（バイト）。
+/// Length of one kana key table record, in bytes.
 pub const KEY_RECORD_LEN: usize = 16;
-/// ローマ字キー表の1レコードの長さ（バイト）。
+/// Length of one romaji key table record, in bytes.
 pub const ROMAN_RECORD_LEN: usize = 12;
-/// SymSpellハッシュ表の1レコードの長さ（バイト、`{hash: u64, posting_offset: u32}`）。
+/// Length of one SymSpell hash table record, in bytes (`{hash: u64, posting_offset: u32}`).
 pub const SYMSPELL_ROW_LEN: usize = 12;
 
-// --- ヘッダ内オフセット ---
+// --- Offsets inside the header ---
 const OFF_MAGIC: usize = 0;
 const OFF_FORMAT_VERSION: usize = 8;
 const OFF_ENTRY_COUNT: usize = 12;
@@ -75,7 +87,7 @@ const OFF_ROMAN_COUNT: usize = 32;
 const OFF_SYMSPELL_TABLE_OFFSET: usize = 36;
 const OFF_SYMSPELL_COUNT: usize = 40;
 const OFF_HEADER_CRC32: usize = 44;
-/// CRC32計算対象（`[0..HEADER_CRC32_COVERED_LEN)`）。
+/// The range the CRC32 covers (`[0..HEADER_CRC32_COVERED_LEN)`).
 const HEADER_CRC32_COVERED_LEN: usize = 44;
 
 fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
@@ -83,7 +95,7 @@ fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(slice.try_into().ok()?))
 }
 
-/// CRC-32（IEEE 802.3、反転多項式 `0xEDB88320`）。既知解: `crc32(b"123456789") == 0xCBF43926`。
+/// CRC-32 (IEEE 802.3, reflected polynomial `0xEDB88320`). Known answer: `crc32(b"123456789") == 0xCBF43926`.
 pub fn crc32(data: &[u8]) -> u32 {
     const POLY: u32 = 0xEDB8_8320;
     let mut crc: u32 = 0xFFFF_FFFF;
@@ -100,63 +112,64 @@ pub fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-/// ヘッダを検証する。長さ不足・マジック不一致・バージョン不一致・
-/// ヘッダCRC32不一致・各テーブルの終端がファイル長を超える、のいずれかで
-/// `DictError::CorruptFormat` を返す。この検証を通る前のオフセット値は
-/// 呼び出し側（`immutable_dict.rs`）で使わないこと。
+/// Validates the header. Returns `DictError::CorruptFormat` when the data is
+/// too short, the magic does not match, the version does not match, the header
+/// CRC32 does not match, or any table would end past the end of the file. The
+/// caller (`immutable_dict.rs`) must not use any offset value before this
+/// validation passes.
 pub fn validate(bytes: &[u8]) -> Result<(), DictError> {
     if bytes.len() < HEADER_LEN {
         return Err(DictError::CorruptFormat(format!(
-            "ヘッダ長不足: {} バイト（{} バイト必要）",
+            "header too short: {} bytes ({} required)",
             bytes.len(),
             HEADER_LEN
         )));
     }
     if &bytes[OFF_MAGIC..OFF_MAGIC + 8] != MAGIC.as_slice() {
         return Err(DictError::CorruptFormat(
-            "マジックバイト列が一致しません".to_string(),
+            "magic bytes do not match".to_string(),
         ));
     }
     let format_version = read_u32(bytes, OFF_FORMAT_VERSION)
-        .ok_or_else(|| DictError::CorruptFormat("format_versionが読み取れません".to_string()))?;
+        .ok_or_else(|| DictError::CorruptFormat("cannot read format_version".to_string()))?;
     if format_version != FORMAT_VERSION {
         return Err(DictError::CorruptFormat(format!(
-            "フォーマットバージョン不一致: {} (期待値 {})",
+            "format version mismatch: {} (expected {})",
             format_version, FORMAT_VERSION
         )));
     }
     let header_crc32 = read_u32(bytes, OFF_HEADER_CRC32)
-        .ok_or_else(|| DictError::CorruptFormat("header_crc32が読み取れません".to_string()))?;
+        .ok_or_else(|| DictError::CorruptFormat("cannot read header_crc32".to_string()))?;
     let computed = crc32(&bytes[0..HEADER_CRC32_COVERED_LEN]);
     if header_crc32 != computed {
         return Err(DictError::CorruptFormat(
-            "ヘッダCRC32が一致しません".to_string(),
+            "header CRC32 does not match".to_string(),
         ));
     }
 
     let entry_count = read_u32(bytes, OFF_ENTRY_COUNT)
-        .ok_or_else(|| DictError::CorruptFormat("entry_countが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read entry_count".to_string()))?
         as u64;
     let key_table_offset = read_u32(bytes, OFF_KEY_TABLE_OFFSET)
-        .ok_or_else(|| DictError::CorruptFormat("key_table_offsetが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read key_table_offset".to_string()))?
         as u64;
     let roman_table_offset = read_u32(bytes, OFF_ROMAN_TABLE_OFFSET)
-        .ok_or_else(|| DictError::CorruptFormat("roman_table_offsetが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read roman_table_offset".to_string()))?
         as u64;
-    let string_region_offset = read_u32(bytes, OFF_STRING_REGION_OFFSET).ok_or_else(|| {
-        DictError::CorruptFormat("string_region_offsetが読み取れません".to_string())
-    })? as u64;
+    let string_region_offset = read_u32(bytes, OFF_STRING_REGION_OFFSET)
+        .ok_or_else(|| DictError::CorruptFormat("cannot read string_region_offset".to_string()))?
+        as u64;
     let blob_region_offset = read_u32(bytes, OFF_BLOB_REGION_OFFSET)
-        .ok_or_else(|| DictError::CorruptFormat("blob_region_offsetが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read blob_region_offset".to_string()))?
         as u64;
     let roman_count = read_u32(bytes, OFF_ROMAN_COUNT)
-        .ok_or_else(|| DictError::CorruptFormat("roman_countが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read roman_count".to_string()))?
         as u64;
-    let symspell_table_offset = read_u32(bytes, OFF_SYMSPELL_TABLE_OFFSET).ok_or_else(|| {
-        DictError::CorruptFormat("symspell_table_offsetが読み取れません".to_string())
-    })? as u64;
+    let symspell_table_offset = read_u32(bytes, OFF_SYMSPELL_TABLE_OFFSET)
+        .ok_or_else(|| DictError::CorruptFormat("cannot read symspell_table_offset".to_string()))?
+        as u64;
     let symspell_count = read_u32(bytes, OFF_SYMSPELL_COUNT)
-        .ok_or_else(|| DictError::CorruptFormat("symspell_countが読み取れません".to_string()))?
+        .ok_or_else(|| DictError::CorruptFormat("cannot read symspell_count".to_string()))?
         as u64;
 
     let file_len = bytes.len() as u64;
@@ -169,7 +182,7 @@ pub fn validate(bytes: &[u8]) -> Result<(), DictError> {
     ] {
         if offset > file_len {
             return Err(DictError::CorruptFormat(format!(
-                "{}がファイル長を超えています: offset={} len={}",
+                "{} extends past the end of the file: offset={} len={}",
                 name, offset, file_len
             )));
         }
@@ -178,35 +191,36 @@ pub fn validate(bytes: &[u8]) -> Result<(), DictError> {
     let key_table_end = key_table_offset + entry_count * (KEY_RECORD_LEN as u64);
     if key_table_end > file_len {
         return Err(DictError::CorruptFormat(format!(
-            "かなキー表がファイル長を超えています: end={} len={}",
+            "the kana key table extends past the end of the file: end={} len={}",
             key_table_end, file_len
         )));
     }
     let roman_table_end = roman_table_offset + roman_count * (ROMAN_RECORD_LEN as u64);
     if roman_table_end > file_len {
         return Err(DictError::CorruptFormat(format!(
-            "ローマ字キー表がファイル長を超えています: end={} len={}",
+            "the romaji key table extends past the end of the file: end={} len={}",
             roman_table_end, file_len
         )));
     }
-    // 03.1-01: SymSpellハッシュ表の終端検査（T-03.1-01-01）。番兵行込みで
-    // symspell_count + 1 行。ポスティング配列自体の終端はここでは検証しない
-    // （既存のstring_region/blob_regionと同じ流儀。読み取り側が遅延的に
-    // バウンドチェックする、T-03.1-01-03）。
+    // 03.1-01: end-of-table check for the SymSpell hash table (T-03.1-01-01).
+    // That is symspell_count + 1 rows including the sentinel. The end of the
+    // posting array itself is not validated here (same style as the existing
+    // string_region/blob_region: the read side bounds-checks it lazily,
+    // T-03.1-01-03).
     let symspell_table_len = symspell_count
         .checked_add(1)
         .and_then(|n| n.checked_mul(SYMSPELL_ROW_LEN as u64))
         .ok_or_else(|| {
-            DictError::CorruptFormat("symspellテーブル長の計算がオーバーフローしました".to_string())
+            DictError::CorruptFormat("computing the symspell table length overflowed".to_string())
         })?;
     let symspell_table_end = symspell_table_offset
         .checked_add(symspell_table_len)
         .ok_or_else(|| {
-            DictError::CorruptFormat("symspell_table_endの計算がオーバーフローしました".to_string())
+            DictError::CorruptFormat("computing symspell_table_end overflowed".to_string())
         })?;
     if symspell_table_end > file_len {
         return Err(DictError::CorruptFormat(format!(
-            "SymSpellハッシュ表がファイル長を超えています: end={} len={}",
+            "the SymSpell hash table extends past the end of the file: end={} len={}",
             symspell_table_end, file_len
         )));
     }
@@ -214,14 +228,16 @@ pub fn validate(bytes: &[u8]) -> Result<(), DictError> {
     Ok(())
 }
 
-/// `write_dict` が受け取るビルド時中間表現から、かなキー1件分のローマ字索引
-/// 適格性を判定する（D-74の前提）。
+/// Decides, from the build-time intermediate representation `write_dict`
+/// receives, whether one kana key is eligible for the romaji index (the
+/// precondition of D-74).
 ///
-/// (a) 正準ローマ字の長さが `MIN_INDEX_ROMAN_LEN` 以上、かつ
-/// (b) かなキーの末尾1文字が ASCII 英字でない
-/// をともに満たすキーだけをローマ字表に入れる。SKK-JISYO.L の okuri-ari 慣習キー
-/// （`かんj` / `おこなu`）は(b)で除外され、索引に入れると送りなしクエリ`kanji`が
-/// `kanj`を拾って無関係な送りあり候補を引き込む（G-01.1-6b再発）ことを防ぐ。
+/// Only keys satisfying both (a) a canonical romaji length of at least
+/// `MIN_INDEX_ROMAN_LEN` and (b) a last character that is not an ASCII letter go
+/// into the romaji table. The okuri-ari conventional keys of SKK-JISYO.L
+/// (`かんj` / `おこなu`) are excluded by (b); indexing them would let the
+/// okuri-nashi query `kanji` pick up `kanj` and drag in unrelated okuri-ari
+/// candidates (a recurrence of G-01.1-6b).
 fn is_roman_index_eligible(kana_key: &str, roman: &str) -> bool {
     let roman_len_ok = roman.chars().count() >= MIN_INDEX_ROMAN_LEN;
     let last_char_is_ascii_alpha = kana_key
@@ -232,27 +248,31 @@ fn is_roman_index_eligible(kana_key: &str, roman: &str) -> bool {
     roman_len_ok && !last_char_is_ascii_alpha
 }
 
-/// `usize` の長さ・件数を`u32`へチェック付きで変換する。`write_dict`のオフセット・
-/// 長さ計算はすべてこの関数と`checked_add`/`checked_mul`を通す（02.1-REVIEW WR-01:
-/// リリースビルドでは`as u32`はパニックせず黙ってラップするため、`DictView`の読み取り
-/// 側が徹底している`checked_add`/`checked_mul`との非対称を埋め、4GiB境界を超えた場合に
-/// ラップした不正オフセットのファイルを黙って書き出すのではなくエラーを返す）。
+/// Converts a `usize` length or count into `u32` with a check. Every offset and
+/// length computation in `write_dict` goes through this function plus
+/// `checked_add`/`checked_mul` (02.1-REVIEW WR-01: in release builds `as u32`
+/// does not panic but silently wraps, so this closes the asymmetry with the read
+/// side of `DictView`, which is rigorous about `checked_add`/`checked_mul`, and
+/// returns an error past the 4 GiB boundary instead of silently writing a file
+/// with wrapped, invalid offsets).
 fn u32_from_len(n: usize, what: &str) -> Result<u32, DictError> {
-    u32::try_from(n)
-        .map_err(|_| DictError::SerializationError(format!("{what}が大きすぎます（4GiB上限超過）")))
+    u32::try_from(n).map_err(|_| {
+        DictError::SerializationError(format!("{what} is too large (over the 4 GiB limit)"))
+    })
 }
 
-/// 不変マスター辞書を書き出す。かなキーは `entries`（`BTreeMap`、UTF-8バイト列
-/// 昇順）の順でキー表に並べる。一時パスへ書いてから `rename` する（原子的置き換え）。
+/// Writes the immutable master dictionary. Kana keys go into the key table in
+/// the order of `entries` (a `BTreeMap`, i.e. ascending UTF-8 byte order). The
+/// data is written to a temporary path and then `rename`d (an atomic replace).
 pub fn write_dict(
     path: &Path,
     entries: &BTreeMap<String, Vec<DictEntry>>,
 ) -> Result<(), DictError> {
-    let entry_count = u32_from_len(entries.len(), "エントリ数")?;
+    let entry_count = u32_from_len(entries.len(), "entry count")?;
 
     let mut key_strings: Vec<u8> = Vec::new();
     let mut blob_bytes: Vec<u8> = Vec::new();
-    // (key_off, key_len, blob_off, blob_len) — key_strings/blob_bytes内の相対オフセット
+    // (key_off, key_len, blob_off, blob_len) - offsets relative to key_strings/blob_bytes
     let mut key_rows: Vec<(u32, u32, u32, u32)> = Vec::with_capacity(entries.len());
 
     struct RomanRow {
@@ -261,24 +281,25 @@ pub fn write_dict(
     }
     let mut roman_rows: Vec<RomanRow> = Vec::new();
 
-    // 03.1-01: SymSpell索引（D-91/92/94）。除外規則は置かない — 送りあり慣習キー・
-    // 接頭辞接尾辞キー・1文字キーもすべて入れる。(hash, key_index)対で重複排除する
-    // （本家 sekka-symspell--index-key の同一キー重複追加防止に対応）。
+    // 03.1-01: the SymSpell index (D-91/92/94). No exclusion rules - okuri-ari
+    // conventional keys, prefix/suffix keys and single-character keys all go in.
+    // Deduplicated by (hash, key_index) pairs (matching the duplicate-key guard
+    // in upstream sekka-symspell--index-key).
     let mut variant_pairs: BTreeSet<(u64, u32)> = BTreeSet::new();
 
     for (idx, (kana_key, dict_entries)) in entries.iter().enumerate() {
-        let key_off = u32_from_len(key_strings.len(), "かな文字列領域オフセット")?;
+        let key_off = u32_from_len(key_strings.len(), "kana string region offset")?;
         key_strings.extend_from_slice(kana_key.as_bytes());
-        let key_len = u32_from_len(kana_key.len(), "かなキー長")?;
+        let key_len = u32_from_len(kana_key.len(), "kana key length")?;
 
         let blob = serde_json::to_vec(dict_entries)?;
-        let blob_off = u32_from_len(blob_bytes.len(), "値領域オフセット")?;
+        let blob_off = u32_from_len(blob_bytes.len(), "value region offset")?;
         blob_bytes.extend_from_slice(&blob);
-        let blob_len = u32_from_len(blob.len(), "値のバイト長")?;
+        let blob_len = u32_from_len(blob.len(), "value byte length")?;
 
         key_rows.push((key_off, key_len, blob_off, blob_len));
 
-        let key_index = u32_from_len(idx, "ローマ字/SymSpellが指すキーインデックス")?;
+        let key_index = u32_from_len(idx, "key index referenced by romaji/SymSpell")?;
 
         let roman = kana_to_hepburn(kana_key);
         if is_roman_index_eligible(kana_key, &roman) {
@@ -291,47 +312,49 @@ pub fn write_dict(
         }
     }
 
-    // ローマ字のバイト列昇順で安定ソート。同順位はかなキーの昇順のまま
-    // （BTreeMap反復＝かなキー昇順で積んだ後の安定ソートなので、同じローマ字
-    // を持つ複数キーの順序は自然にかなキー昇順になる。02.1-RESEARCH.md
-    // Open Question 2の推奨する安定順序）。
+    // Stable sort by the byte order of the romaji. Ties keep the ascending kana
+    // key order (the rows were pushed while iterating the BTreeMap, i.e. in
+    // ascending kana key order, and the sort is stable, so several keys sharing
+    // one romaji naturally stay in ascending kana key order - the stable order
+    // recommended by Open Question 2 of 02.1-RESEARCH.md).
     roman_rows.sort_by(|a, b| a.roman.as_bytes().cmp(b.roman.as_bytes()));
 
     let mut roman_strings: Vec<u8> = Vec::new();
-    // (roman_off, roman_len, key_index) — roman_strings内の相対オフセット
+    // (roman_off, roman_len, key_index) - offsets relative to roman_strings
     let mut roman_table_rows: Vec<(u32, u32, u32)> = Vec::with_capacity(roman_rows.len());
     for row in &roman_rows {
-        let roman_off = u32_from_len(roman_strings.len(), "ローマ字文字列領域オフセット")?;
+        let roman_off = u32_from_len(roman_strings.len(), "romaji string region offset")?;
         roman_strings.extend_from_slice(row.roman.as_bytes());
-        let roman_len = u32_from_len(row.roman.len(), "ローマ字キー長")?;
+        let roman_len = u32_from_len(row.roman.len(), "romaji key length")?;
         roman_table_rows.push((roman_off, roman_len, row.key_index));
     }
 
-    // 03.1-01: CSR形式に畳む。variant_pairsはBTreeSetなので(hash, key_index)の
-    // 昇順で反復される（ハッシュ昇順、同ハッシュ内はキーインデックス昇順）。
+    // 03.1-01: fold into CSR form. variant_pairs is a BTreeSet, so it iterates in
+    // ascending (hash, key_index) order (ascending hash, and within one hash
+    // ascending key index).
     let mut symspell_table_rows: Vec<(u64, u32)> = Vec::new(); // (hash, posting_offset)
     let mut postings: Vec<u32> = Vec::new();
     let mut last_hash: Option<u64> = None;
     for (hash, key_index) in &variant_pairs {
         if last_hash != Some(*hash) {
-            let posting_offset = u32_from_len(postings.len(), "ポスティングオフセット")?;
+            let posting_offset = u32_from_len(postings.len(), "posting offset")?;
             symspell_table_rows.push((*hash, posting_offset));
             last_hash = Some(*hash);
         }
         postings.push(*key_index);
     }
-    // 番兵行: hash = u64::MAX、posting_offset = ポスティング総数。
-    let postings_total = u32_from_len(postings.len(), "ポスティング総数")?;
+    // Sentinel row: hash = u64::MAX, posting_offset = the total number of postings.
+    let postings_total = u32_from_len(postings.len(), "total number of postings")?;
     symspell_table_rows.push((u64::MAX, postings_total));
-    let symspell_count = u32_from_len(symspell_table_rows.len() - 1, "SymSpellエントリ数")?;
+    let symspell_count = u32_from_len(symspell_table_rows.len() - 1, "SymSpell entry count")?;
 
-    let key_strings_len = u32_from_len(key_strings.len(), "かな文字列領域長")?;
-    // string_region = key_strings ++ roman_strings なので、roman_strings側の
-    // 相対オフセットに key_strings_len を足してstring_region内の相対位置にする。
+    let key_strings_len = u32_from_len(key_strings.len(), "kana string region length")?;
+    // string_region = key_strings ++ roman_strings, so add key_strings_len to the
+    // roman_strings-relative offsets to make them relative to string_region.
     for row in roman_table_rows.iter_mut() {
         row.0 = row.0.checked_add(key_strings_len).ok_or_else(|| {
             DictError::SerializationError(
-                "文字列領域オフセットの計算がオーバーフローしました".to_string(),
+                "computing the string region offset overflowed".to_string(),
             )
         })?;
     }
@@ -339,56 +362,61 @@ pub fn write_dict(
     let mut string_region = key_strings;
     string_region.extend_from_slice(&roman_strings);
 
-    let roman_count = u32_from_len(roman_table_rows.len(), "ローマ字エントリ数")?;
+    let roman_count = u32_from_len(roman_table_rows.len(), "romaji entry count")?;
 
-    let key_table_offset = u32_from_len(HEADER_LEN, "ヘッダ長")?;
+    let key_table_offset = u32_from_len(HEADER_LEN, "header length")?;
     let key_table_len = entry_count
         .checked_mul(KEY_RECORD_LEN as u32)
-        .ok_or_else(|| DictError::SerializationError("かなキー表が大きすぎます".to_string()))?;
+        .ok_or_else(|| {
+            DictError::SerializationError("the kana key table is too large".to_string())
+        })?;
     let roman_table_offset = key_table_offset.checked_add(key_table_len).ok_or_else(|| {
         DictError::SerializationError(
-            "ローマ字キー表オフセットの計算がオーバーフローしました".to_string(),
+            "computing the romaji key table offset overflowed".to_string(),
         )
     })?;
     let roman_table_len = roman_count
         .checked_mul(ROMAN_RECORD_LEN as u32)
-        .ok_or_else(|| DictError::SerializationError("ローマ字キー表が大きすぎます".to_string()))?;
-    // 03.1-01: SymSpellハッシュ表はローマ字キー表の直後・文字列領域の手前に置く。
+        .ok_or_else(|| {
+            DictError::SerializationError("the romaji key table is too large".to_string())
+        })?;
+    // 03.1-01: the SymSpell hash table sits right after the romaji key table and before the string region.
     let symspell_table_offset =
         roman_table_offset
             .checked_add(roman_table_len)
             .ok_or_else(|| {
                 DictError::SerializationError(
-                    "SymSpellハッシュ表オフセットの計算がオーバーフローしました".to_string(),
+                    "computing the SymSpell hash table offset overflowed".to_string(),
                 )
             })?;
-    let symspell_row_count = u32_from_len(symspell_table_rows.len(), "SymSpell行数（番兵込み）")?;
+    let symspell_row_count = u32_from_len(
+        symspell_table_rows.len(),
+        "SymSpell row count (including the sentinel)",
+    )?;
     let symspell_table_len = symspell_row_count
         .checked_mul(SYMSPELL_ROW_LEN as u32)
         .ok_or_else(|| {
-            DictError::SerializationError("SymSpellハッシュ表が大きすぎます".to_string())
+            DictError::SerializationError("the SymSpell hash table is too large".to_string())
         })?;
     let postings_offset = symspell_table_offset
         .checked_add(symspell_table_len)
         .ok_or_else(|| {
             DictError::SerializationError(
-                "SymSpellポスティング配列オフセットの計算がオーバーフローしました".to_string(),
+                "computing the SymSpell posting array offset overflowed".to_string(),
             )
         })?;
     let postings_len = postings_total.checked_mul(4).ok_or_else(|| {
-        DictError::SerializationError("SymSpellポスティング配列が大きすぎます".to_string())
+        DictError::SerializationError("the SymSpell posting array is too large".to_string())
     })?;
     let string_region_offset = postings_offset.checked_add(postings_len).ok_or_else(|| {
-        DictError::SerializationError(
-            "文字列領域オフセットの計算がオーバーフローしました".to_string(),
-        )
+        DictError::SerializationError("computing the string region offset overflowed".to_string())
     })?;
-    let string_region_len = u32_from_len(string_region.len(), "文字列領域長")?;
+    let string_region_len = u32_from_len(string_region.len(), "string region length")?;
     let blob_region_offset = string_region_offset
         .checked_add(string_region_len)
         .ok_or_else(|| {
             DictError::SerializationError(
-                "値領域オフセットの計算がオーバーフローしました".to_string(),
+                "computing the value region offset overflowed".to_string(),
             )
         })?;
 
@@ -402,7 +430,7 @@ pub fn write_dict(
             + postings.len() * 4,
     );
 
-    // --- ヘッダ ---
+    // --- Header ---
     buf.extend_from_slice(MAGIC.as_slice());
     buf.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
     buf.extend_from_slice(&entry_count.to_le_bytes());
@@ -414,34 +442,34 @@ pub fn write_dict(
     buf.extend_from_slice(&symspell_table_offset.to_le_bytes());
     buf.extend_from_slice(&symspell_count.to_le_bytes());
     let crc_pos = buf.len();
-    buf.extend_from_slice(&0u32.to_le_bytes()); // header_crc32 プレースホルダ
+    buf.extend_from_slice(&0u32.to_le_bytes()); // header_crc32 placeholder
     debug_assert_eq!(buf.len(), HEADER_LEN);
 
-    // --- かなキー表（絶対オフセットに変換して書く） ---
+    // --- Kana key table (written as absolute offsets) ---
     for (key_off, key_len, blob_off, blob_len) in &key_rows {
         let abs_key_off = string_region_offset.checked_add(*key_off).ok_or_else(|| {
             DictError::SerializationError(
-                "かなキーの絶対オフセットの計算がオーバーフローしました".to_string(),
+                "computing the absolute offset of a kana key overflowed".to_string(),
             )
         })?;
         buf.extend_from_slice(&abs_key_off.to_le_bytes());
         buf.extend_from_slice(&key_len.to_le_bytes());
         let abs_blob_off = blob_region_offset.checked_add(*blob_off).ok_or_else(|| {
             DictError::SerializationError(
-                "値の絶対オフセットの計算がオーバーフローしました".to_string(),
+                "computing the absolute offset of a value overflowed".to_string(),
             )
         })?;
         buf.extend_from_slice(&abs_blob_off.to_le_bytes());
         buf.extend_from_slice(&blob_len.to_le_bytes());
     }
 
-    // --- ローマ字キー表（絶対オフセットに変換して書く） ---
+    // --- Romaji key table (written as absolute offsets) ---
     for (roman_off, roman_len, key_index) in &roman_table_rows {
         let abs_roman_off = string_region_offset
             .checked_add(*roman_off)
             .ok_or_else(|| {
                 DictError::SerializationError(
-                    "ローマ字の絶対オフセットの計算がオーバーフローしました".to_string(),
+                    "computing the absolute offset of a romaji key overflowed".to_string(),
                 )
             })?;
         buf.extend_from_slice(&abs_roman_off.to_le_bytes());
@@ -449,19 +477,19 @@ pub fn write_dict(
         buf.extend_from_slice(&key_index.to_le_bytes());
     }
 
-    // --- SymSpellハッシュ表（CSR、posting_offsetはポスティング配列内の相対
-    //     インデックスであり絶対バイトオフセットではないため変換不要） ---
+    // --- SymSpell hash table (CSR; posting_offset is a relative index into the
+    //     posting array, not an absolute byte offset, so no conversion) ---
     for (hash, posting_offset) in &symspell_table_rows {
         buf.extend_from_slice(&hash.to_le_bytes());
         buf.extend_from_slice(&posting_offset.to_le_bytes());
     }
 
-    // --- SymSpellポスティング配列 ---
+    // --- SymSpell posting array ---
     for key_index in &postings {
         buf.extend_from_slice(&key_index.to_le_bytes());
     }
 
-    // --- 文字列・値領域 ---
+    // --- String and value regions ---
     buf.extend_from_slice(&string_region);
     buf.extend_from_slice(&blob_bytes);
 
@@ -475,15 +503,16 @@ pub fn write_dict(
     Ok(())
 }
 
-/// mmapしたバイト列（または通常の`Vec<u8>`スライス）を解釈する読み取りビュー。
-/// このモジュールに`unsafe`は無く、すべての読み取りは`slice::get`経由。
+/// Read view that interprets an mmapped byte slice (or an ordinary `Vec<u8>`
+/// slice). This module contains no `unsafe`; every read goes through `slice::get`.
 pub struct DictView<'a> {
     bytes: &'a [u8],
 }
 
 impl<'a> DictView<'a> {
-    /// `validate` を通したバイト列からビューを作る。ビュー自体は再検証しない
-    /// （呼び出し側が`open`直後に`validate`を通す契約、T-02.1-01）。
+    /// Creates a view over a byte slice that passed `validate`. The view itself
+    /// does not re-validate (the contract is that the caller runs `validate`
+    /// right after `open`, T-02.1-01).
     pub fn new(bytes: &'a [u8]) -> Self {
         Self { bytes }
     }
@@ -492,7 +521,7 @@ impl<'a> DictView<'a> {
         read_u32(self.bytes, offset)
     }
 
-    /// かなキーの件数。
+    /// Number of kana keys.
     pub fn entry_count(&self) -> usize {
         self.u32_at(OFF_ENTRY_COUNT).unwrap_or(0) as usize
     }
@@ -505,7 +534,7 @@ impl<'a> DictView<'a> {
         self.u32_at(OFF_ROMAN_TABLE_OFFSET).unwrap_or(0) as usize
     }
 
-    /// ローマ字キーの件数。
+    /// Number of romaji keys.
     pub fn roman_count(&self) -> usize {
         self.u32_at(OFF_ROMAN_COUNT).unwrap_or(0) as usize
     }
@@ -514,7 +543,7 @@ impl<'a> DictView<'a> {
         self.u32_at(OFF_SYMSPELL_TABLE_OFFSET).unwrap_or(0) as usize
     }
 
-    /// SymSpell索引のユニークなハッシュ（削除バリアント）の件数。番兵行は含まない。
+    /// Number of unique hashes (delete variants) in the SymSpell index, excluding the sentinel row.
     pub fn symspell_count(&self) -> usize {
         self.u32_at(OFF_SYMSPELL_COUNT).unwrap_or(0) as usize
     }
@@ -542,7 +571,7 @@ impl<'a> DictView<'a> {
         Some((roman_off, roman_len, key_index))
     }
 
-    /// SymSpellハッシュ表の`i`行目（`0..=symspell_count`、番兵行含む）を読む。
+    /// Reads row `i` of the SymSpell hash table (`0..=symspell_count`, including the sentinel).
     fn symspell_row(&self, i: usize) -> Option<(u64, u32)> {
         let off = self
             .symspell_table_offset()
@@ -553,8 +582,9 @@ impl<'a> DictView<'a> {
         Some((hash, posting_offset))
     }
 
-    /// SymSpellハッシュ表を二分探索し、完全一致する行のインデックスを返す
-    /// （実データ行のみ、`0..symspell_count`が対象。番兵行は検索対象外）。
+    /// Binary-searches the SymSpell hash table and returns the index of the
+    /// exactly matching row (data rows only, `0..symspell_count`; the sentinel
+    /// row is not searched).
     fn find_symspell_row(&self, hash: u64) -> Option<usize> {
         let n = self.symspell_count();
         let mut lo = 0usize;
@@ -571,8 +601,8 @@ impl<'a> DictView<'a> {
         None
     }
 
-    /// SymSpellポスティング配列の絶対バイトオフセット（ハッシュ表の直後）。
-    /// オーバーフロー時は`None`。
+    /// Absolute byte offset of the SymSpell posting array (right after the hash
+    /// table). `None` on overflow.
     fn symspell_postings_array_offset(&self) -> Option<usize> {
         let table_off = self.symspell_table_offset();
         let n = self.symspell_count();
@@ -580,11 +610,11 @@ impl<'a> DictView<'a> {
         table_off.checked_add(rows_len)
     }
 
-    /// ハッシュ`hash`を持つSymSpell削除バリアントに対応する、かなキー表への
-    /// インデックス群を返す（見つからなければ空）。ポスティング配列の読み取りは
-    /// `slice::get`でバウンドチェックし、範囲外に達したらそこで打ち切る
-    /// （`validate`はハッシュ表の終端しか検証しないため、ポスティング配列は
-    /// 遅延的にバウンドチェックする、T-03.1-01-03）。
+    /// Returns the indices into the kana key table for the SymSpell delete
+    /// variant with hash `hash` (empty when not found). Reads of the posting
+    /// array are bounds-checked with `slice::get` and stop as soon as they would
+    /// go out of range (`validate` only checks the end of the hash table, so the
+    /// posting array is bounds-checked lazily, T-03.1-01-03).
     pub fn symspell_postings(&self, hash: u64) -> Vec<usize> {
         let Some(i) = self.find_symspell_row(hash) else {
             return Vec::new();
@@ -618,7 +648,7 @@ impl<'a> DictView<'a> {
         result
     }
 
-    /// インデックス`i`のかなキー文字列を返す。範囲外・不正UTF-8なら`None`。
+    /// Returns the kana key string at index `i`. `None` when out of range or not valid UTF-8.
     pub fn key_at(&self, i: usize) -> Option<&'a str> {
         let (key_off, key_len, _, _) = self.key_record(i)?;
         let start = key_off as usize;
@@ -627,7 +657,7 @@ impl<'a> DictView<'a> {
         std::str::from_utf8(bytes).ok()
     }
 
-    /// インデックス`i`の値ブロブ（`serde_json`シリアライズ済みバイト列）を返す。
+    /// Returns the value blob at index `i` (the `serde_json`-serialized bytes).
     pub fn blob_at(&self, i: usize) -> Option<&'a [u8]> {
         let (_, _, blob_off, blob_len) = self.key_record(i)?;
         let start = blob_off as usize;
@@ -635,16 +665,16 @@ impl<'a> DictView<'a> {
         self.bytes.get(start..end)
     }
 
-    /// インデックス`i`の値ブロブを`Vec<DictEntry>`へデシリアライズする。
+    /// Deserializes the value blob at index `i` into `Vec<DictEntry>`.
     pub fn entries_at(&self, i: usize) -> Result<Vec<DictEntry>, DictError> {
         let blob = self.blob_at(i).ok_or_else(|| {
-            DictError::CorruptFormat(format!("キーインデックス{}のブロブが範囲外です", i))
+            DictError::CorruptFormat(format!("the blob of key index {} is out of range", i))
         })?;
         let entries: Vec<DictEntry> = serde_json::from_slice(blob)?;
         Ok(entries)
     }
 
-    /// インデックス`i`のローマ字キーと、それが指すかなキー表のインデックスを返す。
+    /// Returns the romaji key at index `i` and the kana key table index it points to.
     pub fn roman_at(&self, i: usize) -> Option<(&'a str, u32)> {
         let (roman_off, roman_len, key_index) = self.roman_record(i)?;
         let start = roman_off as usize;
@@ -654,7 +684,7 @@ impl<'a> DictView<'a> {
         Some((s, key_index))
     }
 
-    /// かなキー表を二分探索し、完全一致するインデックスを返す。
+    /// Binary-searches the kana key table and returns the exactly matching index.
     pub fn find_key(&self, key: &str) -> Option<usize> {
         let n = self.entry_count();
         let mut lo = 0usize;
@@ -671,8 +701,9 @@ impl<'a> DictView<'a> {
         None
     }
 
-    /// 述語`pred`が真である区間の終端（最初に偽になるインデックス）を二分探索する。
-    /// `pred`は「ソート済み配列上で真→偽と単調である」ことが前提。
+    /// Binary-searches for the end of the range where the predicate `pred` holds
+    /// (the first index where it becomes false). `pred` is assumed to be
+    /// monotonic - true then false - over the sorted array.
     fn partition_point_keys<F: Fn(&str) -> bool>(&self, n: usize, pred: F) -> usize {
         let mut lo = 0usize;
         let mut hi = n;
@@ -703,8 +734,9 @@ impl<'a> DictView<'a> {
         lo
     }
 
-    /// かなキー表の前方一致の連続範囲を返す（かなキー表がキー順ソート済みである
-    /// ことに依存する二分探索。2回の二分探索で下端・上端を求める）。
+    /// Returns the contiguous prefix-matching range of the kana key table (a
+    /// binary search that relies on the kana key table being sorted by key; two
+    /// binary searches give the lower and upper bounds).
     pub fn key_prefix_range(&self, prefix: &str) -> Range<usize> {
         let n = self.entry_count();
         let lo = self.partition_point_keys(n, |k| k < prefix);
@@ -712,8 +744,9 @@ impl<'a> DictView<'a> {
         lo..hi
     }
 
-    /// ローマ字キー表の前方一致の連続範囲を返す（D-59: プレフィックス長ごとの
-    /// 専用バケット表を持たず、バイト列昇順の連続範囲として引く）。
+    /// Returns the contiguous prefix-matching range of the romaji key table
+    /// (D-59: no per-prefix-length bucket table; the range is read as a
+    /// contiguous run in ascending byte order).
     pub fn roman_prefix_range(&self, prefix: &str) -> Range<usize> {
         let n = self.roman_count();
         let lo = self.partition_point_romans(n, |r| r < prefix);
@@ -729,23 +762,23 @@ mod tests {
     fn write_and_read(
         entries: &BTreeMap<String, Vec<DictEntry>>,
     ) -> (tempfile::TempDir, std::path::PathBuf, Vec<u8>) {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let path = tmp.path().join("test.dict");
-        write_dict(&path, entries).expect("write_dictに失敗");
-        let bytes = std::fs::read(&path).expect("読み込みに失敗");
+        write_dict(&path, entries).expect("write_dict failed");
+        let bytes = std::fs::read(&path).expect("failed to read the file");
         (tmp, path, bytes)
     }
 
     #[test]
-    fn crc32の既知解が固定されている() {
+    fn crc32_known_answer_is_pinned() {
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     }
 
     #[test]
-    fn 空の辞書が書けて開ける() {
+    fn an_empty_dictionary_can_be_written_and_opened() {
         let entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let (_tmp, _path, bytes) = write_and_read(&entries);
-        validate(&bytes).expect("空辞書のvalidateに失敗");
+        validate(&bytes).expect("validate failed on an empty dictionary");
         let view = DictView::new(&bytes);
         assert_eq!(view.entry_count(), 0);
         assert_eq!(view.roman_count(), 0);
@@ -753,20 +786,20 @@ mod tests {
     }
 
     #[test]
-    fn 一エントリだけの辞書が書けて開ける() {
+    fn a_single_entry_dictionary_can_be_written_and_opened() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("にほんご".to_string(), vec![DictEntry::new("日本語")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
-        validate(&bytes).expect("validateに失敗");
+        validate(&bytes).expect("validate failed");
         let view = DictView::new(&bytes);
         assert_eq!(view.entry_count(), 1);
         assert_eq!(view.key_at(0), Some("にほんご"));
-        let restored = view.entries_at(0).expect("entries_atに失敗");
+        let restored = view.entries_at(0).expect("entries_at failed");
         assert_eq!(restored[0].word, "日本語");
     }
 
     #[test]
-    fn かんいとかにがローマ字表で両方kaniとして並ぶ() {
+    fn kani_and_kani_both_appear_as_kani_in_the_romaji_table() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんい".to_string(), vec![DictEntry::new("感為")]);
         entries.insert("かに".to_string(), vec![DictEntry::new("蟹")]);
@@ -780,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn 正準ローマ字長が2未満のキーはローマ字表に入らない() {
+    fn keys_whose_canonical_romaji_is_shorter_than_2_are_not_in_the_romaji_table() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("あ".to_string(), vec![DictEntry::new("亜")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
@@ -789,7 +822,7 @@ mod tests {
     }
 
     #[test]
-    fn 末尾がascii英字のキーはローマ字表に入らない() {
+    fn keys_ending_in_an_ascii_letter_are_not_in_the_romaji_table() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         entries.insert("おこなu".to_string(), vec![DictEntry::new("行")]);
@@ -801,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn roman_prefix_rangeが期待する連続範囲を返す() {
+    fn roman_prefix_range_returns_the_expected_contiguous_range() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("にほんご".to_string(), vec![DictEntry::new("日本語")]);
         entries.insert("にっき".to_string(), vec![DictEntry::new("日記")]);
@@ -814,7 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn マジック不一致でcorruptformatになる() {
+    fn a_magic_mismatch_yields_corruptformat() {
         let entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let (_tmp, _path, mut bytes) = write_and_read(&entries);
         bytes[0] = b'X';
@@ -822,7 +855,7 @@ mod tests {
     }
 
     #[test]
-    fn バージョン不一致でcorruptformatになる() {
+    fn a_version_mismatch_yields_corruptformat() {
         let entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let (_tmp, _path, mut bytes) = write_and_read(&entries);
         let bad_version = (FORMAT_VERSION + 1).to_le_bytes();
@@ -830,20 +863,21 @@ mod tests {
         assert!(matches!(validate(&bytes), Err(DictError::CorruptFormat(_))));
     }
 
-    /// D-93: 旧v1辞書（`format_version = 1`）は第2層なしで読めることを許さず、
-    /// 明示的にCorruptFormatで弾く。後方互換の読み取り経路は存在しない。
+    /// D-93: an old v1 dictionary (`format_version = 1`) is not allowed to be
+    /// read without the second layer; it is explicitly rejected with
+    /// CorruptFormat. No backward-compatible read path exists.
     #[test]
-    fn v1辞書はformat_versionが1のままcorruptformatで拒否される() {
+    fn a_v1_dictionary_is_rejected_with_corruptformat() {
         let entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let (_tmp, _path, mut bytes) = write_and_read(&entries);
         let v1 = 1u32.to_le_bytes();
         bytes[OFF_FORMAT_VERSION..OFF_FORMAT_VERSION + 4].copy_from_slice(&v1);
-        let err = validate(&bytes).expect_err("v1はCorruptFormatになるはず");
+        let err = validate(&bytes).expect_err("v1 should yield CorruptFormat");
         assert!(matches!(err, DictError::CorruptFormat(_)));
     }
 
     #[test]
-    fn ヘッダcrc不一致でcorruptformatになる() {
+    fn a_header_crc_mismatch_yields_corruptformat() {
         let entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         let (_tmp, _path, mut bytes) = write_and_read(&entries);
         let bad_crc = 0xDEAD_BEEFu32.to_le_bytes();
@@ -852,15 +886,19 @@ mod tests {
     }
 
     #[test]
-    fn ファイル切り詰めでcorruptformatになる() {
+    fn a_truncated_file_yields_corruptformat() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("にほんご".to_string(), vec![DictEntry::new("日本語")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
-        // かなキー表（1レコード16バイト、[48..64)）の途中で切り詰める。
-        // key_table_offset(48) + entry_count(1) * KEY_RECORD_LEN(16) = 64 が
-        // 検証対象の終端なので、それより短い長さは必ずvalidateで弾かれる。
+        // Truncate in the middle of the kana key table (one 16-byte record,
+        // [48..64)). key_table_offset(48) + entry_count(1) * KEY_RECORD_LEN(16)
+        // = 64 is the end of the validated region, so anything shorter is
+        // certain to be rejected by validate.
         let cut = HEADER_LEN + 10;
-        assert!(cut < bytes.len(), "テストの前提: 元ファイルはcutより長い");
+        assert!(
+            cut < bytes.len(),
+            "test precondition: the original file is longer than cut"
+        );
         let truncated = &bytes[0..cut];
         assert!(matches!(
             validate(truncated),
@@ -868,84 +906,88 @@ mod tests {
         ));
     }
 
-    /// SymSpellテーブルの終端がファイル長を超えるよう`symspell_count`を過大に
-    /// 書き換えたバイト列はCorruptFormatになる（T-03.1-01-01）。
+    /// A byte slice whose `symspell_count` was overwritten with an excessive
+    /// value, so the end of the SymSpell table would fall past the end of the
+    /// file, yields CorruptFormat (T-03.1-01-01).
     #[test]
-    fn symspell_countを過大に書き換えるとcorruptformatになる() {
+    fn an_excessive_symspell_count_yields_corruptformat() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんじ".to_string(), vec![DictEntry::new("漢字")]);
         let (_tmp, _path, mut bytes) = write_and_read(&entries);
         let huge_count = u32::MAX.to_le_bytes();
         bytes[OFF_SYMSPELL_COUNT..OFF_SYMSPELL_COUNT + 4].copy_from_slice(&huge_count);
-        // symspell_countだけ書き換えるとヘッダCRCが不一致になり別の理由で
-        // 弾かれてしまうため、CRCも再計算して「テーブル終端超過」の経路を
-        // 確実に踏ませる。
+        // Overwriting symspell_count alone would break the header CRC and the
+        // file would be rejected for a different reason, so recompute the CRC to
+        // make sure we take the "table end past the end of file" path.
         let crc = crc32(&bytes[0..HEADER_CRC32_COVERED_LEN]);
         bytes[OFF_HEADER_CRC32..OFF_HEADER_CRC32 + 4].copy_from_slice(&crc.to_le_bytes());
-        let err = validate(&bytes).expect_err("symspell_count過大はCorruptFormatになるはず");
+        let err =
+            validate(&bytes).expect_err("an excessive symspell_count should yield CorruptFormat");
         assert!(matches!(err, DictError::CorruptFormat(_)));
     }
 
-    /// SymSpellハッシュ表を書いて`DictView`から引くと、あるキーの削除バリアント
-    /// のハッシュからそのキーのインデックスが引ける（往復、D-91/92）。
+    /// Writing the SymSpell hash table and reading it back through `DictView`
+    /// finds a key's index from the hash of one of its delete variants (a round
+    /// trip, D-91/92).
     #[test]
-    fn symspellハッシュ表の往復でキーインデックスが引ける() {
+    fn a_symspell_hash_table_round_trip_finds_the_key_index() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんじ".to_string(), vec![DictEntry::new("漢字")]);
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         entries.insert(".".to_string(), vec![DictEntry::new("．")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
-        validate(&bytes).expect("validateに失敗");
+        validate(&bytes).expect("validate failed");
         let view = DictView::new(&bytes);
 
-        // 「かんじ」の削除バリアント「かん」から「かんじ」自身のインデックスが
-        // 引ける必要はないが、「かん」自身が「かんj」の削除バリアントでも
-        // あるため、少なくとも「かんj」のインデックスは引けるはず。
-        let かんj_index = view.find_key("かんj").expect("かんjが見つからない");
-        let かんじ_index = view.find_key("かんじ").expect("かんじが見つからない");
+        // We do not need the delete variant 「かん」 of 「かんじ」 to find
+        // 「かんじ」 itself, but since 「かん」 is also a delete variant of
+        // 「かんj」, at least the index of 「かんj」 must be found.
+        let kanj_index = view.find_key("かんj").expect("かんj not found");
+        let kanji_index = view.find_key("かんじ").expect("かんじ not found");
 
-        let hash_かん = symspell::symspell_hash("かん");
-        let postings = view.symspell_postings(hash_かん);
+        let hash_kan = symspell::symspell_hash("かん");
+        let postings = view.symspell_postings(hash_kan);
         assert!(
-            postings.contains(&かんj_index),
-            "「かん」のポスティングに「かんj」が含まれるはず: {:?}",
+            postings.contains(&kanj_index),
+            "the postings of 「かん」 should contain 「かんj」: {:?}",
             postings
         );
         assert!(
-            postings.contains(&かんじ_index),
-            "「かん」のポスティングに「かんじ」が含まれるはず: {:?}",
+            postings.contains(&kanji_index),
+            "the postings of 「かん」 should contain 「かんじ」: {:?}",
             postings
         );
 
-        // D-94: 1文字キー「.」の削除バリアントは空文字列1本。除外規則が無いので
-        // 索引に入っているはず。
+        // D-94: the only delete variant of the single-character key 「.」 is the
+        // empty string. With no exclusion rules it must be in the index.
         let hash_empty = symspell::symspell_hash("");
-        let dot_index = view.find_key(".").expect(".が見つからない");
+        let dot_index = view.find_key(".").expect(". not found");
         let empty_postings = view.symspell_postings(hash_empty);
         assert!(
             empty_postings.contains(&dot_index),
-            "空文字列バリアントのポスティングに「.」が含まれるはず: {:?}",
+            "the postings of the empty-string variant should contain 「.」: {:?}",
             empty_postings
         );
     }
 
-    /// D-94: 送りあり慣習キー（`かんj`）も1文字キー（`.`）も索引に入る
-    /// （除外規則が無いことの直接確認）。
+    /// D-94: both an okuri-ari conventional key (`かんj`) and a single-character
+    /// key (`.`) go into the index (a direct check that there are no exclusion
+    /// rules).
     #[test]
-    fn 送りあり慣習キーも1文字キーもsymspell索引に入る() {
+    fn okuri_ari_conventional_keys_and_single_char_keys_are_in_the_symspell_index() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("かんj".to_string(), vec![DictEntry::new("感")]);
         entries.insert(".".to_string(), vec![DictEntry::new("．")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);
         let view = DictView::new(&bytes);
-        // symspell_count（ユニークなハッシュ数）が0でないことを確認する
-        // （少なくとも「かんj」の削除バリアント3つ＋「.」の削除バリアント1つ分）
+        // Check that symspell_count (the number of unique hashes) is not zero
+        // (at least the 3 delete variants of 「かんj」 plus the 1 of 「.」).
         assert!(view.symspell_count() > 0);
     }
 
-    /// 見つからないハッシュに対しては空を返す。
+    /// A hash that is not present returns nothing.
     #[test]
-    fn 存在しないハッシュのpostingsは空() {
+    fn postings_for_an_unknown_hash_are_empty() {
         let mut entries: BTreeMap<String, Vec<DictEntry>> = BTreeMap::new();
         entries.insert("にほんご".to_string(), vec![DictEntry::new("日本語")]);
         let (_tmp, _path, bytes) = write_and_read(&entries);

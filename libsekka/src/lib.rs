@@ -1,8 +1,11 @@
-//! # sekka - 日本語入力変換ライブラリ
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # sekka - Japanese kana-kanji conversion library
 //!
-//! Sekka（石火）は日本語入力変換ライブラリである。
-//! ローマ字入力からかな漢字変換を行い、C ABIを通じて
-//! fcitx5等の入力フレームワークと統合する。
+//! Sekka converts romaji input into kana and kanji and integrates with input
+//! frameworks such as fcitx5 through its C ABI.
 
 pub mod candidate;
 pub mod capi;

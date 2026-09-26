@@ -1,21 +1,31 @@
-//! かな → 正準ヘボンローマ字変換
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+// SPDX-FileCopyrightText: 2010-2026 Kiyoka Nishiyama <kiyoka@sumibi.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Parts of this file are ported from Sekka (https://github.com/kiyoka/sekka),
+// master @ 0f73ee9 (retrieved 2026-09-23): emacs/sekka-jarowinkler.el.
+
+//! Kana -> canonical Hepburn romaji conversion
 //!
-//! 本家 kiyoka/sekka `emacs/sekka-jarowinkler.el` の
-//! `sekka-jarowinkler--kana-to-hepburn-alist` と `sekka-jarowinkler-hiragana->roman`
-//! を移植した一方向変換。ローマ字索引の構築（ビルド時）専用で、
-//! `romaji.rs`（ローマ字→かな、複数綴りを受け入れる入力側の多対一写像）とは別物である。
+//! A one-way conversion ported from `sekka-jarowinkler--kana-to-hepburn-alist`
+//! and `sekka-jarowinkler-hiragana->roman` in `emacs/sekka-jarowinkler.el` of
+//! upstream Sekka. It exists solely to build the romaji index (at build time)
+//! and is a different thing from `romaji.rs`, which maps romaji -> kana on the
+//! input side and accepts several spellings for the same kana.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// ひらがな → Hepburn ローマ字の正準マッピング（1段階）。
+/// Canonical hiragana -> Hepburn romaji mapping (single stage).
 ///
 /// Source: <https://raw.githubusercontent.com/kiyoka/sekka/master/emacs/sekka-jarowinkler.el>
-/// （2026-09-23取得、104-157行 `sekka-jarowinkler--kana-to-hepburn-alist` を全文転記。
-/// 自己流の追加・変更・省略は行っていない。「ん」「っ」は本家表に無く、
-/// `kana_to_hepburn` 側の専用ロジックで処理する）
+/// (retrieved 2026-09-23; lines 104-157, `sekka-jarowinkler--kana-to-hepburn-alist`,
+/// transcribed in full. Nothing was added, changed or dropped. 「ん」 and 「っ」
+/// are absent from the upstream table and are handled by dedicated logic in
+/// `kana_to_hepburn`.)
 pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
-    // 小書き
+    // Small kana
     ("ぁ", "a"),
     ("ぃ", "i"),
     ("ぅ", "u"),
@@ -25,13 +35,13 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ゅ", "yu"),
     ("ょ", "yo"),
     ("ゎ", "wa"),
-    // あ行
+    // A row
     ("あ", "a"),
     ("い", "i"),
     ("う", "u"),
     ("え", "e"),
     ("お", "o"),
-    // か行
+    // KA row
     ("か", "ka"),
     ("き", "ki"),
     ("く", "ku"),
@@ -41,7 +51,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("きゅ", "kyu"),
     ("きょ", "kyo"),
     ("きぇ", "kye"),
-    // が行
+    // GA row
     ("が", "ga"),
     ("ぎ", "gi"),
     ("ぐ", "gu"),
@@ -51,7 +61,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ぎゅ", "gyu"),
     ("ぎょ", "gyo"),
     ("ぎぇ", "gye"),
-    // さ行
+    // SA row
     ("さ", "sa"),
     ("し", "shi"),
     ("す", "su"),
@@ -61,7 +71,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("しゅ", "shu"),
     ("しょ", "sho"),
     ("しぇ", "she"),
-    // ざ行
+    // ZA row
     ("ざ", "za"),
     ("じ", "ji"),
     ("ず", "zu"),
@@ -71,7 +81,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("じゅ", "ju"),
     ("じょ", "jo"),
     ("じぇ", "je"),
-    // た行
+    // TA row
     ("た", "ta"),
     ("ち", "chi"),
     ("つ", "tsu"),
@@ -83,7 +93,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ちぇ", "che"),
     ("てぃ", "ti"),
     ("とぅ", "tu"),
-    // だ行
+    // DA row
     ("だ", "da"),
     ("ぢ", "ji"),
     ("づ", "zu"),
@@ -91,7 +101,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ど", "do"),
     ("でぃ", "di"),
     ("どぅ", "du"),
-    // な行
+    // NA row
     ("な", "na"),
     ("に", "ni"),
     ("ぬ", "nu"),
@@ -101,7 +111,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("にゅ", "nyu"),
     ("にょ", "nyo"),
     ("にぇ", "nye"),
-    // は行
+    // HA row
     ("は", "ha"),
     ("ひ", "hi"),
     ("ふ", "fu"),
@@ -115,7 +125,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ふぃ", "fi"),
     ("ふぇ", "fe"),
     ("ふぉ", "fo"),
-    // ば行
+    // BA row
     ("ば", "ba"),
     ("び", "bi"),
     ("ぶ", "bu"),
@@ -125,7 +135,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("びゅ", "byu"),
     ("びょ", "byo"),
     ("びぇ", "bye"),
-    // ぱ行
+    // PA row
     ("ぱ", "pa"),
     ("ぴ", "pi"),
     ("ぷ", "pu"),
@@ -135,7 +145,7 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("ぴゅ", "pyu"),
     ("ぴょ", "pyo"),
     ("ぴぇ", "pye"),
-    // ま行
+    // MA row
     ("ま", "ma"),
     ("み", "mi"),
     ("む", "mu"),
@@ -145,11 +155,11 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("みゅ", "myu"),
     ("みょ", "myo"),
     ("みぇ", "mye"),
-    // や行
+    // YA row
     ("や", "ya"),
     ("ゆ", "yu"),
     ("よ", "yo"),
-    // ら行
+    // RA row
     ("ら", "ra"),
     ("り", "ri"),
     ("る", "ru"),
@@ -159,33 +169,35 @@ pub const KANA_TO_HEPBURN: &[(&str, &str)] = &[
     ("りゅ", "ryu"),
     ("りょ", "ryo"),
     ("りぇ", "rye"),
-    // わ行
+    // WA row
     ("わ", "wa"),
     ("ゐ", "wi"),
     ("ゑ", "we"),
     ("を", "wo"),
-    // ヴ行
+    // VU row
     ("う゛", "vu"),
     ("う゛ぁ", "va"),
     ("う゛ぃ", "vi"),
     ("う゛ぇ", "ve"),
     ("う゛ぉ", "vo"),
-    // 長音・その他
+    // Long vowel mark and others
     ("ー", "-"),
 ];
 
-/// `KANA_TO_HEPBURN` を1回だけhash化した検索テーブル。
+/// Lookup table built by hashing `KANA_TO_HEPBURN` exactly once.
 fn kana_hash() -> &'static HashMap<&'static str, &'static str> {
     static HASH: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     HASH.get_or_init(|| KANA_TO_HEPBURN.iter().copied().collect())
 }
 
-/// 本家 `sekka-jarowinkler-hiragana->roman` の移植。
+/// Ported from `sekka-jarowinkler-hiragana->roman`.
 ///
-/// 「ん」は単独で`n`、「っ」は次のかなのローマ字の先頭子音を重ねる
-/// （次が`ch`始まりのときだけ`t`を重ねる。「まっちゃ」は`ccha`ではなく`matcha`）。
-/// 2文字の組み合わせ（拗音・「う゛ぁ」等）を1文字より優先して試す。
-/// どちらにも当たらない文字はそのまま出力へ送る（非ひらがな混入時のフォールバック）。
+/// 「ん」 alone becomes `n`; 「っ」 doubles the leading consonant of the
+/// following kana's romaji (doubling `t` when that romaji starts with `ch`, so
+/// 「まっちゃ」 is `matcha`, not `ccha`). Two-character combinations (youon,
+/// 「う゛ぁ」 and friends) are tried before single characters. Characters that
+/// match neither are passed through to the output (a fallback for non-hiragana
+/// input).
 pub fn kana_to_hepburn(hiragana: &str) -> String {
     let h = kana_hash();
     let chars: Vec<char> = hiragana.chars().collect();
@@ -241,7 +253,7 @@ pub fn kana_to_hepburn(hiragana: &str) -> String {
             continue;
         }
 
-        // 未知文字はそのまま残す
+        // Pass unknown characters through unchanged.
         result.push(c1);
         pos += 1;
         pending_sokuon = false;
@@ -259,38 +271,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn へんかんがhenkanになる() {
+    fn henkan_romanizes_to_henkan() {
         assert_eq!(kana_to_hepburn("へんかん"), "henkan");
     }
 
     #[test]
-    fn しぜんげんごしょりがshizengengoshoriになる() {
+    fn shizengengoshori_romanizes_correctly() {
         assert_eq!(kana_to_hepburn("しぜんげんごしょり"), "shizengengoshori");
     }
 
     #[test]
-    fn にっきがnikkiになる_促音が次の子音を重ねる() {
+    fn nikki_doubles_the_consonant_after_sokuon() {
         assert_eq!(kana_to_hepburn("にっき"), "nikki");
     }
 
     #[test]
-    fn まっちゃがmatchaになる_促音とchの重複はtになる() {
+    fn matcha_turns_sokuon_before_ch_into_t() {
         assert_eq!(kana_to_hepburn("まっちゃ"), "matcha");
     }
 
     #[test]
-    fn かんじがkanjiになる() {
+    fn kanji_romanizes_to_kanji() {
         assert_eq!(kana_to_hepburn("かんじ"), "kanji");
     }
 
     #[test]
-    fn かんいとかにがどちらもkaniになる_d75の同音衝突素材() {
+    fn kani_collision_material_for_d75() {
         assert_eq!(kana_to_hepburn("かんい"), "kani");
         assert_eq!(kana_to_hepburn("かに"), "kani");
     }
 
     #[test]
-    fn 長音符がハイフンになる() {
+    fn long_vowel_mark_becomes_a_hyphen() {
         assert_eq!(kana_to_hepburn("ー"), "-");
     }
 }

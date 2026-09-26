@@ -1,32 +1,39 @@
-//! ローマ字かな変換の状態機械
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Romaji-to-kana conversion state machine
 //!
-//! SKKのローマ字テーブルに基づいたSekka独自のローマ字ルールを実装する。
-//! 一文字ずつ入力を受け取り、完全なルールにマッチした時点でかなを出力する。
+//! Implements Sekka's own romaji rules, based on the SKK romaji table. Input is
+//! fed one character at a time and kana is emitted as soon as a complete rule
+//! matches.
 
 use std::collections::HashMap;
 
-/// ローマ字変換ルール
+/// A romaji conversion rule
 ///
-/// 一つのローマ字入力パターンから、かな出力と未消費の入力残りを定義する。
+/// Defines the kana output and the unconsumed input remainder for one romaji
+/// input pattern.
 #[derive(Debug, Clone)]
 struct RomajiRule {
-    /// ローマ字入力パターン (例: "ka")
+    /// The romaji input pattern (e.g. "ka").
     input: String,
-    /// 変換結果のかな (例: "か")
+    /// The kana this converts to (e.g. "か").
     output: String,
-    /// 未消費の入力 (例: 促音処理時に次の子音を残す)
+    /// Unconsumed input (e.g. the next consonant kept when handling a sokuon).
     remaining: String,
 }
 
-/// ローマ字かな変換器
+/// Romaji-to-kana converter
 ///
-/// 一文字ずつ入力を処理し、ルールにマッチした時点でかなを出力する状態機械。
+/// A state machine that processes input one character at a time and emits kana as
+/// soon as a rule matches.
 pub struct RomajiConverter {
-    /// 現在の未変換バッファ
+    /// The current unconverted buffer.
     buffer: String,
-    /// ローマ字変換ルールテーブル
+    /// The romaji rule table.
     rules: Vec<RomajiRule>,
-    /// 入力パターンからルールへの高速参照用マップ
+    /// Map from input pattern to rule, for fast lookup.
     rule_map: HashMap<String, usize>,
 }
 
@@ -37,7 +44,7 @@ impl Default for RomajiConverter {
 }
 
 impl RomajiConverter {
-    /// 新しいローマ字変換器を生成する
+    /// Creates a new romaji converter
     pub fn new() -> Self {
         let rules = build_romaji_rules();
         let mut rule_map = HashMap::new();
@@ -51,27 +58,27 @@ impl RomajiConverter {
         }
     }
 
-    /// 一文字を入力し、確定したかな文字列のリストを返す
+    /// Feeds one character and returns the list of settled kana strings
     ///
-    /// 入力文字は小文字に正規化してからバッファに追加する。
-    /// 大文字の検出は呼び出し元で行うこと。
+    /// The input character is normalized to lowercase before being appended to
+    /// the buffer. Detecting uppercase is the caller's job.
     pub fn feed(&mut self, ch: char) -> Vec<String> {
         let lower = ch.to_ascii_lowercase();
         self.buffer.push(lower);
         self.try_convert()
     }
 
-    /// バッファに残っている未変換文字列を強制的に変換・出力する
+    /// Forcibly converts and emits whatever unconverted text is left in the buffer
     ///
-    /// 単独の"n"は"ん"に変換する。それ以外の未変換文字列はそのまま出力する。
+    /// A lone "n" becomes "ん". Any other unconverted text is emitted as it is.
     pub fn flush(&mut self) -> Vec<String> {
         let mut result = Vec::new();
         if !self.buffer.is_empty() {
-            // "n"単独の場合は"ん"に変換
+            // A lone "n" becomes "ん".
             if self.buffer == "n" {
                 result.push("ん".to_string());
             } else {
-                // 変換できない残りはそのまま出力
+                // Emit whatever cannot be converted as it is.
                 result.push(self.buffer.clone());
             }
             self.buffer.clear();
@@ -79,17 +86,17 @@ impl RomajiConverter {
         result
     }
 
-    /// 変換器の状態をリセットする
+    /// Resets the converter state
     pub fn reset(&mut self) {
         self.buffer.clear();
     }
 
-    /// 現在の未変換バッファの参照を返す
+    /// Returns a reference to the current unconverted buffer
     pub fn buffer(&self) -> &str {
         &self.buffer
     }
 
-    /// バッファの内容をルールと照合し、可能な限り変換を行う
+    /// Matches the buffer contents against the rules and converts as much as possible
     fn try_convert(&mut self) -> Vec<String> {
         let mut result = Vec::new();
 
@@ -98,7 +105,7 @@ impl RomajiConverter {
                 break;
             }
 
-            // 完全一致するルールを探す
+            // Look for an exactly matching rule.
             if let Some(&idx) = self.rule_map.get(&self.buffer) {
                 let rule = &self.rules[idx];
                 result.push(rule.output.clone());
@@ -107,8 +114,8 @@ impl RomajiConverter {
                 continue;
             }
 
-            // "n" + 子音（"n", "y"以外）→ "ん" + 子音を残す
-            // "n'" → "ん"
+            // "n" + consonant (other than "n" or "y") -> emit "ん" and keep the consonant.
+            // "n'" -> "ん".
             if self.buffer.starts_with('n') && self.buffer.len() >= 2 {
                 let second = self.buffer.chars().nth(1).unwrap();
                 if second == '\'' {
@@ -116,8 +123,8 @@ impl RomajiConverter {
                     self.buffer = self.buffer[2..].to_string();
                     continue;
                 }
-                // "n" + 母音 or "n" + "y" or "n" + "n" はルールで処理されるべき
-                // それ以外の子音の前の"n"は"ん"に変換
+                // "n" + vowel, "n" + "y" and "n" + "n" are handled by the rules;
+                // an "n" before any other consonant becomes "ん".
                 if second != 'a'
                     && second != 'i'
                     && second != 'u'
@@ -132,7 +139,7 @@ impl RomajiConverter {
                 }
             }
 
-            // 促音処理: 同じ子音が連続した場合 (nn以外)
+            // Sokuon handling: the same consonant repeated (except nn).
             if self.buffer.len() >= 2 {
                 let chars: Vec<char> = self.buffer.chars().collect();
                 if chars[0] == chars[1]
@@ -149,18 +156,18 @@ impl RomajiConverter {
                 }
             }
 
-            // まだマッチする可能性があるかチェック（前方一致）
+            // Check whether a match is still possible (prefix match).
             let has_prefix_match = self
                 .rules
                 .iter()
                 .any(|rule| rule.input.starts_with(&self.buffer));
 
             if has_prefix_match {
-                // まだ完全一致する可能性があるので待機
+                // An exact match is still possible, so wait for more input.
                 break;
             }
 
-            // どのルールにもマッチしない場合、先頭1文字を出力して再試行
+            // Nothing matches: emit the first character and retry.
             let first_char = self.buffer.remove(0);
             result.push(first_char.to_string());
         }
@@ -169,17 +176,20 @@ impl RomajiConverter {
     }
 }
 
-/// バッファ全体（1文字残らず）がローマ字表で変換できるかを厳密に判定する（D-26）
+/// Strictly decides whether the entire buffer (down to the last character) is
+/// convertible through the romaji table (D-26)
 ///
-/// `try_convert`（未知文字は先頭1文字を出力して素通しする）とは正反対に、
-/// マッチしない文字が1つでもあれば即座に`false`を返す（本家
-/// `sekka--roman->hiragana-with-hash`の「err」相当）。促音・「ん」処理は
-/// `try_convert`と同一ロジックをなぞる。末尾に単独の`n`が残った状態で
-/// 入力が尽きた場合は`true`とする（`flush`が`ん`を出すため）。
+/// The exact opposite of `try_convert` (which passes unknown characters through by
+/// emitting the first one): a single non-matching character makes this return
+/// `false` immediately (the equivalent of the "err" case in upstream
+/// `sekka--roman->hiragana-with-hash`). Sokuon and "ん" handling trace the same
+/// logic as `try_convert`. Input that ends with a lone trailing `n` counts as
+/// `true` (because `flush` will emit `ん`).
 ///
-/// この関数は`classify_input_shape`の分岐判定にのみ使う。辞書キー構築
-/// （記号分岐での`.` → `.`のような素通し）には引き続き`try_convert`
-/// （`romaji_to_kana`経由）を使う。`try_convert`自体は変更しない。
+/// This function is used only for the branch decision in
+/// `classify_input_shape`. Building dictionary keys (where the symbol branch
+/// passes `.` through as `.`) still uses `try_convert` (via `romaji_to_kana`).
+/// `try_convert` itself is unchanged.
 pub fn is_strictly_convertible(input: &str) -> bool {
     let conv = RomajiConverter::new();
     let mut buffer = String::new();
@@ -197,7 +207,7 @@ pub fn is_strictly_convertible(input: &str) -> bool {
                 continue;
             }
 
-            // "n" + 子音（"n", "y"以外）→ "ん" + 子音を残す。"n'" → "ん"
+            // "n" + consonant (other than "n" or "y") -> "ん" and keep the consonant. "n'" -> "ん".
             if buffer.starts_with('n') && buffer.len() >= 2 {
                 let second = buffer.chars().nth(1).unwrap();
                 if second == '\'' {
@@ -210,7 +220,7 @@ pub fn is_strictly_convertible(input: &str) -> bool {
                 }
             }
 
-            // 促音処理: 同じ子音が連続した場合（nn以外）
+            // Sokuon handling: the same consonant repeated (except nn).
             if buffer.len() >= 2 {
                 let chars: Vec<char> = buffer.chars().collect();
                 if chars[0] == chars[1] && !matches!(chars[0], 'a' | 'i' | 'u' | 'e' | 'o' | 'n') {
@@ -219,7 +229,7 @@ pub fn is_strictly_convertible(input: &str) -> bool {
                 }
             }
 
-            // まだマッチする可能性があるかチェック（前方一致）
+            // Check whether a match is still possible (prefix match).
             let has_prefix_match = conv
                 .rules
                 .iter()
@@ -228,7 +238,7 @@ pub fn is_strictly_convertible(input: &str) -> bool {
                 break;
             }
 
-            // try_convertではここで素通しするが、厳密判定ではfalseを返す
+            // try_convert would pass the character through here; the strict check returns false.
             return false;
         }
     }
@@ -236,11 +246,11 @@ pub fn is_strictly_convertible(input: &str) -> bool {
     buffer.is_empty() || buffer == "n"
 }
 
-/// 全ローマ字変換ルールを構築する
+/// Builds the full romaji rule table
 fn build_romaji_rules() -> Vec<RomajiRule> {
     let mut rules = Vec::new();
 
-    /// ルールを追加するヘルパーマクロ
+    /// Helper macro that adds one rule
     macro_rules! rule {
         ($input:expr, $output:expr) => {
             rules.push(RomajiRule {
@@ -258,21 +268,21 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
         };
     }
 
-    // === 母音 ===
+    // === Vowels ===
     rule!("a", "あ");
     rule!("i", "い");
     rule!("u", "う");
     rule!("e", "え");
     rule!("o", "お");
 
-    // === か行 ===
+    // === KA row ===
     rule!("ka", "か");
     rule!("ki", "き");
     rule!("ku", "く");
     rule!("ke", "け");
     rule!("ko", "こ");
 
-    // === さ行 ===
+    // === SA row ===
     rule!("sa", "さ");
     rule!("si", "し");
     rule!("shi", "し");
@@ -280,7 +290,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("se", "せ");
     rule!("so", "そ");
 
-    // === た行 ===
+    // === TA row ===
     rule!("ta", "た");
     rule!("ti", "ち");
     rule!("chi", "ち");
@@ -289,14 +299,14 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("te", "て");
     rule!("to", "と");
 
-    // === な行 ===
+    // === NA row ===
     rule!("na", "な");
     rule!("ni", "に");
     rule!("nu", "ぬ");
     rule!("ne", "ね");
     rule!("no", "の");
 
-    // === は行 ===
+    // === HA row ===
     rule!("ha", "は");
     rule!("hi", "ひ");
     rule!("hu", "ふ");
@@ -304,42 +314,42 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("he", "へ");
     rule!("ho", "ほ");
 
-    // === ま行 ===
+    // === MA row ===
     rule!("ma", "ま");
     rule!("mi", "み");
     rule!("mu", "む");
     rule!("me", "め");
     rule!("mo", "も");
 
-    // === や行 ===
+    // === YA row ===
     rule!("ya", "や");
     rule!("yu", "ゆ");
     rule!("yo", "よ");
 
-    // === ら行 ===
+    // === RA row ===
     rule!("ra", "ら");
     rule!("ri", "り");
     rule!("ru", "る");
     rule!("re", "れ");
     rule!("ro", "ろ");
 
-    // === わ行 ===
+    // === WA row ===
     rule!("wa", "わ");
     rule!("wi", "ゐ");
     rule!("we", "ゑ");
     rule!("wo", "を");
 
-    // === ん ===
+    // === N ===
     rule!("nn", "ん");
 
-    // === 濁音: が行 ===
+    // === Voiced: GA row ===
     rule!("ga", "が");
     rule!("gi", "ぎ");
     rule!("gu", "ぐ");
     rule!("ge", "げ");
     rule!("go", "ご");
 
-    // === 濁音: ざ行 ===
+    // === Voiced: ZA row ===
     rule!("za", "ざ");
     rule!("zi", "じ");
     rule!("ji", "じ");
@@ -347,33 +357,33 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("ze", "ぜ");
     rule!("zo", "ぞ");
 
-    // === 濁音: だ行 ===
+    // === Voiced: DA row ===
     rule!("da", "だ");
     rule!("di", "ぢ");
     rule!("du", "づ");
     rule!("de", "で");
     rule!("do", "ど");
 
-    // === 濁音: ば行 ===
+    // === Voiced: BA row ===
     rule!("ba", "ば");
     rule!("bi", "び");
     rule!("bu", "ぶ");
     rule!("be", "べ");
     rule!("bo", "ぼ");
 
-    // === 半濁音: ぱ行 ===
+    // === Semi-voiced: PA row ===
     rule!("pa", "ぱ");
     rule!("pi", "ぴ");
     rule!("pu", "ぷ");
     rule!("pe", "ぺ");
     rule!("po", "ぽ");
 
-    // === 拗音: きゃ行 ===
+    // === Youon: KYA row ===
     rule!("kya", "きゃ");
     rule!("kyu", "きゅ");
     rule!("kyo", "きょ");
 
-    // === 拗音: しゃ行 ===
+    // === Youon: SHA row ===
     rule!("sha", "しゃ");
     rule!("shu", "しゅ");
     rule!("sho", "しょ");
@@ -381,7 +391,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("syu", "しゅ");
     rule!("syo", "しょ");
 
-    // === 拗音: ちゃ行 ===
+    // === Youon: CHA row ===
     rule!("cha", "ちゃ");
     rule!("chu", "ちゅ");
     rule!("cho", "ちょ");
@@ -389,7 +399,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("tyu", "ちゅ");
     rule!("tyo", "ちょ");
 
-    // === 拗音: じゃ行 ===
+    // === Youon: JA row ===
     rule!("ja", "じゃ");
     rule!("ju", "じゅ");
     rule!("jo", "じょ");
@@ -400,42 +410,42 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("zyu", "じゅ");
     rule!("zyo", "じょ");
 
-    // === 拗音: にゃ行 ===
+    // === Youon: NYA row ===
     rule!("nya", "にゃ");
     rule!("nyu", "にゅ");
     rule!("nyo", "にょ");
 
-    // === 拗音: ひゃ行 ===
+    // === Youon: HYA row ===
     rule!("hya", "ひゃ");
     rule!("hyu", "ひゅ");
     rule!("hyo", "ひょ");
 
-    // === 拗音: みゃ行 ===
+    // === Youon: MYA row ===
     rule!("mya", "みゃ");
     rule!("myu", "みゅ");
     rule!("myo", "みょ");
 
-    // === 拗音: りゃ行 ===
+    // === Youon: RYA row ===
     rule!("rya", "りゃ");
     rule!("ryu", "りゅ");
     rule!("ryo", "りょ");
 
-    // === 拗音: ぎゃ行 ===
+    // === Youon: GYA row ===
     rule!("gya", "ぎゃ");
     rule!("gyu", "ぎゅ");
     rule!("gyo", "ぎょ");
 
-    // === 拗音: びゃ行 ===
+    // === Youon: BYA row ===
     rule!("bya", "びゃ");
     rule!("byu", "びゅ");
     rule!("byo", "びょ");
 
-    // === 拗音: ぴゃ行 ===
+    // === Youon: PYA row ===
     rule!("pya", "ぴゃ");
     rule!("pyu", "ぴゅ");
     rule!("pyo", "ぴょ");
 
-    // === 小さいかな (x/l プレフィックス) ===
+    // === Small kana (x/l prefix) ===
     rule!("xa", "ぁ");
     rule!("xi", "ぃ");
     rule!("xu", "ぅ");
@@ -455,7 +465,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("ltsu", "っ");
     rule!("xwa", "ゎ");
 
-    // === 特殊な組み合わせ ===
+    // === Special combinations ===
     rule!("fa", "ふぁ");
     rule!("fi", "ふぃ");
     rule!("fe", "ふぇ");
@@ -468,7 +478,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
     rule!("thi", "てぃ");
     rule!("dhi", "でぃ");
 
-    // === 記号 ===
+    // === Symbols ===
     rule!("-", "ー");
 
     rules
@@ -478,7 +488,7 @@ fn build_romaji_rules() -> Vec<RomajiRule> {
 mod tests {
     use super::*;
 
-    /// 文字列全体を一文字ずつ入力し、結果を連結して返すヘルパー
+    /// Helper that feeds a whole string character by character and joins the result
     fn convert(input: &str) -> String {
         let mut converter = RomajiConverter::new();
         let mut result = String::new();
@@ -494,18 +504,18 @@ mod tests {
     }
 
     #[test]
-    fn is_strictly_convertibleの境界ケース() {
-        // D-26: バッファ全体がローマ字表で変換できるかの厳密判定。
-        // try_convert（未知文字を素通しする）とは異なり、1文字でも
-        // マッチしなければfalseを返す。
+    fn is_strictly_convertible_boundary_cases() {
+        // D-26: the strict decision of whether the whole buffer is convertible
+        // through the romaji table. Unlike try_convert (which passes unknown
+        // characters through), a single non-matching character returns false.
         for (input, expected) in [
             ("nihongodesu", true),
             ("kanji", true),
-            ("kon", true), // 末尾の単独"n"は許容（flushが"ん"を出すため）
-            ("kka", true), // 促音
+            ("kon", true), // a lone trailing "n" is allowed (flush emits "ん")
+            ("kka", true), // sokuon
             ("nihongodesu.", false),
             (".", false),
-            ("2023", false), // 数字はローマ字表に無い
+            ("2023", false), // digits are not in the romaji table
         ] {
             assert_eq!(
                 is_strictly_convertible(input),
@@ -517,16 +527,17 @@ mod tests {
     }
 
     #[test]
-    fn convertはハイフンを長音記号として変換する() {
-        // 02-01: `-`（D-20の文字キー集合）が`rule!("-", "ー")`により長音記号`ー`に
-        // 変換されることを固定する。`ra` → `ら`、`-` → `ー`、`men` → `めん`
-        // （末尾の単独`n`はflushが`ん`を出す）で`らーめん`になる。
+    fn convert_turns_a_hyphen_into_the_long_vowel_mark() {
+        // 02-01: pins that `-` (part of the character key set of D-20) converts to
+        // the long vowel mark `ー` through `rule!("-", "ー")`. `ra` -> `ら`,
+        // `-` -> `ー`, `men` -> `めん` (flush emits `ん` for the lone trailing `n`)
+        // gives `らーめん`.
         assert_eq!(convert("ra-men"), "らーめん");
     }
 
     #[test]
     fn test_basic_vowels() {
-        // 母音の基本変換テスト
+        // Basic vowel conversion.
         assert_eq!(convert("a"), "あ");
         assert_eq!(convert("i"), "い");
         assert_eq!(convert("u"), "う");
@@ -536,7 +547,7 @@ mod tests {
 
     #[test]
     fn test_basic_hiragana() {
-        // 基本的なひらがな変換テスト
+        // Basic hiragana conversion.
         assert_eq!(convert("ka"), "か");
         assert_eq!(convert("ki"), "き");
         assert_eq!(convert("ku"), "く");
@@ -546,7 +557,7 @@ mod tests {
 
     #[test]
     fn test_shi_chi_tsu() {
-        // し・ち・つの複数表記テスト
+        // Multiple spellings of shi, chi and tsu.
         assert_eq!(convert("shi"), "し");
         assert_eq!(convert("si"), "し");
         assert_eq!(convert("chi"), "ち");
@@ -557,7 +568,7 @@ mod tests {
 
     #[test]
     fn test_sokuon() {
-        // 促音（っ）のテスト: 子音の連続
+        // Sokuon (っ): a repeated consonant.
         assert_eq!(convert("kka"), "っか");
         assert_eq!(convert("tta"), "った");
         assert_eq!(convert("ssa"), "っさ");
@@ -566,7 +577,7 @@ mod tests {
 
     #[test]
     fn test_n_handling() {
-        // "ん"の処理テスト
+        // Handling of "ん".
         assert_eq!(convert("nn"), "ん");
         assert_eq!(convert("n'"), "ん");
         assert_eq!(convert("na"), "な");
@@ -575,7 +586,7 @@ mod tests {
 
     #[test]
     fn test_n_before_consonant() {
-        // 子音前の"n"は"ん"に変換されるテスト
+        // An "n" before a consonant becomes "ん".
         assert_eq!(convert("nka"), "んか");
         assert_eq!(convert("nta"), "んた");
         assert_eq!(convert("nda"), "んだ");
@@ -583,7 +594,7 @@ mod tests {
 
     #[test]
     fn test_combination_kana() {
-        // 拗音のテスト
+        // Youon.
         assert_eq!(convert("kya"), "きゃ");
         assert_eq!(convert("kyu"), "きゅ");
         assert_eq!(convert("kyo"), "きょ");
@@ -600,7 +611,7 @@ mod tests {
 
     #[test]
     fn test_small_kana() {
-        // 小さいかなのテスト
+        // Small kana.
         assert_eq!(convert("xa"), "ぁ");
         assert_eq!(convert("xi"), "ぃ");
         assert_eq!(convert("xu"), "ぅ");
@@ -615,7 +626,7 @@ mod tests {
 
     #[test]
     fn test_voiced_kana() {
-        // 濁音のテスト
+        // Voiced kana.
         assert_eq!(convert("ga"), "が");
         assert_eq!(convert("za"), "ざ");
         assert_eq!(convert("da"), "だ");
@@ -625,7 +636,7 @@ mod tests {
 
     #[test]
     fn test_long_string() {
-        // 長い文字列の連続変換テスト
+        // Continuous conversion of a long string.
         assert_eq!(convert("konnnichiha"), "こんにちは");
         assert_eq!(convert("toukyou"), "とうきょう");
         assert_eq!(convert("gakkou"), "がっこう");
@@ -633,28 +644,28 @@ mod tests {
 
     #[test]
     fn test_n_flush() {
-        // flush時の"n"単独は"ん"に変換
+        // A lone "n" becomes "ん" on flush.
         let mut converter = RomajiConverter::new();
         let fed: Vec<String> = converter.feed('n');
-        assert!(fed.is_empty()); // まだ出力なし
+        assert!(fed.is_empty()); // no output yet
         let flushed = converter.flush();
         assert_eq!(flushed, vec!["ん".to_string()]);
     }
 
     #[test]
     fn test_buffer() {
-        // バッファの状態確認テスト
+        // Buffer state.
         let mut converter = RomajiConverter::new();
         assert_eq!(converter.buffer(), "");
         converter.feed('k');
         assert_eq!(converter.buffer(), "k");
         converter.feed('a');
-        assert_eq!(converter.buffer(), ""); // "ka" → "か"が出力されバッファクリア
+        assert_eq!(converter.buffer(), ""); // "ka" -> "か" was emitted and the buffer cleared
     }
 
     #[test]
     fn test_reset() {
-        // リセットのテスト
+        // Reset.
         let mut converter = RomajiConverter::new();
         converter.feed('k');
         assert_eq!(converter.buffer(), "k");
@@ -664,20 +675,20 @@ mod tests {
 
     #[test]
     fn test_uppercase_lowered() {
-        // 大文字入力は小文字に正規化されるテスト
+        // Uppercase input is normalized to lowercase.
         assert_eq!(convert("KA"), "か");
         assert_eq!(convert("Ka"), "か");
     }
 
     #[test]
     fn test_chouon() {
-        // 長音記号のテスト
+        // The long vowel mark.
         assert_eq!(convert("-"), "ー");
     }
 
     #[test]
     fn test_nya_nyu_nyo() {
-        // にゃ行のテスト（"n" + "y" の処理が正しいか確認）
+        // The NYA row (checks that "n" + "y" is handled correctly).
         assert_eq!(convert("nya"), "にゃ");
         assert_eq!(convert("nyu"), "にゅ");
         assert_eq!(convert("nyo"), "にょ");
@@ -685,7 +696,7 @@ mod tests {
 
     #[test]
     fn test_fu_hu() {
-        // ふの複数表記テスト
+        // Multiple spellings of fu.
         assert_eq!(convert("fu"), "ふ");
         assert_eq!(convert("hu"), "ふ");
     }

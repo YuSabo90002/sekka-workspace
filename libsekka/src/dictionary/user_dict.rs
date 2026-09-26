@@ -1,6 +1,11 @@
-//! ユーザー辞書（読み書き可能）の実装
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! User dictionary (read-write) implementation
 //!
-//! sledをバックエンドとしたユーザー辞書。選択頻度の記録・更新に対応する。
+//! A user dictionary backed by sled. It records and updates selection
+//! frequencies.
 
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -9,35 +14,38 @@ use crate::dictionary::{DictEntry, DictError, Dictionary, DictionaryMode, RomanK
 use crate::roman_index::MemoryRomanIndex;
 use crate::symspell::MemorySymSpellIndex;
 
-/// ユーザー辞書
+/// User dictionary
 ///
-/// sledデータベースを使用した読み書き可能な辞書。
-/// キーはUTF-8の読み文字列、値はJSON直列化された`Vec<DictEntry>`。
-/// 変換候補の選択頻度を記録し、頻度の高い候補を優先的に返す。
+/// A read-write dictionary backed by a sled database. Keys are UTF-8 reading
+/// strings and values are JSON-serialized `Vec<DictEntry>`. It records how often
+/// each conversion candidate was selected and returns frequent candidates first.
 pub struct UserDict {
-    /// 辞書ファイルのパス
+    /// Path of the dictionary file.
     path: PathBuf,
-    /// sledデータベースインスタンス
+    /// The sled database instance.
     db: sled::Db,
-    /// ローマ字メモリ索引（D-73）。`Dictionary`のメソッドが`&self`なので
-    /// 内部可変性が要る（sledの内部可変性と同じ理由）。
+    /// In-memory romaji index (D-73). Interior mutability is required because the
+    /// `Dictionary` methods take `&self` (the same reason as sled's interior
+    /// mutability).
     roman_index: RwLock<MemoryRomanIndex>,
-    /// SymSpell（削除バリアント）メモリ索引（D-95）。`roman_index`と同じ
-    /// 理由で内部可変性が要る。
+    /// In-memory SymSpell (delete-variant) index (D-95). Needs interior
+    /// mutability for the same reason as `roman_index`.
     symspell_index: RwLock<MemorySymSpellIndex>,
 }
 
 impl UserDict {
-    /// 指定されたパスでユーザー辞書を開く
+    /// Opens the user dictionary at the given path
     ///
-    /// パスが存在しない場合は新規作成される。`db.iter()`の全キーをUTF-8として
-    /// 読み、`MemoryRomanIndex::insert`する。UTF-8でないキー（または読み取り
-    /// エラー）は黙って飛ばす（壊れたユーザー辞書で`open`全体を失敗させない）。
+    /// The database is created when the path does not exist. Every key from
+    /// `db.iter()` is read as UTF-8 and passed to `MemoryRomanIndex::insert`.
+    /// Keys that are not UTF-8 (or that fail to read) are skipped silently, so a
+    /// damaged user dictionary does not fail the whole `open`.
     ///
-    /// ユーザー辞書は千のオーダーなので起動時の一括構築で足りる。本家が2000
-    /// キーずつタイマー分割しているのはEmacsをブロックしないためで、我々は
-    /// SC-006（起動を遅らせない）に抵触しない見込み（02.1-CONTEXT.md
-    /// Claude's Discretion）。
+    /// User dictionaries hold on the order of a thousand keys, so building the
+    /// index in one pass at startup is enough. Upstream splits the work into
+    /// 2000-key timer slices to avoid blocking Emacs; we do not expect to
+    /// violate SC-006 (do not slow down startup) this way (02.1-CONTEXT.md,
+    /// Claude's Discretion).
     pub fn open(path: impl AsRef<Path>) -> Result<Self, DictError> {
         let path = path.as_ref().to_path_buf();
         let db = sled::open(&path)?;
@@ -60,15 +68,15 @@ impl UserDict {
         })
     }
 
-    /// sledデータベースをディスクにフラッシュする
+    /// Flushes the sled database to disk
     pub fn save(&self) -> Result<(), DictError> {
         self.db.flush()?;
         Ok(())
     }
 
-    /// 読みに対応するエントリ一覧をデータベースから読み込む
+    /// Loads the entries for a reading from the database
     ///
-    /// キーが存在しない場合は空のベクタを返す。
+    /// Returns an empty vector when the key does not exist.
     fn load_entries(&self, reading: &str) -> Result<Vec<DictEntry>, DictError> {
         match self.db.get(reading.as_bytes())? {
             Some(data) => {
@@ -81,30 +89,31 @@ impl UserDict {
 }
 
 impl Dictionary for UserDict {
-    /// 読みによる完全一致検索を行う
+    /// Performs an exact-match lookup by reading
     ///
-    /// 結果は選択頻度の降順でソートされる。
+    /// Results are sorted by descending selection frequency.
     fn lookup(&self, reading: &str) -> Result<Vec<DictEntry>, DictError> {
         let mut entries = self.load_entries(reading)?;
-        // 頻度の降順でソート
+        // Sort by descending frequency.
         entries.sort_by_key(|e| std::cmp::Reverse(e.frequency));
         Ok(entries)
     }
 
-    /// 読みの前方一致検索を行う
+    /// Performs a prefix search over readings
     ///
-    /// 指定されたプレフィクスで始まる全ての読みとその変換候補を返す。
-    /// 各読みの候補は頻度の降順でソートされる。
+    /// Returns every reading starting with the given prefix together with its
+    /// conversion candidates. The candidates of each reading are sorted by
+    /// descending frequency.
     fn prefix_search(&self, prefix: &str) -> Result<Vec<(String, Vec<DictEntry>)>, DictError> {
         let mut results = Vec::new();
 
         for item in self.db.scan_prefix(prefix.as_bytes()) {
             let (key, value) = item?;
             let reading = String::from_utf8(key.to_vec()).map_err(|e| {
-                DictError::SerializationError(format!("キーのUTF-8デコードに失敗: {}", e))
+                DictError::SerializationError(format!("failed to decode a key as UTF-8: {}", e))
             })?;
             let mut entries: Vec<DictEntry> = serde_json::from_slice(&value)?;
-            // 頻度の降順でソート
+            // Sort by descending frequency.
             entries.sort_by_key(|e| std::cmp::Reverse(e.frequency));
             results.push((reading, entries));
         }
@@ -112,60 +121,62 @@ impl Dictionary for UserDict {
         Ok(results)
     }
 
-    /// 辞書ファイルのパスを返す
+    /// Returns the path of the dictionary file
     fn path(&self) -> &Path {
         &self.path
     }
 
-    /// 辞書の動作モード（読み書き可能）を返す
+    /// Returns the operating mode of the dictionary (read-write)
     fn mode(&self) -> DictionaryMode {
         DictionaryMode::ReadWrite
     }
 
-    /// ユーザーが選択した変換候補の頻度を記録する（D-36、D-103）
+    /// Records the frequency of a conversion candidate the user selected (D-36, D-103)
     ///
-    /// 指定された読みに対する変換候補の選択頻度をインクリメントする。
-    /// 該当エントリが存在しない場合は頻度1で新規作成する（D-40: 疎な
-    /// オーバーレイのまま維持する）。
+    /// Increments the selection frequency of the candidate for the given
+    /// reading. When no such entry exists, it is created with frequency 1 (D-40:
+    /// keep the overlay sparse).
     ///
-    /// read-modify-writeを`sled::Tree::fetch_and_update`によるCAS（比較して
-    /// 交換）の1回の呼び出しに閉じ込めることで、複数スレッドが同時に
-    /// 同じ読みへ記録しても加算を取りこぼさない（`record-selection-lost-update`、
-    /// `01.2-REVIEW` WR-02 / `01.4-REVIEW` WR-02。8スレッド×100回で頻度が
-    /// ちょうど800になる回帰テストで固定している）。
+    /// The read-modify-write is confined to a single `sled::Tree::fetch_and_update`
+    /// call (a compare-and-swap), so increments are not lost when several threads
+    /// record against the same reading concurrently
+    /// (`record-selection-lost-update`, `01.2-REVIEW` WR-02 / `01.4-REVIEW`
+    /// WR-02; pinned by a regression test where 8 threads x 100 iterations must
+    /// land on exactly 800).
     ///
-    /// デシリアライズ・シリアライズのどちらが失敗しても、クロージャは
-    /// **変更前のバイト列をそのまま`Some`で返す**（実質的なno-op更新）。
-    /// `fetch_and_update`のクロージャが`None`を返すとそのキーが削除される
-    /// ため（sled 0.34.7 `tree.rs:715-738`が内部で呼ぶ
-    /// `compare_and_swap(key, tmp, next)`の`next: None`は削除としてCASされる）、
-    /// ここを`None`にするとユーザーの学習データそのものが消える。エラーは
-    /// クロージャの外の`serialize_error`へキャプチャし、`fetch_and_update`が
-    /// 戻ったあとに伝播する。`fetch_and_update`はCAS競合の度にクロージャを
-    /// 再実行するため、`serialize_error`はクロージャの**先頭で毎回`None`に
-    /// リセットする**（04-REVIEW.md WR-01）。リセットしないと、負けた
-    /// 呼び出しで立てたエラーが、その後CASに成功した呼び出しの結果として
-    /// 誤って返ってしまう（データは失われないが、成功したはずの呼び出しが
-    /// `Err`として報告される偽陰性）。
+    /// If either deserialization or serialization fails, the closure **returns
+    /// the unmodified byte slice as `Some`** (an effectively no-op update).
+    /// Returning `None` from a `fetch_and_update` closure deletes the key (the
+    /// `next: None` of the `compare_and_swap(key, tmp, next)` that sled 0.34.7
+    /// `tree.rs:715-738` calls internally is CASed as a deletion), so returning
+    /// `None` here would destroy the user's learning data itself. Errors are
+    /// captured into `serialize_error` outside the closure and propagated after
+    /// `fetch_and_update` returns. Because `fetch_and_update` re-runs the closure
+    /// on every CAS conflict, `serialize_error` is **reset to `None` at the top
+    /// of the closure every time** (04-REVIEW.md WR-01). Without that reset, an
+    /// error raised by a losing call could be returned as the result of the call
+    /// that subsequently won the CAS (no data is lost, but a call that actually
+    /// succeeded is reported as `Err` - a false negative).
     fn record_selection(&self, reading: &str, word: &str) -> Result<(), DictError> {
         let mut serialize_error: Option<DictError> = None;
 
         self.db
             .fetch_and_update(reading.as_bytes(), |old: Option<&[u8]>| {
-                // CASリトライ毎に必ずリセットする（04-REVIEW.md WR-01）。
-                // `fetch_and_update`はCAS競合の度にこのクロージャを再実行するが、
-                // `serialize_error`はクロージャの外で宣言された1つの変数なので、
-                // ここでリセットしないと前回（負けた）呼び出しで立てたエラーが
-                // 今回（勝った）呼び出しの結果に化けて残ってしまう。呼び出し毎に
-                // Noneへ戻すことで、最終的に反映される値は常に直近の呼び出し
-                // （＝実際にCASが成功した呼び出し）の結果だけになる。
+                // Always reset on every CAS retry (04-REVIEW.md WR-01).
+                // `fetch_and_update` re-runs this closure on every CAS conflict,
+                // but `serialize_error` is a single variable declared outside the
+                // closure, so without a reset here an error raised by the
+                // previous (losing) call would survive and masquerade as the
+                // result of this (winning) call. Resetting per call guarantees
+                // that the value finally observed always belongs to the most
+                // recent call - the one whose CAS actually succeeded.
                 serialize_error = None;
                 let mut entries: Vec<DictEntry> = match old {
                     Some(bytes) => match serde_json::from_slice(bytes) {
                         Ok(v) => v,
                         Err(e) => {
-                            // デシリアライズ失敗: 元のバイト列を変更せずそのまま
-                            // 返す（Noneを返すとキーが削除される）
+                            // Deserialization failed: return the original bytes
+                            // unmodified (returning None would delete the key).
                             serialize_error = Some(DictError::SerializationError(e.to_string()));
                             return old.map(|b| b.to_vec());
                         }
@@ -199,15 +210,17 @@ impl Dictionary for UserDict {
             return Err(e);
         }
 
-        // D-73/D-95のフック（Pitfall 2: CASの外、成功確定後に1回だけ）。
-        // どちらの`insert`も内部で重複排除しているため冪等であり、CASの
-        // リトライ回数と無関係な1回きりの事後処理であるという設計意図を
-        // コードの位置で表現する。D-73のローマ字索引とD-95のSymSpell索引
-        // どちらのフックも落とさないこと（コード側の警告どおり）。
-        // D-73/D-95の効果は現時点でゼロ（`learn_pair`は`candidate.rs`の
-        // `build_candidates`でしか`Some`にならず、libsekkaに単語登録機能が
-        // 無いため、ユーザー辞書のキーは必ずマスター辞書にも存在する。
-        // 将来の単語登録機能の土台として本家と同じ構造を置いている）。
+        // The hooks for D-73/D-95 (Pitfall 2: outside the CAS, exactly once after
+        // success is certain). Both `insert` calls deduplicate internally, so
+        // they are idempotent; putting them here expresses the design intent
+        // that this is one-shot post-processing unrelated to the number of CAS
+        // retries. Do not drop either hook - the romaji index of D-73 or the
+        // SymSpell index of D-95 (as the warning in the code says).
+        // D-73/D-95 currently have no observable effect (`learn_pair` only
+        // becomes `Some` in `build_candidates` in `candidate.rs`, and libsekka
+        // has no word-registration feature, so every user dictionary key also
+        // exists in the master dictionary. The structure mirrors upstream as the
+        // foundation for a future word-registration feature).
         if let Ok(mut idx) = self.roman_index.write() {
             idx.insert(reading);
         }
@@ -218,18 +231,19 @@ impl Dictionary for UserDict {
         Ok(())
     }
 
-    /// トレイト経由の保存要求を`UserDict::save()`（`self.db.flush()`）へ委譲する（D-102）
+    /// Delegates a save request through the trait to `UserDict::save()`
+    /// (`self.db.flush()`) (D-102)
     ///
-    /// インヘレントメソッド`UserDict::save`と同名のため、完全修飾で呼び出す
-    /// （`self.save()`と書くと無限再帰する）。
+    /// It has the same name as the inherent method `UserDict::save`, so it is
+    /// called fully qualified (`self.save()` would recurse forever).
     fn save(&self) -> Result<(), DictError> {
         UserDict::save(self)
     }
 
-    /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59/D-73）
+    /// Reads the romaji index bucket for a romaji prefix (D-59/D-73)
     ///
-    /// ロック取得に失敗した場合（poison）は空ベクタを返し、変換経路を
-    /// 止めない（T-02.1-09のmitigation）。
+    /// When the lock cannot be acquired (poisoned), returns an empty vector so
+    /// the conversion path is not stopped (the mitigation for T-02.1-09).
     fn roman_bucket(&self, roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
         match self.roman_index.read() {
             Ok(index) => Ok(index.bucket(roman_prefix)),
@@ -237,12 +251,14 @@ impl Dictionary for UserDict {
         }
     }
 
-    /// 削除バリアント`variant`でSymSpellメモリ索引バケットを引く（D-95）
+    /// Reads the in-memory SymSpell index bucket for the delete variant
+    /// `variant` (D-95)
     ///
-    /// ロック取得に失敗した場合（poison）は空ベクタを返し、変換経路を
-    /// 止めない（`roman_bucket`と同じ、T-02.1-09のmitigation踏襲）。
-    /// ユーザー辞書のキー（ユーザーが実際に打った語の履歴）の内容は、
-    /// この経路でも標準出力・ログ・エラーメッセージへ一切出さない。
+    /// When the lock cannot be acquired (poisoned), returns an empty vector so
+    /// the conversion path is not stopped (same as `roman_bucket`, following the
+    /// mitigation for T-02.1-09). The contents of user dictionary keys (the
+    /// history of words the user actually typed) are never written to stdout,
+    /// logs or error messages through this path either.
     fn symspell_bucket(&self, variant: &str) -> Result<Vec<String>, DictError> {
         match self.symspell_index.read() {
             Ok(index) => Ok(index.bucket(variant)),
@@ -255,59 +271,59 @@ impl Dictionary for UserDict {
 mod tests {
     use super::*;
 
-    /// テスト用の一時ディレクトリにユーザー辞書を作成するヘルパー
-    fn テスト用辞書を作成() -> (UserDict, tempfile::TempDir) {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    /// Helper that creates a user dictionary in a temporary test directory
+    fn create_test_dict() -> (UserDict, tempfile::TempDir) {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let dict_path = tmp.path().join("test_user_dict");
-        let dict = UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗");
+        let dict = UserDict::open(&dict_path).expect("failed to open the user dictionary");
         (dict, tmp)
     }
 
     #[test]
-    fn 選択を記録すると頻度が増加する() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn recording_a_selection_increases_the_frequency() {
+        let (dict, _tmp) = create_test_dict();
 
-        // 初回の選択を記録
+        // Record the first selection.
         dict.record_selection("かんじ", "漢字")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        let entries = dict.lookup("かんじ").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].word, "漢字");
         assert_eq!(entries[0].frequency, 1);
 
-        // 2回目の選択を記録
+        // Record a second selection.
         dict.record_selection("かんじ", "漢字")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        let entries = dict.lookup("かんじ").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].word, "漢字");
         assert_eq!(entries[0].frequency, 2);
     }
 
     #[test]
-    fn 検索結果は頻度の降順でソートされる() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn lookup_results_are_sorted_by_descending_frequency() {
+        let (dict, _tmp) = create_test_dict();
 
-        // 「かんじ」に対して複数の候補を異なる頻度で記録
-        // 「感じ」を3回選択
+        // Record several candidates for 「かんじ」 with different frequencies.
+        // Select 「感じ」 three times.
         for _ in 0..3 {
             dict.record_selection("かんじ", "感じ")
-                .expect("選択の記録に失敗");
+                .expect("failed to record the selection");
         }
-        // 「漢字」を5回選択
+        // Select 「漢字」 five times.
         for _ in 0..5 {
             dict.record_selection("かんじ", "漢字")
-                .expect("選択の記録に失敗");
+                .expect("failed to record the selection");
         }
-        // 「幹事」を1回選択
+        // Select 「幹事」 once.
         dict.record_selection("かんじ", "幹事")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        let entries = dict.lookup("かんじ").expect("lookup failed");
         assert_eq!(entries.len(), 3);
-        // 頻度の降順: 漢字(5) > 感じ(3) > 幹事(1)
+        // Descending frequency: 漢字(5) > 感じ(3) > 幹事(1)
         assert_eq!(entries[0].word, "漢字");
         assert_eq!(entries[0].frequency, 5);
         assert_eq!(entries[1].word, "感じ");
@@ -317,45 +333,45 @@ mod tests {
     }
 
     #[test]
-    fn 同一単語の複数回記録で頻度が蓄積する() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn recording_the_same_word_repeatedly_accumulates_frequency() {
+        let (dict, _tmp) = create_test_dict();
 
-        // 同じ読み・単語を10回記録
+        // Record the same reading and word ten times.
         for _ in 0..10 {
             dict.record_selection("とうきょう", "東京")
-                .expect("選択の記録に失敗");
+                .expect("failed to record the selection");
         }
 
-        let entries = dict.lookup("とうきょう").expect("検索に失敗");
+        let entries = dict.lookup("とうきょう").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].word, "東京");
         assert_eq!(entries[0].frequency, 10);
     }
 
     #[test]
-    fn 存在しない読みの検索は空を返す() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn looking_up_an_unknown_reading_returns_nothing() {
+        let (dict, _tmp) = create_test_dict();
 
-        let entries = dict.lookup("そんざいしない").expect("検索に失敗");
+        let entries = dict.lookup("そんざいしない").expect("lookup failed");
         assert!(entries.is_empty());
     }
 
     #[test]
-    fn 前方一致検索で複数の読みを取得できる() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn prefix_search_finds_several_readings() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かん", "缶")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
         dict.record_selection("かんじ", "漢字")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
         dict.record_selection("かんたん", "簡単")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
         dict.record_selection("きかん", "期間")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let results = dict.prefix_search("かん").expect("前方一致検索に失敗");
+        let results = dict.prefix_search("かん").expect("prefix_search failed");
 
-        // 「かん」で始まる読みのみが返る（「きかん」は含まれない）
+        // Only readings starting with 「かん」 come back (「きかん」 is excluded).
         let readings: Vec<&str> = results.iter().map(|(r, _)| r.as_str()).collect();
         assert!(readings.contains(&"かん"));
         assert!(readings.contains(&"かんじ"));
@@ -365,141 +381,145 @@ mod tests {
     }
 
     #[test]
-    fn 辞書モードは読み書き可能() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn the_dictionary_mode_is_read_write() {
+        let (dict, _tmp) = create_test_dict();
         assert_eq!(dict.mode(), DictionaryMode::ReadWrite);
     }
 
     #[test]
-    fn フラッシュが正常に完了する() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn flushing_completes_successfully() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("てすと", "テスト")
-            .expect("選択の記録に失敗");
-        dict.save().expect("フラッシュに失敗");
+            .expect("failed to record the selection");
+        dict.save().expect("flush failed");
     }
 
-    // === D-73: ローマ字メモリ索引 ===
+    // === D-73: in-memory romaji index ===
 
-    /// RED target: `roman_bucket`はまだスタブ（常に空）なので、
-    /// `record_selection`で書いたキーがopen直後の索引に見つからず失敗する。
+    /// RED target: `roman_bucket` is still a stub (always empty), so the key
+    /// written by `record_selection` is not found in the index right after open
+    /// and this fails.
     #[test]
-    fn 既存キーを持つ辞書をopenすると索引に載っている() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn opening_a_dictionary_with_existing_keys_populates_the_index() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let dict_path = tmp.path().join("test_user_dict");
 
         {
-            let dict = UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗");
+            let dict = UserDict::open(&dict_path).expect("failed to open the user dictionary");
             dict.record_selection("にほんご", "日本語")
-                .expect("選択の記録に失敗");
-            dict.save().expect("フラッシュに失敗");
+                .expect("failed to record the selection");
+            dict.save().expect("flush failed");
         }
 
-        // 開き直して索引がopen時に再構築されることを確認する
-        let reopened = UserDict::open(&dict_path).expect("ユーザー辞書の再オープンに失敗");
-        let bucket = reopened.roman_bucket("ni").expect("roman_bucketに失敗");
+        // Reopen and confirm the index is rebuilt on open.
+        let reopened = UserDict::open(&dict_path).expect("failed to reopen the user dictionary");
+        let bucket = reopened.roman_bucket("ni").expect("roman_bucket failed");
         assert!(
             bucket.iter().any(|rk| rk.reading == "にほんご"),
-            "openし直した直後、にほんごがroman_bucketに含まれるはず: {:?}",
+            "にほんご should be in roman_bucket right after reopening: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn record_selectionで新規読みが索引へ増分追加される() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn record_selection_incrementally_adds_a_new_reading_to_the_index() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("あたらしいよみ", "新語")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let bucket = dict.roman_bucket("ata").expect("roman_bucketに失敗");
+        let bucket = dict.roman_bucket("ata").expect("roman_bucket failed");
         assert!(
             bucket.iter().any(|rk| rk.reading == "あたらしいよみ"),
-            "record_selection直後、あたらしいよみがroman_bucketに含まれるはず: {:?}",
+            "あたらしいよみ should be in roman_bucket right after record_selection: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn 同じ読みを2回record_selectionしても索引に重複が増えない() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn recording_the_same_reading_twice_does_not_duplicate_it_in_the_index() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かんじ", "漢字")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
         dict.record_selection("かんじ", "幹事")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let bucket = dict.roman_bucket("ka").expect("roman_bucketに失敗");
+        let bucket = dict.roman_bucket("ka").expect("roman_bucket failed");
         let count = bucket.iter().filter(|rk| rk.reading == "かんじ").count();
-        assert_eq!(count, 1, "かんじの重複が増えないはず: {:?}", bucket);
+        assert_eq!(count, 1, "かんじ should not be duplicated: {:?}", bucket);
     }
 
-    // === D-95: SymSpellメモリ索引 ===
+    // === D-95: in-memory SymSpell index ===
 
     #[test]
-    fn openで既存キーがsymspell索引に一括構築される() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn open_bulk_builds_the_symspell_index_from_existing_keys() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let dict_path = tmp.path().join("test_user_dict");
 
         {
-            let dict = UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗");
+            let dict = UserDict::open(&dict_path).expect("failed to open the user dictionary");
             dict.record_selection("にほんご", "日本語")
-                .expect("選択の記録に失敗");
-            dict.save().expect("フラッシュに失敗");
+                .expect("failed to record the selection");
+            dict.save().expect("flush failed");
         }
 
-        // 開き直してSymSpell索引がopen時に再構築されることを確認する
-        let reopened = UserDict::open(&dict_path).expect("ユーザー辞書の再オープンに失敗");
+        // Reopen and confirm the SymSpell index is rebuilt on open.
+        let reopened = UserDict::open(&dict_path).expect("failed to reopen the user dictionary");
         let bucket = reopened
             .symspell_bucket("にほご")
-            .expect("symspell_bucketに失敗");
+            .expect("symspell_bucket failed");
         assert!(
             bucket.contains(&"にほんご".to_string()),
-            "openし直した直後、にほんごがsymspell_bucketに含まれるはず: {:?}",
+            "にほんご should be in symspell_bucket right after reopening: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn record_selectionで新規読みがsymspell索引へ増分追加される() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn record_selection_incrementally_adds_a_new_reading_to_the_symspell_index() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("あたらしいよみ", "新語")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        // "あたらしいよみ"から1文字削除した"あたらしよみ"（"い"を削除）で引ける
+        // Deleting one character from "あたらしいよみ" gives "あたらしよみ" (「い」 removed), which finds it.
         let bucket = dict
             .symspell_bucket("あたらしよみ")
-            .expect("symspell_bucketに失敗");
+            .expect("symspell_bucket failed");
         assert!(
             bucket.contains(&"あたらしいよみ".to_string()),
-            "record_selection直後、あたらしいよみがsymspell_bucketに含まれるはず: {:?}",
+            "あたらしいよみ should be in symspell_bucket right after record_selection: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn 送りあり慣習キーもsymspell索引に入る() {
-        // D-94: MemoryRomanIndexでは末尾ASCII英字（送りあり慣習キー）が
-        // 除外されるが、MemorySymSpellIndexには除外規則が無い（非対称）。
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn okuri_ari_conventional_keys_also_enter_the_symspell_index() {
+        // D-94: MemoryRomanIndex excludes keys ending in an ASCII letter
+        // (okuri-ari conventional keys), while MemorySymSpellIndex has no
+        // exclusion rules at all (the asymmetry).
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かんj", "感")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        // ローマ字索引には入らない（既存の除外規則）
-        let roman_bucket = dict.roman_bucket("ka").expect("roman_bucketに失敗");
+        // It does not enter the romaji index (the existing exclusion rule).
+        let roman_bucket = dict.roman_bucket("ka").expect("roman_bucket failed");
         assert!(
             !roman_bucket.iter().any(|rk| rk.reading == "かんj"),
-            "送りあり慣習キーはローマ字索引には入らないはず: {:?}",
+            "an okuri-ari conventional key should not enter the romaji index: {:?}",
             roman_bucket
         );
 
-        // SymSpell索引には入る（"かんj"から"j"を削除した"かん"で引ける）
-        let symspell_bucket = dict.symspell_bucket("かん").expect("symspell_bucketに失敗");
+        // It does enter the SymSpell index (deleting "j" from "かんj" gives "かん", which finds it).
+        let symspell_bucket = dict
+            .symspell_bucket("かん")
+            .expect("symspell_bucket failed");
         assert!(
             symspell_bucket.contains(&"かんj".to_string()),
-            "送りあり慣習キーはSymSpell索引に入るはず: {:?}",
+            "an okuri-ari conventional key should enter the SymSpell index: {:?}",
             symspell_bucket
         );
     }
@@ -507,76 +527,85 @@ mod tests {
     // === D-102: Dictionary::save() の UserDict override ===
 
     #[test]
-    fn UserDictのトレイト経由のsaveがOkを返す() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn save_through_the_trait_returns_ok_on_userdict() {
+        let (dict, _tmp) = create_test_dict();
         let dict_ref: &dyn Dictionary = &dict;
         assert!(dict_ref.save().is_ok());
     }
 
     #[test]
-    fn save_dictionaries相当を2回呼んでも辞書の中身が変わらない() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn calling_the_equivalent_of_save_dictionaries_twice_leaves_the_contents_unchanged() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かんじ", "漢字")
-            .expect("選択の記録に失敗");
+            .expect("failed to record the selection");
 
-        let before = dict.prefix_search("").expect("前方一致検索に失敗");
+        let before = dict.prefix_search("").expect("prefix_search failed");
 
         let dict_ref: &dyn Dictionary = &dict;
-        dict_ref.save().expect("1回目のsaveに失敗");
-        dict_ref.save().expect("2回目のsaveに失敗");
+        dict_ref.save().expect("the first save failed");
+        dict_ref.save().expect("the second save failed");
 
-        let after = dict.prefix_search("").expect("前方一致検索に失敗");
-        assert_eq!(before, after, "saveを2回呼んでも中身が変わらないはず");
+        let after = dict.prefix_search("").expect("prefix_search failed");
+        assert_eq!(
+            before, after,
+            "calling save twice should leave the contents unchanged"
+        );
     }
 
-    // === D-103: record_selectionのCAS原子化 ===
+    // === D-103: CAS atomicity of record_selection ===
 
     #[test]
-    fn record_selectionを2回呼ぶと頻度が2になる() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn calling_record_selection_twice_yields_a_frequency_of_2() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かんじ", "漢字")
-            .expect("1回目の記録に失敗");
+            .expect("the first record failed");
         dict.record_selection("かんじ", "漢字")
-            .expect("2回目の記録に失敗");
+            .expect("the second record failed");
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        let entries = dict.lookup("かんじ").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].frequency, 2);
     }
 
     #[test]
-    fn record_selectionは同じ読みの別の語を足しても既存の頻度を保つ() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn record_selection_keeps_existing_frequencies_when_adding_another_word() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.record_selection("かんじ", "漢字")
-            .expect("1回目の記録に失敗");
+            .expect("the first record failed");
         dict.record_selection("かんじ", "漢字")
-            .expect("2回目の記録に失敗");
+            .expect("the second record failed");
         dict.record_selection("かんじ", "幹事")
-            .expect("別の語の記録に失敗");
+            .expect("recording the other word failed");
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
-        assert_eq!(entries.len(), 2, "エントリが1件増えるはず: {:?}", entries);
+        let entries = dict.lookup("かんじ").expect("lookup failed");
+        assert_eq!(
+            entries.len(),
+            2,
+            "there should be one more entry: {:?}",
+            entries
+        );
         let kanji = entries
             .iter()
             .find(|e| e.word == "漢字")
-            .expect("漢字が見つからない");
-        assert_eq!(kanji.frequency, 2, "既存の頻度が保たれるはず");
+            .expect("漢字 not found");
+        assert_eq!(kanji.frequency, 2, "the existing frequency should be kept");
         let kanji_role = entries
             .iter()
             .find(|e| e.word == "幹事")
-            .expect("幹事が見つからない");
+            .expect("幹事 not found");
         assert_eq!(kanji_role.frequency, 1);
     }
 
     #[test]
-    fn record_selectionは8スレッド各100回で頻度がちょうど800になる() {
-        let tmp = tempfile::tempdir().expect("一時ディレクトリの作成に失敗");
+    fn record_selection_lands_on_exactly_800_with_8_threads_of_100() {
+        let tmp = tempfile::tempdir().expect("failed to create a temporary directory");
         let dict_path = tmp.path().join("test_user_dict");
-        let dict =
-            std::sync::Arc::new(UserDict::open(&dict_path).expect("ユーザー辞書のオープンに失敗"));
+        let dict = std::sync::Arc::new(
+            UserDict::open(&dict_path).expect("failed to open the user dictionary"),
+        );
 
         let mut handles = Vec::new();
         for _ in 0..8 {
@@ -584,42 +613,42 @@ mod tests {
             handles.push(std::thread::spawn(move || {
                 for _ in 0..100 {
                     dict.record_selection("かんじ", "漢字")
-                        .expect("選択の記録に失敗");
+                        .expect("failed to record the selection");
                 }
             }));
         }
         for handle in handles {
-            handle.join().expect("スレッドのjoinに失敗");
+            handle.join().expect("failed to join a thread");
         }
 
-        let entries = dict.lookup("かんじ").expect("検索に失敗");
+        let entries = dict.lookup("かんじ").expect("lookup failed");
         assert_eq!(entries.len(), 1);
         assert_eq!(
             entries[0].frequency, 800,
-            "8スレッド×100回で頻度がちょうど800になるはず（lost updateが無いこと）"
+            "8 threads x 100 iterations should land on exactly 800 (no lost updates)"
         );
     }
 
     #[test]
-    fn record_selectionは壊れた値のキーを削除せずエラーを返す() {
-        let (dict, _tmp) = テスト用辞書を作成();
+    fn record_selection_returns_an_error_without_deleting_a_key_holding_a_broken_value() {
+        let (dict, _tmp) = create_test_dict();
 
         dict.db
             .insert("かんじ".as_bytes(), b"not json".to_vec())
-            .expect("直接書き込みに失敗");
+            .expect("the direct write failed");
 
         let result = dict.record_selection("かんじ", "漢字");
-        assert!(result.is_err(), "壊れた値に対してはErrを返すはず");
+        assert!(result.is_err(), "a broken value should yield Err");
 
         let raw = dict
             .db
             .get("かんじ".as_bytes())
-            .expect("dbアクセスに失敗")
-            .expect("キーが削除されている");
+            .expect("failed to access the db")
+            .expect("the key was deleted");
         assert_eq!(
             raw.as_ref(),
             b"not json",
-            "壊れた値のキーは削除されず元のバイト列が残るはず"
+            "a key holding a broken value should keep its original bytes rather than be deleted"
         );
     }
 }

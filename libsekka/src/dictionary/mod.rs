@@ -1,6 +1,11 @@
-//! 辞書アクセス層
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Dictionary access layer
 //!
-//! Dictionaryトレイトとファイル辞書・ユーザー辞書の実装を提供する。
+//! Provides the `Dictionary` trait plus the file and user dictionary
+//! implementations.
 
 pub mod dict_format;
 pub mod immutable_dict;
@@ -10,21 +15,22 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// 辞書エントリ
+/// Dictionary entry
 ///
-/// 変換候補を表す構造体。読みに対応する変換結果・注釈・選択頻度を保持する。
+/// Represents one conversion candidate: the converted text for a reading, its
+/// annotation and how often it was selected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DictEntry {
-    /// 変換結果の文字列
+    /// The converted text.
     pub word: String,
-    /// 注釈（任意）
+    /// Annotation (optional).
     pub annotation: Option<String>,
-    /// 選択頻度（ユーザー辞書のみで使用）
+    /// Selection frequency (used by the user dictionary only).
     pub frequency: u32,
 }
 
 impl DictEntry {
-    /// 新しい辞書エントリを生成する
+    /// Creates a new dictionary entry.
     pub fn new(word: impl Into<String>) -> Self {
         Self {
             word: word.into(),
@@ -33,57 +39,58 @@ impl DictEntry {
         }
     }
 
-    /// 注釈を設定する
+    /// Sets the annotation.
     pub fn with_annotation(mut self, annotation: impl Into<String>) -> Self {
         self.annotation = Some(annotation.into());
         self
     }
 
-    /// 選択頻度を設定する
+    /// Sets the selection frequency.
     pub fn with_frequency(mut self, frequency: u32) -> Self {
         self.frequency = frequency;
         self
     }
 }
 
-/// 辞書の動作モード
+/// Dictionary operating mode
 ///
-/// マスター辞書は読み取り専用、ユーザー辞書は読み書き可能。
+/// The master dictionary is read-only; the user dictionary is read-write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DictionaryMode {
-    /// 読み取り専用（マスター辞書用）
+    /// Read-only (for the master dictionary).
     ReadOnly,
-    /// 読み書き可能（ユーザー辞書用）
+    /// Read-write (for the user dictionary).
     ReadWrite,
 }
 
-/// 辞書操作で発生しうるエラー
+/// Errors that dictionary operations can raise
 #[derive(Debug)]
 pub enum DictError {
-    /// 辞書ファイルが見つからない
+    /// The dictionary file was not found.
     NotFound(PathBuf),
-    /// 辞書データの読み書きに失敗した
+    /// Reading or writing the dictionary data failed.
     IoError(std::io::Error),
-    /// sled データベース操作に失敗した
+    /// A sled database operation failed.
     BackendError(sled::Error),
-    /// エントリのシリアライズ・デシリアライズに失敗した
+    /// Serializing or deserializing an entry failed.
     SerializationError(String),
-    /// 読み取り専用辞書への書き込みを試みた
+    /// A write to a read-only dictionary was attempted.
     ReadOnlyViolation,
-    /// 辞書ファイルの内容が壊れている（マジック不一致・バージョン不一致・
-    /// ヘッダCRC32不一致・テーブルがファイル長を超えている等、D-64③）
+    /// The dictionary file is corrupt (magic mismatch, version mismatch, header
+    /// CRC32 mismatch, a table extending past the end of the file, and so on;
+    /// D-64 (3)).
     CorruptFormat(String),
 }
 
 impl fmt::Display for DictError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DictError::NotFound(path) => write!(f, "辞書が見つかりません: {}", path.display()),
-            DictError::IoError(e) => write!(f, "入出力エラー: {}", e),
-            DictError::BackendError(e) => write!(f, "データベースエラー: {}", e),
-            DictError::SerializationError(msg) => write!(f, "直列化エラー: {}", msg),
-            DictError::ReadOnlyViolation => write!(f, "読み取り専用辞書への書き込みはできません"),
-            DictError::CorruptFormat(msg) => write!(f, "辞書ファイルが壊れています: {}", msg),
+            DictError::NotFound(path) => write!(f, "dictionary not found: {}", path.display()),
+            DictError::IoError(e) => write!(f, "I/O error: {}", e),
+            DictError::BackendError(e) => write!(f, "database error: {}", e),
+            DictError::SerializationError(msg) => write!(f, "serialization error: {}", msg),
+            DictError::ReadOnlyViolation => write!(f, "cannot write to a read-only dictionary"),
+            DictError::CorruptFormat(msg) => write!(f, "dictionary file is corrupt: {}", msg),
         }
     }
 }
@@ -116,83 +123,87 @@ impl From<serde_json::Error> for DictError {
     }
 }
 
-/// ローマ字索引バケットの1件
+/// One entry of a romaji index bucket
 ///
-/// `reading` はかなキー、`roman` はその正準ヘボンローマ字。同じ `roman` を持つ
-/// `RomanKey` が複数返りうる（D-75: 同音ローマ字の衝突は全部拾う。本家の
-/// roman→かな 1対1ハッシュの欠落は移植しない）。
+/// `reading` is the kana key and `roman` its canonical Hepburn romaji. Several
+/// `RomanKey`s may share the same `roman` (D-75: every collision between
+/// homophonous romaji is kept; we do not port upstream's lossy one-to-one
+/// romaji->kana hash).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RomanKey {
-    /// かなキー（辞書の読み）
+    /// The kana key (a dictionary reading).
     pub reading: String,
-    /// `reading` の正準ヘボンローマ字
+    /// The canonical Hepburn romaji of `reading`.
     pub roman: String,
 }
 
-/// 辞書トレイト
+/// Dictionary trait
 ///
-/// マスター辞書・ユーザー辞書に共通する検索インターフェースを定義する。
+/// Defines the lookup interface shared by the master and user dictionaries.
 pub trait Dictionary {
-    /// 読みによる完全一致検索を行う
+    /// Performs an exact-match lookup by reading.
     ///
-    /// 指定された読みに対応する全ての変換候補を返す。
+    /// Returns every conversion candidate for the given reading.
     fn lookup(&self, reading: &str) -> Result<Vec<DictEntry>, DictError>;
 
-    /// 読みの前方一致検索を行う
+    /// Performs a prefix search over readings.
     ///
-    /// 指定されたプレフィクスで始まる全ての読みとその変換候補を返す。
-    /// 曖昧検索やインクリメンタルサーチに使用する。
+    /// Returns every reading starting with the given prefix together with its
+    /// conversion candidates. Used for fuzzy and incremental search.
     fn prefix_search(&self, prefix: &str) -> Result<Vec<(String, Vec<DictEntry>)>, DictError>;
 
-    /// 辞書ファイルのパスを返す
+    /// Returns the path of the dictionary file.
     fn path(&self) -> &Path;
 
-    /// 辞書の動作モードを返す
+    /// Returns the operating mode of the dictionary.
     fn mode(&self) -> DictionaryMode;
 
-    /// ユーザーが選択した候補の頻度を記録する（D-36）
+    /// Records the frequency of a candidate the user selected (D-36)
     ///
-    /// 既定実装は読み取り専用辞書向けに`DictError::ReadOnlyViolation`を返す。
-    /// 書き込み可能な辞書（`UserDict`）だけがこれをオーバーライドする。
-    /// `&self`なのは、sledの内部可変性を使って`Vec<Arc<dyn Dictionary>>`の
-    /// 共有のまま呼べるようにするため。
+    /// The default implementation returns `DictError::ReadOnlyViolation` for
+    /// read-only dictionaries. Only writable dictionaries (`UserDict`) override
+    /// it. The receiver is `&self` so that sled's interior mutability lets us
+    /// call it while the dictionary is shared through `Vec<Arc<dyn Dictionary>>`.
     fn record_selection(&self, _reading: &str, _word: &str) -> Result<(), DictError> {
         Err(DictError::ReadOnlyViolation)
     }
 
-    /// 辞書の保留中の変更をディスクへ確定させる（D-102）
+    /// Flushes the dictionary's pending changes to disk (D-102)
     ///
-    /// 既定実装は読み取り専用辞書向けに何もしない（`Ok(())`を返す）。
-    /// 書き込み可能な辞書（`UserDict`）だけがこれをオーバーライドする。
-    /// `record_selection`とは既定実装の方向が逆（`record_selection`は
-    /// `Err(DictError::ReadOnlyViolation)`、`save`は`Ok(())`）である点に
-    /// 注意すること。保存は「読み取り専用辞書にとっては単にすることが
-    /// 無いだけ」なので拒否ではなく成功として扱う。
+    /// The default implementation does nothing for read-only dictionaries (it
+    /// returns `Ok(())`). Only writable dictionaries (`UserDict`) override it.
+    /// Note that the default points the opposite way from `record_selection`
+    /// (`record_selection` returns `Err(DictError::ReadOnlyViolation)`, `save`
+    /// returns `Ok(())`): saving is treated as success rather than refusal,
+    /// because for a read-only dictionary there is simply nothing to do.
     fn save(&self) -> Result<(), DictError> {
         Ok(())
     }
 
-    /// ローマ字プレフィックスでローマ字索引バケットを引く（D-59）
+    /// Reads the romaji index bucket for a romaji prefix (D-59)
     ///
-    /// 既定実装は空を返す。索引を持たない実装（テスト用モック、ローマ字索引を
-    /// 持たないユーザー辞書）はあいまい検索から静かに外れる（意図した設計。
-    /// 02.1-01-PLAN.md `<assumption_delta_decision>` 参照）。索引を持つ実装
-    /// （`ImmutableFileDict`）はこのメソッドをオーバーライドすること。
+    /// The default implementation returns nothing. Implementations without an
+    /// index (test mocks, and the user dictionary, which has no romaji index)
+    /// silently drop out of fuzzy search - this is the intended design (see
+    /// `<assumption_delta_decision>` in 02.1-01-PLAN.md). Implementations that
+    /// do have an index (`ImmutableFileDict`) must override this method.
     fn roman_bucket(&self, _roman_prefix: &str) -> Result<Vec<RomanKey>, DictError> {
         Ok(Vec::new())
     }
 
-    /// 削除バリアント文字列`variant`を（内部でハッシュ化して）引き、その削除
-    /// バリアントを持つ元のかなキー群を返す（SymSpell、D-91/92/94、03.1-01）。
+    /// Looks up the delete-variant string `variant` (hashing it internally) and
+    /// returns the original kana keys that have that delete variant (SymSpell;
+    /// D-91/92/94, 03.1-01).
     ///
-    /// 既定実装は空を返す。索引を持たない実装（テスト用モック、SymSpell索引を
-    /// 持たないユーザー辞書）はあいまい検索から静かに外れる（意図した設計。
-    /// `roman_bucket`と同じ流儀）。索引を持つ実装（`ImmutableFileDict`）は
-    /// このメソッドをオーバーライドすること。
+    /// The default implementation returns nothing. Implementations without an
+    /// index (test mocks, and the user dictionary, which has no SymSpell index)
+    /// silently drop out of fuzzy search - the intended design, same style as
+    /// `roman_bucket`. Implementations that do have an index
+    /// (`ImmutableFileDict`) must override this method.
     ///
-    /// 引数は文字列（ハッシュではない）にする。ハッシュ化は`ImmutableFileDict`
-    /// 内部の実装詳細に閉じ込め、トレイト境界には出さない。これにより
-    /// ユーザー辞書側は素直に文字列キーの構造で実装できる。
+    /// The argument is a string, not a hash. Hashing stays an implementation
+    /// detail inside `ImmutableFileDict` and never reaches the trait boundary,
+    /// which lets the user dictionary use a plain string-keyed structure.
     fn symspell_bucket(&self, _variant: &str) -> Result<Vec<String>, DictError> {
         Ok(Vec::new())
     }
@@ -203,25 +214,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn エントリのシリアライズとデシリアライズ() {
+    fn entry_round_trips_through_serialization() {
         let entry = DictEntry {
             word: "漢字".to_string(),
             annotation: Some("常用漢字".to_string()),
             frequency: 42,
         };
 
-        let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
-        let restored: DictEntry = serde_json::from_str(&json).expect("デシリアライズに失敗");
+        let json = serde_json::to_string(&entry).expect("serialization failed");
+        let restored: DictEntry = serde_json::from_str(&json).expect("deserialization failed");
 
         assert_eq!(entry, restored);
     }
 
     #[test]
-    fn 注釈なしエントリのシリアライズ() {
+    fn entry_without_an_annotation_serializes() {
         let entry = DictEntry::new("試験");
 
-        let json = serde_json::to_string(&entry).expect("シリアライズに失敗");
-        let restored: DictEntry = serde_json::from_str(&json).expect("デシリアライズに失敗");
+        let json = serde_json::to_string(&entry).expect("serialization failed");
+        let restored: DictEntry = serde_json::from_str(&json).expect("deserialization failed");
 
         assert_eq!(restored.word, "試験");
         assert_eq!(restored.annotation, None);
@@ -229,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn ビルダーパターンでエントリを生成() {
+    fn builder_pattern_creates_an_entry() {
         let entry = DictEntry::new("変換")
             .with_annotation("テスト用")
             .with_frequency(10);
@@ -240,22 +251,22 @@ mod tests {
     }
 
     #[test]
-    fn 辞書モードの比較() {
+    fn dictionary_modes_compare() {
         assert_eq!(DictionaryMode::ReadOnly, DictionaryMode::ReadOnly);
         assert_ne!(DictionaryMode::ReadOnly, DictionaryMode::ReadWrite);
     }
 
     #[test]
-    fn エラー表示の確認() {
+    fn error_display() {
         let err = DictError::ReadOnlyViolation;
         let msg = format!("{}", err);
-        assert!(msg.contains("読み取り専用"));
+        assert!(msg.contains("read-only"));
     }
 
     #[test]
-    fn jsonからの復元() {
+    fn restoring_from_json() {
         let json = r#"{"word":"東京","annotation":"地名","frequency":100}"#;
-        let entry: DictEntry = serde_json::from_str(json).expect("デシリアライズに失敗");
+        let entry: DictEntry = serde_json::from_str(json).expect("deserialization failed");
 
         assert_eq!(entry.word, "東京");
         assert_eq!(entry.annotation, Some("地名".to_string()));

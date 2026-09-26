@@ -1,20 +1,27 @@
-//! SymSpell（かな同士の編集距離≤1）の共有ロジック
-//!
-//! ビルド時（`dictionary::dict_format::write_dict`）と実行時
-//! （`dictionary::immutable_dict::ImmutableFileDict::symspell_bucket`）の両方が
-//! 同じ関数を呼ぶ唯一の置き場所。ここがずれると索引が丸ごと空振りする
-//! （しかも静かに）。
-//!
-//! 本家 kiyoka/sekka `emacs/sekka-symspell.el` の
-//! `sekka-symspell--delete-variants`（71-80行目）の移植。
-//!
-//! D-92（03.1-CONTEXT.md）により、オンディスク索引は本モジュールの
-//! `symspell_hash` が返すハッシュのみを保持し、削除バリアントの元の文字列は
-//! 保存しない。
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+// SPDX-FileCopyrightText: 2010-2026 Kiyoka Nishiyama <kiyoka@sumibi.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Parts of this file are ported from Sekka (https://github.com/kiyoka/sekka),
+// master @ 0f73ee9 (retrieved 2026-09-23): emacs/sekka-symspell.el.
 
-/// WORD の全ての1文字削除バリアントを返す（char単位。マルチバイトの
-/// かなを1文字として正しく扱う）。重複除去はしない（本家も行わない）。
-/// 空文字列には空を返す。
+//! SymSpell (edit distance <= 1 between kana strings) shared logic
+//!
+//! The single place both the build-time path (`dictionary::dict_format::write_dict`)
+//! and the runtime path (`dictionary::immutable_dict::ImmutableFileDict::symspell_bucket`)
+//! call into. If the two ever diverge, the whole index silently misses.
+//!
+//! Ported from `sekka-symspell--delete-variants` (lines 71-80) in
+//! `emacs/sekka-symspell.el` of upstream Sekka.
+//!
+//! Per D-92 (03.1-CONTEXT.md) the on-disk index stores only the hashes returned
+//! by `symspell_hash` in this module; the original delete-variant strings are
+//! not kept.
+
+/// Returns every single-character deletion variant of `word` (per `char`, so
+/// multi-byte kana are handled as one character). Duplicates are not removed
+/// (upstream does not remove them either). An empty string yields no variants.
 pub fn delete_variants(word: &str) -> Vec<String> {
     let chars: Vec<char> = word.chars().collect();
     (0..chars.len())
@@ -29,16 +36,17 @@ pub fn delete_variants(word: &str) -> Vec<String> {
         .collect()
 }
 
-// FNV-1a 64bit（既知の固定定数、パブリックドメイン）。標準ライブラリの既定
-// ハッシャは公式ドキュメント自身がrustcバージョン間の安定性を保証していない
-// ため不採用（ビルドツールと実行時ライブラリを別rustcでビルドすると索引が
-// 黙って壊れる）。dict_format.rsの`crc32`と同じ「小さな既知アルゴリズムを
-// 自前実装し既知解テストで固定する」流儀に揃える。
+// FNV-1a 64-bit (well-known fixed constants, public domain). The standard
+// library's default hasher is not used because its own documentation does not
+// guarantee stability across rustc versions (building the dictionary tool and
+// the runtime library with different rustc versions would silently corrupt the
+// index). Same approach as `crc32` in dict_format.rs: implement a small,
+// well-known algorithm in-tree and pin it with known-answer tests.
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-/// 削除バリアント文字列をハッシュ化する（D-92: オンディスク索引はこの
-/// ハッシュのみを保持し、元の文字列は保存しない）。
+/// Hashes a delete-variant string (D-92: the on-disk index keeps only this
+/// hash, never the original string).
 pub fn symspell_hash(s: &str) -> u64 {
     let mut hash = FNV_OFFSET_BASIS;
     for byte in s.as_bytes() {
@@ -48,45 +56,47 @@ pub fn symspell_hash(s: &str) -> u64 {
     hash
 }
 
-/// ユーザー辞書用のオンメモリ削除バリアント索引（D-95）
+/// In-memory delete-variant index for the user dictionary (D-95)
 ///
-/// 本家 kiyoka/sekka `emacs/sekka-jisyo.el` の
-/// `sekka-jisyo-build-symspell-now`（330-347行目、マスター辞書の索引への
-/// ユーザー辞書キーの増分追加）の移植。`roman_index::MemoryRomanIndex`
-/// （D-73）と同じ「マスター辞書は不変・ユーザー辞書だけ増分追加が要る」
-/// という非対称の踏襲であり、位置づけも同じである。
+/// Ported from `sekka-jisyo-build-symspell-now` (lines 330-347, incremental
+/// addition of user dictionary keys into the master dictionary index) in
+/// `emacs/sekka-jisyo.el` of upstream Sekka. It follows the same asymmetry as
+/// `roman_index::MemoryRomanIndex` (D-73) - the master dictionary is immutable
+/// while only the user dictionary needs incremental additions - and plays the
+/// same role.
 ///
-/// オンディスク側（`ImmutableFileDict`、D-91/92）がハッシュのみを保持する
-/// のに対し、こちらは文字列のまま保持する。D-92はオンディスク表現の決定
-/// であり、`Dictionary::symspell_bucket`のトレイト境界（文字列引数）は
-/// ハッシュ化を`ImmutableFileDict`内部の実装詳細に閉じ込めているため、
-/// `MemorySymSpellIndex`は素直に文字列キーの`BTreeMap`で実装できる。
+/// The on-disk side (`ImmutableFileDict`, D-91/92) keeps hashes only, whereas
+/// this one keeps the strings themselves. D-92 is a decision about the on-disk
+/// representation, and the `Dictionary::symspell_bucket` trait boundary (which
+/// takes a string argument) confines hashing to an implementation detail inside
+/// `ImmutableFileDict`, so `MemorySymSpellIndex` can simply use a `BTreeMap`
+/// keyed by strings.
 ///
-/// `MemoryRomanIndex`と異なり**除外規則を持たない**（D-94）。1文字キー・
-/// 送りあり慣習キー（`かんj`等）もそのまま索引に入る。マスター辞書の
-/// SymSpell索引（`ImmutableFileDict`）が全キーを対象にするのと同じ規則を
-/// ユーザー辞書側でも踏襲する。
+/// Unlike `MemoryRomanIndex`, this index has **no exclusion rules** (D-94).
+/// Single-character keys and okuri-ari conventional keys (e.g. `かんj`) go into
+/// the index as they are, mirroring the master dictionary's SymSpell index
+/// (`ImmutableFileDict`), which also covers every key.
 ///
-/// `BTreeMap`を選ぶのは反復順が決定的だからで、`MemoryRomanIndex`と同じ
-/// 理由である。
+/// `BTreeMap` is chosen because its iteration order is deterministic, for the
+/// same reason as in `MemoryRomanIndex`.
 #[derive(Debug, Default)]
 pub struct MemorySymSpellIndex {
     buckets: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl MemorySymSpellIndex {
-    /// 空の索引を作る
+    /// Creates an empty index.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// かなキー`reading`を索引へ追加する。
+    /// Adds the kana key `reading` to the index.
     ///
-    /// `delete_variants(reading)`の各バリアントをキーにして`reading`を追加
-    /// する。除外規則は置かない（D-94）。既に同じ`reading`が入っていれば
-    /// 何もしない（本家`sekka-symspell--index-key`の
-    /// `(unless (and existing (member key existing)) ...)`という同一キー
-    /// 重複追加防止に対応）。
+    /// Each variant of `delete_variants(reading)` becomes a bucket key holding
+    /// `reading`. No exclusion rules are applied (D-94). If the same `reading`
+    /// is already present, nothing happens (this matches the duplicate-key
+    /// guard `(unless (and existing (member key existing)) ...)` in upstream
+    /// `sekka-symspell--index-key`).
     pub fn insert(&mut self, reading: &str) {
         for variant in delete_variants(reading) {
             let readings = self.buckets.entry(variant).or_default();
@@ -96,7 +106,7 @@ impl MemorySymSpellIndex {
         }
     }
 
-    /// 削除バリアント`variant`を持つ元のかなキー群の複製を返す。
+    /// Returns a copy of the original kana keys whose delete variants include `variant`.
     pub fn bucket(&self, variant: &str) -> Vec<String> {
         self.buckets.get(variant).cloned().unwrap_or_default()
     }
@@ -107,7 +117,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 既知解でハッシュが固定されている() {
+    fn hash_is_pinned_by_known_answers() {
         assert_eq!(symspell_hash(""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(symspell_hash("a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(symspell_hash("かんじ"), 0xe8d4_5528_4141_5b94);
@@ -115,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn かんじの削除バリアントが3つ生成される() {
+    fn kanji_yields_three_delete_variants() {
         let mut v = delete_variants("かんじ");
         v.sort();
         let mut expected = vec!["んじ".to_string(), "かじ".to_string(), "かん".to_string()];
@@ -124,13 +134,14 @@ mod tests {
     }
 
     #[test]
-    fn 空文字列の削除バリアントは空() {
+    fn empty_string_has_no_delete_variants() {
         assert_eq!(delete_variants(""), Vec::<String>::new());
     }
 
     #[test]
-    fn 送りあり慣習キーの削除バリアントも生成される() {
-        // D-94: 除外規則はSymSpell側にはない。末尾ASCII英字キーも通常どおり扱う。
+    fn okuri_ari_conventional_key_also_yields_variants() {
+        // D-94: SymSpell has no exclusion rules; keys ending in an ASCII letter
+        // are treated like any other key.
         let mut v = delete_variants("かんj");
         v.sort();
         let mut expected = vec!["んj".to_string(), "かj".to_string(), "かん".to_string()];
@@ -138,23 +149,23 @@ mod tests {
         assert_eq!(v, expected);
     }
 
-    // === MemorySymSpellIndex（D-95） ===
+    // === MemorySymSpellIndex (D-95) ===
 
     #[test]
-    fn 挿入した読みの削除バリアントでbucketが引ける() {
+    fn bucket_is_found_through_a_delete_variant_of_the_inserted_reading() {
         let mut index = MemorySymSpellIndex::new();
         index.insert("こんにちは");
 
         let bucket = index.bucket("こんちは");
         assert!(
             bucket.contains(&"こんにちは".to_string()),
-            "「こんちは」（こんにちはの削除バリアント）でこんにちはが引けるはず: {:?}",
+            "「こんちは」(a delete variant of こんにちは) should find こんにちは: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn 同じ読みを2回挿入しても同じバケットに重複しない() {
+    fn inserting_the_same_reading_twice_does_not_duplicate_the_bucket() {
         let mut index = MemorySymSpellIndex::new();
         index.insert("こんにちは");
         index.insert("こんにちは");
@@ -163,38 +174,38 @@ mod tests {
         assert_eq!(
             bucket.len(),
             1,
-            "2回挿入しても同じバケットに1件しか入らないはず: {:?}",
+            "inserting twice should still leave a single entry in the bucket: {:?}",
             bucket
         );
     }
 
     #[test]
-    fn 除外規則を持たず1文字キーも送りあり慣習キーも索引に入る() {
-        // D-94: MemoryRomanIndexが持つ長さ下限・末尾ASCII英字の除外は
-        // MemorySymSpellIndexには無い。
+    fn no_exclusion_rules_so_single_char_and_okuri_ari_keys_are_indexed() {
+        // D-94: the length floor and trailing-ASCII-letter exclusions that
+        // MemoryRomanIndex has do not exist in MemorySymSpellIndex.
         let mut index = MemorySymSpellIndex::new();
-        index.insert("あ"); // 1文字キー
-        index.insert("かんj"); // 送りあり慣習キー
+        index.insert("あ"); // single-character key
+        index.insert("かんj"); // okuri-ari conventional key
 
-        // 「あ」の削除バリアントは空文字列1つ
+        // The only delete variant of 「あ」 is the empty string.
         let bucket_empty = index.bucket("");
         assert!(
             bucket_empty.contains(&"あ".to_string()),
-            "1文字キー「あ」は除外されず索引に入るはず: {:?}",
+            "single-character key 「あ」 should be indexed, not excluded: {:?}",
             bucket_empty
         );
 
-        // 「かんj」の削除バリアントの1つ「かん」で引ける
+        // One of the delete variants of 「かんj」 is 「かん」.
         let bucket_kan = index.bucket("かん");
         assert!(
             bucket_kan.contains(&"かんj".to_string()),
-            "送りあり慣習キー「かんj」は除外されず索引に入るはず: {:?}",
+            "okuri-ari conventional key 「かんj」 should be indexed, not excluded: {:?}",
             bucket_kan
         );
     }
 
     #[test]
-    fn 存在しないバリアントは空を返す() {
+    fn unknown_variant_returns_empty() {
         let index = MemorySymSpellIndex::new();
         assert!(index.bucket("そんざいしない").is_empty());
     }
