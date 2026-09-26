@@ -12,10 +12,10 @@ last_activity_desc: "v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPa
 state_head: 11c7bceb00607943cd309180674a749f16450b8c
 progress:
   total_phases: 2
-  completed_phases: 1
+  completed_phases: 0
   total_plans: 0
   completed_plans: 0
-  percent: 50
+  percent: 0
 ---
 
 # Project State
