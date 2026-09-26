@@ -235,9 +235,16 @@ def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) ->
     )
 
 
-def _wait_for_fcitx5_name(bus_address: str, timeout: float = 10.0) -> None:
+def _wait_for_fcitx5_name(bus_address: str, timeout: float = 10.0, poll_interval: float = 0.05) -> None:
     """org.fcitx.Fcitx5 が名前解決できるまでポーリングする（固定 sleep にしない。
     Don't Hand-Roll: DBus 名の出現そのものが起動完了の一次情報）。
+
+    `poll_interval`（既定 0.05秒 = 既存の挙動を変えない）はこのポーリングの
+    粒度そのものであり、**起動時間計測の解像度の下限**になる（D-118①）。
+    既定の 50ms 粒度では実際の起動（6〜9ms程度）が1ポーリング間隔に
+    張り付いて差が計測できない（plan-phase実測、N=7: 既定粒度では両群とも
+    50.7〜50.8msに丸められ差-0.1ms、1ms粒度では6.8〜6.9msで差-0.1msが
+    見える）。計測用途では `poll_interval=0.001` を渡すこと。
     """
     conn = open_dbus_connection(bus=bus_address)
     try:
@@ -247,7 +254,7 @@ def _wait_for_fcitx5_name(bus_address: str, timeout: float = 10.0) -> None:
             (has_owner,) = proxy.NameHasOwner("org.fcitx.Fcitx5")
             if has_owner:
                 return
-            time.sleep(0.05)
+            time.sleep(poll_interval)
         raise TimeoutError("org.fcitx.Fcitx5 did not appear on the isolated bus in time")
     finally:
         conn.close()
@@ -689,7 +696,17 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
     - `extra_args`（既定 `()`。04-01: `fcitx5 -r` 等の追加専用フラグ。
       `-D` の**後ろ**に展開する。`launch_prefix` とは挿入位置が異なるため独立）
     - `log_name`（既定 `"fcitx5.log"`。04-01: 再起動E2Eで2回目の起動が1回目の
-      ログを `open(..., "wb")` で切り詰めないよう、起動ごとに変える）
+      ログを `open(..., "wb")` で切り詰めないよう、起動ごとに変える。**同じ名前で
+      複数回呼ぶとログが切り詰められるので、1テスト内で複数回起動する場合は
+      必ず呼び出しごとに変えること**）
+    - `enable_addons`（既定 `("sekka", "keyboard", "dbus", "dbusfrontend")`。
+      05-04: `--enable` に渡すアドオン名のタプル。D-118①の対照条件として
+      `sekka` を外した起動を作れる（`sekka` を外すと `_write_profile` が書く
+      `DefaultIM=sekka` が解決できず fcitx5 が警告を出すが、
+      `org.fcitx.Fcitx5` の名乗り自体は成立する）。`--disable=all` は
+      **差し替え不可のまま固定**（隔離の要。03-REVIEW.md CR-01 の再発防止）
+    - `poll_interval`（既定 `0.05`。05-04: `_wait_for_fcitx5_name` へそのまま渡す。
+      起動時間計測では `0.001` を渡すこと）
     - `startup_timeout`（既定 `10.0`秒）
 
     戻り値は `(proc, log_path)`。
@@ -709,6 +726,8 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
         launch_prefix: tuple = (),
         extra_args: tuple = (),
         log_name: str = "fcitx5.log",
+        enable_addons: tuple = ("sekka", "keyboard", "dbus", "dbusfrontend"),
+        poll_interval: float = 0.05,
         startup_timeout: float = 10.0,
     ):
         # T-03.1-03-01 / T-02-01: fcitx5 を起動する前に必ず隔離不変条件を
@@ -735,7 +754,7 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
                 [
                     *launch_prefix,
                     fcitx5_bin,
-                    "--enable=sekka,keyboard,dbus,dbusfrontend",
+                    f"--enable={','.join(enable_addons)}",
                     "--disable=all",
                     "-D",
                     *extra_args,
@@ -751,7 +770,9 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
 
         try:
             _wait_for_fcitx5_name(
-                isolated_env["DBUS_SESSION_BUS_ADDRESS"], timeout=startup_timeout
+                isolated_env["DBUS_SESSION_BUS_ADDRESS"],
+                timeout=startup_timeout,
+                poll_interval=poll_interval,
             )
         except TimeoutError:
             log_text = (
@@ -870,8 +891,9 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
     呼び出し可能オブジェクトを yield する。キーワード引数 `dict_path`（必須）、
     `user_dict_path`（省略時は隔離HOME配下の既定パス）、`launch_prefix`
     （既定 ()。fcitx5起動argvの前に差し込むコマンド列。03-03のstrace起動が使う）、
-    `startup_timeout`（既定10.0秒）は `fcitx5_launcher` にそのまま渡し、
-    `SekkaSession` を返す。
+    `enable_addons`（既定は `fcitx5_launcher` 側と同じ4つ。05-04:
+    D-118①の対照条件を作るために追加）、`startup_timeout`（既定10.0秒）は
+    `fcitx5_launcher` にそのまま渡し、`SekkaSession` を返す。
 
     ここに残るのは「1テストにつき1回だけ」のガード、共通側の呼び出し、
     DBus 接続とセッション組み立てだけ。1テストにつき1回しか呼べない
@@ -888,6 +910,7 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
         dict_path: Path,
         user_dict_path: Optional[Path] = None,
         launch_prefix: tuple = (),
+        enable_addons: tuple = ("sekka", "keyboard", "dbus", "dbusfrontend"),
         startup_timeout: float = 10.0,
     ) -> SekkaSession:
         nonlocal called
@@ -898,6 +921,7 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
             dict_path=dict_path,
             user_dict_path=user_dict_path,
             launch_prefix=launch_prefix,
+            enable_addons=enable_addons,
             startup_timeout=startup_timeout,
         )
 
