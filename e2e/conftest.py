@@ -26,7 +26,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 import pytest
 from jeepney import MatchRule
@@ -47,6 +47,33 @@ _ISOLATED_XDG_VARS = (
     "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR",
 )
+
+
+class _OmitLine:
+    """`sekka.conf` にそのキーの行を書かない（新規インストール相当の『未指定』）
+    ことを表すセンチネル（Phase 7: D-130）。
+
+    `None` は `fcitx5_launcher` の `user_dict_path` で既に『隔離 HOME 配下の
+    従来パスを明示的に書く』という意味を持っているので、行の省略には別の値が
+    要る（既存呼び出しの意味を変えない）。07-RESEARCH.md の Pattern 1 は
+    `None` で省略する案だったが、`user_dict_path=None` の既定フォールバックと
+    衝突するため、このセンチネルに置き換えた。
+    """
+
+    def __repr__(self) -> str:  # pragma: no cover - repr only
+        return "OMIT_LINE"
+
+
+#: `sekka.conf` にそのキーの行を書かないことを表す（Phase 7: D-130）。
+OMIT_LINE = _OmitLine()
+
+# Phase 7: `env_overrides` で上書きしてよい変数はこの2つだけ（D-129 の
+# `XDG_DATA_DIRS` の絞り込み、D-136 の `XDG_DATA_HOME` の付け替え）。それ以外
+# （バスアドレス、`HOME`、他の `XDG_*`、表示系、`FCITX_ADDON_DIRS`、
+# `LD_LIBRARY_PATH`）は `isolated_env` が作った値のまま使う。`XDG_DATA_HOME`
+# の上書きも、上書き後の環境で `assert_isolation_invariants` を通すので隔離
+# HOME の外は指せない。
+_OVERRIDABLE_ENV_VARS = ("XDG_DATA_DIRS", "XDG_DATA_HOME")
 
 #: 実デスクトップに接続してしまうと事故る変数（D-43/D-46）。値が空文字であっても
 #: 「unset」の代替にはならない（host_safety_constraints）。キー自体が存在しないこと。
@@ -200,7 +227,12 @@ def _write_profile(config_dir: Path) -> None:
     )
 
 
-def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) -> None:
+def _write_sekka_conf(
+    config_dir: Path,
+    *,
+    dict_db: Union[Path, str, _OmitLine],
+    user_dict_db: Union[Path, str, _OmitLine],
+) -> None:
     """sekka.conf を書く（D-52: DictionaryPath はミニ辞書、UserDictionaryPath は
     隔離HOME配下の空パス。D-53: テストごとに新しいユーザー辞書）。
 
@@ -221,16 +253,25 @@ def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) ->
     から削除された（`SekkaConfig`に`Option<int>`が無くなった）ため書き出さ
     ない。あいまい検索の実際の閾値は`FuzzySearchConfig::default()`の0.94固定
     （`libsekka/src/fuzzy.rs`）。
+
+    **Phase 7 での追加:** `dict_db` / `user_dict_db` は `OMIT_LINE` を渡せる
+    （D-130）。`OMIT_LINE` のときはそのキーの行を一切書かない（新規インストール
+    相当の『未指定』を表す。製品側の探索経路 `resolveMasterDictionaryCandidates`
+    に空文字列を渡すのと同じ効果になる）。両方が `Path` の既存呼び出しでは、
+    出力は変更前と1バイトも変わらない。`Path` 以外（`str`）も受け付けるのは、
+    D-133 の v1.0 旧既定値のようにファイルとして存在しない文字列をそのまま
+    書けるようにするため（07-02 が使う）。
     """
-    user_dict_db.parent.mkdir(parents=True, exist_ok=True)
+    lines: List[str] = []
+    if not isinstance(dict_db, _OmitLine):
+        lines.append(f"DictionaryPath={dict_db}\n")
+    if not isinstance(user_dict_db, _OmitLine):
+        Path(user_dict_db).parent.mkdir(parents=True, exist_ok=True)
+        lines.append(f"UserDictionaryPath={user_dict_db}\n")
     conf_dir = config_dir / "fcitx5" / "conf"
     conf_dir.mkdir(parents=True, exist_ok=True)
     (conf_dir / "sekka.conf").write_text(
-        f"DictionaryPath={dict_db}\n"
-        f"UserDictionaryPath={user_dict_db}\n"
-        "\n"
-        "[TriggerKey]\n"
-        "0=Control+j\n",
+        "".join(lines) + "\n[TriggerKey]\n0=Control+j\n",
         encoding="utf-8",
     )
 
@@ -384,6 +425,27 @@ def sekka_dict_tool() -> Path:
         check=True,
     )
     return REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+
+
+def convert_skk_dictionary(tool: Path, source: Path, output: Path) -> Path:
+    """`sekka-dict-tool convert` で SKK 辞書を sled DB へ変換する（Phase 7）。
+
+    07-RESEARCH.md A1（生成される辞書は書き込みビットが無い＝0444相当）を
+    テスト側でも固める。`fulldict_db`（本ファイル）の CR-01 確認と同じ
+    体裁で `assert` する。`mini_dict_db` / `learning_dict_db` / `fulldict_db` /
+    `cmake_master_dict` は変更しない（このヘルパーはそれらと独立に、
+    `package_prefix` から呼ばれる）。
+    """
+    output.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [str(tool), "convert", str(source), "--output", str(output)],
+        check=True,
+    )
+    mode = output.stat().st_mode
+    assert mode & 0o222 == 0, (
+        f"生成された辞書に書き込みビットが立っています（CR-01違反）: {oct(mode)}"
+    )
+    return output
 
 
 @pytest.fixture(scope="session")
@@ -568,6 +630,54 @@ def sekka_addon_fresh() -> Path:
 
 
 @pytest.fixture()
+def package_prefix(tmp_path_factory, sekka_dict_tool):
+    """パッケージ相当の一時 prefix を作る（Phase 7: D-129）。
+
+    `.sekka-prefix/share/fcitx5/{addon,inputmethod}/sekka.conf` の2つを
+    コピーし（片方でも欠けると Sekka が入力メソッドとして登録されず、
+    `ProcessKeyEvent` が常に false を返す間接的な症状になる。07-RESEARCH.md
+    Pitfall 6）、`skk_source` が与えられれば
+    `share/fcitx5/sekka/master-dict.db` をそこへ変換して置く（`None` なら
+    辞書を置かない。D-132 の「見つからない」通知テスト用）。
+
+    `FCITX_ADDON_DIRS` と `LD_LIBRARY_PATH` はこのフィクスチャの検証対象では
+    ないので `.sekka-prefix` を指したまま使う（呼び出し側が
+    `env_overrides={"XDG_DATA_DIRS": str(prefix / "share")}` で絞るのは
+    `XDG_DATA_DIRS` だけ）。fcitx5 は自分のインストール先の pkgdatadir を
+    組み込みの探索先として常に持つので、`XDG_DATA_DIRS` を絞ってもコアの
+    アドオン（keyboard 等）は読める（06-01 SUMMARY と 07-RESEARCH.md の
+    プローブで実測）。`.sekka-prefix/share/sekka/` にある v1.0 以前の sled
+    辞書は探索先（`share/fcitx5/sekka/`）とパスが違い、しかも
+    `XDG_DATA_DIRS` から外れるので混入しない。
+    """
+
+    def _make(skk_source: Optional[Path]) -> Path:
+        prefix = tmp_path_factory.mktemp("package-prefix")
+        build_command = _load_build_command()
+        for sub in ("addon", "inputmethod"):
+            source_conf = SEKKA_PREFIX / "share" / "fcitx5" / sub / "sekka.conf"
+            if not source_conf.exists():
+                pytest.fail(
+                    f"パッケージ相当のアドオン定義が見つかりません: {source_conf}\n"
+                    f"次のコマンドでビルドしてください:\n{build_command}"
+                )
+            dest_conf = prefix / "share" / "fcitx5" / sub / "sekka.conf"
+            dest_conf.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source_conf, dest_conf)
+
+        if skk_source is not None:
+            convert_skk_dictionary(
+                sekka_dict_tool,
+                skk_source,
+                prefix / "share" / "fcitx5" / "sekka" / "master-dict.db",
+            )
+
+        return prefix
+
+    return _make
+
+
+@pytest.fixture()
 def isolated_home(tmp_path_factory) -> Path:
     """D-53: テストごとに新しい使い捨て HOME を作る。"""
     home = tmp_path_factory.mktemp("home")
@@ -708,6 +818,16 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
       起動時間計測では `0.001` を渡すこと）
     - `startup_timeout`（既定 `10.0`秒）
 
+    Phase 7 での追加:
+    - `dict_path` は Path / 文字列 / `OMIT_LINE`（`sekka.conf` に行を書かない）
+    - `user_dict_path` は、省略または `None` なら従来どおり隔離HOME配下の
+      既定パスへフォールバックし、`OMIT_LINE` なら行を書かない
+    - `env_overrides`（既定 `None`）: `_OVERRIDABLE_ENV_VARS`
+      （`XDG_DATA_DIRS` / `XDG_DATA_HOME`）だけを上書きできる。それ以外の
+      キーを渡すと、`sekka.conf` を書く前・fcitx5 を起動する前に
+      `AssertionError` になる。上書き後の環境そのものが
+      `assert_isolation_invariants` を通り、その同じ環境で fcitx5 が起動される
+
     戻り値は `(proc, log_path)`。
 
     teardown の登録は `Popen` の直後に `ExitStack.callback` で行う
@@ -720,8 +840,9 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
 
     def _launch(
         *,
-        dict_path: Path,
-        user_dict_path: Optional[Path] = None,
+        dict_path: Union[Path, str, _OmitLine],
+        user_dict_path: Union[Path, str, _OmitLine, None] = None,
+        env_overrides: Optional[Dict[str, str]] = None,
         launch_prefix: tuple = (),
         extra_args: tuple = (),
         log_name: str = "fcitx5.log",
@@ -729,14 +850,28 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
         poll_interval: float = 0.05,
         startup_timeout: float = 10.0,
     ):
-        # T-03.1-03-01 / T-02-01: fcitx5 を起動する前に必ず隔離不変条件を
-        # 検査する。
-        assert_isolation_invariants(isolated_env)
+        # Phase 7 / D-46: env_overrides のキーは許可リストに限る。ファイルを
+        # 書く前・プロセスを起こす前にここで拒否する。
+        if env_overrides:
+            disallowed = sorted(set(env_overrides) - set(_OVERRIDABLE_ENV_VARS))
+            assert not disallowed, (
+                "env_overrides に許可外のキーが含まれています: "
+                f"{disallowed}（許可リスト: {_OVERRIDABLE_ENV_VARS}）"
+            )
+        env = dict(isolated_env)
+        if env_overrides:
+            env.update(env_overrides)
 
-        xdg_config_home = Path(isolated_env["XDG_CONFIG_HOME"])
+        # T-03.1-03-01 / T-02-01: fcitx5 を起動する前に必ず隔離不変条件を
+        # 検査する（上書き後の環境そのものを検査する）。
+        assert_isolation_invariants(env)
+
+        xdg_config_home = Path(env["XDG_CONFIG_HOME"])
         _write_profile(xdg_config_home)
-        resolved_user_dict_path = user_dict_path or (
+        resolved_user_dict_path = (
             isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
+            if user_dict_path is None
+            else user_dict_path
         )
         _write_sekka_conf(
             xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
@@ -758,7 +893,7 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
                     "-D",
                     *extra_args,
                 ],
-                env=isolated_env,
+                env=env,
                 stdout=log_fh,
                 stderr=subprocess.STDOUT,
             )
@@ -769,7 +904,7 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
 
         try:
             _wait_for_fcitx5_name(
-                isolated_env["DBUS_SESSION_BUS_ADDRESS"],
+                env["DBUS_SESSION_BUS_ADDRESS"],
                 timeout=startup_timeout,
                 poll_interval=poll_interval,
             )
@@ -894,6 +1029,10 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
     D-118①の対照条件を作るために追加）、`startup_timeout`（既定10.0秒）は
     `fcitx5_launcher` にそのまま渡し、`SekkaSession` を返す。
 
+    Phase 7 での追加: `dict_path` / `user_dict_path` は `OMIT_LINE` を受け付け、
+    `env_overrides`（既定 `None`）を `fcitx5_launcher` へそのまま転送する
+    （`XDG_DATA_DIRS` / `XDG_DATA_HOME` の局所的な上書き）。
+
     ここに残るのは「1テストにつき1回だけ」のガード、共通側の呼び出し、
     DBus 接続とセッション組み立てだけ。1テストにつき1回しか呼べない
     （隔離HOMEとプロファイルを共有するため）。2回目の呼び出しは
@@ -906,8 +1045,9 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
 
     def _factory(
         *,
-        dict_path: Path,
-        user_dict_path: Optional[Path] = None,
+        dict_path: Union[Path, str, _OmitLine],
+        user_dict_path: Union[Path, str, _OmitLine, None] = None,
+        env_overrides: Optional[Dict[str, str]] = None,
         launch_prefix: tuple = (),
         enable_addons: tuple = ("sekka", "keyboard", "dbus", "dbusfrontend"),
         startup_timeout: float = 10.0,
@@ -919,12 +1059,16 @@ def sekka_session_factory(isolated_env, fcitx5_launcher):
         proc, log_path = fcitx5_launcher(
             dict_path=dict_path,
             user_dict_path=user_dict_path,
+            env_overrides=env_overrides,
             launch_prefix=launch_prefix,
             enable_addons=enable_addons,
             startup_timeout=startup_timeout,
         )
 
-        return _attach_sekka_session(isolated_env, stack, proc, log_path, dict_path=dict_path)
+        resolved_dict_path = dict_path if isinstance(dict_path, Path) else None
+        return _attach_sekka_session(
+            isolated_env, stack, proc, log_path, dict_path=resolved_dict_path
+        )
 
     try:
         yield _factory
