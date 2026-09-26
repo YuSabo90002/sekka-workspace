@@ -216,6 +216,11 @@ def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) ->
     一切機能しなくなる（`checkKeyList`が空コンテナに対して常に偽を返すため）
     という形で顕在化した。この訂正は本プランのスコープに含まれる
     （`SekkaState::keyEvent`の新設分岐を実際に検証するための前提条件）。
+
+    **05-01 Task 2での訂正:** あいまい検索閾値の設定項目はD-112により設定面
+    から削除された（`SekkaConfig`に`Option<int>`が無くなった）ため書き出さ
+    ない。あいまい検索の実際の閾値は`FuzzySearchConfig::default()`の0.94固定
+    （`libsekka/src/fuzzy.rs`）。
     """
     user_dict_db.parent.mkdir(parents=True, exist_ok=True)
     conf_dir = config_dir / "fcitx5" / "conf"
@@ -223,7 +228,6 @@ def _write_sekka_conf(config_dir: Path, *, dict_db: Path, user_dict_db: Path) ->
     (conf_dir / "sekka.conf").write_text(
         f"DictionaryPath={dict_db}\n"
         f"UserDictionaryPath={user_dict_db}\n"
-        "FuzzyThreshold=80\n"
         "\n"
         "[TriggerKey]\n"
         "0=Control+j\n",

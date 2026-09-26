@@ -91,3 +91,27 @@ def test_SetConfigでトリガーキーをControl_spaceに変えると新キー�
     assert preedit_text != [("日本語", 0)], (
         f"旧Ctrl-Jで変換が起きてしまっている（実測プリエディット: {preedit_text}）"
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_設定スキーマにあいまい検索閾値の項目が無い(mini_dict_db, sekka_session_factory):
+    """D-112: あいまい検索閾値（`FuzzyThreshold`）は設定面から削除されており、
+    `GetConfig`のdescに`Integer`型のオプションが1つも現れない。残り3項目
+    （`DictionaryPath`/`UserDictionaryPath`/`TriggerKey`）だけが value 辞書の
+    キー集合と一致する。期待値は文字列で書く（Pitfall 1: `Boolean`も
+    `Integer`も`("s", "...")`として届くため、型で判定しようとすると
+    静かにすり抜ける。ここで見るのはdesc側のTypeString文字列）。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    conn = session.conn
+
+    value, desc = get_config(conn, SEKKA_ADDON_URI)
+    types = config_option_types(desc)
+
+    assert "Integer" not in types.values(), (
+        f"あいまい検索閾値のIntegerオプションが残っている（実測: {types}）"
+    )
+    assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}, (
+        f"value辞書のキー集合が期待と異なる（実測: {set(value[1].keys())}）"
+    )

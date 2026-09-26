@@ -23,10 +23,7 @@ FCITX_CONFIGURATION(
     /// 変換トリガーキー（デフォルト: Ctrl+J）
     fcitx::Option<fcitx::KeyList> triggerKey{
         this, "TriggerKey", "変換キー",
-        {fcitx::Key("Control+j")}};
-    /// あいまい検索の閾値（0〜100、パーセント表現。80 = 0.8）
-    fcitx::Option<int> fuzzyThreshold{
-        this, "FuzzyThreshold", "あいまい検索閾値", 80};);
+        {fcitx::Key("Control+j")}};);
 
 } // namespace fcitx
 
