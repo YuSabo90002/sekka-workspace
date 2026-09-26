@@ -3,9 +3,11 @@ id: merge-candidate-learn-pair-asymmetry
 created: 2026-09-22
 source: code-review-01.4
 severity: info
-status: pending
+status: completed
 suggested_phase: 4
 origin: "01.4-REVIEW.md IN-01（01.2-REVIEW.md IN-01 の再確認・未解消）"
+completed: 2026-09-26
+completed_in: 05-06
 ---
 
 # `merge_candidate` の重複除去で `learn_pair` だけ先勝ちなのが未文書
@@ -41,3 +43,13 @@ origin: "01.4-REVIEW.md IN-01（01.2-REVIEW.md IN-01 の再確認・未解消）
 
 **Phase 4 で学習の永続化を検証する際、記録される読みの正しさを確認する
 文脈で併せて処理するのが自然。**
+
+## 決着（Phase 5 / Folded Todo）
+
+コードは変えず、`libsekka/src/context.rs` の `merge_candidate` の doc コメントと
+`specs/001-fcitx5-sekka-impl/data-model.md` の `Candidate.learn_pair` 行の2箇所に、
+フィールドごとの統合規則（`frequency`/`score`は最大値、`learn_pair`は先勝ち）と
+`learn_pair`だけ先勝ちである理由（最初に候補を生成した辞書引きの読みが記録対象
+として正しい）を書いた。`suggested_phase`は4だったが Phase 4 では処理されず、
+本フェーズ（Phase 5、fcitx5統合・設定）のドメインとは無関係なまま、ユーザー判断
+により05-06で取り込んだ。

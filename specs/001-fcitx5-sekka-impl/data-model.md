@@ -84,7 +84,7 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | score | f64 | tier0/tier2ではJaro-Winkler類似度そのもの（0.0〜1.0）。tier1（SymSpell）では層内のタイブレークにしか使われない定数（`SYMSPELL_TIER_SCORE = 1.0`）であり、類似度としての意味は持たない（D-96、A4） |
 | frequency | u32 | ユーザー辞書における選択頻度 |
 | tier | u8 | 候補の層（D-96）。0 = 完全一致 と Jaro-Winkler類似度1.0、1 = SymSpell（かなキー編集距離1）、2 = Jaro-Winkler類似度1.0未満。値が小さいほど優先 |
-| learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None` |
+| learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None`。同じ表記の候補を複数の辞書引きから拾ったとき、`merge_candidate`での重複除去では先勝ち（`frequency`/`score`が最大値を採るのとは非対称）。最初に当たった辞書引きの読みが記録対象として正しいため |
 
 `learn_pair`は候補の**来歴**そのものである。`kind`（`CandidateKind`）では
 辞書由来かどうかを判定できない——辞書を引かない数字のみの入力形の候補
