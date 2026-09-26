@@ -20,7 +20,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-26)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.0 出荷済み（11/11 phases, 52/52 plans, 122 tasks）— 次 milestone 未設定。`/gsd-new-milestone` で questioning → research → requirements → roadmap を回す
+**Current focus:** v1.1 辞書パスの StandardPaths 探索化 — 要件定義中
 
 ## Current Position
 
