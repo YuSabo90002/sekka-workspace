@@ -69,6 +69,7 @@ created: "2026-09-27"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-09-27 | 13 | 13 | 0 | secure-phase orchestrator（ASVS L1、grep 深度。plan 時点の register がありブロック対象の open が0のため auditor は省略） |
+| 2026-09-27 | 13 | 13 | 0 | secure-phase orchestrator 再監査（State A、ASVS L1、grep 深度）。3107503 以降 `e2e/`・`fcitx5-sekka/src`・文書に変更なし。根拠行（`e2e/conftest.py:76/856/867/1080`、`sekkadictpath.cpp:99`、quickstart の `install -D -m 0444`/`chmod 444`、`sudo cp` 不在、E2E の `XDG_DATA_HOME` 削除 0件、`fcitx5-sekka/test/sekkadictpath_test.cpp` の `SekkaUserDictPathTest`）を再確認。auditor は省略 |
 
 ---
 
