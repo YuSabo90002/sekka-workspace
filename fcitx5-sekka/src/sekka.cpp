@@ -341,14 +341,19 @@ void SekkaEngine::reloadDictionaries() {
     // 宛先の入力コンテキストが別アプリに変わっていないため。
     icManager.foreach([this](InputContext *ic) {
         auto *state = ic->propertyFor(&factory_);
-        state->reset(true);
-        sekka_context_set_dictionaries(state->context(), nullptr, 0);
+        if (state) {
+            state->reset(true);
+            sekka_context_set_dictionaries(state->context(), nullptr, 0);
+        }
         return true;
     });
     closeDictionaries();
     openDictionaries();
     icManager.foreach([this](InputContext *ic) {
-        applyDictionaries(ic->propertyFor(&factory_)->context());
+        auto *state = ic->propertyFor(&factory_);
+        if (state) {
+            applyDictionaries(state->context());
+        }
         return true;
     });
 }
