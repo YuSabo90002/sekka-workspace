@@ -24,6 +24,7 @@ import pytest
 
 from conftest import OMIT_LINE, REPO_ROOT, SEKKA_PREFIX
 from dbus_helpers import CONTROL, KEYSYM, drain_all, process_key, send_text
+from test_dict_error_notification import FakeNotificationDaemon, _ENABLE_ADDONS
 
 _MINI_DICT_SKK = REPO_ROOT / "libsekka" / "tests" / "fixtures" / "mini-dict.skk"
 
@@ -148,6 +149,104 @@ def test_XDG_DATA_DIRSの一時prefixにだけある辞書で変換できる(
     step2 = drain_all(conn, queue, settle=0.1)
     assert step2["CommitString"][-1].body == ("日本語",), (
         "CommitStringの中身が日本語になっていない"
+        f"（実測: {step2['CommitString'][-1].body}）"
+    )
+    assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"
+
+
+@pytest.fixture()
+def fake_notification_daemon(isolated_env):
+    """`org.freedesktop.Notifications` を隔離バスで名乗る偽デーモンを起動する
+    （`test_dict_error_notification.py` の同名フィクスチャと同じ形。クラス
+    `FakeNotificationDaemon` は import して流用し、フィクスチャ関数自体は
+    このファイルに置く — フィクスチャ関数をモジュールをまたいで import すると
+    依存が暗黙になるため）。
+
+    **fcitx5を起動する前に名前を奪取しておく必要がある**（`SekkaEngine` の
+    コンストラクタは初回アクティベート時に走り、そこで通知が出るため）。
+    テスト関数の引数リストで `sekka_session_factory` より前に置けば、
+    フィクスチャの解決順序により先に立ち上がる。
+    """
+    daemon = FakeNotificationDaemon(isolated_env["DBUS_SESSION_BUS_ADDRESS"])
+    try:
+        yield daemon
+    finally:
+        daemon.stop()
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_探索で辞書が見つからないとき探した場所を含む通知が届き入力は止まらない(
+    fake_notification_daemon, package_prefix, sekka_session_factory, isolated_env
+):
+    """D-132 / PATH-06: 辞書をどこにも置かないパッケージ相当の一時 prefix だけを
+    `XDG_DATA_DIRS` に向けて起動すると、探索で何も採用されず、探した場所を
+    含む「見つからない」通知がちょうど1件届く。トレーサー（Task 1）の陰性対照
+    でもある（同じ構成から辞書だけを抜くと変換されない）。そのあとも入力は
+    止まらないことを確かめる（D-131）。
+    """
+    prefix = package_prefix(None)
+    assert not _prefix_master_dict(prefix).exists(), (
+        "前提が崩れている: prefix側に辞書が既にある"
+    )
+    assert not _user_side_master_dict(isolated_env).exists(), (
+        "前提が崩れている: ユーザー側（XDG_DATA_HOME）に辞書が既にある"
+    )
+    builtin_dict = _fcitx5_builtin_pkgdatadir() / "sekka" / "master-dict.db"
+    assert not builtin_dict.exists(), (
+        f"前提が崩れている: fcitx5組み込み先に辞書が既にある: {builtin_dict}"
+    )
+
+    session = sekka_session_factory(
+        dict_path=OMIT_LINE,
+        env_overrides=_search_env(prefix),
+        enable_addons=_ENABLE_ADDONS,
+    )
+
+    actual_env = _process_environ(session.proc.pid)
+    assert actual_env.get("XDG_DATA_DIRS") == str(prefix / "share"), (
+        "fcitx5プロセスの実環境のXDG_DATA_DIRSがprefix1件だけになっていない"
+        f"（実測: {actual_env.get('XDG_DATA_DIRS')!r}）"
+    )
+
+    fake_notification_daemon.wait_for_notify(timeout=10)
+    notifications = fake_notification_daemon.notifications
+    not_found_notices = [
+        n
+        for n in notifications
+        if n[4].startswith("master dictionary not found in the search locations: ")
+    ]
+    assert len(not_found_notices) == 1, (
+        "「探索で見つからない」通知がちょうど1件のはず"
+        f"（実測: {len(not_found_notices)}件、全通知: {notifications}）"
+    )
+    body = not_found_notices[0][4]
+    assert str(_user_side_master_dict(isolated_env)) in body, (
+        f"通知本文にユーザー側の探索場所が含まれない: {body}"
+    )
+    assert str(_prefix_master_dict(prefix)) in body, (
+        f"通知本文にprefix側の探索場所が含まれない: {body}"
+    )
+    assert not_found_notices[0][0] == "sekka", (
+        f"通知のapp_nameがsekkaでない（実測: {not_found_notices[0][0]}）"
+    )
+
+    conn, addr, queue = session.conn, session.addr, session.queue
+    assert all(send_text(conn, addr, "Nihongo")), (
+        "辞書が見つからなくても入力はブロックされないべき"
+    )
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [("にほんご", 0)], (
+        "辞書が見つからないときはひらがなのままのはず"
+        f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+    )
+    queue.clear()
+
+    assert process_key(conn, addr, KEYSYM["d"]) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    assert step2["CommitString"][-1].body == ("にほんご",), (
+        "CommitStringの中身がひらがなになっていない"
         f"（実測: {step2['CommitString'][-1].body}）"
     )
     assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"
