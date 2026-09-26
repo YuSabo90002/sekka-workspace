@@ -52,7 +52,13 @@ jobs:
         working-directory: libsekka
         run: |
           cargo install cargo-c --locked
-          sudo -E "PATH=${PATH}" cargo cinstall --release --prefix=/usr --libdir=lib/x86_64-linux-gnu
+          # cinstall as the normal user into a staging dir, then copy it in as root.
+          # `sudo cargo` does not work: sudo resolves the command before the PATH
+          # assignment applies, so it never finds the toolchain in ~/.cargo/bin.
+          cargo cinstall --release --prefix=/usr --libdir=lib/x86_64-linux-gnu \
+            --destdir="${RUNNER_TEMP}/libsekka-stage"
+          sudo cp -a "${RUNNER_TEMP}/libsekka-stage/usr/." /usr/
+          pkg-config --modversion sekka
       - name: Build fcitx5-sekka
         working-directory: fcitx5-sekka
         run: |
