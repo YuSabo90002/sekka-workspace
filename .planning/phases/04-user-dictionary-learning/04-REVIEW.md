@@ -103,6 +103,32 @@ self.db
             ...
 ```
 
+**Status: RESOLVED** (2026-09-26, gap-closure follow-up `04-GAP-WR01`, commit `31074bb`).
+
+Applied exactly the fix proposed above — `serialize_error = None;` as the first statement inside
+the `fetch_and_update` closure in `record_selection` (`libsekka/src/dictionary/user_dict.rs`).
+Verified: `cargo test` (libsekka) 313 + 19 passed / 0 failed (no regression from the pre-fix
+baseline), `cargo clippy -- -D warnings` clean, `cargo fmt --check` clean, `ctest` 26/26, e2e
+`pytest` 88 passed + 1 xfailed (unchanged pre-existing Phase 03.1 xfail, still xfailed not
+xpassed). The two invariants this warning explicitly protected were re-verified unchanged: both
+error branches still return `old.map(|b| b.to_vec())` (never bare `None`), and the
+`roman_index`/`symspell_index` hooks still fire exactly once after CAS success.
+
+No deterministic regression test was added for the exact interleaving this warning describes
+(an early closure invocation reads unparseable bytes and loses its CAS race, while a later
+invocation reads valid bytes and wins) — reproducing that specific sequence requires a genuine
+thread race with no synchronization seam available in `record_selection` without adding a
+test-only hook to production code, and a sleep/timing-based test would be flaky (see
+`gsd-core/references/tdd.md`'s Error Handling section and the precedent set by
+`04-04-SUMMARY.md`'s TDD Gate Compliance section for reporting this kind of situation honestly
+rather than fabricating a RED). The existing `record_selectionは壊れた値のキーを削除せずエラーを返す`
+(data-loss invariant: corrupt value still yields `Err`, and the original bytes are left
+unchanged on disk) and `record_selectionは8スレッド各100回で頻度がちょうど800になる` (lost-update
+regression, 8 threads × 100 each = exactly 800) tests already cover the deterministic, meaningful
+properties available here, and both were re-run and still pass after this fix. See
+`04-02-SUMMARY.md`'s follow-up note and `.planning/STATE.md`'s Phase 04 decision log for the full
+record.
+
 ## Info
 
 ### IN-01: `sekka_user_dict_new` swallows the underlying `DictError` on open failure

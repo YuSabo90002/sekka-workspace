@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: ユーザー辞書・学習機能検証
 status: verifying
-stopped_at: Completed 04-05-PLAN.md (Phase 4, last plan)
-last_updated: "2026-09-26T00:30:19.694Z"
+stopped_at: Fixed 04-REVIEW.md WR-01 (record_selection stale serialize_error across fetch_and_update CAS retries) as gap-closure follow-up to Phase 04
+last_updated: "2026-09-26T00:55:03.724Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 04 execution started
-state_head: 86c4d5068c8b7d13d721e3e2d126ad6ebbf370aa
+state_head: 31074bb026a523a502bc2080ba6250f39034ce49
 progress:
   total_phases: 11
   completed_phases: 9
@@ -254,6 +254,7 @@ Recent decisions affecting current work:
 - [Phase 04]: SekkaEngineにuserDictPath_メンバを追加した — save()の警告ログでどのファイルへの保存が失敗したか示すためopenDictionaries()のローカル変数を配線した
 - [Phase 04]: FR-012/FR-013をmark-completeせず、判断をオーケストレータへ差し戻した — requirements.ready-idsが2/2 readyを返したが、Phase 4の検証(/gsd-verify-work等)が未実施のため、要件Completeへの書き換えはREQUIREMENTS.mdの再発パターン(4度観測)を自ら起こすことになる
 - [Phase 04]: 実Wayland隔離環境でのSC1/SC3目視UATが人間報告passで確定した — Kanji→幹事の3回選択後、第1候補が幹事のままであることと、fcitx5 -r前後で変化しないことを人間が目視。オーケストレータ捕捉のsekka-dict-tool dump(幹事=3、かんj/感=1)が裏付け
+- [Phase 04]: [Phase 04 GAP-WR01]: record_selectionのserialize_errorをfetch_and_updateクロージャの先頭で毎回Noneへリセットするよう修正した（04-REVIEW.md WR-01、04-VERIFICATION.md SC4ギャップの解消）。CASリトライ毎にクロージャが再実行されるのに変数がクロージャ外で1つしか無く、負けた試行のエラーが後の勝った試行の結果に化けて残っていた（データ損失は無い偽陰性）。WR-01が示す1行修正どおりリセットのみを追加し、record_selectionの他の挙動（クロージャがNoneを返さない不変条件、roman_index/symspell_indexフックの1回きり発火）は変更していない。競合の正確な再現（負けた試行が壊れた値を読み、後の試行が正しい値を読んで勝つ）はスレッド races依存で決定的なテストを書けないため、新規リグレッションテストは追加せず、既存の壊れた値テストと8スレッド800テストが変更後も通ることで確認した（正直に報告する方針、04-04-SUMMARYのUnexpected Green節に倣う）。
 
 ### Pending Todos
 
@@ -289,6 +290,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T00:30:19.634Z
-Stopped at: Completed 04-05-PLAN.md (Phase 4, last plan)
+Last session: 2026-09-26T00:55:03.668Z
+Stopped at: Fixed 04-REVIEW.md WR-01 (record_selection stale serialize_error across fetch_and_update CAS retries) as gap-closure follow-up to Phase 04
 Resume file: None

@@ -185,6 +185,27 @@ Each task was executed via RED→GREEN TDD cycles, producing 2 commits per task:
 ## Issues Encountered
 None.
 
+## Follow-up: WR-01 (found and fixed after this plan completed)
+
+This plan's `fetch_and_update` rewrite of `record_selection` (Task 3, commit `3994146`) introduced
+a narrow correctness defect that this phase's own code review (`04-REVIEW.md`) found later:
+`serialize_error` was declared once outside the `fetch_and_update` closure and was never reset per
+CAS-retry invocation, so a losing attempt that hit a transient deserialization failure could leave
+a stale `Some(error)` behind even after a later retry succeeded cleanly against fresh data —
+`record_selection` would then report `Err` for a write that had actually persisted correctly. It
+did not lose data (both error branches already returned `old.map(|b| b.to_vec())`, never bare
+`None`), and it was dormant in practice (`context.rs`'s sole caller discards the `Result` via
+`let _ = ...` per D-35), but it violated the weaker contract that a returned `Err` means "did not
+happen."
+
+`04-VERIFICATION.md` flagged this as the phase's one SC4 gap (3/4 truths verified). It was fixed in
+the gap-closure follow-up `04-GAP-WR01` (commit `31074bb`, not a numbered plan) by resetting
+`serialize_error = None;` as the first statement inside the closure — exactly the one-line fix
+`04-REVIEW.md` WR-01 proposed. See `04-REVIEW.md`'s WR-01 "Status: RESOLVED" note for verification
+detail and the honest accounting of why no new deterministic regression test was added (the exact
+losing-then-winning CAS interleaving requires a genuine thread race with no available
+synchronization seam).
+
 ## User Setup Required
 None - no external service configuration required。
 
