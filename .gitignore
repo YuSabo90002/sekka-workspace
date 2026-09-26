@@ -8,14 +8,12 @@ release/
 *.rs.bk
 *.rlib
 *.prof*
-Cargo.lock
 
 # libsekka の開発用インストール先（flake の SEKKA_PREFIX）
 /.sekka-prefix/
 
 # C++
 build/
-/fcitx5-sekka/bin/
 obj/
 out/
 *.o

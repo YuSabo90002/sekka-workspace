@@ -14,6 +14,9 @@ find_package(Fcitx5ModuleNotifications REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
 
+# The libsekka version CI builds against. bin/sekka_version.sh reads this line, so keep
+# the format as it is (the same practice as fcitx5-cskk).
+# GITHUB_ACTION_BUILD_SEKKA_VERSION=0.1.0
 pkg_check_modules(SEKKA REQUIRED IMPORTED_TARGET sekka>=0.1)
 
 include("${FCITX_INSTALL_CMAKECONFIG_DIR}/Fcitx5Utils/Fcitx5CompilerSettings.cmake" OPTIONAL)
@@ -99,3 +102,11 @@ if(SEKKA_BUILD_DICT)
         DESTINATION "${FCITX_INSTALL_PKGDATADIR}/sekka"
         PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
 endif()
+
+include(GNUInstallDirs)
+
+fcitx5_translate_desktop_file(org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in
+                              org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml XML)
+
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo")
