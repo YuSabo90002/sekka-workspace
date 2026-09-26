@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import List, Tuple
 
@@ -34,6 +35,7 @@ from dbus_helpers import (
     SEKKA_ADDON_URI,
     candidates_from_client_side_ui,
     drain_all,
+    get_config,
     process_key,
     send_text,
     set_config,
@@ -413,6 +415,85 @@ def test_修正を挟んだ後の同一失敗の再発が通知される(
     )
     assert str(missing_path) in notifications[-1][4], (
         f"2件目のNotify本文に辞書パスが含まれない: {notifications[-1][4]}"
+    )
+
+    assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_無関係な設定変更を挟んでも同一失敗は再通知されない(
+    fake_notification_daemon, sekka_session_factory, tmp_path: Path
+):
+    """05-REVIEW CR-01の回帰。
+
+    上の`test_修正を挟んだ後の同一失敗の再発が通知される`は「マスター辞書を
+    直してから同じ失敗へ戻す」経路しか検証しないため、`lastNotifiedDictError_`
+    をマスター辞書・ユーザー辞書で共有し、どちらか一方の成功でも無条件に
+    クリアする実装（05-REVIEW WR-02のiteration 1）を区別できない
+    （このテストのフィクスチャは既定パス・新規$HOMEのユーザー辞書が
+    `openDictionaries()`のたびに必ず成功するため）。
+
+    本テストは`DictionaryPath`には一切触れず、無関係な設定
+    （`TriggerKey`）だけを2回変更する。`SekkaEngine::setConfig()`は
+    どの項目が変わったかを問わず常に`reloadConfig()` ->
+    `reloadDictionaries()` -> `openDictionaries()`を通すため、この間も
+    マスター辞書は同じ`missing_path`・同じ失敗種別で失敗し続け、ユーザー
+    辞書は既定パスで毎回成功し続ける。マスター辞書の失敗は一度も変化して
+    いないので、Notifyは初回の1件のまま増えてはならない。
+
+    共有キー実装（iteration 1）ではユーザー辞書側の成功がマスター辞書側の
+    重複抑制キーを毎回消してしまい、無関係な`TriggerKey`変更のたびに
+    同一のマスター辞書失敗が再通知される（このテストは、その実装に対して
+    失敗することを実際に確認済み — 05-REVIEW-FIX.mdの記録を参照）。
+    ドメインごとに独立した抑制キー（05-REVIEW CR-01の修正）を持つ実装
+    でのみ本テストは通る。
+    """
+    missing_path = tmp_path / "does-not-exist.db"
+    assert not missing_path.exists()
+
+    session = sekka_session_factory(
+        dict_path=missing_path, enable_addons=_ENABLE_ADDONS
+    )
+    conn = session.conn
+
+    fake_notification_daemon.wait_for_notify(timeout=10)
+    assert len(fake_notification_daemon.notifications) == 1, (
+        "初回失敗でNotifyがちょうど1件届いているはず"
+        f"（実測: {len(fake_notification_daemon.notifications)}件）"
+    )
+
+    # DictionaryPathには一切触れず、無関係な設定（TriggerKey）だけを
+    # 2回変更する。setConfig()はどの項目が変わったかを問わず常に
+    # reloadDictionaries()を通すため、マスター辞書は同じmissing_pathで
+    # 毎回同じ失敗を繰り返し、ユーザー辞書は既定パス（新規$HOME）で
+    # 毎回成功する。
+    set_config(
+        conn,
+        SEKKA_ADDON_URI,
+        {"TriggerKey": ("a{sv}", {"0": ("s", "Control+space")})},
+    )
+    set_config(
+        conn,
+        SEKKA_ADDON_URI,
+        {"TriggerKey": ("a{sv}", {"0": ("s", "Control+j")})},
+    )
+
+    # GetConfigの往復で、直前の2回のSetConfig（とその中で同期的に走る
+    # reloadDictionaries()、および通知が飛ぶならそのD-Bus呼び出しの発行）
+    # がfcitx5の単一イベントループ上で完全に処理済みであることを保証する
+    # （固定スリープによるポーリングに頼らない同期点）。偽デーモン側の
+    # 受信スレッドは`receive(timeout=0.2)`でポーリングしているため、
+    # 発行済みのメッセージを受信・記録するまでの猶予として短いsleepを
+    # 追加する。
+    get_config(conn, SEKKA_ADDON_URI)
+    time.sleep(0.3)
+
+    notifications = fake_notification_daemon.notifications
+    assert len(notifications) == 1, (
+        "DictionaryPathを変えていない（マスター辞書の失敗は変化していない）のに、"
+        "無関係なTriggerKey変更を挟んだだけでNotifyが再送されている"
+        f"（実測: {len(notifications)}件）"
     )
 
     assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"
