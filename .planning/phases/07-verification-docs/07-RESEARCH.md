@@ -396,17 +396,19 @@ def test_旧既定値のDictionaryPathで起動すると探索に切り替わり
 | A1 | `sekka-dict-tool convert`の既定出力モードが常に0444であることは、Phase 3〜6のSUMMARY記載を前提にしており、本セッションでは`sekka-dict-tool`を実行して直接確認していない（既存`fulldict_db`/`cmake_master_dict`フィクスチャのassertでは確認されているが、本セッションではそのコードを読んだのみ） | 「共有フィクスチャ`package_prefix`」節 | 0444でなければD-135(b)（書き込み可能拒否）の対照実験の前提が崩れる。planner はテスト内で`db_path.stat().st_mode & 0o222 == 0`を明示的にassertし、既存の`fulldict_db`フィクスチャと同じ確認を新規フィクスチャにも入れることでこのリスクを消せる |
 | A2 | `.sekka-prefix/share/fcitx5/addon/sekka.conf`と`inputmethod/sekka.conf`は絶対パスを含まず単純コピーで動作する、という結論は本セッションで両ファイルを読んで確認したが、実際にコピー先prefixから起動して確認したわけではない（このセッションのプローブは`locate()`の解決確認のみで、fcitx5プロセス自体は起動していない） | 「Pattern 3: 共有フィクスチャ`package_prefix`」節 | もし何らかの理由で起動が失敗する場合、planner は最初の`package_prefix`利用タスクをTDDのREDフェーズとして実行すれば早期に検出できる（既存のTDDタスク運用と同じ） |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **`FakeNotificationDaemon`は`notifications`アドオンが有効な状態でのみ機能する — D-132のテストは`enable_addons`に`"notifications"`を含める必要がある**
    - What we know: `test_dict_error_notification.py`の全テストは`_ENABLE_ADDONS = ("sekka", "keyboard", "dbus", "dbusfrontend", "notifications")`を明示的に渡している
    - What's unclear: D-129のTEST-01系テスト（変換確認が主目的）でも同様に`notifications`を含めるか、通知を確認しないテスト（例: D-131の変換確認だけ）は既定の4アドオンのままでよいか
    - Recommendation: 通知本文を確認するテスト（D-132/D-133のGetConfig確認は通知不要だが「見つからない」ケースは必要、D-135(b)）だけ`_ENABLE_ADDONS`を拡張し、それ以外（D-129/D-131/D-134/D-135(a)の変換確認のみ）は既定のままでよい
+   - RESOLVED: 推奨どおり、通知本文を確かめる2テストだけが`enable_addons=_ENABLE_ADDONS`（`test_dict_error_notification`から import した5アドオン、`notifications`を含む）を渡し、偽通知デーモンはローカルフィクスチャ`fake_notification_daemon`を引数の先頭に置いて fcitx5 より先に立てる。該当は 07-01 Task 2 の D-132「探索で辞書が見つからないとき探した場所を含む通知が届き入力は止まらない」と、07-02 Task 2 の D-135(b)「XDG_DATA_HOMEの辞書が書き込み可能なら拒否通知が出てprefixの辞書で変換できる」。それ以外は`enable_addons`を渡さず`fcitx5_launcher`の既定の4アドオン（`notifications`なし）のまま起動する。該当は 07-01 Task 1 のトレーサー（D-129/D-131）、07-01 Task 2 の`env_overrides`門番の確認（fcitx5 を起動しない）、07-02 Task 1 の D-133・D-134、07-02 Task 2 の D-135(a)、07-03 Task 1 の D-136。上の推奨文の「D-133」は通知を使わない（07-02 Task 1 は既定のまま）
 
 2. **`package_prefix`フィクスチャのスコープ（function vs session）**
    - What we know: `mini_dict_db`/`learning_dict_db`は`scope="session"`（1回だけ変換）だが、`package_prefix`は複数のテストがそれぞれ異なる`.skk`ソースを渡す可能性がある
    - What's unclear: session scopeでパラメータ化する（`.skk`パスをキーにキャッシュ）か、function scopeで毎回変換する（テストごとに約1秒未満のコスト）か
    - Recommendation: function scopeを既定にする（`sekka_dict_tool`自体は既にsession scopeでビルド済みなので、変換コストは小さい）。テスト数が増え実行時間が問題になった場合にのみsession scope化を検討する
+   - RESOLVED: 推奨どおり function scope。07-01 Task 1 の action 4 で`package_prefix`を`@pytest.fixture()`（`tmp_path_factory`と`sekka_dict_tool`に依存）として定義し、内側の関数`_make(skk_source: Optional[Path]) -> Path`を返す。呼ぶたびに`tmp_path_factory.mktemp("package-prefix")`で新しい prefix を作り、`addon/sekka.conf`と`inputmethod/sekka.conf`をコピーし、`skk_source`が`None`でなければ`convert_skk_dictionary()`でその場で 0444 の`master-dict.db`へ変換する（`None`なら辞書を置かない。D-132 の「見つからない」ケースが使う）。`.skk`パスをキーにした session scope のキャッシュは採らない。07-02 の4テスト（D-133 / D-134 / D-135(a) / D-135(b)）もこの同じフィクスチャを呼ぶ（07-03 の D-136 は`package_prefix`を使わない）
 
 ## Environment Availability
 
