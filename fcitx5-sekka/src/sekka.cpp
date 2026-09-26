@@ -371,13 +371,19 @@ void SekkaEngine::reloadDictionaries() {
 //   既存のFCITX_WARNだけが残る
 // - 重複抑制は「直前と同一の(パス, 本文)の組」に限る。reloadDictionaries()が
 //   同じ設定で何度も呼ばれても通知が積み上がらないようにする。
-//   openDictionaries()側でロードが一度でも成功すると
-//   lastNotifiedDictError_はクリアされるため、成功を挟んで同一の失敗が
-//   再発した場合は新規の失敗として通知される（05-REVIEW WR-02）
-void SekkaEngine::notifyDictionaryError(const std::string &path,
+//   呼び出し側はマスター辞書用・ユーザー辞書用いずれか自分のドメインの
+//   `dedupSlot`を渡す。openDictionaries()側でそのドメインのロードが
+//   一度でも成功すると当該`dedupSlot`はクリアされるため、成功を挟んで
+//   同一の失敗が再発した場合は新規の失敗として通知される。ドメインごとに
+//   別のスロットを使うため、一方のドメインの成功がもう一方のドメインの
+//   失敗の抑制状態に影響することはない（05-REVIEW CR-01。単一の共有
+//   フィールドでは、片方の成功がもう片方の失敗の重複抑制キーを消してしまい、
+//   無関係な設定変更のたびに同一失敗が再通知されるバグになっていた）
+void SekkaEngine::notifyDictionaryError(std::string &dedupSlot,
+                                         const std::string &path,
                                          const std::string &body) {
     auto key = path + "\n" + body;
-    if (key == lastNotifiedDictError_) {
+    if (key == dedupSlot) {
         return;
     }
     auto *n = notifications();
@@ -388,7 +394,7 @@ void SekkaEngine::notifyDictionaryError(const std::string &path,
         "sekka", 0, "dialog-error", "Sekka: 辞書を読み込めませんでした", body,
         std::vector<std::string>{}, 5000, fcitx::NotificationActionCallback{},
         fcitx::NotificationClosedCallback{});
-    lastNotifiedDictError_ = key;
+    dedupSlot = key;
 }
 
 void SekkaEngine::openDictionaries() {
@@ -411,9 +417,10 @@ void SekkaEngine::openDictionaries() {
         // ロードされないという振る舞いはD-105が「一切変えない」と明記している
         // （02.1-REVIEW CR-01。mmap中の書き換えによるSIGBUS回避）。
         notifyDictionaryError(
-            dictPath, "マスター辞書パスが書き込み可能なため安全のためロードを"
-                      "拒否しました（root所有・644での配置を推奨）: " +
-                          dictPath);
+            lastNotifiedMasterDictError_, dictPath,
+            "マスター辞書パスが書き込み可能なため安全のためロードを"
+            "拒否しました（root所有・644での配置を推奨）: " +
+                dictPath);
         dictPath.clear();
     }
     if (!dictPath.empty()) {
@@ -429,7 +436,7 @@ void SekkaEngine::openDictionaries() {
             switch (dictError) {
             case SEKKA_DICT_ERROR_NOT_FOUND:
                 FCITX_WARN() << "マスター辞書が見つかりません: " << dictPath;
-                notifyDictionaryError(dictPath,
+                notifyDictionaryError(lastNotifiedMasterDictError_, dictPath,
                                       "マスター辞書が見つかりません: " +
                                           dictPath);
                 break;
@@ -438,7 +445,7 @@ void SekkaEngine::openDictionaries() {
                     << "マスター辞書を開けません（権限を確認してください）: "
                     << dictPath;
                 notifyDictionaryError(
-                    dictPath,
+                    lastNotifiedMasterDictError_, dictPath,
                     "マスター辞書を開けません（権限を確認してください）: " +
                         dictPath);
                 break;
@@ -447,24 +454,26 @@ void SekkaEngine::openDictionaries() {
                     << "マスター辞書が壊れています（形式またはバージョンが不正）: "
                     << dictPath;
                 notifyDictionaryError(
-                    dictPath,
+                    lastNotifiedMasterDictError_, dictPath,
                     "マスター辞書が壊れています（形式またはバージョンが不正）: " +
                         dictPath);
                 break;
             default:
                 FCITX_WARN() << "マスター辞書のロードに失敗しました: "
                              << dictPath;
-                notifyDictionaryError(dictPath,
+                notifyDictionaryError(lastNotifiedMasterDictError_, dictPath,
                                       "マスター辞書のロードに失敗しました: " +
                                           dictPath);
                 break;
             }
         } else {
-            // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする。
-            // クリアしないと、直前に失敗した(パス, 本文)の組が成功を挟んで
-            // 再発しても、notifyDictionaryError()が同じキーとして黙って
-            // 抑制してしまう。
-            lastNotifiedDictError_.clear();
+            // 05-REVIEW CR-01: ロード成功時にマスター辞書ドメイン自身の
+            // 重複抑制状態のみをクリアする。クリアしないと、直前に失敗した
+            // (パス, 本文)の組が成功を挟んで再発しても、
+            // notifyDictionaryError()が同じキーとして黙って抑制してしまう。
+            // ユーザー辞書側のスロットには触れない（ドメインが独立している
+            // ため、片方の成功でもう片方の失敗の抑制状態を消してはならない）。
+            lastNotifiedMasterDictError_.clear();
         }
     }
 
@@ -490,17 +499,21 @@ void SekkaEngine::openDictionaries() {
                          << userDictPath;
             // D-105/FR-009: マスター辞書と同じ通知経路に乗せる（planner
             // 追加分。ユーザー辞書の失敗も同じopenDictionaries()内の
-            // 同種の問題であるため）。
-            notifyDictionaryError(userDictPath,
+            // 同種の問題であるため）。ドメインが異なるため、抑制スロットは
+            // マスター辞書用とは別の`lastNotifiedUserDictError_`を使う
+            // （05-REVIEW CR-01）。
+            notifyDictionaryError(lastNotifiedUserDictError_, userDictPath,
                                   "ユーザー辞書のロードに失敗しました: " +
                                       userDictPath);
         } else {
             // save()の警告ログでどのファイルへの保存が失敗したかを示すために
             // 実際に使ったパスを保持する（D-102）。
             userDictPath_ = userDictPath;
-            // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする
-            // （マスター辞書側と同じ理由）。
-            lastNotifiedDictError_.clear();
+            // 05-REVIEW CR-01: ロード成功時にユーザー辞書ドメイン自身の
+            // 重複抑制状態のみをクリアする（マスター辞書側と同じ理由だが、
+            // スロットは独立している。片方の成功でもう片方の失敗の抑制
+            // 状態を消してはならない）。
+            lastNotifiedUserDictError_.clear();
         }
     }
 }

@@ -179,8 +179,13 @@ private:
     /// - 文面にユーザーの入力履歴を載せない。出すのは辞書のパスと失敗の
     ///   種別だけである（sekka.cpp:262-264の規律）
     /// - notificationsは任意依存であり、notifications()はnullになりうる
-    /// - 重複抑制は「直前と同一の(パス, 本文)の組」に限る
-    void notifyDictionaryError(const std::string &path,
+    /// - 重複抑制は「直前と同一の(パス, 本文)の組」に限る。呼び出し側が
+    ///   `dedupSlot`にマスター辞書用・ユーザー辞書用いずれか自分のドメインの
+    ///   状態を渡すことで、ドメインごとに独立して抑制する（05-REVIEW CR-01。
+    ///   単一の共有フィールドだと、一方のドメインの成功がもう一方のドメインの
+    ///   失敗の抑制状態を消してしまい、無関係な設定変更のたびに同一失敗の
+    ///   通知が再送されるバグになる）。
+    void notifyDictionaryError(std::string &dedupSlot, const std::string &path,
                                 const std::string &body);
 
     Instance *instance_;
@@ -201,11 +206,19 @@ private:
     /// 2メンバへ展開される。
     FCITX_ADDON_DEPENDENCY_LOADER(notifications, instance_->addonManager());
 
-    /// 直前に通知した(パス, 本文)の組を連結したキー。重複抑制用（D-105）。
-    /// openDictionaries()のマスター辞書・ユーザー辞書いずれかのロードが
-    /// 成功するとクリアされ、成功を挟んだ後の再発は新規の失敗として
-    /// 扱われる（05-REVIEW WR-02）。
-    std::string lastNotifiedDictError_;
+    /// マスター辞書について直前に通知した(パス, 本文)の組を連結したキー。
+    /// 重複抑制用（D-105）。openDictionaries()のマスター辞書ロードが
+    /// 成功するとクリアされ、成功を挟んだ後の同一失敗の再発は新規の失敗
+    /// として扱われる。ユーザー辞書側の成功/失敗はこのフィールドに影響
+    /// しない（05-REVIEW CR-01: ドメインごとに独立した抑制状態を持つ）。
+    std::string lastNotifiedMasterDictError_;
+
+    /// ユーザー辞書について直前に通知した(パス, 本文)の組を連結したキー。
+    /// 重複抑制用（D-105）。openDictionaries()のユーザー辞書ロードが
+    /// 成功するとクリアされ、成功を挟んだ後の同一失敗の再発は新規の失敗
+    /// として扱われる。マスター辞書側の成功/失敗はこのフィールドに影響
+    /// しない（05-REVIEW CR-01: ドメインごとに独立した抑制状態を持つ）。
+    std::string lastNotifiedUserDictError_;
 };
 
 /// Sekkaアドオンファクトリ
