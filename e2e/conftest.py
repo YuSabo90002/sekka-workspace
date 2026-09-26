@@ -1101,13 +1101,22 @@ def sekka_restart_session_factory(isolated_env, fcitx5_launcher):
       RESEARCH.md Pitfall 4: `fcitx5 -r` はD-Bus名の非同期監視で旧プロセスを
       終了させるため、`_wait_for_fcitx5_name` が新プロセスの名乗りを検出した
       時点では旧プロセスがまだ `~Instance()` を完了していない可能性がある）
+
+    Phase 7 での追加（D-130 / D-136）:
+    - `dict_path` / `user_dict_path` は `OMIT_LINE` を受け付ける（`sekka.conf`
+      に該当キーの行を書かない。新規インストール相当の「未指定」）
+    - `env_overrides`（既定 `None`）: `_OVERRIDABLE_ENV_VARS`（`XDG_DATA_DIRS` /
+      `XDG_DATA_HOME`）だけを上書きできる。複数回起動をまたいで学習の永続化を
+      見るテストでは、2回目の呼び出しにも同じ値を渡すこと（`fcitx5_launcher`
+      へそのまま転送するだけで、起動ロジックはここでは複製しない）
     """
     stack = contextlib.ExitStack()
 
     def _factory(
         *,
-        dict_path: Path,
-        user_dict_path: Path,
+        dict_path: Union[Path, str, _OmitLine],
+        user_dict_path: Union[Path, str, _OmitLine],
+        env_overrides: Optional[Dict[str, str]] = None,
         extra_args: tuple = (),
         launch_prefix: tuple = (),
         startup_timeout: float = 10.0,
@@ -1117,6 +1126,7 @@ def sekka_restart_session_factory(isolated_env, fcitx5_launcher):
         proc, log_path = fcitx5_launcher(
             dict_path=dict_path,
             user_dict_path=user_dict_path,
+            env_overrides=env_overrides,
             launch_prefix=launch_prefix,
             extra_args=extra_args,
             log_name=log_name,
@@ -1126,7 +1136,10 @@ def sekka_restart_session_factory(isolated_env, fcitx5_launcher):
         if wait_for_exit is not None:
             wait_for_exit.wait(timeout=15.0)
 
-        return _attach_sekka_session(isolated_env, stack, proc, log_path, dict_path=dict_path)
+        resolved_dict_path = dict_path if isinstance(dict_path, Path) else None
+        return _attach_sekka_session(
+            isolated_env, stack, proc, log_path, dict_path=resolved_dict_path
+        )
 
     try:
         yield _factory
