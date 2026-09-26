@@ -1,7 +1,7 @@
 """辞書に一致がない語・未変換ローマ字・記号のみバッファ・空バッファの
 Ctrl-Jという4種のエッジケースを固定するE2Eテスト（ROADMAP Phase 2 改訂後SC4）。
 
-いずれも `e2e/fixtures/mini-dict.skk` に **無い** 読みを使う必要がある
+いずれも `libsekka/tests/fixtures/mini-dict.skk` に **無い** 読みを使う必要がある
 （ミニ辞書に語が追加されると意味を失うテスト）。本ファイルでは
 `wakarimasen` / `わかりません` を使う。この読みがミニ辞書に無いことは
 `sekka_addon_fresh` 実行時点のミニ辞書内容に対して前提としており、

@@ -329,7 +329,7 @@ def mini_dict_db(tmp_path_factory) -> Path:
         [
             str(tool),
             "convert",
-            str(REPO_ROOT / "e2e" / "fixtures" / "mini-dict.skk"),
+            str(REPO_ROOT / "libsekka" / "tests" / "fixtures" / "mini-dict.skk"),
             "--output",
             str(db_path),
         ],

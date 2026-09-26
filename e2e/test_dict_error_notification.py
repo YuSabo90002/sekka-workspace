@@ -42,7 +42,7 @@ from dbus_helpers import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_MINI_DICT_SKK = _REPO_ROOT / "e2e" / "fixtures" / "mini-dict.skk"
+_MINI_DICT_SKK = _REPO_ROOT / "libsekka" / "tests" / "fixtures" / "mini-dict.skk"
 
 _ROMAJI = "Nihongo"
 _HIRAGANA = "にほんご"
