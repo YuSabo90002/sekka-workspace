@@ -1,38 +1,37 @@
 ---
 gsd_state_version: "1.0"
 current_phase: 05
-current_phase_name: fcitx5統合・設定検証
-status: verifying
-stopped_at: Completed 05-06-PLAN.md
-last_updated: "2026-09-26T06:24:11.908Z"
+status: completed
+stopped_at: Phase 05 complete — all phases complete
+last_updated: "2026-09-26T08:21:14.341Z"
 last_activity: 2026-09-26
-last_activity_desc: Phase 05 execution started
-state_head: e1c834834bdc0e6a7d52a7969935fb88a967d06a
+last_activity_desc: Phase 05 complete
+state_head: c1b33d31f80b524795145339683b81ac57ffe222
 progress:
   total_phases: 11
-  completed_phases: 10
+  completed_phases: 11
   total_plans: 52
   completed_plans: 52
-  percent: 91
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-23)
+See: .planning/PROJECT.md (updated 2026-09-26)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 05 — fcitx5統合・設定検証
+**Current focus:** 本milestone完了（11/11 phases, 52/52 plans）— 次の milestone は未設定
 
 ## Current Position
 
-Phase: 05 (fcitx5統合・設定検証) — EXECUTING
-Plan: 6 of 6
-Status: Phase complete — ready for verification
-Last activity: 2026-09-26 — Phase 05 execution started
+Phase: 05
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-09-26 — Phase 05 complete
 
-Progress: [█████████░] 91% (7/10 phases complete; 30/30 plans)
+Progress: [████████████████████] 52/52 plans (100%) — 11/11 phases complete
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -56,7 +55,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 
 **Velocity:**
 
-- Total plans completed: 46
+- Total plans completed: 52
 - Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
@@ -74,6 +73,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | 03 | 6 | - | - |
 | 03.1 | 5 | - | - |
 | 04 | 5 | - | - |
+| 05 | 6 | - | - |
 
 **Recent Trend:**
 
@@ -288,13 +288,17 @@ None yet.
 
 ### Blockers/Concerns
 
-- [CONCERNS.md]: `sekka_context_save_dictionaries()`が未実装のno-opスタブ（常に0を返すのみ、実際にはディスクへ保存しない）— Phase 4で要修正。Phase 01.4 で記録の配線は通ったので、残るのは永続化のみ（D-42）
-- [CONCERNS.md]: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()`が未実装スタブ — Phase 5で要修正
+- ✓ 解消（Phase 4）: `sekka_context_save_dictionaries()` の no-op スタブ。`sekka_dictionary_save` を新設し `SekkaEngine::save()` の override から呼ぶ形で実効化（D-42 決着）
+- ✓ 解消（Phase 5）: `sekka_context_set_trigger_key()` / `sekka_context_set_fuzzy_threshold()` の未実装スタブ。修正ではなく**削除**で決着した — トリガー判定は C++ の `Key::checkKeyList` へ移り libsekka は引数なしの `sekka_context_trigger()` を公開（D-110）、あいまい検索閾値は設定面から除去し 0.94 固定（D-112）
 - [Context]: 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [Phase 01.4]: `requirements.mark-complete` による FR-012 の誤った完了書き戻しが**2度**発生した（2026-09-22）。1度目は各プランの `update_requirements`、2度目は `phase.complete 01.4` がフェーズ配下の全PLANの requirements 宣言を集約して発火させた。`01.4-04-PLAN.md` から宣言を外す対策（D-GC-04）はそのプラン自身しか止められない。Phase 4 完了までは `.planning/REQUIREMENTS.md` の FR-012 が `Pending` であることを、フェーズ境界をまたぐたびに確認すること
 - [Phase 4]: `UserDict::record_selection` が排他制御のない read-modify-write で、複数コンテキストの同時記録で頻度の加算を取りこぼす（lost update）。`01.2-REVIEW` WR-02 → `01.4-REVIEW` WR-02 で2度指摘され未解消。`01.4-SECURITY.md` の受理（R-01.4-01）はメモリ安全性にしか答えていなかったため受理範囲を訂正し、`.planning/todos/pending/record-selection-lost-update.md` として Phase 4 へ送った（sled の `fetch_and_update` で原子化するのが筋）
-- [Phase 5]: `reloadDictionaries()` の未コミット語ロスト（`01.4-REVIEW` CR-01）は commit `9d565cc` で修正済みだが、C++ 側は `Instance`/`InputContextManager` を要するため単体テストが書けない。実経路（設定 UI からの辞書パス変更）の検証は Phase 5 に残る
-- [全フェーズ] `gsd_run query phase.complete <phase>` は二相要件を勝手に `Complete` へ書き戻す。2026-09-23 の Phase 02.1 完了時に FR-005 / FR-009 / FR-011 が書き換わり（3度目）、同日の stale 検証やり直しで `phase.complete 02.1` を再実行した際にも**同じ3件が再度**書き換わった（4度目）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に `.planning/REQUIREMENTS.md` を退避し、実行後に diff を取って FR-005 / FR-009 / FR-011 / FR-012 / FR-015 が `Pending` のままであることを確認し、書き換わっていたら差し戻すこと**（再実行時も毎回発火する）。経緯は REQUIREMENTS.md 末尾の再発記録
+- ✓ 解消（Phase 5）: `reloadDictionaries()` の未コミット語ロスト。C++ 単体テストは依然書けないが、実経路（`Controller1.SetConfig` による辞書パス変更）を `e2e/test_config_dictionary_path.py` が `CommitString` の到着として外から観測する形で検証した（T-05-02-02）
+- [全フェーズ] `gsd_run query phase.complete <phase>` は二相要件を勝手に `Complete` へ書き戻す。2026-09-23 の Phase 02.1 完了時に FR-005 / FR-009 / FR-011 が書き換わり（3度目）、同日の stale 検証やり直しで `phase.complete 02.1` を再実行した際にも**同じ3件が再度**書き換わった（4度目）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に `.planning/REQUIREMENTS.md` を退避し、実行後に diff を取って FR-005 / FR-009 / FR-011 / FR-012 / FR-015 が `Pending` のままであることを確認し、書き換わっていたら差し戻すこと**（再実行時も毎回発火する）。経緯は REQUIREMENTS.md 末尾の再発記録。
+  **2026-09-26 の `phase.complete 05` では誤書き戻しは起きなかった**（退避して diff を取った実測）。
+  変わったのは Phase 5 が正当に所有する FR-004 / FR-006 / FR-007 / FR-008 / FR-009 の5件だけで、
+  FR-005 / FR-011 / FR-012 / FR-015 は1文字も動いていない。無条件に差し戻すのではなく、
+  diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [Phase 03.1] 03.1-01: 辞書FORMAT_VERSIONを2へ上げたため、sekka-dict-toolが生成する既存の辞書ファイル・e2eフィクスチャ（ミニ辞書・フル辞書、すべてv1）はCorruptFormatで読めなくなった。CMake統合ビルドとe2eフィクスチャの再生成は本プランのスコープ外。ctest/pytestは03.1-01時点では未実行（実行してもv1フィクスチャに対してはCorruptFormatで失敗する見込み）。後続プランで再生成が必要
 
 ### Roadmap Evolution
@@ -316,6 +320,9 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T06:23:57.011Z
-Stopped at: Completed 05-06-PLAN.md
+Last session: 2026-09-26T08:25:00.000Z
+Stopped at: Phase 05 complete — milestone complete (11/11 phases, 52/52 plans)
 Resume file: None
+
+本milestone（既存実装の実機検証と不具合修正）は全フェーズ完了。次は `/gsd-audit-milestone` で
+当初意図との突き合わせ、`/gsd-complete-milestone` でアーカイブ、`/gsd-new-milestone` で次サイクル。

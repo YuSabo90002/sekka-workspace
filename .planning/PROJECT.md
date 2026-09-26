@@ -14,16 +14,17 @@
 
 <!-- 既存コードから推定。実装済みだが実機検証は未実施（brownfield onboarding）。 -->
 
-- ✓ FR-001〜FR-016（`specs/001-fcitx5-sekka-impl/spec.md`） — 全52タスク（T001〜T052）が実装済み（commit `be547c1` 初期実装、`44167f2` fmt、`6c714f3` 辞書二重解放/Ctrl+J不具合修正、2026-09-19）。ただし実機（fcitx5隔離環境）での動作検証は未実施。`.planning/codebase/CONCERNS.md`の調査により、`sekka_context_save_dictionaries()`・`sekka_context_set_trigger_key()`・`sekka_context_set_fuzzy_threshold()`が未実装スタブであることが判明しており、FR-007／FR-012／FR-013／SC-004の実際の充足は未確認。
+- ✓ FR-001〜FR-016（`specs/001-fcitx5-sekka-impl/spec.md`） — 全52タスク（T001〜T052）が実装済み（commit `be547c1` 初期実装、`44167f2` fmt、`6c714f3` 辞書二重解放/Ctrl+J不具合修正、2026-09-19）。onboarding 時点で未確認としていた3つのスタブはすべて決着した: `sekka_context_save_dictionaries()` は Phase 4 で実効化（`sekka_dictionary_save` を新設し `SekkaEngine::save()` から呼ぶ）、`sekka_context_set_trigger_key()` と `sekka_context_set_fuzzy_threshold()` は Phase 5 で**削除**された（D-110: トリガー判定は C++ の `Key::checkKeyList` へ移り libsekka 側は引数なしの `sekka_context_trigger()` を公開する。D-112: あいまい検索閾値は設定面から落とし `FuzzySearchConfig::default()` の 0.94 固定）。
+- ✓ 実機（隔離fcitx5環境）でのコア変換フロー（ローマ字→かな漢字変換、候補選択・確定） — FR-001/FR-002/FR-003/FR-014、Phase 2
+- ✓ 辞書読み込み・あいまい検索・エラー通知 — FR-005/FR-010/FR-011/FR-015/FR-016、Phase 3（FR-009 は Phase 5 で第二相が完結）
+- ✓ ユーザー辞書の学習・永続化 — FR-012/FR-013、Phase 4
+- ✓ fcitx5統合・設定機能 — FR-004/FR-006/FR-007/FR-008、Phase 5
 
 ### Active
 
-<!-- 現在のスコープ = 既存実装の実機検証と不具合修正。新規の大規模機能追加は行わない（ユーザー指定）。 -->
+<!-- 本milestone（既存実装の実機検証と不具合修正）は Phase 5 の完了をもって全11フェーズ・52プランが完了した（2026-09-26）。 -->
 
-- [ ] 実機（隔離fcitx5環境）でコア変換フロー（ローマ字→かな漢字変換、候補選択・確定）がFR-001/FR-002/FR-003/FR-014通りに動作することを検証する（Phase 2）
-- [ ] 辞書読み込み・あいまい検索・エラー通知がFR-005/FR-009/FR-010/FR-011/FR-015/FR-016通りに動作することを検証する（Phase 3）
-- [ ] ユーザー辞書の学習・永続化がFR-012/FR-013通りに動作することを検証する（Phase 4。既知のスタブ`sekka_context_save_dictionaries()`の修正を含む）
-- [ ] fcitx5統合・設定機能がFR-004/FR-006/FR-007/FR-008通りに動作することを検証する（Phase 5。既知のスタブ`set_trigger_key`/`set_fuzzy_threshold`の修正を含む）
+（なし — 次の milestone で設定する）
 
 ### Out of Scope
 
@@ -74,6 +75,10 @@
 | 辞書ロード失敗を「存在しない／開けない／壊れている」の3種別でC ABIへ上げる（D-64、Phase 02.1） | sledが存在しないパスに空DBを黙って作る挙動は、辞書が無いことを利用者にもログにも伝えないまま変換だけが効かない状態を作る | ✓ Phase 02.1 完了。`SekkaDictError` 3値と `openDictionaries` の3分けログ、GTest 3件。ユーザーへの提示（notifications）はPhase 5（D-65） |
 | マスター辞書のパスが実行ユーザーから書き込み可能なら読み込みを拒否する（`02.1-REVIEW` CR-01、Phase 02.1） | mmap中にファイルを切り詰め・書き換えられるとSIGBUSでfcitx5デーモン全体が落ち、`catch_unwind` では捕捉できない。`dictionaryPath` は設定UIから任意のパスに変えられる | ✓ Phase 02.1 のコードレビュー修正で対処（`sekka.cpp` の `access(W_OK)` チェック）。ただしこれだけでは `sekka-dict-tool` が0644で生成する辞書が自分でロード拒否され、pytest E2Eが31/66 failした。生成側を0444にし（`c9bfcda`）、installのPERMISSIONSも読み取り専用に固定して解消 |
 | §ConstraintsのRSS上限制約（旧版は数値を明記していた）を取り下げる（D-120、Phase 5） | Phase 3実測（合計28,628kB/file-backed 12,924kB/anonymous 15,704kB）が合計値では超過し、file-backedを数えるかどうかで結論が反転する状態だった（`.planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md`）。解釈を確定するより、D-87の「測って記録に止める」を恒久化する方を選んだ | ✓ Phase 5 / D-120 で取り下げ。`_rss_breakdown`（記録専用）はそのまま残り、`e2e/test_startup_timing.py`でも測って記録する |
+| トリガーキー判定を C++（fcitx5-sekka）側へ移し、libsekka は引数なしの `sekka_context_trigger()` だけを公開する（D-110、Phase 5） | キー判定は fcitx5 の責務（`Key::checkKeyList` と `Option<KeyList>` 設定）、状態遷移は libsekka の責務、という境界を C ABI の形で表現する。`set_trigger_key` スタブに keysym を渡す旧設計では、設定の解釈が2箇所に分かれる | ✓ Phase 5 で実装。旧スタブ2本を削除。副作用として `Key::checkKeyList` が**既定の Control+j すら一致していなかった**ことが判明（fcitx5 はフロントエンドのキーを正規化済みで渡すが config 由来キーは ini の字面のまま）。両辺 `.normalize()` で解消 |
+| あいまい検索閾値を設定面から落とし `FuzzySearchConfig::default()` の 0.94 固定にする（D-112、Phase 5） | 本家 Sekka 準拠の 0.94（Phase 02.1 で確定）から動かす根拠が無く、0〜100 の整数を 0.x へ丸める唯一の数値変換を設定経路に残す理由も無い | ✓ Phase 5 で `SekkaConfig` から削除。`libsekka/src/fuzzy.rs` の `threshold` フィールド自体は残る |
+| 辞書ロード失敗を notifications アドオンへの**任意**依存で提示する（D-105、Phase 5） | FR-009 は Phase 02.1（3種別の検知）/ Phase 3（検知の実機検証）/ Phase 5（提示）の三相要件。検知だけでは `FCITX_WARN` のログに埋もれ、ユーザーは辞書が読めていないことに気づけない。必須依存にすると notifications を無効にした環境で sekka 自体がロードされなくなる | ✓ Phase 5 で実装。文面はパスと失敗種別のみ（ユーザーの入力履歴を含めない）。コードレビューで dedup の regression（CR-01: 単一共有キーをマスター/ユーザー両辞書で共有していたため片方の成功が他方の抑制を消す）を検出し、ドメイン別キーへ構造分離して解消 |
+| 候補ラベルを空文字列にし、番号選択を実装しない（D-115、Phase 5） | 本家 Sekka では選び直し中の数字キーは「表示中の候補で確定して数字を挿入」であり番号選択は存在しない（D-12/D-13、Phase 01.3 D-29）。番号ラベルを出すと、実装されていない操作を UI が示唆することになる | ✓ Phase 5 で実装。ctest と E2E の二重で固定し、実 Wayland の目視でも確認 |
 
 ---
-*Last updated: 2026-09-26 after Phase 5（fcitx5統合・設定検証）*
+*Last updated: 2026-09-26 after Phase 5（fcitx5統合・設定検証） — 本milestone完了（11/11 phases, 52/52 plans）*
