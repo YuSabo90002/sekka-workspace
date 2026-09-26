@@ -56,13 +56,13 @@
     {
       "number": "5",
       "name": "fcitx5統合・設定検証",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 05 of 11 · 91% · ready to verify"
+    "command": "/gsd:new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-09-26T06:23:50.463Z"
+  "updated_at": "2026-09-26T08:21:14.349Z"
 }
