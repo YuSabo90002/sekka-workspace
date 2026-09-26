@@ -85,13 +85,13 @@ Plans:
   3. 既存の3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が変更後も全て通る
   4. README（日英）とspec文書が、辞書の探索順・明示指定による上書き・0444の条件を説明している
 
-**Plans**: 1/4 plans executed
+**Plans**: 2/4 plans executed
 
 Plans:
 **Wave 1**
 
 - [x] 07-01-PLAN.md — トレーサー: DictionaryPath を書かず XDG_DATA_DIRS をパッケージ相当の一時 prefix だけに向けた隔離 fcitx5 がその辞書で変換できる（ハーネスの行の省略・環境変数の上書き・package_prefix）、上書きの門番テスト、探索で見つからない通知（D-132）
-- [ ] 07-04-PLAN.md — DOC-01: README（日英）の設定表と「辞書の探索」の節、libsekka README の dump の例、spec.md FR-004/FR-005・quickstart.md・research.md を探索仕様に合わせる
+- [x] 07-04-PLAN.md — DOC-01: README（日英）の設定表と「辞書の探索」の節、libsekka README の dump の例、spec.md FR-004/FR-005・quickstart.md・research.md を探索仕様に合わせる
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -107,4 +107,4 @@ Phases execute in numeric order: 6 → 7
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6. 辞書パスのStandardPaths探索化 | v1.1 | 5/5 | Complete    | 2026-09-27 |
-| 7. 検証とドキュメント更新 | v1.1 | 1/4 | In Progress|  |
+| 7. 検証とドキュメント更新 | v1.1 | 2/4 | In Progress|  |

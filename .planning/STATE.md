@@ -5,17 +5,17 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 07
 current_phase_name: 検証とドキュメント更新
 status: executing
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-09-26T22:53:12.205Z"
+stopped_at: Completed 07-04-PLAN.md
+last_updated: "2026-09-26T23:00:56.869Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 07 execution started
-state_head: 8badfebd7a7cc10024042b61d6553792fb83afb0
+state_head: 0617322463ecba4c3b20f48533f612e979503ce3
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 9
-  completed_plans: 6
-  percent: 67
+  completed_plans: 7
+  percent: 78
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 07 (検証とドキュメント更新) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-09-27 — Phase 07 execution started
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 78%
 
 ## Performance Metrics
 
@@ -131,6 +131,7 @@ Progress: [███████░░░] 67%
 | Phase 06 P04 | single-session | 2 tasks | 6 files |
 | Phase 06 P05 | single-session | 2 tasks | 5 files |
 | Phase 07 P01 | 単一セッション | 2 tasks | 3 files |
+| Phase 07 P04 | 単一セッション | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -154,6 +155,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: [Phase 06/06-05]: resolveMasterDictionaryCandidates()の例外境界をlocate側と列挙側の2つのtry/catchに分離しG-06-1(06-REVIEW CR-01)を解消。列挙側(searched列挙)の失敗はsearchedのみを空にし、locate済みcandidatesは保持する — UAT G-06-1でCR-01が未解消と判明。fcitx5 5.1.16の実装では現状到達不能だが、fcitx5の実装に依存しない防御としてユーザーがFix案を選択(06-UAT.md)
 - [Phase 06/06-05]: G-06-1（06-REVIEW CR-01）を防御的に修正。`resolveMasterDictionaryCandidates()` の locate と探索場所の列挙を別々の例外境界にし、列挙の失敗は `searched` を空にするだけにした（fcitx5 5.1.16 では未到達の経路だが UAT でユーザーが修正を選択）。06-REVIEW の WR-01（TOCTOU）/ IN-03 は意図的に持ち越し
 - [Phase 07]: OMIT_LINEセンチネルを07-RESEARCH.md Pattern 1のNone案の代わりに導入（user_dict_path=Noneが既に既定フォールバックの意味を持つため衝突を避けた）。env_overridesの許可リストはXDG_DATA_DIRS/XDG_DATA_HOMEの2つのみに限定。
+- [Phase 07]: [Phase 07/07-04]: README（日英）の「辞書の探索」節は `## マスター辞書` の直後・`## 設定` の直前に置いた。NixOSへの言及は各文書1文に限定しNixの導入手順は書かなかった（D-140）。quickstart.mdの配置例は`sudo cp`から`install -D -m 0444`へ全面置換した。
 
 ### Pending Todos
 
@@ -194,8 +196,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T22:53:05.313Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-09-26T23:00:56.846Z
+Stopped at: Completed 07-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

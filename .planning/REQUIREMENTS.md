@@ -39,7 +39,7 @@
 
 ### 文書（DOC）
 
-- [ ] **DOC-01**: README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く
+- [x] **DOC-01**: README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く
 
 ## Future Requirements
 
@@ -79,7 +79,7 @@ v1.0 からの持ち越し（`PROJECT.md` § Backlog、`milestones/v1.0-MILESTON
 | TEST-01 | Phase 7 | Pending |
 | TEST-02 | Phase 7 | Pending |
 | TEST-03 | Phase 7 | Pending |
-| DOC-01 | Phase 7 | Pending |
+| DOC-01 | Phase 7 | Complete |
 
 **Coverage:**
 
