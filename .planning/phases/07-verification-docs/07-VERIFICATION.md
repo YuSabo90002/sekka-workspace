@@ -1,10 +1,10 @@
 ---
 phase: 07-verification-docs
 verified: 2026-09-27T00:00:00Z
-status: human_needed
+status: passed
 score: 7/7 must-haves verified
 covered_files: [".planning/phases/07-verification-docs/07-01-PLAN.md", ".planning/phases/07-verification-docs/07-01-SUMMARY.md", ".planning/phases/07-verification-docs/07-02-PLAN.md", ".planning/phases/07-verification-docs/07-02-SUMMARY.md", ".planning/phases/07-verification-docs/07-03-PLAN.md", ".planning/phases/07-verification-docs/07-03-SUMMARY.md", ".planning/phases/07-verification-docs/07-04-PLAN.md", ".planning/phases/07-verification-docs/07-04-SUMMARY.md", ".planning/phases/07-verification-docs/07-REVIEW.md", ".planning/phases/07-verification-docs/07-CONTEXT.md", ".planning/phases/07-verification-docs/07-DISCUSSION-LOG.md", ".planning/phases/07-verification-docs/07-PATTERNS.md", ".planning/phases/07-verification-docs/07-RESEARCH.md", ".planning/phases/07-verification-docs/07-VALIDATION.md", "e2e/conftest.py", "e2e/test_dictionary_search.py", "e2e/test_launcher_env_overrides.py", "e2e/test_user_dict_default_path.py", "fcitx5-sekka/README.md", "fcitx5-sekka/README.en.md", "libsekka/README.md", "libsekka/README.en.md", "specs/001-fcitx5-sekka-impl/spec.md", "specs/001-fcitx5-sekka-impl/quickstart.md", "specs/001-fcitx5-sekka-impl/research.md"]
-covered_digest: "v1:sha256:258d515f2ab81ba3d8cff38cb17770a5b958e36cc70760082a71bbeaa484258f"
+covered_digest: "v1:sha256:cc189619690317d0f3c905d57a4fcbcce4e3d89a8932b1c71bb1a07b9e13ee02"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -17,7 +17,7 @@ human_verification:
 
 **Phase Goal:** StandardPaths化された辞書パス解決がE2Eで固定され、README（日英）とspec文書が新しい探索順・優先順位・0444の条件を正しく説明している。
 **Verified:** 2026-09-27T00:00:00Z
-**Status:** human_needed
+**Status:** passed（human verification 1件は 07-UAT.md Test 1 で pass、2026-09-27。covered_digest は 07-VALIDATION.md の validate-phase 更新後に再計算）
 **Re-verification:** No — initial verification
 
 ## Goal Achievement
