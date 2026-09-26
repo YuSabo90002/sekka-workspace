@@ -5,17 +5,17 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 06
 current_phase_name: 辞書パスのStandardPaths探索化
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-09-26T14:34:01.746Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-09-26T14:53:13.433Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 06 execution started
-state_head: 940b51a25432fb6c4b5efafd4912f89cb79edf09
+state_head: 29ef3582f3a8d82cb363c695b1b9259721ddf99e
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
-  percent: 25
+  completed_plans: 2
+  percent: 50
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-26)
 ## Current Position
 
 Phase: 06 (辞書パスのStandardPaths探索化) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 06 execution started
 
-Progress: [███░░░░░░░] 25%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -125,6 +125,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05-fcitx5 P05 | single-session | 2 tasks | 7 files |
 | Phase 05 P06 | 31 min | 3 tasks | 8 files |
 | Phase 06 P01 | single-session | 2 tasks | 13 files |
+| Phase 06 P02 | single-session | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -139,6 +140,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
+- [Phase 06]: マスター辞書の通知は1回のopenDictionaries()分を束(vector<DictionaryErrorNotice>)にまとめ、束全体のキー(dictionaryNoticeDedupKey)で重複抑止する。1件の束のキーはv1.0のnotifyDictionaryError()のキーと完全一致させ、既存E2Eの重複抑止の振る舞いを変えない
 
 ### Pending Todos
 
@@ -179,8 +181,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T14:34:01.731Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-09-26T14:53:13.416Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

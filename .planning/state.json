@@ -11,7 +11,7 @@
     {
       "number": "6",
       "name": "辞書パスのStandardPaths探索化",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "7",
@@ -22,7 +22,7 @@
   "next": {
     "command": "/gsd:progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 06 of 2 · 25% · executing"
+    "reason": "Phase 06 of 2 · 50% · executing"
   },
-  "updated_at": "2026-09-26T14:33:43.981Z"
+  "updated_at": "2026-09-26T14:52:47.873Z"
 }
