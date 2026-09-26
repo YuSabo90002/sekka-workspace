@@ -390,27 +390,37 @@ Ctrl-Jで確定した第1候補が意図と異なるとき、ユーザーは確�
 - **FR-006**: システムはfcitx5の標準API（InputContext、CandidateList、
   プリエディット）を通じてUI表示を行わなければならない（MUST）。
 - **FR-007**: 変換トリガーキー（デフォルト: Ctrl-J）は
-  ユーザーが設定で変更できなければならない（MUST）。本要件は二相から
-  成る。第一段階（実装済み）: `SekkaConfig`（`sekkaconfig.h`）に
-  `TriggerKey`/`FuzzyThreshold`の設定項目と、対応するC ABIセッター
-  （`sekka_context_set_trigger_key`/`sekka_context_set_fuzzy_threshold`）
-  の骨格を用意する。現状はどちらも未配線のno-opスタブであり、設定画面で
-  値を変更しても変換トリガーはCtrl-Jに、あいまい検索閾値は0.94に固定
-  されたままである（`.planning/codebase/CONCERNS.md`に既知の要修正箇所
-  として記録済み）。第二段階（未着手、Phase 5、`.planning/PROJECT.md`の
-  積み残し項目）は、これらのセッターを`SekkaState`/`SekkaEngine`の実際の
-  キー判定・あいまい検索しきい値に配線し、MUSTを実際に満たす。
+  ユーザーが設定で変更できなければならない（MUST）。設定項目は
+  `SekkaConfig`（`sekkaconfig.h`）の`TriggerKey`（`fcitx::KeyList`）
+  1つであり、あいまい検索閾値は設定項目にしない。本家kiyoka/sekkaの
+  あいまい検索閾値は`(defconst sekka-jarowinkler-default-threshold 0.94)`
+  であって`defcustom`ではなく、customize画面に出ない
+  （`emacs/sekka-jarowinkler.el:322`）。したがって閾値は0.94固定とする
+  （D-112）。トリガーキーの合致判定はC++側（`fcitx5-sekka/src/sekka.cpp`）
+  が`fcitx::Key::checkKeyList`により行い、一致したときだけ引数なしの
+  `sekka_context_trigger()`（`libsekka/src/capi.rs`）を呼ぶ。トリガーの
+  意味は状態によって3通り（変換開始／選び直し開始／次候補）に分かれるが、
+  この分岐はlibsekka内部に閉じ、C ABIはkeysym/modifiersを一切受け取らない
+  （D-110）。1つの設定項目（TriggerKey）が変換と次候補の両方を動かす。
+  根拠は本家が変数`sekka-rK-trans-key`を`sekka-mode-map`と
+  `sekka-select-mode-map`の両方に束縛していること
+  （`emacs/sekka.el:123, 127, 143`）である（D-109）。ローマ字バッファへの
+  入力と衝突するキー（`space`単独など）をTriggerKeyに割り当てても弾かず、
+  判定順はトリガーを先にする（D-111）。
 - **FR-008**: システムはfcitx5モジュールとして正しく登録され、
   fcitx5の入力メソッド選択画面に表示されなければならない（MUST）。
 - **FR-009**: 辞書ロードエラー時にfcitx5の通知機構を通じて
-  ユーザーにエラーを伝達しなければならない（MUST）。本要件は二相から
-  成る。第一段階（実装済み）: 辞書ロードの失敗を「存在しない」
-  「開けない」「壊れている」の3種別に区別し、C ABI
+  ユーザーにエラーを伝達しなければならない（MUST）。辞書ロードの失敗を
+  「存在しない」「開けない」「壊れている」の3種別に加え、書き込み可能な
+  パスの拒否とユーザー辞書のロード失敗も対象とし、C ABI
   （`sekka_file_dict_new_with_error`のout-paramエラーコード）経由で
-  識別できるようにする。現状はこの3種別を区別したログ出力
-  （`FCITX_WARN`）までであり（D-64/D-65）、第二段階（未着手、Phase 5）は
-  これをfcitx5の通知機構（notificationsアドオン）で実際にユーザーへ
-  伝達する。
+  識別する（D-64/D-65）。識別した失敗はfcitx5の通知機構（notifications
+  アドオン、`org.freedesktop.Notifications.Notify`）を通じて実際に
+  ユーザーへ伝達する（D-105）。notificationsは**任意**依存
+  （`FCITX_ADDON_DEPENDENCY_LOADER`）であり、無効な環境では
+  `FCITX_WARN`のログ出力のみに落ちる。通知の失敗は入力処理を止めない
+  （D-35/D-102と同じ規律）。通知の文面（summary/body）には
+  ユーザーの入力履歴（読み・語・候補）を一切含めない。
 - **FR-010**: libsekkaはすべての変換処理をローカルで完結し、
   外部サーバーへのネットワーク通信を必要としてはならない（MUST NOT）。
 - **FR-011**: システムはJaro-Winkler類似度によるあいまい検索を実装し、

@@ -281,18 +281,21 @@ int sekka_dictionary_save(SekkaDictionaryFfi *dict);
 ## 設定
 
 ```c
-// 変換トリガーキーを設定する
-void sekka_context_set_trigger_key(
-    SekkaContextFfi *ctx,
-    uint32_t keysym,
-    uint32_t modifiers
-);
-
-// あいまい検索の閾値を設定する（0.0〜1.0）
-void sekka_context_set_fuzzy_threshold(
-    SekkaContextFfi *ctx,
-    double threshold
-);
+// 変換トリガーが押されたことを通知する（D-110）
+//
+// トリガーは状態によって3通りの意味を持つ: 初期状態でローマ字バッファが
+// 非空なら変換を開始し、確定表示状態なら選び直しを開始し、選び直し中なら
+// 次候補へ進む。この3分岐はlibsekka内部（SekkaContext::process_key）に
+// 閉じており、この関数はC++側が持つ「トリガーキーが押された」という
+// 1ビットの情報を渡すだけである。
+//
+// キー正規化とKeyListの合致判定（fcitx::Key::checkKeyList）はC++側
+// （fcitx5-sekka/src/sekka.cpp）の責務であり、この関数はkeysym/modifiers
+// を一切受け取らない。
+//
+// 戻り値: イベントを消費した場合は1、無視した場合は0。NULLポインタや
+// パニック時も0を返す。
+int sekka_context_trigger(SekkaContextFfi *ctx);
 ```
 
 ## ユーティリティ

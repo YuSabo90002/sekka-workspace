@@ -89,7 +89,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 **Note on FR-012:** FR-012はPhase 01.4（記録配線。実装と回帰テストは完了）とPhase 4（永続化検証。未着手）にまたがる。したがって**Phase 4 の成功基準**（ROADMAP.md §Phase 4 SC2/SC4）が満たされるまで、この行のStatusは`Pending`が正である（D-42が本フェーズの境界を「確定したら記録される」配線までと定めている）。自動化（`.claude/gsd-core/workflows/execute-plan.md` :495-522の`update_requirements`が呼ぶ`requirements.mark-complete`）がこのセルを完了側の値へ書き換えることがあるが、Phase 4が未着手である限りそれは誤りであり`Pending`へ戻すこと。そうなる理由は、FR-012を要件として宣言したPLANのSUMMARYが出そろうと`requirements.ready-ids`がreadyを返すためである（Phase 01.4では01.4-01/01.4-02/01.4-03がそれに当たる）。
 
-**Note on FR-009（FR-012と同じ二相要件）:** FR-009は Phase 02.1（辞書ロード失敗の3種別をC ABIへ上げる）、Phase 3（検知の実機検証）、Phase 5（notificationsアドオン経由でユーザーへ提示）にまたがる。したがって **Phase 5 の成功基準**が満たされるまで、この行のStatusは`Pending`が正である（`03-CONTEXT.md` D-64 / D-65 / D-66）。FR-012で2度起きたのと同じ`requirements.mark-complete`による誤った完了書き戻しを避けるため、**Phase 5完了までFR-009を宣言するPLANのfrontmatterに`requirements: [FR-009]`を持たせないこと**。理由は下記の再発記録と同じで、`phase.complete`がフェーズ配下の全PLANのrequirements宣言を集約して発火させるためである。
+**Note on FR-009（FR-012と同じ二相要件だった履歴）:** FR-009はPhase 02.1（辞書ロード失敗の3種別をC ABIへ上げる検知側）→ Phase 3（検知の実機検証）→ Phase 5（notificationsアドオン経由でユーザーへ提示する提示側、D-105）の三段で完成した。`.planning/ROADMAP.md` §Phase 5 の成功基準6が提示側の完了に対応する。以前ここにあった、`requirements.mark-complete`による誤った完了書き戻しを避けるためFR-009をPLAN frontmatterに宣言することを禁じる文は、提示側がPhase 5（05-05 / 05-06）で実装として完結し役目を終えたため解除した（D-114）。D-114はPhase 4が置いたGUARD形式（全PLANのfrontmatterを監視して差し戻すファイル）を本フェーズには置かないと決めており、その代わりオーケストレータが`phase.complete`の実行前後で`.planning/REQUIREMENTS.md`を退避してdiffを取ることが、下記の再発記録が示す誤った書き戻し現象への引き続き唯一有効な防御である。この現象は禁止の解除とは無関係に続いており、結論（当面の唯一有効な防御は検出と差し戻しである）は変わらない。
 
 **Note on FR-005 / FR-011 / FR-015（実装と検証の分離）:** これら3件はPhase 02.1が実装し、Phase 3が実機で検証する。Phase 02.1の完了だけでは検証が済んでいないため、同様に Phase 3 完了まで`Pending`が正である。
 

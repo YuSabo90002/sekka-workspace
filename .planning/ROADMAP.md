@@ -407,14 +407,15 @@ Plans:
 
 **Goal**: Sekkaがfcitx5の入力メソッドとして正しく登録・表示され、設定画面から辞書パスとトリガーキーを変更でき、標準UIと一貫した操作感で起動を遅延させない
 **Depends on**: Phase 4
-**Requirements**: FR-004, FR-006, FR-007, FR-008
+**Requirements**: FR-004, FR-006, FR-007, FR-008, FR-009
 **Success Criteria** (what must be TRUE):
 
   1. `fcitx5-configtool`の入力メソッド選択画面にSekkaが表示され、追加・切り替えができる（fcitx5モジュールとして正しく登録、FR-008）
   2. 候補ウィンドウ・プリエディットがfcitx5標準API（InputContext、CandidateList）を通じてUI表示され、ユーザーのデスクトップテーマに従い、他のfcitx5入力メソッドと同じ操作感になっている（FR-006, SC-005）
-  3. 設定画面から辞書ファイルパスと変換トリガーキーを変更でき、fcitx5再起動なしに反映される（FR-004, FR-007, SC-004。`sekka_context_set_trigger_key()`と`sekka_context_set_fuzzy_threshold()`が現状no-opスタブである点はCONCERNS.md記載の既知の要修正箇所）
-  4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
-  5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
+  3. 設定画面から辞書ファイルパスと変換トリガーキーを変更でき、fcitx5再起動なしに反映される。設定はfcitx5の設定フレームワーク（`GetConfig`/`SetConfig`）経由で反映され、合否は変換挙動が変わるところまで取る（FR-004, FR-007, SC-004。D-106）
+  4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない。sekkaを有効にした場合と無効にした場合の起動時間の中央値差で判定する（SC-006。D-118 / D-119）
+  5. 辞書ロードに失敗したとき、fcitx5の通知機構（notificationsアドオン）でユーザーに伝達される（FR-009。Phase 02.1 / Phase 3の検知側に対する提示側。D-105）
+  6. 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである
 
 **Plans**: 5/6 plans executed
 **UI hint**: yes

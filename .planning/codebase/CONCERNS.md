@@ -27,12 +27,11 @@ last_mapped_at: 2026-09-19
 - Files: `libsekka/src/dictionary/mod.rs`（`Dictionary::save()`の既定実装）、`libsekka/src/dictionary/user_dict.rs`（`UserDict::save()`へのトレイト委譲）、`libsekka/src/context.rs`（`SekkaContext::save_dictionaries()`）、`libsekka/src/capi.rs`（`sekka_context_save_dictionaries` / `sekka_dictionary_save`）、`fcitx5-sekka/src/sekka.cpp`（`SekkaEngine::save()`）
 - Fix approach（完了）: `SekkaContext::save_dictionaries()` を実装し、`sekka_context_save_dictionaries` と `sekka_dictionary_save` が実際の成否（0=成功/非0=エラー）を返すようになった。C++側は `SekkaEngine::save()`（`fcitx::AddonInstance::save()` のoverride）から呼び、非0を `FCITX_WARN` に出す（読み・語・候補列は出さない）。ただしsledの既定フラッシュ（下記「User Dictionary Persistence Relies on sled's Default Flush Behavior」参照）は本実装の前から効いていたため、この実装が新たに足したのは耐久性そのものではなく、明示的なタイミング制御と保存失敗の可観測化である。
 
-**Configuration APIs Not Implemented:**
+**Configuration APIs — 解消済み（Phase 5 / D-104 / D-108 / D-110 / D-112）:**
 
-- Issue: `sekka_context_set_trigger_key()` and `sekka_context_set_fuzzy_threshold()` are empty stubs with no implementation
-- Files: `libsekka/src/capi.rs:589-598`
-- Impact: C++ frontend (fcitx5-sekka) cannot configure trigger keys or fuzzy search thresholds at runtime. Must rely on hard-coded defaults.
-- Fix approach: Add configuration fields to `SekkaContext` struct and implement these setters to modify state
+- Issue: `sekka_context_set_trigger_key()` と `sekka_context_set_fuzzy_threshold()` は実装の無い空のno-opスタブだった（履歴。C++フロントエンドは実行時にトリガーキーもあいまい検索閾値も設定できず、ハードコードされた既定値に頼るしかなかった）。
+- Files: `libsekka/src/capi.rs`（旧2本のスタブは削除済み。代わりに`sekka_context_trigger()`が公開されている）、`fcitx5-sekka/src/sekka.h` / `sekka.cpp`（`getConfig()` / `setConfig()`と`SekkaState::keyEvent`のトリガー判定）、`fcitx5-sekka/src/sekkaconfig.h`、`fcitx5-sekka/src/sekka.conf.in`
+- Fix approach（完了）: 設定は`getConfig()` / `setConfig()`のoverrideでfcitx5の設定フレームワークに乗り、`setConfig()`は既存`reloadConfig()`へ合流する（D-104）。トリガーキーの合致判定はC++側の`Key::checkKeyList`で行い、引数なしの`sekka_context_trigger()`を呼ぶ（D-108 / D-110）。あいまい検索閾値は本家が`defconst`であることに揃えて設定項目から外し0.94固定にした（D-112）。**残っている限界**: 入力メソッド別設定は作っていない（D-104の判断）。
 
 **User Dictionary File Permissions Depend on umask:**
 
@@ -49,6 +48,7 @@ last_mapped_at: 2026-09-19
 - Files: `libsekka/src/capi.rs:431-456`, `libsekka/src/context.rs:115-123`
 - Impact: If fcitx5 frontend changes dictionaries mid-input (e.g., switching IME profiles), user's in-progress input is silently discarded without notification
 - Fix approach: Either queue the dictionary change until next reset, or return a state to caller indicating whether state was cleared
+- 補足（Phase 5 / 05-02）: 辞書パスの差し替え直前に変換していた語が失われずコミットされることをE2E（`e2e/test_config_dictionary_path.py#test_辞書パスの差し替え直前に変換していた語は失われずコミットされる`）で確認済み。ただしこれは差し替え直前の1語がコミットされる経路の検証であり、上記のImpact（差し替え中に非空の未確定状態が無条件でリセットされる設計そのもの）を解消するものではない
 
 **Database Resource Lifecycle:**
 
