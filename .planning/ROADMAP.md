@@ -85,7 +85,7 @@ Plans:
   3. 既存の3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が変更後も全て通る
   4. README（日英）とspec文書が、辞書の探索順・明示指定による上書き・0444の条件を説明している
 
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -96,7 +96,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 07-02-PLAN.md — 旧既定値の読み替え（D-133）・SetConfig で空にしたときの切り替え（D-134）・XDG_DATA_HOME の辞書の優先と CR-01（D-135）の E2E、3層ゲート
-- [ ] 07-03-PLAN.md — TEST-02: XDG_DATA_HOME の既定パスにユーザー辞書が作られ学習が再起動後も残る E2E（D-136）、USER-02 を GTest で担保する記録（D-137）、3層ゲート
+- [x] 07-03-PLAN.md — TEST-02: XDG_DATA_HOME の既定パスにユーザー辞書が作られ学習が再起動後も残る E2E（D-136）、USER-02 を GTest で担保する記録（D-137）、3層ゲート
 
 ## Progress
 
@@ -107,4 +107,4 @@ Phases execute in numeric order: 6 → 7
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6. 辞書パスのStandardPaths探索化 | v1.1 | 5/5 | Complete    | 2026-09-27 |
-| 7. 検証とドキュメント更新 | v1.1 | 3/4 | In Progress|  |
+| 7. 検証とドキュメント更新 | v1.1 | 4/4 | In Progress|  |

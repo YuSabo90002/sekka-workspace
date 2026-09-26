@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 07
 current_phase_name: 検証とドキュメント更新
-status: executing
-stopped_at: Completed 07-02-PLAN.md
-last_updated: "2026-09-26T23:13:02.765Z"
+status: verifying
+stopped_at: Completed 07-03-PLAN.md
+last_updated: "2026-09-26T23:22:35.691Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 07 execution started
-state_head: 163bb61c74c6a4ba15588ba46cbcc9468aea6f6c
+state_head: 4d781a36049287862021d4a6f8253d08dd7534fc
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 9
-  completed_plans: 8
-  percent: 89
+  completed_plans: 9
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 Phase: 07 (検証とドキュメント更新) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-27 — Phase 07 execution started
 
-Progress: [█████████░] 89%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -133,6 +133,7 @@ Progress: [█████████░] 89%
 | Phase 07 P01 | 単一セッション | 2 tasks | 3 files |
 | Phase 07 P04 | 単一セッション | 2 tasks | 7 files |
 | Phase 07 P02 | 単一セッション | 2 tasks | 1 files |
+| Phase 07 P03 | 単一セッション | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -159,6 +160,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 07]: [Phase 07/07-04]: README（日英）の「辞書の探索」節は `## マスター辞書` の直後・`## 設定` の直前に置いた。NixOSへの言及は各文書1文に限定しNixの導入手順は書かなかった（D-140）。quickstart.mdの配置例は`sudo cp`から`install -D -m 0444`へ全面置換した。
 - [Phase 07]: [Phase 07/07-02]: D-133のテストはset_configを一度も呼ばない実装にした（呼ぶと製品が正当にsekka.confを保存するため「書き戻されない」の観測が成り立たなくなるため）
 - [Phase 07]: [Phase 07/07-02]: D-135(a)/(b)のテストは2つの辞書（prefix側=ミニ辞書、ユーザー側=学習用辞書）をそれぞれにしか無い語（OkonaU→行う、Kanji→漢字）で区別し、両方向（採用ログの有無・候補列の有無）から観測した
+- [Phase 07]: [Phase 07/07-03]: sekka_restart_session_factoryにenv_overrides/OMIT_LINEを追加配線（D-130）。既存呼び出し7本は無改変で緑のまま — sekka_session_factory（07-01）と同じ形に揃え、起動ロジックを複製せずfcitx5_launcherへ転送するだけにした
+- [Phase 07]: [Phase 07/07-03]: USER-02（XDG_DATA_HOME未設定）はD-46(2)隔離不変条件と衝突するためE2Eにせず、既存GTest 2本（SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset / GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset）で担保する（D-137） — 隔離を破らずに未設定ケースを実fcitx5で作ることはできないため、単体テストで担保する方針を採った
 
 ### Pending Todos
 
@@ -199,8 +202,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T23:13:02.744Z
-Stopped at: Completed 07-02-PLAN.md
+Last session: 2026-09-26T23:22:35.669Z
+Stopped at: Completed 07-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

@@ -34,8 +34,8 @@
 ### 検証（TEST）
 
 - [x] **TEST-01**: E2E で、`DictionaryPath` 未指定かつ `XDG_DATA_DIRS` を一時 prefix だけに向けた隔離 fcitx5 が、その prefix の辞書で変換できることを確かめる
-- [ ] **TEST-02**: E2E で、`XDG_DATA_HOME` を一時ディレクトリに向けたとき、ユーザー辞書がそこに作られ学習が永続化されることを確かめる
-- [ ] **TEST-03**: 既存の3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が変更後も全て通る
+- [x] **TEST-02**: E2E で、`XDG_DATA_HOME` を一時ディレクトリに向けたとき、ユーザー辞書がそこに作られ学習が永続化されることを確かめる
+- [x] **TEST-03**: 既存の3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が変更後も全て通る
 
 ### 文書（DOC）
 
@@ -77,8 +77,8 @@ v1.0 からの持ち越し（`PROJECT.md` § Backlog、`milestones/v1.0-MILESTON
 | BUILD-01 | Phase 6 | Complete |
 | BUILD-02 | Phase 6 | Complete |
 | TEST-01 | Phase 7 | Complete |
-| TEST-02 | Phase 7 | Pending |
-| TEST-03 | Phase 7 | Pending |
+| TEST-02 | Phase 7 | Complete |
+| TEST-03 | Phase 7 | Complete |
 | DOC-01 | Phase 7 | Complete |
 
 **Coverage:**
