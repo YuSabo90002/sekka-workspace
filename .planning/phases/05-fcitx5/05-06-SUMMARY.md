@@ -28,7 +28,10 @@ actuals:
   tokens: 5532
   tasks: 3
   commits: 2
-  plan_head_before: b34687768b484a374451257cb7c5ab9e35b5dac3
+
+# Commit ledger (#3968)
+commits: 2
+plan_head_before: b34687768b484a374451257cb7c5ab9e35b5dac3
 
 # Tech tracking
 tech-stack:
@@ -198,6 +201,14 @@ None - 外部サービスの設定は不要。
 - `SekkaCandidateList::select()` 実行中の候補リスト差し替えについて、05-03がbackstopとして記録した前提（`InputPanel::candidateList()` が `std::shared_ptr` を返すため安全）は、実classicuiのマウスクリックで**初めて実際に踏まれ、破れなかった**。隔離fcitx5はクラッシュせず稼働継続し、隔離ユーザー辞書への学習記録（`かんじ 幹事 3`）も正しく反映された。
 
 Phase 5 は6プランすべて完了。`/gsd-verify-work 05` および `/gsd-plan-phase` （次フェーズ）へ進める状態。
+
+## Self-Check: PASSED
+
+- `.planning/phases/05-fcitx5/05-06-SUMMARY.md` exists on disk — FOUND
+- `git log --oneline --all` contains `270a37d` (Task 1), `e1c8348` (Task 2), `f4294ab` (plan metadata) — all FOUND
+- Task 1 の全5 `<verify>` ブロック（spec.md / 契約書 / ROADMAP / REQUIREMENTS.md / CONCERNS.md）を本SUMMARY作成時に再実行、全PASS
+- Task 2 の全4 `<verify>` ブロック（doc コメント / data-model.md / todo 移動 / 関数本体無変更）を本SUMMARY作成時に再実行、全PASS
+- `git rev-list --count <plan-head-before>..HEAD` = 3（270a37d, e1c8348, f4294ab）— `actuals.commits: 2` は Task 1/2 のみのコード・ドキュメントコミット数（plan metadata コミットを除く、テンプレートの `actuals` 慣習に合わせた）
 
 ---
 *Phase: 05-fcitx5*
