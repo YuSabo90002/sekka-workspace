@@ -3,6 +3,7 @@
 ## Milestones
 
 - ✅ **v1.0 実機検証と本家Sekka準拠化** — Phases 1-5（全11フェーズ、shipped 2026-09-26） — [アーカイブ全文](milestones/v1.0-ROADMAP.md)
+- 🚧 **v1.1 辞書パスの StandardPaths 探索化** — Phase 6-7（in progress）
 
 ## Phases
 
@@ -27,6 +28,45 @@
 
 </details>
 
-## Next Milestone
+### 🚧 v1.1 辞書パスの StandardPaths 探索化 (In Progress)
 
-未設定。`/gsd-new-milestone` で questioning → research → requirements → roadmap を回す。v1.0 が tech debt として持ち越した項目は `PROJECT.md` の「Next Milestone Goals」に一覧がある。
+**Milestone Goal:** 辞書の位置を fcitx5 の StandardPaths で解決し、`/usr/share` を持たない環境（NixOS 等）でも設定なしで Sekka が動くようにする。
+
+- [ ] **Phase 6: 辞書パスのStandardPaths探索化** - マスター辞書はStandardPathsで探索し、ユーザー辞書は既定パスをStandardPathsのユーザーディレクトリへ揃える
+- [ ] **Phase 7: 検証とドキュメント更新** - E2Eで新しいパス解決を固定し、README/spec文書に探索仕様を反映する
+
+## Phase Details
+
+### Phase 6: 辞書パスのStandardPaths探索化
+**Goal**: マスター辞書とユーザー辞書の既定パスがStandardPaths経由で解決され、`/usr/share`を持たない環境（NixOS等）でも設定なしでSekkaが変換できる。明示指定・旧設定値との互換、CR-01の書き込み可能パス拒否ガードは維持される。
+**Depends on**: Phase 5（v1.0。既存の `sekka.cpp` `openDictionaries()` を拡張する）
+**Requirements**: PATH-01, PATH-02, PATH-03, PATH-04, PATH-05, PATH-06, PATH-07, USER-01, USER-02, USER-03, BUILD-01, BUILD-02
+**Success Criteria** (what must be TRUE):
+  1. `DictionaryPath` を指定せず、`/usr/share` を持たない環境（`XDG_DATA_DIRS` 上の別 prefix にだけ辞書がある NixOS 相当）でも、設定なしでマスター辞書が見つかり変換できる
+  2. `$XDG_DATA_HOME/fcitx5/sekka/master-dict.db`（書き込み不可 0444）に置いた辞書が、システムの辞書より優先してロードされる。書き込み可能パスを拒否する CR-01 ガードは維持される
+  3. `DictionaryPath` を明示指定した場合は探索を行わずそのパスだけを使い、`sekka.conf` に v1.0 の旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` が残っている環境でも（そのパスに辞書が無い NixOS 相当を含む）マスター辞書を読み込める（方式は discuss で決める）
+  4. マスター辞書が探索でも見つからないとき、探した場所を含む辞書エラー通知が出て、設定UIでパスを変更・消去すると fcitx5 を再起動せずに探索結果または指定パスへ切り替わる
+  5. ユーザー辞書は `UserDictionaryPath` 未指定時に `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` に作られ（`XDG_DATA_HOME` 未設定なら v1.0 と同じパスで学習データを引き継ぐ）、明示指定時はそのパスが使われる。ビルドは新 `StandardPaths` API のみを使い、fcitx5 5.1.13 未満は configure 時にエラーで止まる
+**Plans**: TBD
+
+### Phase 7: 検証とドキュメント更新
+**Goal**: StandardPaths化された辞書パス解決がE2Eで固定され、README（日英）とspec文書が新しい探索順・優先順位・0444の条件を正しく説明している。
+**Depends on**: Phase 6
+**Requirements**: TEST-01, TEST-02, TEST-03, DOC-01
+**Success Criteria** (what must be TRUE):
+  1. 隔離fcitx5で `XDG_DATA_DIRS` を一時 prefix だけに向けたE2Eが、その prefix の辞書で変換できることを確かめる
+  2. 隔離fcitx5で `XDG_DATA_HOME` を一時ディレクトリに向けたE2Eが、ユーザー辞書がそこに作られ学習が永続化されることを確かめる
+  3. 既存の3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が変更後も全て通る
+  4. README（日英）とspec文書が、辞書の探索順・明示指定による上書き・0444の条件を説明している
+**Plans**: TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 6 → 7
+
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|-----------------|--------|-----------|
+| 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
+| 6. 辞書パスのStandardPaths探索化 | v1.1 | 0/TBD | Not started | - |
+| 7. 検証とドキュメント更新 | v1.1 | 0/TBD | Not started | - |

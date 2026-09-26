@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
 status: planning
-last_updated: "2026-09-26T12:24:49.912Z"
+last_updated: "2026-09-26T13:00:00.000Z"
 last_activity: 2026-09-26
 progress:
-  total_phases: 0
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,21 +20,23 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-26)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.1 辞書パスの StandardPaths 探索化 — 要件定義中
+**Current focus:** v1.1 辞書パスの StandardPaths 探索化 — ROADMAP.md 確定、Phase 6 着手前
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-09-26 — Milestone v1.1 started
+Phase: 6 of 7 (辞書パスのStandardPaths探索化)
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-09-26 — v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング）
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
 **Velocity:**
 
 - Total plans completed: 52
-- Average duration: N/A (本ロードマップ配下ではまだplan実行なし)
+- Average duration: N/A (v1.1 ロードマップ配下ではまだplan実行なし)
 - Total execution time: 0 hours
 
 **By Phase:**
@@ -52,11 +54,13 @@ Last activity: 2026-09-26 — Milestone v1.1 started
 | 03.1 | 5 | - | - |
 | 04 | 5 | - | - |
 | 05 | 6 | - | - |
+| 06 (v1.1) | 0 (TBD) | - | - |
+| 07 (v1.1) | 0 (TBD) | - | - |
 
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A (未開始)
+- Trend: N/A (v1.1 未開始)
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -149,6 +153,7 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - Phase 01.3 inserted after Phase 1.2: 句読点・ASCII記号の変換を本家Sekka準拠にする。Phase 2 の discuss で、検証フェーズの前に仕様を固める方針から分離した (URGENT)
 - Phase 01.4 inserted after Phase 01.3: 候補選択の学習をユーザー辞書へ配線する（01.3-UAT テスト2で学習が同一セッション内でも効かないと判明。D-25 の前提が崩れていたため Phase 2 の前に挿入） (URGENT)
 - Phase 02.1 inserted after Phase 2: あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す（Phase 3 のdiscussで、本家はローマ字同士のJW 0.94・我々はかな同士のJW 0.8で実測タイプミス復帰が効かないこと、sledが読み取り専用ディレクトリを開けず既定の/usr/share配布先が原理的に動かないこと、FR-015のビルド統合が存在しないことが判明） (URGENT)
+- v1.1 ROADMAP.md 作成（2026-09-26）: Phase 6「辞書パスのStandardPaths探索化」（PATH-01〜07 / USER-01〜03 / BUILD-01〜02、12要件）と Phase 7「検証とドキュメント更新」（TEST-01〜03 / DOC-01、4要件）の2フェーズに分割。v1.0 が10フェーズ相当だったのに対し、今回は「一つのサブシステムの可搬性修正」という小規模スコープのため意図的に少数フェーズとした。要件16/16を100%マッピング、孤立要件なし
 
 ## Deferred Items
 
@@ -166,12 +171,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-09-26
-Stopped at: Milestone v1.0 archived — ROADMAP/REQUIREMENTS/phases を `milestones/v1.0*` へ退避、タグ `v1.0`
+Stopped at: v1.1 ROADMAP.md 作成完了（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング済み、REQUIREMENTS.md traceability 更新済み）
 Resume file: None
-
-v1.0（既存実装の実機検証と本家Sekka準拠化）は出荷・アーカイブ済み。`REQUIREMENTS.md` は
-次 milestone のために削除された。次は `/gsd-new-milestone`。
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Phase 6 の discuss/plan に進む（`/gsd-discuss-phase 6` または `/gsd-plan-phase 6`）

@@ -64,12 +64,28 @@ v1.0 からの持ち越し（`PROJECT.md` § Backlog、`milestones/v1.0-MILESTON
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| PATH-01 | Phase 6 | Pending |
+| PATH-02 | Phase 6 | Pending |
+| PATH-03 | Phase 6 | Pending |
+| PATH-04 | Phase 6 | Pending |
+| PATH-05 | Phase 6 | Pending |
+| PATH-06 | Phase 6 | Pending |
+| PATH-07 | Phase 6 | Pending |
+| USER-01 | Phase 6 | Pending |
+| USER-02 | Phase 6 | Pending |
+| USER-03 | Phase 6 | Pending |
+| BUILD-01 | Phase 6 | Pending |
+| BUILD-02 | Phase 6 | Pending |
+| TEST-01 | Phase 7 | Pending |
+| TEST-02 | Phase 7 | Pending |
+| TEST-03 | Phase 7 | Pending |
+| DOC-01 | Phase 7 | Pending |
 
 **Coverage:**
 - v1.1 requirements: 16 total
-- Mapped to phases: 0
-- Unmapped: 16 ⚠️
+- Mapped to phases: 16
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-26*
-*Last updated: 2026-09-26 after initial definition*
+*Last updated: 2026-09-26 after ROADMAP.md creation (Phase 6 / Phase 7, 16/16 mapped)*
