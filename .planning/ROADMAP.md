@@ -416,8 +416,28 @@ Plans:
   4. Sekkaモジュールの起動時間がfcitx5全体の起動を遅延させない（SC-006）
   5. 検証で発見した不具合（特に設定APIが未実装である点）はすべて修正され、上記1〜4が再検証済みである
 
-**Plans**: TBD
+**Plans**: 6 plans
 **UI hint**: yes
+
+Plans:
+
+**Wave 1**
+
+- [ ] 05-01-PLAN.md — FR-007 tracer: `getConfig()`/`setConfig()` と `Key::checkKeyList` による トリガー判定と `sekka_context_trigger()` を1本の経路として端から端まで通す（D-104 / D-108 / D-110 / D-106）。あいまい検索閾値を設定面から落とす（D-112）。D-109 / D-111 を回帰で固定
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 05-02-PLAN.md — FR-004 / FR-008: 配布メタデータ4点（D-107）と `AvailableInputMethods`/`GetAddonsV2`/両URIの`GetConfig`による登録状態の実測、辞書パス差し替えが候補列に現れるまで（D-106）
+- [ ] 05-03-PLAN.md — FR-006: 候補ラベルの空文字列化（D-115）とクリック確定（D-116）、`InputContext1` の標準シグナルによる自動側の検証（D-117）
+- [ ] 05-04-PLAN.md — SC-006: `OnDemand=True` を `/proc/<pid>/maps` で直接観測し、sekka ありなしの起動時間差で判定する（D-118 / D-119）。RSS 制約の取り下げ（D-120）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 05-05-PLAN.md — FR-009: notifications アドオンへの任意依存と辞書ロード失敗の通知（D-105）、偽の通知デーモンによるE2E
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 05-06-PLAN.md — 仕様・C ABI契約書・ロードマップ・要件表・所見の5層を実態へ合わせ（D-113 / D-114）、`merge_candidate` の doc を足し、実 Wayland の目視 UAT を1回行う（D-117 / D-105）
 
 ## Progress
 
