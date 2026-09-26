@@ -51,7 +51,7 @@ covered_files:
   - "specs/001-fcitx5-sekka-impl/data-model.md"
   - "specs/001-fcitx5-sekka-impl/spec.md"
 
-covered_digest: "v1:sha256:408a3562ac5ada7bae963954f10ec0776340534b4c3ebdfc5890812fa3ebc342"
+covered_digest: "v1:sha256:63b83953c36a0b0b85c156cf87461f8826bba9fc3c6e27a5f88cab236e93c55b"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
