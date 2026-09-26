@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
-status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-09-26T05:38:50.385Z"
+status: verifying
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-09-26T06:24:11.908Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 05 execution started
-state_head: 68cdf3652eccf85fb310831b04e116670dc497fe
+state_head: e1c834834bdc0e6a7d52a7969935fb88a967d06a
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 51
+  completed_plans: 52
   percent: 91
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 
 Phase: 05 (fcitx5統合・設定検証) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-26 — Phase 05 execution started
 
 Progress: [█████████░] 91% (7/10 phases complete; 30/30 plans)
@@ -136,6 +136,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 05 P03 | single-session | 2 tasks | 6 files |
 | Phase 05-fcitx5 P04 | single-session | 2 tasks | 2 files |
 | Phase 05-fcitx5 P05 | single-session | 2 tasks | 7 files |
+| Phase 05 P06 | 31 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -278,6 +279,8 @@ Recent decisions affecting current work:
 - [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] fcitx5-sekka/test/CMakeLists.txt（files_modified外）にFcitx5::Module::Notificationsを追加した。05-03のctestがsekka.hを直接includeするパターンのため、sekka.hがnotifications_public.hを要求するとsekka_testのビルドも壊れる
 - [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] 重複抑制は「直前と同一の(パス, 本文)の組」に限定した。ReloadAddonConfigを2回連続で呼んでも通知が1件のままであることを一時プローブで実測確認した
 - [Phase 05]: [Phase 05-fcitx5] [Phase 05-05] FR-009はshared-idゲート（requirements.ready-ids、0/1 ready）により本プランでは完了化しなかった。05-06も同じFR-009を宣言しており、05-06完了まではPendingのまま。Phase 5完了時のphase.complete実行では、REQUIREMENTS.mdを事前退避してdiffを取り、FR-009が意図どおりComplete化されること・他の二相要件が巻き添え変更されないことを確認すること
+- [Phase 05]: D-113/D-114実装: spec.md/C ABI契約書/ROADMAP/REQUIREMENTS.md/CONCERNS.mdの5層をPhase 5の実装実態へ改訂し、FR-009をROADMAP §Phase 5のRequirements行と成功基準6に編入して持ち主のいないPendingを解消した
+- [Phase 05]: Task 3(D-117/D-105)の辞書エラー通知目視は、隔離バスに通知デーモンの持ち主がいないため再生方式（05-05実測のNotify引数をバイト同一で実バスへ送信し描画のみ確認）で実施した。fcitx5自身の発火経路そのものは目視していない
 
 ### Pending Todos
 
@@ -313,6 +316,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T05:38:50.324Z
-Stopped at: Completed 05-05-PLAN.md
+Last session: 2026-09-26T06:23:57.011Z
+Stopped at: Completed 05-06-PLAN.md
 Resume file: None

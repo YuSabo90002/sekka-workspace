@@ -417,7 +417,7 @@ Plans:
   5. 辞書ロードに失敗したとき、fcitx5の通知機構（notificationsアドオン）でユーザーに伝達される（FR-009。Phase 02.1 / Phase 3の検知側に対する提示側。D-105）
   6. 検証で発見した不具合はすべて修正され、上記1〜5が再検証済みである
 
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans executed
 **UI hint**: yes
 
 Plans:
@@ -438,7 +438,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 05-06-PLAN.md — 仕様・C ABI契約書・ロードマップ・要件表・所見の5層を実態へ合わせ（D-113 / D-114）、`merge_candidate` の doc を足し、実 Wayland の目視 UAT を1回行う（D-117 / D-105）
+- [x] 05-06-PLAN.md — 仕様・C ABI契約書・ロードマップ・要件表・所見の5層を実態へ合わせ（D-113 / D-114）、`merge_candidate` の doc を足し、実 Wayland の目視 UAT を1回行う（D-117 / D-105）
 
 ## Progress
 
@@ -457,4 +457,4 @@ Phases execute in numeric order: 1 → 1.1 → 1.2 → 1.3 → 1.4 → 2 → 2.1
 | 3. 辞書・あいまい検索検証 | 6/6 | Complete    | 2026-09-23 |
 | 3.1. 訓令式ローマ字のあいまい検索をSymSpell第2層で本家準拠に戻す (INSERTED) | 5/5 | Complete    | 2026-09-25 |
 | 4. ユーザー辞書・学習機能検証 | 5/5 | Complete    | 2026-09-26 |
-| 5. fcitx5統合・設定検証 | 5/6 | In Progress|  |
+| 5. fcitx5統合・設定検証 | 6/6 | In Progress|  |
