@@ -1,9 +1,10 @@
 ---
 phase: 05-fcitx5
 verified: 2026-09-26T16:30:00Z
-status: human_needed
+status: passed
 score: 6/6 must-haves verified
 covered_files:
+
   - ".planning/PROJECT.md"
   - ".planning/REQUIREMENTS.md"
   - ".planning/ROADMAP.md"
@@ -49,6 +50,7 @@ covered_files:
   - "specs/001-fcitx5-sekka-impl/contracts/libsekka-capi.md"
   - "specs/001-fcitx5-sekka-impl/data-model.md"
   - "specs/001-fcitx5-sekka-impl/spec.md"
+
 covered_digest: "v1:sha256:408a3562ac5ada7bae963954f10ec0776340534b4c3ebdfc5890812fa3ebc342"
 behavior_unverified: 0
 overrides_applied: 0
@@ -60,6 +62,7 @@ re_verification:
   gaps_remaining: []
   regressions: []
 human_verification:
+
   - test: "実 fcitx5-configtool（GUIツール）を起動し、入力メソッド選択画面にSekkaが一覧表示され、追加・切り替え操作ができることを目視する。"
     expected: "Sekkaが一覧に現れ、歯車アイコン（Configurable）から設定画面を開け、追加した入力メソッドとして切り替えて日本語入力ができる。"
     why_human: >
