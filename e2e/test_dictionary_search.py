@@ -15,6 +15,7 @@ record_only にして緑に見せてもならない。止めて gap として報
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -22,8 +23,18 @@ from typing import Dict
 
 import pytest
 
-from conftest import OMIT_LINE, REPO_ROOT, SEKKA_PREFIX
-from dbus_helpers import CONTROL, KEYSYM, drain_all, process_key, send_text
+from conftest import OMIT_LINE, REPO_ROOT, SEKKA_PREFIX, _terminate_process, convert_skk_dictionary
+from dbus_helpers import (
+    CONTROL,
+    KEYSYM,
+    SEKKA_ADDON_URI,
+    drain_all,
+    get_config,
+    process_key,
+    send_text,
+    set_config,
+)
+from test_config_dictionary_path import _enter_selecting_mode
 from test_dict_error_notification import FakeNotificationDaemon, _ENABLE_ADDONS
 
 _MINI_DICT_SKK = REPO_ROOT / "libsekka" / "tests" / "fixtures" / "mini-dict.skk"
@@ -86,6 +97,32 @@ def _sekka_conf_path(env: Dict[str, str]) -> Path:
 
 def _search_env(prefix: Path) -> Dict[str, str]:
     return {"XDG_DATA_DIRS": str(prefix / "share")}
+
+
+_LEARNING_DICT_SKK = REPO_ROOT / "e2e" / "fixtures" / "learning-dict.skk"
+
+# v1.0 の利用者の `sekka.conf` に実際に書かれている文字列そのもの（履歴上の
+# 事実）なので、テストが持つ。製品側の比較対象 `kLegacyDefaultDictionaryPath`
+# が黙ってずれたときに気づけるよう、`_legacy_default_from_header()` と
+# 突き合わせる（D-133 / D-79。CONTEXT.md Claude's Discretion の選択）。
+_V1_0_DEFAULT_DICTIONARY_PATH = "/usr/share/fcitx5/sekka/master-dict.db"
+
+
+def _legacy_default_from_header() -> str:
+    """`fcitx5-sekka/src/sekkaconfig.h` の `kLegacyDefaultDictionaryPath` を
+    正規表現で読み、テスト側の `_V1_0_DEFAULT_DICTIONARY_PATH` と突き合わせる
+    ための実測値を返す（`conftest.py` の `_expected_skkjisyo_sha256` と同じ
+    体裁。D-79: 期待値をテスト側に直書きするだけで終わらせず、製品側の定数と
+    突き合わせる）。取り出せなければ `pytest.fail` する。
+    """
+    header_path = REPO_ROOT / "fcitx5-sekka" / "src" / "sekkaconfig.h"
+    text = header_path.read_text(encoding="utf-8")
+    match = re.search(r'kLegacyDefaultDictionaryPath\s*=\s*"([^"]+)"', text)
+    if not match:
+        pytest.fail(
+            f"{header_path} から kLegacyDefaultDictionaryPath を取り出せませんでした"
+        )
+    return match.group(1)
 
 
 @pytest.mark.e2e
@@ -250,3 +287,130 @@ def test_探索で辞書が見つからないとき探した場所を含む通�
         f"（実測: {step2['CommitString'][-1].body}）"
     )
     assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_旧既定値のDictionaryPathは探索に読み替えられGetConfigは空を返しconfは書き戻されない(
+    package_prefix, sekka_session_factory, isolated_env
+):
+    """D-133 / PATH-05 / D-122: `sekka.conf` に v1.0 の旧既定値
+    `DictionaryPath=/usr/share/fcitx5/sekka/master-dict.db` を書いて起動すると、
+    次の3点が成り立つことを確かめる。(1) 探索で prefix の辞書が読まれ、
+    `Nihongo` が `日本語` に変換・確定される。(2) `GetConfig` の
+    `DictionaryPath` が `("s", "")` を返す。(3) `sekka.conf` のバイト列が、
+    起動直後・変換と `GetConfig` のあと・fcitx5 を SIGTERM で終了させたあとの
+    どの時点でも同一で、旧既定値の行が残っている（書き戻されない）。
+
+    このテストでは `set_config` を一度も呼ばない（呼ぶと製品が正当に
+    `sekka.conf` を保存するので「書き戻されない」を観測できなくなる）。
+    """
+    prefix = package_prefix(_MINI_DICT_SKK)
+    prefix_dict = _prefix_master_dict(prefix)
+
+    legacy = _V1_0_DEFAULT_DICTIONARY_PATH
+    assert _legacy_default_from_header() == legacy, (
+        "sekkaconfig.h の kLegacyDefaultDictionaryPath がテスト側の"
+        f"_V1_0_DEFAULT_DICTIONARY_PATH（{legacy!r}）とずれている"
+    )
+    assert not _user_side_master_dict(isolated_env).exists(), (
+        "前提が崩れている: ユーザー側（XDG_DATA_HOME）に辞書が既にある"
+    )
+
+    session = sekka_session_factory(dict_path=legacy, env_overrides=_search_env(prefix))
+
+    conf_path = _sekka_conf_path(isolated_env)
+    before = conf_path.read_bytes()
+    conf_lines = before.decode("utf-8").splitlines()
+    matching_lines = [line for line in conf_lines if line == f"DictionaryPath={legacy}"]
+    assert len(matching_lines) == 1, (
+        f"sekka.confに旧既定値の行がちょうど1行書かれているはず（実測: {conf_lines}）"
+    )
+
+    _wait_for_log_line(session.log_path, f"loaded the master dictionary: {prefix_dict}")
+
+    conn, addr, queue = session.conn, session.addr, session.queue
+    assert all(send_text(conn, addr, "Nihongo")), (
+        "Nihongo の全キーが handled=True であるべき"
+    )
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [("日本語", 0)], (
+        "旧既定値が探索に読み替えられていない（ひらがなのまま）"
+        f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+    )
+    queue.clear()
+
+    assert process_key(conn, addr, KEYSYM["d"]) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    assert step2["CommitString"][-1].body == ("日本語",), (
+        "CommitStringの中身が日本語になっていない"
+        f"（実測: {step2['CommitString'][-1].body}）"
+    )
+
+    value, _desc = get_config(conn, SEKKA_ADDON_URI)
+    assert value[1]["DictionaryPath"] == ("s", ""), (
+        "GetConfigのDictionaryPathが空文字列を返していない"
+        f"（実測: {value[1]['DictionaryPath']}）"
+    )
+
+    assert conf_path.read_bytes() == before, (
+        "変換とGetConfigのあとにsekka.confが書き換わっている（D-122違反）"
+    )
+
+    _terminate_process(session.proc, name="fcitx5-legacy-default", log_path=session.log_path)
+    assert conf_path.read_bytes() == before, (
+        "fcitx5終了後にsekka.confが書き換わっている（D-122違反）"
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_SetConfigでDictionaryPathを空にすると再起動なしで探索した辞書へ切り替わる(
+    mini_dict_db, package_prefix, sekka_session_factory, isolated_env
+):
+    """D-134 / PATH-07: 明示パス（辞書 A = ミニ辞書）で起動した fcitx5 に
+    `SetConfig` で `DictionaryPath` を空文字列にすると、再起動なしで探索結果
+    （辞書 B = prefix の学習用辞書）へ切り替わることを確かめる。辞書 A と B は
+    それぞれにしか無い語（`Kanji` → `漢字` の有無）で区別する。
+    """
+    prefix = package_prefix(_LEARNING_DICT_SKK)
+    prefix_dict = _prefix_master_dict(prefix)
+    assert not _user_side_master_dict(isolated_env).exists(), (
+        "前提が崩れている: ユーザー側（XDG_DATA_HOME）に辞書が既にある"
+    )
+
+    session = sekka_session_factory(dict_path=mini_dict_db, env_overrides=_search_env(prefix))
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    _wait_for_log_line(session.log_path, f"loaded the master dictionary: {mini_dict_db}")
+
+    candidates_before, _cursor = _enter_selecting_mode(conn, addr, queue, "Kanji")
+    assert "漢字" not in candidates_before, (
+        "差し替え前のミニ辞書（辞書A）に漢字が無いはずなのに候補に現れている"
+        f"（実測: {candidates_before}）"
+    )
+
+    assert process_key(conn, addr, KEYSYM["g"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    set_config(conn, SEKKA_ADDON_URI, {"DictionaryPath": ("s", "")})
+    queue.clear()
+
+    _wait_for_log_line(session.log_path, f"loaded the master dictionary: {prefix_dict}")
+
+    candidates_after, _cursor2 = _enter_selecting_mode(conn, addr, queue, "Kanji")
+    assert "漢字" in candidates_after, (
+        "切り替え後の探索した辞書（辞書B）に漢字があるはずなのに候補に現れていない"
+        f"（実測: {candidates_after}）"
+    )
+
+    value, _desc = get_config(conn, SEKKA_ADDON_URI)
+    assert value[1]["DictionaryPath"] == ("s", ""), (
+        "GetConfigのDictionaryPathが空文字列を返していない"
+        f"（実測: {value[1]['DictionaryPath']}）"
+    )
+    assert session.proc.poll() is None, (
+        "fcitx5プロセスが再起動せず生きているべき（辞書切り替えは再起動を要しない）"
+    )
