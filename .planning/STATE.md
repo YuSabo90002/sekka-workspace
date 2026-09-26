@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: fcitx5統合・設定検証
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-09-26T04:21:41.193Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-09-26T04:41:38.444Z"
 last_activity: 2026-09-26
 last_activity_desc: Phase 05 execution started
-state_head: 6e4175c2af84dbf6c25fed505ba795c31a468871
+state_head: 3c5207ab73ba50d017c3044d2a97333f009cee5b
 progress:
   total_phases: 11
   completed_phases: 10
   total_plans: 52
-  completed_plans: 47
-  percent: 90
+  completed_plans: 48
+  percent: 91
 ---
 
 # Project State
@@ -28,11 +28,11 @@ See: .planning/PROJECT.md (updated 2026-09-23)
 ## Current Position
 
 Phase: 05 (fcitx5統合・設定検証) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-09-26 — Phase 05 execution started
 
-Progress: [█████████░] 90% (7/10 phases complete; 30/30 plans)
+Progress: [█████████░] 91% (7/10 phases complete; 30/30 plans)
 
 Phase 01.3（句読点・ASCII記号の本家準拠化）と Phase 01.4（学習の記録配線）をともに完了扱いにした
 （2026-09-22）。01.3 は UAT 16 pass / 1 issue / 1 skip・VERIFICATION passed 8/8 で実体は完了済み
@@ -132,6 +132,7 @@ SECURITY threats_open 0・VALIDATION 済み。コードレビューの Critical 
 | Phase 04 P04 | 35min | 3 tasks | 5 files |
 | Phase 04 P05 | 84 min | 3 tasks | 6 files |
 | Phase 05 P01 | single-session (deep debug) | 3 tasks | 8 files |
+| Phase 05 P02 | single-session | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -262,6 +263,9 @@ Recent decisions affecting current work:
 - [Phase 05]: [Phase 05-01]: Key::checkKeyListの比較には両辺（フロントエンドの生キーとconfig由来KeyListの各要素）のnormalize()が必須と実機ログで確認した。片方だけでは既定のControl+jトリガーすら機能しなかった
 - [Phase 05]: [Phase 05-01]: e2e/test_config_trigger_key.pyの変換確認語をプラン本文の例示"Ka"から"Nihongo"へ差し替えた。ミニ辞書の1文字記号見出し語とのSymSpell経路4衝突（既存バグ、.planning/WINDOWS.md id 3に記録）を回避するため
 - [Phase 05]: [Phase 05-01]: e2e/conftest.pyの_write_sekka_confが書くTriggerKey行を平文形式から[TriggerKey]セクション+0=形式へ修正した。平文形式はfcitx5のOption<KeyList>が読めるini形式ではなく、readAsIni後に空リストになっていた
+- [Phase 05]: [Phase 05-02] [Addon/Dependencies]はバージョン無しの0=coreで解決した。既存E2E（fulldict除く91件）が無改変で全緑のまま通ったため、fcitx5-skkと同じバージョン付き書式への切り替えは不要だった
+- [Phase 05]: [Phase 05-02] GetAddonsV2の末尾2つのas配列のうち、必須依存側は添字-2（後ろから2番目）と実測で確定した（unicode: core:5.1.19必須+clipboard任意 / clipboard: coreを含む任意依存のみ、の対比から）
+- [Phase 05]: [Phase 05-02] e2e/dbus_helpers.pyのSEKKA_IM_URIが誤ったプレフィックス(fcitx://config/im/)を使っていたバグを発見・修正した。正しいプレフィックスはfcitx://config/inputmethod/（libdbus.soの文字列テーブルで確認）。05-01ではConfigurable=Trueが無く常にエラーだったため誤りが顕在化していなかった
 
 ### Pending Todos
 
@@ -297,6 +301,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-09-26T04:21:41.133Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-09-26T04:41:38.398Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
