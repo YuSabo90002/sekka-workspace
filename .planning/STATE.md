@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
+milestone: v1.0
 status: Awaiting next milestone
-stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-09-26T08:45:06.903Z"
+stopped_at: Milestone v1.0 archived — ROADMAP/REQUIREMENTS/phases を `milestones/v1.0*` へ退避、タグ `v1.0`
+last_updated: "2026-09-26T08:51:53.852Z"
 last_activity: 2026-09-26
-last_activity_desc: Milestone v1.0 completed and archived
-state_head: c37755ac05674059f54344a57419fb8394fd586f
+state_head: 1e939295b56d0a5f1748dcc6dcc62b00a3b19ee5
 progress:
   total_phases: 11
   completed_phases: 11
   total_plans: 52
   completed_plans: 52
-  percent: 100
 current_phase: 05
+last_activity_desc: Milestone v1.0 completed and archived
 ---
 
 # Project State
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-26)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-09-26 — Milestone v1.0 completed and archived
+Last activity: 2026-09-26
 
 ## Performance Metrics
 
