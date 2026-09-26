@@ -2,15 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
+current_phase: 6
+current_phase_name: 辞書パスのStandardPaths探索化
 status: planning
-last_updated: "2026-09-26T13:00:00.000Z"
+stopped_at: Phase 6 context gathered
+last_updated: "2026-09-26T12:54:54.841Z"
 last_activity: 2026-09-26
+last_activity_desc: "v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング）"
+state_head: 11c7bceb00607943cd309180674a749f16450b8c
 progress:
   total_phases: 2
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 0
   completed_plans: 0
-  percent: 0
+  percent: 50
 ---
 
 # Project State
@@ -29,7 +34,7 @@ Plan: 0 of TBD in current phase
 Status: Ready to plan
 Last activity: 2026-09-26 — v1.1 ROADMAP.md 作成（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング）
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -170,9 +175,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26
-Stopped at: v1.1 ROADMAP.md 作成完了（Phase 6: 辞書パスのStandardPaths探索化 / Phase 7: 検証とドキュメント更新、要件16/16マッピング済み、REQUIREMENTS.md traceability 更新済み）
-Resume file: None
+Last session: 2026-09-26T12:54:54.832Z
+Stopped at: Phase 6 context gathered
+Resume file: .planning/phases/06-standardpaths/06-CONTEXT.md
 
 ## Operator Next Steps
 
