@@ -50,7 +50,7 @@
   4. マスター辞書が探索でも見つからないとき、探した場所を含む辞書エラー通知が出て、設定UIでパスを変更・消去すると fcitx5 を再起動せずに探索結果または指定パスへ切り替わる
   5. ユーザー辞書は `UserDictionaryPath` 未指定時に `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` に作られ（`XDG_DATA_HOME` 未設定なら v1.0 と同じパスで学習データを引き継ぐ）、明示指定時はそのパスが使われる。ビルドは新 `StandardPaths` API のみを使い、fcitx5 5.1.13 未満は configure 時にエラーで止まる
 
-**Plans**: 4/4 plans executed
+**Plans**: 4/5 plans executed
 
 Plans:
 **Wave 1**
@@ -68,6 +68,10 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [x] 06-04-PLAN.md — ユーザー辞書の既定パスを StandardPaths::userDirectory(PkgData) へ（v1.0 と同一パス、例外・相対パス・作成失敗で落ちない）
+
+**Wave 5** *(gap closure — blocked on Wave 4 completion)*
+
+- [ ] 06-05-PLAN.md — G-06-1（06-REVIEW CR-01）: 探索場所の列挙が失敗しても見つかった候補を捨てない（locate と列挙の例外境界を分離）、回帰テスト
 
 ### Phase 7: 検証とドキュメント更新
 
@@ -91,5 +95,5 @@ Phases execute in numeric order: 6 → 7
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
-| 6. 辞書パスのStandardPaths探索化 | v1.1 | 4/4 | In Progress|  |
+| 6. 辞書パスのStandardPaths探索化 | v1.1 | 4/5 | In Progress|  |
 | 7. 検証とドキュメント更新 | v1.1 | 0/TBD | Not started | - |
