@@ -1,0 +1,9 @@
+{
+  "command": "ctest --test-dir fcitx5-sekka/build --output-on-failure -R 'SekkaConfigTest\\.'",
+  "exitCode": 8,
+  "output": "# tests 7\n# pass 2\n# fail 5\n\nnot ok 1 - SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath\nok 2 - SekkaConfigTest.UserDictionaryPathDefaultsToEmpty\nnot ok 3 - SekkaConfigTest.LegacyDefaultIsReadAsEmpty\nok 4 - SekkaConfigTest.NearMissPathsAreKept\nnot ok 5 - SekkaConfigTest.ApplyingTwiceIsANoOp\nnot ok 6 - SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave\nnot ok 7 - SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels\n\n--- raw ctest output ---\nSee /home/yuta/Documents/sekka-fcitx5/.planning/phases/06-standardpaths/red-evidence/06-03-task1-ctest-raw.txt for the full ctest --output-on-failure transcript. Key failure at config_test.cpp:23: Expected equality of these values: config.dictionaryPath.value() Which is: \"/usr/share/fcitx5/sekka/master-dict.db\" \"\"",
+  "targetTest": "SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath",
+  "targetFile": "fcitx5-sekka/test/config_test.cpp",
+  "expected": "config.dictionaryPath.value() == \"\" (new empty default, D-123) and differs from kLegacyDefaultDictionaryPath",
+  "actual": "config.dictionaryPath.value() == \"/usr/share/fcitx5/sekka/master-dict.db\" (stub sekkaconfig.h still uses the v1.0 fixed-path default; kLegacyDefaultDictionaryPath/applyLegacyDictionaryPathDefault are stubs)"
+}

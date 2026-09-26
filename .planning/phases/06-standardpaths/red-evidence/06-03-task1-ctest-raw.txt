@@ -1,0 +1,140 @@
+Test project /home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/build
+    Start 54: SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath
+1/7 Test #54: SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath ...***Failed    0.00 sec
+Note: Google Test filter = SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaConfigTest
+[ RUN      ] SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:23: Failure
+Expected equality of these values:
+  config.dictionaryPath.value()
+    Which is: "/usr/share/fcitx5/sekka/master-dict.db"
+  ""
+
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:25: Failure
+Expected: (config.dictionaryPath.value()) != (std::string(fcitx::kLegacyDefaultDictionaryPath)), actual: "/usr/share/fcitx5/sekka/master-dict.db" vs "/usr/share/fcitx5/sekka/master-dict.db"
+
+[  FAILED  ] SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath (0 ms)
+[----------] 1 test from SekkaConfigTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath
+
+ 1 FAILED TEST
+
+    Start 55: SekkaConfigTest.UserDictionaryPathDefaultsToEmpty
+2/7 Test #55: SekkaConfigTest.UserDictionaryPathDefaultsToEmpty ..........................   Passed    0.00 sec
+    Start 56: SekkaConfigTest.LegacyDefaultIsReadAsEmpty
+3/7 Test #56: SekkaConfigTest.LegacyDefaultIsReadAsEmpty .................................***Failed    0.00 sec
+Note: Google Test filter = SekkaConfigTest.LegacyDefaultIsReadAsEmpty
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaConfigTest
+[ RUN      ] SekkaConfigTest.LegacyDefaultIsReadAsEmpty
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:45: Failure
+Value of: fcitx::applyLegacyDictionaryPathDefault(config)
+  Actual: false
+Expected: true
+
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:46: Failure
+Expected equality of these values:
+  config.dictionaryPath.value()
+    Which is: "/usr/share/fcitx5/sekka/master-dict.db"
+  ""
+
+[  FAILED  ] SekkaConfigTest.LegacyDefaultIsReadAsEmpty (0 ms)
+[----------] 1 test from SekkaConfigTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaConfigTest.LegacyDefaultIsReadAsEmpty
+
+ 1 FAILED TEST
+
+    Start 57: SekkaConfigTest.NearMissPathsAreKept
+4/7 Test #57: SekkaConfigTest.NearMissPathsAreKept .......................................   Passed    0.00 sec
+    Start 58: SekkaConfigTest.ApplyingTwiceIsANoOp
+5/7 Test #58: SekkaConfigTest.ApplyingTwiceIsANoOp .......................................***Failed    0.00 sec
+Note: Google Test filter = SekkaConfigTest.ApplyingTwiceIsANoOp
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaConfigTest
+[ RUN      ] SekkaConfigTest.ApplyingTwiceIsANoOp
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:75: Failure
+Value of: fcitx::applyLegacyDictionaryPathDefault(config)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SekkaConfigTest.ApplyingTwiceIsANoOp (0 ms)
+[----------] 1 test from SekkaConfigTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaConfigTest.ApplyingTwiceIsANoOp
+
+ 1 FAILED TEST
+
+    Start 59: SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave
+6/7 Test #59: SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave ...................***Failed    0.00 sec
+Note: Google Test filter = SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaConfigTest
+[ RUN      ] SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:87: Failure
+Value of: fcitx::applyLegacyDictionaryPathDefault(config)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave (0 ms)
+[----------] 1 test from SekkaConfigTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave
+
+ 1 FAILED TEST
+
+    Start 60: SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels
+7/7 Test #60: SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels ..................***Failed    0.00 sec
+Note: Google Test filter = SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SekkaConfigTest
+[ RUN      ] SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels
+/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/test/config_test.cpp:128: Failure
+Expected: (dictionaryTooltip) != (nullptr), actual: NULL vs (nullptr)
+
+[  FAILED  ] SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels (0 ms)
+[----------] 1 test from SekkaConfigTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels
+
+ 1 FAILED TEST
+
+
+29% tests passed, 5 tests failed out of 7
+
+Total Test time (real) =   0.01 sec
+
+The following tests FAILED:
+	 54 - SekkaConfigTest.DictionaryPathDefaultsToEmptyAndDiffersFromTheLegacyPath (Failed)
+	 56 - SekkaConfigTest.LegacyDefaultIsReadAsEmpty (Failed)
+	 58 - SekkaConfigTest.ApplyingTwiceIsANoOp (Failed)
+	 59 - SekkaConfigTest.LegacyMappingIsSavedAsEmptyOnTheNextSave (Failed)
+	 60 - SekkaConfigTest.PathOptionsHaveTooltipsAndKeepTheirLabels (Failed)
+Errors while running CTest
