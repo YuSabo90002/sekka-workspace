@@ -29,35 +29,22 @@ jobs:
 
   fcitx5-sekka:
     name: fcitx5-sekka (C++)
+    # Arch is used rather than Ubuntu because the addon needs fcitx5 >= 5.1.12 for
+    # FCITX_ADDON_FACTORY_V2, and Ubuntu 24.04 ships 5.1.2.
     runs-on: ubuntu-latest
+    container: archlinux:latest
     needs: libsekka
     steps:
-      - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            cmake \
-            extra-cmake-modules \
-            gettext \
-            fcitx5 \
-            fcitx5-modules-dev \
-            libfcitx5core-dev \
-            libfcitx5config-dev \
-            libfcitx5utils-dev \
-            libgtest-dev \
-            pkg-config
-      - uses: dtolnay/rust-toolchain@stable
+          pacman -Syu --needed --noconfirm \
+            base-devel cmake extra-cmake-modules fcitx5 gtest gettext git rust cargo-c pkgconf
+      - uses: actions/checkout@v4
       - name: Build and install libsekka
         working-directory: libsekka
         run: |
-          cargo install cargo-c --locked
-          # cinstall as the normal user into a staging dir, then copy it in as root.
-          # `sudo cargo` does not work: sudo resolves the command before the PATH
-          # assignment applies, so it never finds the toolchain in ~/.cargo/bin.
-          cargo cinstall --release --prefix=/usr --libdir=lib/x86_64-linux-gnu \
-            --destdir="${RUNNER_TEMP}/libsekka-stage"
-          sudo cp -a "${RUNNER_TEMP}/libsekka-stage/usr/." /usr/
+          # Running as root inside the container, so this installs straight into /usr.
+          cargo cinstall --release --prefix=/usr --libdir=lib
           pkg-config --modversion sekka
       - name: Build fcitx5-sekka
         working-directory: fcitx5-sekka
