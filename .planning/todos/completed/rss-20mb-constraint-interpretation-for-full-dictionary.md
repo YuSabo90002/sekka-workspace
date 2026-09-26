@@ -3,10 +3,12 @@ id: rss-20mb-constraint-interpretation-for-full-dictionary
 created: 2026-09-23
 source: 03-06
 severity: info
-status: pending
+status: completed
 suggested_phase: 5
 origin: "03-04-SUMMARY.md（RSS実測記録）/ 03-06-PLAN.md Task 1（棚卸し）"
 related_threat: null
+completed: 2026-09-26
+completed_in: 05-04
 ---
 
 # フル辞書ロード時のRSSがPROJECT.mdの20MB制約を超過している。総RSSかanonymousのみかの解釈が未確定
@@ -77,3 +79,24 @@ Phase 3の合否判定には加えない**と決めた。理由は以下のと�
 - `.planning/phases/03-dictionary-fuzzy-search/03-04-SUMMARY.md` — 実測値の原記録
 - `.planning/phases/03-dictionary-fuzzy-search/03-CONTEXT.md` D-87 — 記録のみとした決定と根拠
 - `.planning/PROJECT.md` §Constraints — 制約の原文（「RSS 20MB以下（SC-006）」）
+
+## 決着（Phase 5 / D-120）
+
+「直し方の方針」が挙げた選択肢 (a)（合計RSSを指す）と (b)（anonymous分を指す）の
+**どちらも選ばず**、`.planning/PROJECT.md` §Constraints からRSS上限の記述自体を
+取り下げた。これはユーザー判断である。解釈を確定するより、D-87の「測って記録に
+止める。合否にはしない」という扱いを恒久化する方が、将来辞書サイズが変わるたびに
+解釈を再確認する必要がなく筋が良いと判断した。
+
+計測自体は続く。`_rss_breakdown`（`e2e/test_full_dict_latency.py`、assertなしの
+記録専用ヘルパー）はそのまま残し、Phase 5で新設した `e2e/test_startup_timing.py`
+の `test_初回アクティベート時間とRSS内訳を記録する`（`@pytest.mark.record_only`）
+が同じ内訳をミニ辞書に対して測って記録する。
+
+`specs/001-fcitx5-sekka-impl/spec.md` にはRSSに関する記述が無いことを確認した
+（`grep`で該当なしを確認）。したがってspec側の改訂は不要である（D-120が明記した
+とおり）。
+
+将来v2で辞書を拡大する場合（`DICT-V2-01`／`DICT-V2-02`）は、メモリ上限の議論を
+改めて立てる必要がある。`.planning/codebase/CONCERNS.md` §Scaling Limitsは
+Deferredのまま残る。

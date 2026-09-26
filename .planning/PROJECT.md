@@ -46,7 +46,8 @@
 ## Constraints
 
 - **Tech stack**: Rust 2021 edition（libsekka）／C++20（fcitx5-sekka、fcitx5-cskkの実装パターンに準拠） — plan.md技術コンテキストで確定済み
-- **Performance**: ローカル変換遅延1ms以下、FFIオーバーヘッド5ms以下、Ctrl-J押下〜候補表示のE2E遅延100ms以下（SC-001）、RSS 20MB以下、fcitx5全体の起動を遅延させない起動時間（SC-006）
+- **Performance**: ローカル変換遅延1ms以下、FFIオーバーヘッド5ms以下、Ctrl-J押下〜候補表示のE2E遅延100ms以下（SC-001）、fcitx5全体の起動を遅延させない起動時間（SC-006）
+  - **RSS上限制約について（D-120）**: 旧版はこの節にRSSの上限値を数値で明記していたが、Phase 3の実機実測（`03-04-SUMMARY.md`: 合計 28,628kB / file-backed 12,924kB / anonymous 15,704kB）で合計値が当初の上限値を超過し、file-backed分（21MBのマスター辞書のmmapページ、メモリ圧迫時にOSが回収可能）を数えるかどうかで結論が反転する状態だった。Phase 5のD-120で**解釈を確定するのではなく制約自体を取り下げる**判断をした。D-87の「測って記録に止める。合否にはしない」という扱いを恒久化し、計測は`e2e/test_full_dict_latency.py`の`_rss_breakdown`と`e2e/test_startup_timing.py`の記録専用テストで続ける。将来v2で辞書を拡大する場合（`DICT-V2-01`／`DICT-V2-02`）はメモリ上限の議論を改めて立てる。この文は「制約が守られている」とも「守られていない」とも主張しない。測った値と、合否に使わないという決定を書くだけである
 - **No network**: libsekkaの変換処理はすべてローカルで完結し、外部サーバーへの通信を行わない（FR-010、MUST NOT）
 - **Compatibility**: 既存Sekkaユーザーとのローマ字かな変換規則・KVS辞書形式との互換性を維持する（FR-005, FR-014）
 - **Language policy**: ドキュメント・コメント・コミットメッセージはすべて日本語（憲章準拠、plan.md品質ゲート）
@@ -72,6 +73,7 @@
 | 辞書生成をCMakeビルドに統合し、SKK-JISYO.Lは固定コミット＋SHA256で取得する（D-62 / D-63、Phase 02.1） | FR-015の実体が無く、62MBの `master-dict.db` は手動の `nkf` ＋ `sekka-dict-tool` で作られたgit管理外の成果物だった | ✓ Phase 02.1 完了。既定OFF（`SEKKA_BUILD_DICT`）でビルドの重さは不変、オフライン逃げ道（`SEKKA_SKKJISYO_SOURCE`）つき |
 | 辞書ロード失敗を「存在しない／開けない／壊れている」の3種別でC ABIへ上げる（D-64、Phase 02.1） | sledが存在しないパスに空DBを黙って作る挙動は、辞書が無いことを利用者にもログにも伝えないまま変換だけが効かない状態を作る | ✓ Phase 02.1 完了。`SekkaDictError` 3値と `openDictionaries` の3分けログ、GTest 3件。ユーザーへの提示（notifications）はPhase 5（D-65） |
 | マスター辞書のパスが実行ユーザーから書き込み可能なら読み込みを拒否する（`02.1-REVIEW` CR-01、Phase 02.1） | mmap中にファイルを切り詰め・書き換えられるとSIGBUSでfcitx5デーモン全体が落ち、`catch_unwind` では捕捉できない。`dictionaryPath` は設定UIから任意のパスに変えられる | ✓ Phase 02.1 のコードレビュー修正で対処（`sekka.cpp` の `access(W_OK)` チェック）。ただしこれだけでは `sekka-dict-tool` が0644で生成する辞書が自分でロード拒否され、pytest E2Eが31/66 failした。生成側を0444にし（`c9bfcda`）、installのPERMISSIONSも読み取り専用に固定して解消 |
+| §ConstraintsのRSS上限制約（旧版は数値を明記していた）を取り下げる（D-120、Phase 5） | Phase 3実測（合計28,628kB/file-backed 12,924kB/anonymous 15,704kB）が合計値では超過し、file-backedを数えるかどうかで結論が反転する状態だった（`.planning/todos/pending/rss-20mb-constraint-interpretation-for-full-dictionary.md`）。解釈を確定するより、D-87の「測って記録に止める」を恒久化する方を選んだ | ✓ Phase 5 / D-120 で取り下げ。`_rss_breakdown`（記録専用）はそのまま残り、`e2e/test_startup_timing.py`でも測って記録する |
 
 ---
-*Last updated: 2026-09-23 after Phase 02.1（あいまい検索と辞書フォーマットを本家Sekka準拠へ作り直す）*
+*Last updated: 2026-09-26 after Phase 5（fcitx5統合・設定検証）*
