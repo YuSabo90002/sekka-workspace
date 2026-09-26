@@ -31,10 +31,12 @@ from jeepney.io.blocking import Proxy, open_dbus_connection
 from dbus_helpers import (
     CONTROL,
     KEYSYM,
+    SEKKA_ADDON_URI,
     candidates_from_client_side_ui,
     drain_all,
     process_key,
     send_text,
+    set_config,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -82,6 +84,10 @@ class FakeNotificationDaemon:
         self._next_notification_id = 1
         self._notifications: List[Tuple] = []
         self._notify_event = threading.Event()
+        # 05-REVIEW WR-02回帰用: 「N件目のNotifyが届くまで待つ」を
+        # 固定スリープのポーリングなしで表現するための`Condition`
+        # （`_notify_event`は「最初の1件」専用のまま変えない）。
+        self._notify_cv = threading.Condition()
         self._stop_event = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
@@ -105,7 +111,9 @@ class FakeNotificationDaemon:
             if member == "GetCapabilities":
                 self._conn.send_message(new_method_return(msg, "as", (["body"],)))
             elif member == "Notify":
-                self._notifications.append(msg.body)
+                with self._notify_cv:
+                    self._notifications.append(msg.body)
+                    self._notify_cv.notify_all()
                 notification_id = self._next_notification_id
                 self._next_notification_id += 1
                 self._conn.send_message(
@@ -127,6 +135,20 @@ class FakeNotificationDaemon:
         """
         if not self._notify_event.wait(timeout=timeout):
             raise TimeoutError(f"{timeout}秒以内にNotifyが届かなかった")
+
+    def wait_for_notify_count(self, count: int, timeout: float = 10.0) -> None:
+        """記録リストの件数が`count`以上になるまで`Condition`で待つ
+        （05-REVIEW WR-02回帰用。固定スリープによるポーリングにはしない）。
+        """
+        with self._notify_cv:
+            ok = self._notify_cv.wait_for(
+                lambda: len(self._notifications) >= count, timeout=timeout
+            )
+        if not ok:
+            raise TimeoutError(
+                f"{timeout}秒以内にNotifyが{count}件届かなかった"
+                f"（実測: {len(self._notifications)}件）"
+            )
 
     @property
     def notifications(self) -> List[Tuple]:
@@ -345,3 +367,52 @@ def test_通知デーモンが居なくても入力は止まらない(
         log_text = session.log_path.read_text(encoding="utf-8", errors="replace")
         assert "Segmentation fault" not in log_text
         assert "terminate called" not in log_text
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_修正を挟んだ後の同一失敗の再発が通知される(
+    fake_notification_daemon, sekka_session_factory, mini_dict_db, tmp_path: Path
+):
+    """05-REVIEW WR-02の回帰。`notifyDictionaryError()`は直前と同一の
+    (パス, 本文)の組を重複抑制するが、`lastNotifiedDictError_`がロード成功で
+    クリアされない実装だと、いったん有効な辞書パスへ直して（成功）から同じ
+    壊れたパスへ戻した（同一の失敗が再発した）ときに、2回目のNotifyが
+    黙って抑制されてしまう。本テストはその再発が通知されることを確認する。
+    """
+    missing_path = tmp_path / "does-not-exist.db"
+    assert not missing_path.exists()
+
+    session = sekka_session_factory(
+        dict_path=missing_path, enable_addons=_ENABLE_ADDONS
+    )
+    conn = session.conn
+
+    fake_notification_daemon.wait_for_notify(timeout=10)
+    assert len(fake_notification_daemon.notifications) == 1, (
+        "初回失敗でNotifyがちょうど1件届いているはず"
+        f"（実測: {len(fake_notification_daemon.notifications)}件）"
+    )
+
+    # 修正: 有効な辞書パスへ差し替える（openDictionaries()の成功パス）。
+    set_config(
+        conn, SEKKA_ADDON_URI, {"DictionaryPath": ("s", str(mini_dict_db))}
+    )
+
+    # 再発: 同じ壊れたパス・同じ失敗種別へ戻す
+    # （notifyDictionaryError()に渡る(パス, 本文)の組は初回と完全に一致する）。
+    set_config(
+        conn, SEKKA_ADDON_URI, {"DictionaryPath": ("s", str(missing_path))}
+    )
+
+    fake_notification_daemon.wait_for_notify_count(2, timeout=10)
+    notifications = fake_notification_daemon.notifications
+    assert len(notifications) == 2, (
+        "修正を挟んだ後に同一の失敗が再発したのにNotifyが2件目届いていない"
+        f"（実測: {len(notifications)}件）"
+    )
+    assert str(missing_path) in notifications[-1][4], (
+        f"2件目のNotify本文に辞書パスが含まれない: {notifications[-1][4]}"
+    )
+
+    assert session.proc.poll() is None, "fcitx5プロセスがテスト終了時点で生きているべき"

@@ -370,7 +370,10 @@ void SekkaEngine::reloadDictionaries() {
 //   （notificationsアドオンが無効・ロード失敗のとき）。nullなら何もせず
 //   既存のFCITX_WARNだけが残る
 // - 重複抑制は「直前と同一の(パス, 本文)の組」に限る。reloadDictionaries()が
-//   同じ設定で何度も呼ばれても通知が積み上がらないようにする
+//   同じ設定で何度も呼ばれても通知が積み上がらないようにする。
+//   openDictionaries()側でロードが一度でも成功すると
+//   lastNotifiedDictError_はクリアされるため、成功を挟んで同一の失敗が
+//   再発した場合は新規の失敗として通知される（05-REVIEW WR-02）
 void SekkaEngine::notifyDictionaryError(const std::string &path,
                                          const std::string &body) {
     auto key = path + "\n" + body;
@@ -456,6 +459,12 @@ void SekkaEngine::openDictionaries() {
                                           dictPath);
                 break;
             }
+        } else {
+            // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする。
+            // クリアしないと、直前に失敗した(パス, 本文)の組が成功を挟んで
+            // 再発しても、notifyDictionaryError()が同じキーとして黙って
+            // 抑制してしまう。
+            lastNotifiedDictError_.clear();
         }
     }
 
@@ -489,6 +498,9 @@ void SekkaEngine::openDictionaries() {
             // save()の警告ログでどのファイルへの保存が失敗したかを示すために
             // 実際に使ったパスを保持する（D-102）。
             userDictPath_ = userDictPath;
+            // 05-REVIEW WR-02: ロード成功時に重複抑制状態をクリアする
+            // （マスター辞書側と同じ理由）。
+            lastNotifiedDictError_.clear();
         }
     }
 }

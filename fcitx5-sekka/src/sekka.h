@@ -201,7 +201,10 @@ private:
     /// 2メンバへ展開される。
     FCITX_ADDON_DEPENDENCY_LOADER(notifications, instance_->addonManager());
 
-    /// 直前に通知した(パス, 本文)の組を連結したキー。重複抑制用（D-105）
+    /// 直前に通知した(パス, 本文)の組を連結したキー。重複抑制用（D-105）。
+    /// openDictionaries()のマスター辞書・ユーザー辞書いずれかのロードが
+    /// 成功するとクリアされ、成功を挟んだ後の再発は新規の失敗として
+    /// 扱われる（05-REVIEW WR-02）。
     std::string lastNotifiedDictError_;
 };
 
