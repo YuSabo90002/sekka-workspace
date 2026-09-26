@@ -3,10 +3,11 @@ id: record-selection-lost-update
 created: 2026-09-22
 source: code-review-01.4
 severity: major
-status: pending
+status: completed
 suggested_phase: 4
 origin: "01.4-REVIEW.md WR-02（01.2-REVIEW.md WR-02 の再確認・未解消）"
 related_threat: "01.4-SECURITY.md T-01.4-02 / R-01.4-01"
+completed: 2026-09-26
 ---
 
 # `UserDict::record_selection` が排他制御のない read-modify-write で頻度を取りこぼす
