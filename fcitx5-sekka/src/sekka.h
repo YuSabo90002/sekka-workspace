@@ -39,6 +39,7 @@ void sekka_context_free(SekkaContextFfi *ctx);
 void sekka_context_reset(SekkaContextFfi *ctx);
 int sekka_context_process_key_event(SekkaContextFfi *ctx, uint32_t keysym,
                                      uint32_t modifiers, int is_release);
+int sekka_context_trigger(SekkaContextFfi *ctx);
 char *sekka_context_get_preedit(SekkaContextFfi *ctx);
 int sekka_context_get_preedit_cursor_pos(SekkaContextFfi *ctx);
 char *sekka_context_poll_output(SekkaContextFfi *ctx);
@@ -65,9 +66,6 @@ void sekka_context_set_dictionaries(SekkaContextFfi *ctx,
                                      SekkaDictionaryFfi **dicts, int count);
 int sekka_context_save_dictionaries(SekkaContextFfi *ctx);
 int sekka_dictionary_save(SekkaDictionaryFfi *dict);
-void sekka_context_set_trigger_key(SekkaContextFfi *ctx, uint32_t keysym,
-                                    uint32_t modifiers);
-void sekka_context_set_fuzzy_threshold(SekkaContextFfi *ctx, double threshold);
 }
 
 namespace fcitx {
@@ -135,6 +133,17 @@ public:
     /// アドオンのデータを保存する（fcitx5の終了時・idle saveタイマー・
     /// 明示的な保存要求で呼ばれる）
     void save() override;
+
+    /// 設定オブジェクトを返す（`Controller1.GetConfig`が使う。D-104）。
+    /// `AddonInstance`の既定実装は`nullptr`を返すため、これが無いと
+    /// `GetConfig`は"Failed to get addon config."で失敗する。
+    const Configuration *getConfig() const override { return &config_; }
+
+    /// 設定を受け取り、保存してから再読み込みする（`Controller1.SetConfig`が
+    /// 使う。D-104）。実装は`sekka.cpp`。入力メソッド別設定
+    /// （`getConfigForInputMethod`の独自override）は作らない — Sekkaの
+    /// 入力メソッドは1つしかないため。
+    void setConfig(const RawConfig &config) override;
 
     /// 設定オブジェクトへの参照を返す
     const SekkaConfig &config() const { return config_; }

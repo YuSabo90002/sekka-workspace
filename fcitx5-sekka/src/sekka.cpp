@@ -70,8 +70,41 @@ void SekkaState::keyEvent(KeyEvent &event) {
         modifiers |= 0x40; // Super ビット
     }
 
-    int consumed =
-        sekka_context_process_key_event(ctx_, keysym, modifiers, 0);
+    // D-108/D-111: トリガーキー判定はここ（isModifier()の早期returnより後、
+    // libsekkaへ渡す前）で行う。判定順はトリガーが先 — ローマ字バッファへ
+    // 入る通常のキー（例: `space`単独）をTriggerKeyに割り当てても弾かれず、
+    // トリガーとして働く（D-111）。一致しないキーは従来どおり
+    // `sekka_context_process_key_event`へ流す。このelse枝が既存の唯一の
+    // 呼び出し経路であり、`sekka_context_process_key_event`のシグネチャも
+    // 呼び出し方も変えない（D-110）。
+    //
+    // 両辺の`normalize()`（実機デバッグで判明した必須の前処理）:
+    // `Key::normalize()`のドキュメントコメント（`fcitx-utils/key.h:150-157`）
+    // は「Shift + a-zはA-Zへ畳み込む。configのキーはcaseを気にしなくてよい」
+    // と説明するが、実際に効かせるには**両辺**を正規化する必要があると
+    // 実機ログで確認した: フロントエンドから届く`Ctrl+j`の生キーは既に
+    // `Key::toString()`で"Control+J"（大文字）と表示される正規化済みの形で
+    // 渡ってくる一方、`config().triggerKey.value()`はiniファイルに書いた
+    // ままの大文字小文字（既定値・本ファイルの`sekka.conf`はともに小文字
+    // "Control+j"）を保持する。`Key::check()`は完全一致判定のため、
+    // 大文字"Control+J"と小文字"Control+j"は一致しない
+    // （`check()==0`を実機ログで確認）。`tk.normalize()`で config 側も
+    // 大文字へ畳み込むと一致する（`check()==1`）。`keysym`/`modifiers`
+    // （上で計算済み、非トリガー経路へそのまま渡す）は生の値のまま変えない
+    // — 正規化は判定にのみ用いる。
+    int consumed;
+    const auto &configuredTriggerKeys = engine_->config().triggerKey.value();
+    std::vector<Key> normalizedTriggerKeys;
+    normalizedTriggerKeys.reserve(configuredTriggerKeys.size());
+    for (const auto &configuredKey : configuredTriggerKeys) {
+        normalizedTriggerKeys.push_back(configuredKey.normalize());
+    }
+    if (key.normalize().checkKeyList(normalizedTriggerKeys)) {
+        consumed = sekka_context_trigger(ctx_);
+    } else {
+        consumed =
+            sekka_context_process_key_event(ctx_, keysym, modifiers, 0);
+    }
 
     if (consumed) {
         event.filterAndAccept();
@@ -237,6 +270,25 @@ void SekkaEngine::reset(const InputMethodEntry & /*entry*/,
 void SekkaEngine::reloadConfig() {
     fcitx::readAsIni(config_, "conf/sekka.conf");
     reloadDictionaries();
+}
+
+// D-104: `Controller1.SetConfig` が届けた `RawConfig` を取り込み、既存の
+// `reloadConfig()` 経路（ファイルへの保存＋`reloadDictionaries()`）へ合流させる。
+// 新しいリセット経路・新しい保存経路は作らない — 辞書パス変更の
+// 「再起動なしの反映」も、`reloadDictionaries()`が通す
+// `reset(true)`（コミットしてから消す。D-15）の規律も、この既存経路のまま効く。
+//
+// `config_.load(config, true)` の第2引数 `partial=true` は、configtoolが
+// フル設定を送るのに対しE2Eが1項目だけ送れるようにするため（未指定の項目は
+// 現在値を保つ）。
+void SekkaEngine::setConfig(const RawConfig &config) {
+    config_.load(config, true);
+    if (!fcitx::safeSaveAsIni(config_, "conf/sekka.conf")) {
+        // D-102と同じ規律: 読み・語・候補列は出さず、パスだけを警告ログに出す。
+        // 保存失敗でも入力は止めない。
+        FCITX_WARN() << "Sekka設定の保存に失敗しました: conf/sekka.conf";
+    }
+    reloadConfig();
 }
 
 // D-98②（save()フックのみ）: fcitx5コアが終了時・idle saveタイマー
