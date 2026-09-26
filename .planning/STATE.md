@@ -5,17 +5,17 @@ milestone_name: 辞書パスの StandardPaths 探索化
 current_phase: 07
 current_phase_name: 検証とドキュメント更新
 status: executing
-stopped_at: Phase 7 context gathered
-last_updated: "2026-09-26T22:35:58.955Z"
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-09-26T22:53:12.205Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 07 execution started
-state_head: 0124100f9a05418bde8d3593f570bcee5da58c6f
+state_head: 8badfebd7a7cc10024042b61d6553792fb83afb0
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 9
-  completed_plans: 5
-  percent: 56
+  completed_plans: 6
+  percent: 67
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 07 (検証とドキュメント更新) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 07
+Plan: 2 of 4
+Status: Ready to execute
 Last activity: 2026-09-27 — Phase 07 execution started
 
-Progress: [██████░░░░] 56%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 
@@ -130,6 +130,7 @@ Progress: [██████░░░░] 56%
 | Phase 06 P03 | single-session | 2 tasks | 7 files |
 | Phase 06 P04 | single-session | 2 tasks | 6 files |
 | Phase 06 P05 | single-session | 2 tasks | 5 files |
+| Phase 07 P01 | 単一セッション | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -152,6 +153,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 06]: [Phase 06/06-04]: ユーザー辞書の親ディレクトリ作成をstd::error_codeを取る非例外版に変更し、失敗はFCITX_WARNへ落として続行する(D-35) — 読み取り専用XDG_DATA_HOMEなどでfilesystem_errorがアドオン初期化中に漏れるのを防ぐため
 - [Phase 06]: [Phase 06/06-05]: resolveMasterDictionaryCandidates()の例外境界をlocate側と列挙側の2つのtry/catchに分離しG-06-1(06-REVIEW CR-01)を解消。列挙側(searched列挙)の失敗はsearchedのみを空にし、locate済みcandidatesは保持する — UAT G-06-1でCR-01が未解消と判明。fcitx5 5.1.16の実装では現状到達不能だが、fcitx5の実装に依存しない防御としてユーザーがFix案を選択(06-UAT.md)
 - [Phase 06/06-05]: G-06-1（06-REVIEW CR-01）を防御的に修正。`resolveMasterDictionaryCandidates()` の locate と探索場所の列挙を別々の例外境界にし、列挙の失敗は `searched` を空にするだけにした（fcitx5 5.1.16 では未到達の経路だが UAT でユーザーが修正を選択）。06-REVIEW の WR-01（TOCTOU）/ IN-03 は意図的に持ち越し
+- [Phase 07]: OMIT_LINEセンチネルを07-RESEARCH.md Pattern 1のNone案の代わりに導入（user_dict_path=Noneが既に既定フォールバックの意味を持つため衝突を避けた）。env_overridesの許可リストはXDG_DATA_DIRS/XDG_DATA_HOMEの2つのみに限定。
 
 ### Pending Todos
 
@@ -192,9 +194,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-26T16:32:49.236Z
-Stopped at: Phase 7 context gathered
-Resume file: .planning/phases/07-verification-docs/07-CONTEXT.md
+Last session: 2026-09-26T22:53:05.313Z
+Stopped at: Completed 07-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
