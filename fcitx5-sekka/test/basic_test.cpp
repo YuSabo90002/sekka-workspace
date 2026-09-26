@@ -1,6 +1,10 @@
-// basic_test.cpp — Sekka基本テスト
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
 //
-// libsekkaのC ABIを通じた基本的な動作検証
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// basic_test.cpp - basic Sekka tests
+//
+// Basic behaviour verification through libsekka's C ABI
 
 #include <gtest/gtest.h>
 
@@ -21,21 +25,21 @@ void sekka_free_string(char *str);
 const char *sekka_get_version(void);
 }
 
-// コンテキストの生成と解放
+// Creating and freeing a context
 TEST(SekkaBasicTest, CreateAndFreeContext) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
     sekka_context_free(ctx);
 }
 
-// バージョン文字列の取得
+// Getting the version string
 TEST(SekkaBasicTest, GetVersion) {
     const char *version = sekka_get_version();
     ASSERT_NE(version, nullptr);
     EXPECT_GT(strlen(version), 0);
 }
 
-// NULLポインタへの安全な操作
+// Safe operations on a NULL pointer
 TEST(SekkaBasicTest, NullPointerSafety) {
     sekka_context_free(nullptr);
     sekka_context_reset(nullptr);
@@ -47,12 +51,12 @@ TEST(SekkaBasicTest, NullPointerSafety) {
     sekka_free_string(nullptr);
 }
 
-// ローマ字入力とプリエディット更新
+// Romaji input and preedit updates
 TEST(SekkaBasicTest, RomajiInput) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
 
-    // 'a' を入力
+    // Type 'a'.
     int consumed = sekka_context_process_key_event(ctx, 'a', 0, 0);
     EXPECT_EQ(consumed, 1);
 
@@ -64,7 +68,7 @@ TEST(SekkaBasicTest, RomajiInput) {
     sekka_context_free(ctx);
 }
 
-// キーリリースは無視される
+// Key releases are ignored
 TEST(SekkaBasicTest, KeyReleaseIgnored) {
     auto *ctx = sekka_context_new();
     int consumed = sekka_context_process_key_event(ctx, 'a', 0, 1);
@@ -72,7 +76,7 @@ TEST(SekkaBasicTest, KeyReleaseIgnored) {
     sekka_context_free(ctx);
 }
 
-// リセットでプリエディットがクリアされる
+// Reset clears the preedit
 TEST(SekkaBasicTest, ResetClearsPreedit) {
     auto *ctx = sekka_context_new();
     sekka_context_process_key_event(ctx, 'k', 0, 0);
@@ -88,8 +92,8 @@ TEST(SekkaBasicTest, ResetClearsPreedit) {
     sekka_context_free(ctx);
 }
 
-// Ctrl-Jで第1候補がプリエディットに置かれる（候補ウィンドウは出ない、
-// committed_outputも出さない、D-08改）
+// Ctrl-J places the first candidate in the preedit (no candidate window and no
+// committed_output either; revised D-08)
 TEST(SekkaOperationTest, CtrlJStagesFirstCandidateInPreedit) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -113,9 +117,9 @@ TEST(SekkaOperationTest, CtrlJStagesFirstCandidateInPreedit) {
     sekka_context_free(ctx);
 }
 
-// 確定表示状態の再Ctrl-Jで選び直しモードに入り、選択インデックス・
-// プリエディットがlibsekkaの状態と一致する。削除要求は一切発生しない
-// （D-06/D-08改/D-18第1段）
+// A second Ctrl-J in the commit display state enters reselection mode, and the selection
+// index and the preedit match libsekka's state. No delete request occurs at all
+// (D-06/revised D-08/stage 1 of D-18)
 TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -123,7 +127,7 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_trigger(ctx);
-    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    // Ctrl-J only places it in the preedit and does not commit (revised D-08).
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
@@ -140,7 +144,7 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     char *noOutput = sekka_context_poll_output(ctx);
     EXPECT_EQ(noOutput, nullptr);
 
-    // 次候補へ（fcitx5はCtrl+英字を大文字keysymに正規化する）
+    // Move to the next candidate (fcitx5 normalizes Ctrl + letter to the uppercase keysym).
     consumed = sekka_context_process_key_event(ctx, 'J', 0x4, 0);
     EXPECT_EQ(consumed, 1);
     EXPECT_EQ(sekka_context_get_candidate_index(ctx), 1);
@@ -150,7 +154,7 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     EXPECT_STREQ(preedit, "カ");
     sekka_free_string(preedit);
 
-    // Enterで確定表示状態へ戻るだけで、まだコミットしない（D-08改）
+    // Enter only returns to the commit display state and does not commit yet (revised D-08).
     consumed = sekka_context_process_key_event(ctx, 0xFF0D, 0, 0);
     EXPECT_EQ(consumed, 1);
     EXPECT_EQ(sekka_context_get_candidate_count(ctx), 0);
@@ -165,8 +169,8 @@ TEST(SekkaOperationTest, CtrlJRightAfterStagingEntersReselect) {
     sekka_context_free(ctx);
 }
 
-// 選び直し中のEscapeで確定表示状態のプリエディット（元の第1候補）に戻る
-// （D-19で意味変更。コミットはしない）
+// Escape during reselection returns to the preedit of the commit display state (the
+// original first candidate) (the meaning changed in D-19; it does not commit)
 TEST(SekkaOperationTest, EscapeInReselectRestoresStagedPreedit) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -177,8 +181,8 @@ TEST(SekkaOperationTest, EscapeInReselectRestoresStagedPreedit) {
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_trigger(ctx); // 選び直しに入る
-    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // 次候補へ
+    sekka_context_trigger(ctx); // enter reselection
+    sekka_context_process_key_event(ctx, 'j', 0x4, 0); // next candidate
 
     int consumed = sekka_context_process_key_event(ctx, 0xFF1B, 0, 0);
     EXPECT_EQ(consumed, 1);
@@ -194,9 +198,9 @@ TEST(SekkaOperationTest, EscapeInReselectRestoresStagedPreedit) {
     sekka_context_free(ctx);
 }
 
-// Ctrl-Jでプリエディットに置かれた語は、次のキー（Ctrl-J以外）でちょうど
-// 1回だけコミットされ、そのキーもアプリへ転送される。libsekkaの状態機械
-// からC ABIまでの縦断の証拠（D-08改/D-10/D-12）
+// A word placed in the preedit by Ctrl-J is committed exactly once by the next key
+// (anything but Ctrl-J), and that key is forwarded to the application too. End-to-end
+// evidence from libsekka's state machine to the C ABI (revised D-08/D-10/D-12)
 TEST(SekkaOperationTest, StagedWordCommitsOnNextKeyAndForwards) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -220,7 +224,7 @@ TEST(SekkaOperationTest, StagedWordCommitsOnNextKeyAndForwards) {
     sekka_context_free(ctx);
 }
 
-// 入力中の非文字キーはローマ字のまま確定して転送される（D-03）
+// A non-character key during input commits the romaji as it is and forwards it (D-03)
 TEST(SekkaOperationTest, NonCharKeyCommitsRomajiAndForwards) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -241,7 +245,7 @@ TEST(SekkaOperationTest, NonCharKeyCommitsRomajiAndForwards) {
     sekka_context_free(ctx);
 }
 
-// 修飾キー単独は消費されず、プリエディットも変わらない
+// A lone modifier key is not consumed and does not change the preedit
 TEST(SekkaOperationTest, ModifierOnlyKeyIsIgnored) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -258,7 +262,7 @@ TEST(SekkaOperationTest, ModifierOnlyKeyIsIgnored) {
     sekka_context_free(ctx);
 }
 
-// 選び直し中のその他の文字キーは選択中の候補で確定し、入力を続ける（D-09）
+// An other character key during reselection confirms with the selected candidate and continues input (D-09)
 TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -266,11 +270,11 @@ TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_trigger(ctx);
-    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    // Ctrl-J only places it in the preedit and does not commit (revised D-08).
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_trigger(ctx); // 選び直しに入る
+    sekka_context_trigger(ctx); // enter reselection
 
     int consumed = sekka_context_process_key_event(ctx, 'k', 0, 0);
     EXPECT_EQ(consumed, 1);
@@ -290,7 +294,7 @@ TEST(SekkaOperationTest, OtherKeyInReselectConfirmsAndContinues) {
     sekka_context_free(ctx);
 }
 
-// 選び直し中の非文字キーは選択中の候補で確定してから転送される（D-09）
+// A non-character key during reselection confirms with the selected candidate and is then forwarded (D-09)
 TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);
@@ -298,11 +302,11 @@ TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
     sekka_context_process_key_event(ctx, 'K', 0, 0);
     sekka_context_process_key_event(ctx, 'a', 0, 0);
     sekka_context_trigger(ctx);
-    // Ctrl-Jはプリエディットに置くだけでコミットしない（D-08改）
+    // Ctrl-J only places it in the preedit and does not commit (revised D-08).
     char *staged = sekka_context_poll_output(ctx);
     EXPECT_EQ(staged, nullptr);
 
-    sekka_context_trigger(ctx); // 選び直しに入る
+    sekka_context_trigger(ctx); // enter reselection
 
     int consumed = sekka_context_process_key_event(ctx, 0xFF53, 0, 0);
     EXPECT_EQ(consumed, 1);
@@ -317,7 +321,7 @@ TEST(SekkaOperationTest, NonCharKeyInReselectConfirmsAndForwards) {
     sekka_context_free(ctx);
 }
 
-// Alt付きのキーは非文字キーとして扱われる
+// A key with Alt is treated as a non-character key
 TEST(SekkaOperationTest, AltKeyIsNonCharKey) {
     auto *ctx = sekka_context_new();
     ASSERT_NE(ctx, nullptr);

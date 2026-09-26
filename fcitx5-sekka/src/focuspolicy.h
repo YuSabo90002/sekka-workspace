@@ -1,4 +1,8 @@
-// focuspolicy.h — フォーカス喪失時の未コミット文字列の扱いを判定する純粋関数
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// focuspolicy.h - pure function deciding what happens to uncommitted text on focus loss
 #ifndef FOCUSPOLICY_H
 #define FOCUSPOLICY_H
 
@@ -6,25 +10,26 @@
 
 namespace fcitx {
 
-/// `SekkaEngine::deactivate` に渡された `InputContextEvent::type()` から、
-/// 未コミットの文字列をコミットしてよいかを判定する。
+/// Decides, from the `InputContextEvent::type()` passed to
+/// `SekkaEngine::deactivate`, whether uncommitted text may be committed.
 ///
-/// D-14: 実フォーカス喪失（`EventType::InputContextFocusOut`）では、宛先が
-/// 別アプリになりうるため false（コミットしない）。Sekkaが`commitString`を
-/// 呼ばなければ、fcitx5上流の`WaylandIMInputContextV2::commitStringDelegate`
-/// がIC引数を無視してseat共有オブジェクトへ書き込むバグ（G-01.1-4）を踏む
-/// 経路が存在しなくなる。
+/// D-14: on a real focus loss (`EventType::InputContextFocusOut`) the destination
+/// could be another application, so this returns false (do not commit). As long as
+/// Sekka never calls `commitString`, there is no path that can hit the upstream
+/// fcitx5 bug where `WaylandIMInputContextV2::commitStringDelegate` ignores its IC
+/// argument and writes to the seat-shared object (G-01.1-4).
 ///
-/// D-15: 同一アプリ内での入力メソッド切替（`EventType::InputContextSwitchInputMethod`。
-/// トリガーキー・グループ切替・capability変化のいずれもこの型で届く）では、
-/// 宛先が同じアプリなので true（コミットする）。
+/// D-15: on an input method switch within the same application
+/// (`EventType::InputContextSwitchInputMethod`, which is how a trigger key, a group
+/// switch and a capability change all arrive), the destination is the same
+/// application, so this returns true (do commit).
 ///
-/// 実装は「FocusOutでない、という否定条件」ではなく、既知の値だけを許可する
-/// **許可リスト** にしてある。これは意図的な設計選択であり、理由は
-/// 「想定外の`EventType`はすべて安全側（コミットしない）へフォールバックする」
-/// という要件（RESEARCH.md `## Security Domain` V5 Input Validation）を満たす
-/// ため。否定条件だと未知の種別が誤って true になりうるが、許可リストなら
-/// 未知の種別は自動的に false へ落ちる。
+/// The implementation is an **allow list** of known values rather than a negative
+/// condition ("not FocusOut"). That is a deliberate design choice, to satisfy the
+/// requirement that "every unexpected `EventType` falls back to the safe side (do
+/// not commit)" (RESEARCH.md `## Security Domain` V5 Input Validation). A negative
+/// condition could let an unknown kind become true by mistake, whereas an allow list
+/// drops unknown kinds to false automatically.
 inline bool commitPendingOnDeactivate(EventType type) {
     return type == EventType::InputContextSwitchInputMethod;
 }

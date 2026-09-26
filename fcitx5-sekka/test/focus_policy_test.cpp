@@ -1,30 +1,35 @@
-// focus_policy_test.cpp — D-14/D-15判定関数のGoogleTest
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
 //
-// commitPendingOnDeactivate()をInputContextのモックなしで直接検証する。
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// focus_policy_test.cpp - GoogleTest for the D-14/D-15 decision function
+//
+// Verifies commitPendingOnDeactivate() directly, without mocking an InputContext.
 
 #include "focuspolicy.h"
 
 #include <gtest/gtest.h>
 
-// D-14の核心。実フォーカス喪失（別アプリへ移りうる）では未コミットの文字列を
-// コミットしない。これがG-01.1-4（fcitx5上流のcommitStringDelegateがIC引数を
-// 無視して別アプリへ着弾させるバグ）の再発防止線になる。
+// The core of D-14. On a real focus loss (which could move to another application),
+// uncommitted text is not committed. This is the line that prevents a recurrence of
+// G-01.1-4 (the upstream fcitx5 bug where commitStringDelegate ignores its IC argument and
+// lands the text in another application).
 TEST(SekkaFocusPolicyTest, FocusOutDoesNotCommitPending) {
     EXPECT_FALSE(
         fcitx::commitPendingOnDeactivate(fcitx::EventType::InputContextFocusOut));
 }
 
-// D-15の核心。同一アプリ内での入力メソッド切替（トリガーキー・グループ切替・
-// capability変化はすべてこのEventTypeで届く。RESEARCH.md Pattern 2）では、
-// 宛先が変わらないので未コミットの文字列をコミットする。
+// The core of D-15. On an input method switch within the same application (a trigger key, a
+// group switch and a capability change all arrive as this EventType; RESEARCH.md Pattern 2)
+// the destination does not change, so uncommitted text is committed.
 TEST(SekkaFocusPolicyTest, SwitchInputMethodCommitsPending) {
     EXPECT_TRUE(fcitx::commitPendingOnDeactivate(
         fcitx::EventType::InputContextSwitchInputMethod));
 }
 
-// 想定外のEventTypeが来たときの安全側フォールバック固定（RESEARCH.md
-// `## Security Domain` V5 Input Validation）。deactivateに届く想定がない
-// 種別を2つ渡し、どちらもコミットしない側へ倒れることを確認する。
+// Pins the safe-side fallback for an unexpected EventType (RESEARCH.md
+// `## Security Domain` V5 Input Validation). Two kinds that are not expected to reach
+// deactivate are passed, and both must fall to the do-not-commit side.
 TEST(SekkaFocusPolicyTest, UnknownEventTypeDoesNotCommitPending) {
     EXPECT_FALSE(
         fcitx::commitPendingOnDeactivate(fcitx::EventType::InputContextFocusIn));

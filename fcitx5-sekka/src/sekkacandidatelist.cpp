@@ -1,4 +1,8 @@
-// sekkacandidatelist.cpp — Sekka候補リスト実装
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// sekkacandidatelist.cpp - Sekka candidate list implementation
 #include "sekkacandidatelist.h"
 
 #include <algorithm>
@@ -7,7 +11,7 @@
 
 namespace fcitx {
 
-// === SekkaCandidateWord 実装 ===
+// === SekkaCandidateWord implementation ===
 
 SekkaCandidateList::SekkaCandidateWord::SekkaCandidateWord(
     const std::string &text, SekkaCandidateList *owner, int absoluteIndex)
@@ -22,7 +26,7 @@ void SekkaCandidateList::SekkaCandidateWord::select(
     }
 }
 
-// === SekkaCandidateList 実装 ===
+// === SekkaCandidateList implementation ===
 
 SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx,
                                        SelectCallback onSelect)
@@ -30,7 +34,7 @@ SekkaCandidateList::SekkaCandidateList(SekkaContextFfi *ctx,
       onSelect_(std::move(onSelect)) {
     if (ctx_) {
         totalSize_ = sekka_context_get_candidate_count(ctx_);
-        // 選び直し中の選択インデックスにハイライトとページを合わせる（D-08）
+        // Line the highlight and the page up with the selection index of reselection (D-08).
         cursorIndex_ = sekka_context_get_candidate_index(ctx_);
         if (cursorIndex_ >= 0) {
             pageStart_ = (cursorIndex_ / pageSize_) * pageSize_;
@@ -54,18 +58,19 @@ void SekkaCandidateList::loadCandidates() {
         return;
     }
 
-    // D-115: 選び直し中の数字キーは番号選択ではなく「表示中の候補を確定して
-    // 数字を挿入」という本家どおりの挙動であり（D-09の「その他のキー」処理。
-    // 番号選択は実装していない）。番号ラベルを出したままだとUIが存在しない
-    // 操作を示唆してしまうため空ラベルにする。記号ラベル（・など）も
-    // 「列挙されている＝選べる」という示唆を残すため採らず、空文字列にして
-    // 示唆をゼロにする。選択位置はラベルではなくcursorIndex()のハイライトで
-    // 示され、そちらは変えない。
+    // D-115: during reselection a digit key is not a numeric selection but the upstream
+    // behaviour of "commit the displayed candidate and insert the digit" (the "other key"
+    // handling of D-09; numeric selection is not implemented). Leaving numeric labels on
+    // would have the UI suggest an operation that does not exist, so the labels are empty.
+    // Symbol labels (・ and friends) are not used either, since they would still suggest
+    // "listed = selectable"; an empty string removes the suggestion entirely. The selected
+    // position is shown by the cursorIndex() highlight rather than by a label, and that is
+    // left unchanged.
     for (int i = 0; i < count; ++i) {
         labels_.emplace_back(Text(""));
     }
 
-    // libsekkaから候補を取得する
+    // Fetch the candidates from libsekka.
     std::vector<char *> rawCandidates(count, nullptr);
     int fetched = sekka_context_get_candidates(ctx_, rawCandidates.data(),
                                                 count, pageStart_);
@@ -79,13 +84,13 @@ void SekkaCandidateList::loadCandidates() {
             std::make_unique<SekkaCandidateWord>(text, this, pageStart_ + i));
     }
 
-    // 不足分を空候補で埋める
+    // Pad the remainder with empty candidates.
     for (int i = fetched; i < count; ++i) {
         candidates_.emplace_back(
             std::make_unique<SekkaCandidateWord>("", this, pageStart_ + i));
     }
 
-    // 文字列を解放する
+    // Free the strings.
     sekka_free_candidate_list(rawCandidates.data(), fetched);
 }
 
@@ -93,20 +98,21 @@ void SekkaCandidateList::selectAt(int absoluteIndex) {
     if (!ctx_) {
         return;
     }
-    // sekka_context_select_candidateは絶対インデックスを取る
-    // （libsekka/src/capi.rs:836-849がget_candidates().len()と比較している）。
-    // ページ内位置を渡すと2ページ目以降で別の候補が選ばれる（T-05-03-03）。
-    // state != Selectingなら何もせず戻るので、選び直し中以外でクリックが
-    // 届いてもconfirm_candidateがfinalize_stagedを呼ぶだけで無害
-    // （capi.rs:825-839のコメント参照）。
+    // sekka_context_select_candidate takes an absolute index
+    // (libsekka/src/capi.rs:836-849 compares it against get_candidates().len()).
+    // Passing the position within the page would select a different candidate from the
+    // second page on (T-05-03-03).
+    // It returns without doing anything when state != Selecting, so a click arriving
+    // outside reselection is harmless: confirm_candidate merely calls finalize_staged
+    // (see the comment at capi.rs:825-839).
     sekka_context_select_candidate(ctx_, absoluteIndex);
     sekka_context_confirm_candidate(ctx_);
-    // コールバックは必ず最後に1回だけ呼び、戻ったあとに自分自身のメンバーへ
-    // 触らない。コールバックはInputPanel::setCandidateList()を通じて
-    // 候補リスト自身を差し替えうる。fcitx5のInputPanel::candidateList()は
-    // std::shared_ptr<CandidateList>を返す（5.1.16 inputpanel.h:67）ので
-    // UI側が保持しているあいだオブジェクトは生存するが、この規律に頼らない
-    // 書き方にしておく（T-05-03-02）。
+    // The callback is always invoked exactly once, at the very end, and nothing touches
+    // this object's own members after it returns. The callback can replace the candidate
+    // list itself through InputPanel::setCandidateList(). fcitx5's
+    // InputPanel::candidateList() returns a std::shared_ptr<CandidateList>
+    // (5.1.16 inputpanel.h:67), so the object stays alive while the UI holds it, but the
+    // code is written not to rely on that discipline (T-05-03-02).
     if (onSelect_) {
         onSelect_();
     }

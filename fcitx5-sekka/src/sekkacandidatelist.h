@@ -1,4 +1,8 @@
-// sekkacandidatelist.h — Sekka候補リスト実装ヘッダー
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// sekkacandidatelist.h - header of the Sekka candidate list implementation
 #ifndef SEKKA_CANDIDATE_LIST_H
 #define SEKKA_CANDIDATE_LIST_H
 
@@ -8,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// libsekka C ABI前方宣言
+// Forward declarations of the libsekka C ABI
 extern "C" {
 struct SekkaContextFfi;
 int sekka_context_get_candidate_count(SekkaContextFfi *ctx);
@@ -22,25 +26,24 @@ void sekka_free_candidate_list(char **candidates, int count);
 
 namespace fcitx {
 
-/// Sekka候補リスト
+/// Sekka candidate list
 ///
-/// fcitx5のCandidateList、CursorMovableCandidateList、
-/// PageableCandidateListを実装する。
-/// libsekkaのSekkaContextFfiから候補を取得し表示する。
+/// Implements fcitx5's CandidateList, CursorMovableCandidateList and
+/// PageableCandidateList. It fetches candidates from libsekka's SekkaContextFfi and
+/// displays them.
 class SekkaCandidateList : public CandidateList,
                            public CursorMovableCandidateList,
                            public PageableCandidateList {
 public:
-    /// クリック確定（D-116）後に呼ぶコールバック。
+    /// Callback invoked after a click commit (D-116).
     ///
-    /// `select()`はconstメンバであり、また候補リスト自身がコールバック経由で
-    /// （`InputPanel::setCandidateList()`を通じて）差し替えられうるため、
-    /// このクラスから確定出力・プリエディット更新を持つ`SekkaState`へ
-    /// 直接依存を持たせず、関数オブジェクトとして呼び出し元
-    /// （`SekkaState::updatePreedit()`）から注入する。これにより
-    /// このファイルは`sekka.h`（`SekkaState`/`SekkaEngine`の定義）を
-    /// 一切includeしないままでいられ、ctestが`sekka.cpp`（`Instance`/
-    /// `InputContextManager`を要する）をリンクせずに単体テストできる。
+    /// `select()` is a const member, and the candidate list itself can be replaced
+    /// through the callback (via `InputPanel::setCandidateList()`), so rather than
+    /// giving this class a direct dependency on `SekkaState` (which owns the committed
+    /// output and the preedit update), the caller (`SekkaState::updatePreedit()`)
+    /// injects a function object. That lets this file avoid including `sekka.h` (the
+    /// definitions of `SekkaState`/`SekkaEngine`) altogether, so ctest can unit-test it
+    /// without linking `sekka.cpp` (which needs `Instance`/`InputContextManager`).
     using SelectCallback = std::function<void()>;
 
     explicit SekkaCandidateList(SekkaContextFfi *ctx,
@@ -69,11 +72,11 @@ public:
     void setPage(int page) override;
 
 private:
-    /// 現在のページの候補を読み込む
+    /// Loads the candidates of the current page
     void loadCandidates();
 
-    /// クリック確定を実行する。`absoluteIndex`は全候補中の絶対位置
-    /// （ページ内位置ではない）。
+    /// Performs a click commit. `absoluteIndex` is the absolute position among all
+    /// candidates (not the position within the page).
     void selectAt(int absoluteIndex);
 
     SekkaContextFfi *ctx_;
@@ -83,7 +86,7 @@ private:
     static constexpr int pageSize_ = 10;
     SelectCallback onSelect_;
 
-    /// 候補ワードのラッパー
+    /// Wrapper around a candidate word
     class SekkaCandidateWord : public CandidateWord {
     public:
         SekkaCandidateWord(const std::string &text, SekkaCandidateList *owner,

@@ -1,44 +1,46 @@
 # FetchSkkJisyo.cmake
 #
-# SKK-JISYO.L（skk-dev/dict）を取得し、完全性を検証するモジュール。
-# `fcitx5-sekka/CMakeLists.txt` の `if(SEKKA_BUILD_DICT)` ブロック内からのみ
-# `include(FetchSkkJisyo)` される（D-76: 既定OFFなので、このファイル自体が
-# 既定構成では一切読み込まれない）。
+# Module that downloads SKK-JISYO.L (from skk-dev/dict) and verifies its integrity.
+# It is `include(FetchSkkJisyo)`d only from inside the `if(SEKKA_BUILD_DICT)` block of
+# `fcitx5-sekka/CMakeLists.txt` (D-76: since that option is off by default, this file is
+# not read at all in the default configuration).
 #
-# 取得元を「ブランチ名（master 等）」ではなく「固定コミットハッシュ」にしている
-# 理由（D-63）: ブランチ追従では、ビルドのたびに辞書ソースの中身が無断で変わり得る。
-# 生成される master-dict.db がどの版の SKK-JISYO.L に由来するかを常に一意に
-# 特定できる状態を保つため、コミットを固定し、取得した内容を SHA256 で検証する。
-# ハッシュが合わない取得は `file(DOWNLOAD ... EXPECTED_HASH ...)` が構成エラーで
-# 止める。EXPECTED_HASH を外して検証を緩めてはならない（このプランの prohibition）。
+# Why the source is pinned to a fixed commit hash rather than a branch name such as master
+# (D-63): following a branch would let the dictionary source change silently on every
+# build. To keep it always possible to identify exactly which revision of SKK-JISYO.L a
+# generated master-dict.db came from, the commit is pinned and the downloaded content is
+# verified by SHA256. A download whose hash does not match is stopped as a configure error
+# by `file(DOWNLOAD ... EXPECTED_HASH ...)`. The EXPECTED_HASH must not be removed to
+# loosen the verification (a prohibition of this plan).
 #
-# FR-010（「変換処理中に外部サーバーへ通信しない」というランタイム要件）との
-# 切り分け: このダウンロードは *ビルド時* に一度だけ、開発者/パッケージャーの
-# マシン上で `-DSEKKA_BUILD_DICT=ON` を明示したときに走る CMake 構成時ステップで
-# あり、変換処理（fcitx5-sekka がユーザーの入力をかな漢字変換している最中の
-# 実行時パス）ではない。FR-010 が禁じているのは「変換中」の通信であって、辞書の
-# ビルド時生成に外部データを使うこと自体ではない。ビルドマシンとエンドユーザーの
-# 実行環境は別物であり、生成された master-dict.db は完全にローカルなファイルとして
-# エンドユーザーの環境へ配布・インストールされる。
+# How this relates to FR-010 (the runtime requirement that "no external server is contacted
+# during conversion"): this download runs *at build time*, exactly once, on the developer's
+# or packager's machine, as a CMake configure step taken only when -DSEKKA_BUILD_DICT=ON is
+# given explicitly; it is not part of the conversion path (the runtime path where
+# fcitx5-sekka is converting the user's input into kana and kanji). What FR-010 forbids is
+# communication *during conversion*, not the use of external data to generate the
+# dictionary at build time. The build machine and the end user's runtime environment are
+# different things, and the generated master-dict.db is distributed and installed into the
+# end user's environment as an entirely local file.
 #
-# 既定の配信元（raw.githubusercontent.com）が落ちている場合の代替配信元:
-# https://skk-dev.github.io/dict/SKK-JISYO.L.gz （GitHub Pages 経由、gzip 圧縮版。
-# 展開してから `SEKKA_SKKJISYO_SOURCE` でローカルパスを指定する）。
+# Alternative source when the default one (raw.githubusercontent.com) is down:
+# https://skk-dev.github.io/dict/SKK-JISYO.L.gz (over GitHub Pages, gzip-compressed;
+# decompress it and point `SEKKA_SKKJISYO_SOURCE` at the local path).
 
 set(SEKKA_SKKJISYO_COMMIT "14a1df7ec8f84410f5fb006978cf00878768150a" CACHE STRING
-    "取得するskk-dev/dict内SKK-JISYO.Lのコミットハッシュ（D-63: ブランチ名ではなく固定コミット）")
+    "Commit hash of SKK-JISYO.L inside skk-dev/dict to fetch (D-63: a fixed commit, not a branch name)")
 set(SEKKA_SKKJISYO_SHA256 "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40"
-    CACHE STRING "期待するSKK-JISYO.LのSHA256（上記コミット時点で実測済み。2026-09-23確認）")
+    "Expected SHA256 of SKK-JISYO.L (measured at the commit above; confirmed 2026-09-23)")
 set(SEKKA_SKKJISYO_URL_BASE "https://raw.githubusercontent.com/skk-dev/dict" CACHE STRING
-    "SKK-JISYO.Lの取得元ベースURL（末尾に /<コミット>/SKK-JISYO.L を付与する）")
+    "Base URL to fetch SKK-JISYO.L from (/<commit>/SKK-JISYO.L is appended)")
 set(SEKKA_SKKJISYO_SOURCE "" CACHE FILEPATH
-    "オフラインビルド用: 取得済みSKK-JISYO.Lのローカルパス（設定時はダウンロードを完全にスキップする。D-63のオフライン逃げ道）")
+    "For offline builds: local path of an already fetched SKK-JISYO.L (when set, the download is skipped entirely. The offline escape hatch of D-63)")
 
 if(SEKKA_SKKJISYO_SOURCE)
-    # オフライン逃げ道: ダウンロードを完全にスキップし、指定されたローカルファイルをそのまま使う。
+    # The offline escape hatch: skip the download entirely and use the given local file as it is.
     if(NOT EXISTS "${SEKKA_SKKJISYO_SOURCE}")
         message(FATAL_ERROR
-            "SEKKA_SKKJISYO_SOURCE で指定されたファイルが見つかりません: "
+            "the file given in SEKKA_SKKJISYO_SOURCE was not found: "
             "${SEKKA_SKKJISYO_SOURCE}")
     endif()
     set(_skkjisyo_raw "${SEKKA_SKKJISYO_SOURCE}")
@@ -54,10 +56,10 @@ else()
     if(NOT _download_code EQUAL 0)
         list(GET _download_status 1 _download_message)
         message(FATAL_ERROR
-            "SKK-JISYO.Lの取得に失敗しました（${_download_message}）。"
-            "オフライン環境、またはraw.githubusercontent.comに到達できない場合は、"
-            "取得済みのSKK-JISYO.Lを用意したうえで "
-            "-DSEKKA_SKKJISYO_SOURCE=<ローカルパス> を指定して構成し直してください。"
-            "代替配信元: https://skk-dev.github.io/dict/SKK-JISYO.L.gz （要展開）")
+            "failed to fetch SKK-JISYO.L (${_download_message}). "
+            "In an offline environment, or when raw.githubusercontent.com is unreachable, "
+            "obtain SKK-JISYO.L yourself and reconfigure with "
+            "-DSEKKA_SKKJISYO_SOURCE=<local path>. "
+            "Alternative source: https://skk-dev.github.io/dict/SKK-JISYO.L.gz (needs decompressing)")
     endif()
 endif()

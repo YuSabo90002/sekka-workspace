@@ -25,7 +25,7 @@ set_target_properties(sekka-module PROPERTIES
 install(TARGETS sekka-module
     DESTINATION "${FCITX_INSTALL_ADDONDIR}")
 
-# アドオンメタデータ
+# Addon metadata
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/sekka-addon.conf.in.in"
     "${CMAKE_CURRENT_BINARY_DIR}/sekka-addon.conf"
@@ -35,7 +35,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/sekka-addon.conf"
     DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon"
     RENAME sekka.conf)
 
-# 入力メソッドメタデータ
+# Input method metadata
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/sekka.conf.in"
     "${CMAKE_CURRENT_BINARY_DIR}/sekka-im.conf"

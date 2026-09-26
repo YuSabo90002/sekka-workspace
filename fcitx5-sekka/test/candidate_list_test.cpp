@@ -1,11 +1,15 @@
-// candidate_list_test.cpp — SekkaCandidateList単体テスト（D-115/D-116）
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
 //
-// 候補ラベルの空文字列化（D-115）とクリック確定（D-116、select()→selectAt()）
-// をctestで固定する。libsekkaのC ABIは`sekka.h`を直接includeして取り込む
-// （`save_test.cpp:13-17`の規律。手書きの並行コピーを作らない）。
-// `sekkacandidatelist.h`自体は`sekka.h`をincludeしないため、
-// `sekka.cpp`（`Instance`/`InputContextManager`を要する）をリンクせずに
-// このファイル単体でテストできる。
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// candidate_list_test.cpp - unit tests for SekkaCandidateList (D-115/D-116)
+//
+// Pins the empty candidate labels (D-115) and the click commit (D-116,
+// select() -> selectAt()) with ctest. libsekka's C ABI is taken in by including `sekka.h`
+// directly (the discipline of `save_test.cpp:13-17`: never make a hand-written parallel
+// copy). `sekkacandidatelist.h` itself does not include `sekka.h`, so this file can be
+// tested on its own without linking `sekka.cpp` (which needs
+// `Instance`/`InputContextManager`).
 
 #include "sekkacandidatelist.h"
 
@@ -19,9 +23,10 @@ namespace {
 
 using fcitx::SekkaCandidateList;
 
-// 選び直し状態を作る（basic_test.cpp:118-140と同じ、辞書不要の手順）。
-// 'K' → 'a' → Ctrl-J（確定表示状態）→ Ctrl-J（選び直し）で、候補数2件以上・
-// 2番目が「カ」になることが既存テストで実測済み。
+// Builds the reselection state (the same dictionary-free procedure as
+// basic_test.cpp:118-140). 'K' -> 'a' -> Ctrl-J (commit display state) -> Ctrl-J
+// (reselection) is already measured by the existing tests to give at least 2 candidates
+// with 「カ」 second.
 SekkaContextFfi *EnterReselectState() {
     auto *ctx = sekka_context_new();
     sekka_context_process_key_event(ctx, 'K', 0, 0);
@@ -33,8 +38,8 @@ SekkaContextFfi *EnterReselectState() {
 
 } // namespace
 
-// D-115: 選び直し状態のすべての候補ラベルが空文字列である。存在しない
-// 番号選択操作をUIが示唆しない。
+// D-115: every candidate label in the reselection state is an empty string, so the UI does
+// not suggest a numeric selection operation that does not exist.
 TEST(SekkaCandidateListTest, LabelsAreEmpty) {
     auto *ctx = EnterReselectState();
     SekkaCandidateList list(ctx);
@@ -47,8 +52,8 @@ TEST(SekkaCandidateListTest, LabelsAreEmpty) {
     sekka_context_free(ctx);
 }
 
-// labels_とcandidates_の要素数が一致し続ける（label(idx)/candidate(idx)が
-// size()未満のどのidxでも例外を投げない）。
+// labels_ and candidates_ keep the same number of elements (label(idx)/candidate(idx)
+// throw for no idx below size()).
 TEST(SekkaCandidateListTest, LabelCountMatchesCandidateCount) {
     auto *ctx = EnterReselectState();
     SekkaCandidateList list(ctx);
@@ -62,8 +67,8 @@ TEST(SekkaCandidateListTest, LabelCountMatchesCandidateCount) {
     sekka_context_free(ctx);
 }
 
-// D-116の要点: 2番目の候補をクリックすると2番目がコミットされる（1番目では
-// ない）。絶対インデックスの配線の回帰テスト。
+// The point of D-116: clicking the second candidate commits the second one (not the
+// first). A regression test for the absolute-index wiring.
 TEST(SekkaCandidateListTest, SelectCommitsTheClickedCandidateNotTheFirst) {
     auto *ctx = EnterReselectState();
     int calls = 0;
@@ -84,7 +89,7 @@ TEST(SekkaCandidateListTest, SelectCommitsTheClickedCandidateNotTheFirst) {
     sekka_context_free(ctx);
 }
 
-// コールバックを渡さずに構築してもクラッシュせず、libsekka側の確定は行われる。
+// Constructing it without a callback does not crash and the libsekka-side commit still happens.
 TEST(SekkaCandidateListTest, SelectWithoutCallbackDoesNotCrash) {
     auto *ctx = EnterReselectState();
     SekkaCandidateList list(ctx);
@@ -99,11 +104,11 @@ TEST(SekkaCandidateListTest, SelectWithoutCallbackDoesNotCrash) {
     sekka_context_free(ctx);
 }
 
-// 既存のページング挙動の回帰（候補が1ページに収まる状態）。
+// Regression for the existing paging behaviour (with the candidates fitting on one page).
 TEST(SekkaCandidateListTest, PagingApiUnchanged) {
     auto *ctx = EnterReselectState();
     SekkaCandidateList list(ctx);
-    ASSERT_LT(list.size(), 10) << "1ページに収まる前提のテスト";
+    ASSERT_LT(list.size(), 10) << "this test assumes the candidates fit on one page";
 
     EXPECT_FALSE(list.hasPrev());
     EXPECT_FALSE(list.hasNext());
