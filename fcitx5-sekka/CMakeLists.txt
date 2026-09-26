@@ -22,11 +22,6 @@ if(ENABLE_TEST)
     add_subdirectory(test)
 endif()
 
-# データファイルのインストール
-install(FILES data/dictionary_list.in
-    DESTINATION "${FCITX_INSTALL_PKGDATADIR}/sekka"
-    RENAME dictionary_list)
-
 # マスター辞書のビルド時生成（D-62 / D-63 / D-76、FR-015）。
 # 既定OFF: 175,789キー・62MBの生成とSKK-JISYO.L（4.5MB）の取得を毎回走らせると
 # 開発ループが壊れるため、明示的に -DSEKKA_BUILD_DICT=ON を指定したときだけ走る。
@@ -74,8 +69,8 @@ if(SEKKA_BUILD_DICT)
         VERBATIM)
     add_custom_target(sekka-dict ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/master-dict.db")
 
-    # 生成したマスター辞書のインストール（D-62）。既存のdata/dictionary_list.inの
-    # install(FILES ...)と同じ規約（${FCITX_INSTALL_PKGDATADIR}/sekka）を踏襲する。
+    # 生成したマスター辞書のインストール（D-62）。
+    # ${FCITX_INSTALL_PKGDATADIR}/sekka へ置く規約に従う。
     # このinstallルールもif(SEKKA_BUILD_DICT)の内側にあるため、生成していないファイルを
     # installしようとして既定ビルドのcmake --installが壊れることはない。
     # PERMISSIONSを明示するのは、installの既定（0644）だと**インストールした

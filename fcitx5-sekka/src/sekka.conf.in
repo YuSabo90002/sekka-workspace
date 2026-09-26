@@ -1,6 +1,6 @@
 [InputMethod]
 Name=Sekka
-Icon=fcitx-sekka
 Label=石
 LangCode=ja
 Addon=sekka
+Configurable=True

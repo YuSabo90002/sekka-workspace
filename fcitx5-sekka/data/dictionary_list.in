@@ -1,4 +1,0 @@
-# Sekka 辞書リスト
-# 各行にマスター辞書のパスを記述する
-# コメント行は # で始める
-@FCITX_INSTALL_PKGDATADIR@/sekka/master-dict.db

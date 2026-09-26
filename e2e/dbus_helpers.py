@@ -51,7 +51,15 @@ SEKKA_ADDON_URI = "fcitx://config/addon/sekka"
 #: Sekka入力メソッド設定のURI。`sekka.conf.in`に`Configurable=True`が無い間は
 #: `org.freedesktop.DBus.Error.InvalidArgs: Configuration does not exist.`
 #: を返す（05-RESEARCH.md Common Pitfalls Pitfall 2）。
-SEKKA_IM_URI = "fcitx://config/im/sekka"
+#:
+#: **05-02での訂正:** プレフィックスは`fcitx://config/im/`ではなく
+#: `fcitx://config/inputmethod/`が正しい（`libdbus.so`の文字列テーブルを
+#: このセッションで直接確認: `fcitx://config/inputmethod/` / `fcitx://config/addon/` /
+#: `fcitx://config/global`の3種のみが認識される）。誤ったプレフィックスは
+#: どのカテゴリにも一致せず、`Configurable=True`の有無に関わらず常に
+#: `Configuration does not exist.`を返す（05-01ではこのURIがエラーを返すこと
+#: しか確認しておらず、正しいプレフィックスへ訂正して初めて誤りが顕在化した）。
+SEKKA_IM_URI = "fcitx://config/inputmethod/sekka"
 
 
 # --- Capability ---------------------------------------------------------
