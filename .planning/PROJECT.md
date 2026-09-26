@@ -8,6 +8,26 @@
 
 ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
 
+## Current State
+
+**Shipped: v1.0 実機検証と本家Sekka準拠化**（2026-09-26） — 10フェーズ・52プラン・122タスク。`.planning/milestones/v1.0-ROADMAP.md` に全文をアーカイブ。
+
+`libsekka`（Rust 13,065行）＋`fcitx5-sekka`（C++ 1,441行 / ヘッダ 402行）＋E2Eハーネス（Python 5,624行）。テストは3層（`cargo test` / `ctest` / `pytest e2e`）が `workflow.test_command` で一括実行される（D-80）。マスター辞書はSKK-JISYO.L由来175,789キーの不変単一ファイル（mmap・21.7MB・ローマ字索引133,292件・SymSpell削除バリアント索引同梱、FORMAT_VERSION=2）、ユーザー辞書はsled。Ctrl-JのE2E遅延はフル辞書で中央値0.64〜1.70ms（予算100msに対し97ms以上の余裕）。
+
+**閉じ方**: `override_closeout`。11フェーズ中9フェーズの `*-VERIFICATION.md` は `covered_digest` 指紋照合で `stale` だが、これは後続フェーズが同じソースを触ることによる構造的帰結で、判定の否認ではない。現行ツリーに対する判定は v1.0 milestone監査（要件15/15・クロスフェーズBLOCKER 0・フロー6/6、`tech_debt`）とPhase 5の検証（45ファイルの指紋が現行と一致）が担っている。詳細は `.planning/MILESTONES.md` と `STATE.md` の Deferred Items。
+
+## Next Milestone Goals
+
+v1.0監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）:
+
+- **文書ドリフト**: `specs/001-fcitx5-sekka-impl/data-model.md:135` のヘッダ長が `40バイト固定` のまま（実装は `HEADER_LEN = 48`）。SymSpellハッシュ表・ポスティング配列の節が未追記。`tasks.md:124`（T042）に削除済みC ABIセッター2本の名前が残る
+- **D-97 Deferred**: SymSpell層に件数上限がなく `かんじ` 等で候補が564〜602件に膨張する。遅延予算には余裕があるが選び直しの打鍵数に効くUX判断
+- **検証カバレッジ**: Nyquist VALIDATION.md が 01.1/01.2/01.3/03.1/04 で `draft` のまま（03 は未作成）。SECURITY.md は 01.4/02/02.1/03.1/05 の5フェーズのみ
+- **回帰テストの穴**: `fcitx5-sekka/test/candidate_list_test.cpp:67-97` がコールバック中の候補リスト破棄/差し替えを通していない（3レビュー連続で持ち越し。ASan/UBSan下のテスト追加が推奨）
+- **UAT honesty caveat**: 候補ウィンドウのページング（>10候補）は mini-dict が7候補しか出さないため未観測。辞書エラー通知の実デスクトップ描画は `Notify` 引数のreplayで確認したもので、fcitx5自身が実セッションバスへ発報するところは未観測
+- **`phase.complete` の二相要件誤書き戻し**: 4回再発、恒久対策なし（上記 Key Decisions 参照）
+- **v2 要件**: `DICT-V2-01` / `DICT-V2-02`（Wikipedia日本語コーパス・IPADICからの語彙抽出、旧FR-016）。辞書を拡大する場合はメモリ上限の議論を改めて立てる（D-120）
+
 ## Requirements
 
 ### Validated
@@ -24,7 +44,7 @@
 
 <!-- 本milestone（既存実装の実機検証と不具合修正）は Phase 5 の完了をもって全11フェーズ・52プランが完了した（2026-09-26）。 -->
 
-（なし — 次の milestone で設定する）
+（未設定 — `/gsd-new-milestone` で確定する。候補は上記 Next Milestone Goals）
 
 ### Out of Scope
 
@@ -61,14 +81,14 @@
 |----------|-----------|---------|
 | 辞書KVSバックエンドにsledを採用 | 組み込み・純Rust・BTreeベースで前方一致検索に適する（rocksdb/独自形式/SQLiteを比較検討の上で選定） | ⚠️ Phase 02.1で**マスター辞書のみ撤回**。sledは存在しないパスに空DBを黙って作り、読み取り専用ディレクトリでは開けないため、`/usr/share/fcitx5/sekka/` への配布と原理的に両立しなかった（D-61）。ユーザー辞書はsledのまま |
 | あいまい検索にstrsim（Jaro-Winkler）を採用 | Rustエコシステムで広く使われる文字列類似度ライブラリ、タイプミス検出に有効 | ◆ Phase 02.1で比較対象を**かな同士からローマ字同士へ**作り直し（閾値0.8→0.94、長さ差足切り min/max≥0.70）。実機検証はPhase 3 |
-| C ABI公開にcbindgen + cargo-cを採用 | libcskkと同一ツールチェーン、実績あるFFI設計パターン（不透明ポインタ、`sekka_`プレフィックス、`catch_unwind`） | — Pending |
-| C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | — Pending |
-| 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | — Pending（例外: 操作モデルの本家準拠化、下記） |
-| 例外として操作モデルを本家Sekka（kiyoka/sekka）準拠に変更する（Phase 1.1） | Phase 2の議論（2026-09-19）で、spec.mdの操作仕様（候補ウィンドウ＋Enter確定、Space/n・x/p・Esc）が本家（Ctrl-J即確定・再Ctrl-Jで選び直し）と乖離していると判明。ユーザー判断で本家準拠を採用。spec.mdの改訂もPhase 1.1に含む | — Pending |
+| C ABI公開にcbindgen + cargo-cを採用 | libcskkと同一ツールチェーン、実績あるFFI設計パターン（不透明ポインタ、`sekka_`プレフィックス、`catch_unwind`） | ✓ v1.0 完了。C ABI境界（ctest 21件）と隔離fcitx5のE2Eを通った。副次的に `cbindgen.toml` の生成ヘッダが単体ではコンパイルできない問題をPhase 01.2で検出・記録 |
+| C++20採用（fcitx5-cskkはC++17） | ユーザー指定。fcitx5コアはC++17対応だがC++20と後方互換 | ✓ v1.0 完了。fcitx5 5.0.0+ と共存し、ビルド・ctest・実Waylandの目視UATすべて通過 |
+| 本milestoneでは新規機能を追加せず、既存実装の実機検証と不具合修正に専念する | ユーザー指定の方針。tasks.mdは全52タスク完了マーク済みだが、実機（隔離fcitx5環境）での動作は未検証 | ✓ v1.0 完了。新規機能の追加はゼロ。例外として「検証フェーズの前に仕様を固める」ための挿入フェーズを5本立てた（1.1 操作モデル / 1.2 選び直しの再設計 / 1.3 句読点・ASCII記号 / 2.1 あいまい検索と辞書フォーマット / 3.1 SymSpell第2層） |
+| 例外として操作モデルを本家Sekka（kiyoka/sekka）準拠に変更する（Phase 1.1） | Phase 2の議論（2026-09-19）で、spec.mdの操作仕様（候補ウィンドウ＋Enter確定、Space/n・x/p・Esc）が本家（Ctrl-J即確定・再Ctrl-Jで選び直し）と乖離していると判明。ユーザー判断で本家準拠を採用。spec.mdの改訂もPhase 1.1に含む | ✓ Phase 1.1 完了、ただし実現方式はPhase 1.2で差し替え。「Ctrl-Jで即コミット→確定済み文字列をアプリから取り返す」当初案はSurroundingText非対応アプリとフォーカス移動で成立しないことが実機UATで判明し（G-01.1-4）、「第1候補をpreeditへ置く遅延コミット」（D-08改）へ再設計した |
 | 記号の第1候補は辞書の格納順のままにし、先頭化は学習に任せる（D-25、Phase 01.3） | 本家が読む`SKK-JISYO.L`の該当行が`. /．/・/。/…/`の順で、本家も確定前は`。`が先頭ではない。候補生成側に句読点の特例を作らない | ✓ Phase 01.3 完了。打鍵列は実測で 8 / 13 / 11 打鍵（`01.3-CONTEXT.md` D-25） |
 | 学習の記録点を確定の唯一の出口`SekkaContext::flush_last_commit`一箇所に置く（D-34 / D-37、Phase 01.4） | 記録点が複数あると分岐ごとに漏れる。遅延コミット（D-08改）で確定の出口がすでに1本化されていたため、そこに相乗りできた | ✓ Phase 01.4 完了。`cargo test --lib` 214/214、隔離fcitx5の実機UATもpass |
 | 記録の失敗はコミットをブロックしない（D-35） | IMEの確定が辞書書き込みの失敗（読み取り専用FS・sledエラー）で止まるのは許容できない。戻り値は`let _ =`で明示的に捨てる | ✓ Phase 01.4 完了。0件・複数・記録失敗の3ケースを回帰テストで固定 |
-| FR-012 は Phase 01.4（記録の配線）と Phase 4（永続化の検証）にまたがる二相要件として扱う | 配線だけでは`sekka_context_save_dictionaries()`が未実装スタブ（D-42）のため、プロセス終了で学習が消える。配線完了をもってFR-012完了とすると実態を偽る | ⚠️ 自動化（`requirements.mark-complete`）が2度この行をCompleteへ書き戻した（2026-09-22）。`REQUIREMENTS.md`の「Note on FR-012」で恒久的に牽制中。Phase 4 完了まで`Pending`が正 |
+| FR-012 は Phase 01.4（記録の配線）と Phase 4（永続化の検証）にまたがる二相要件として扱う | 配線だけでは`sekka_context_save_dictionaries()`が未実装スタブ（D-42）のため、プロセス終了で学習が消える。配線完了をもってFR-012完了とすると実態を偽る | ⚠️ Phase 4 完了をもって Complete が正になった。ただし自動化（`phase.complete` / `requirements.mark-complete`）がこの行を含む二相要件（FR-005/FR-009/FR-011/FR-012/FR-015）をCompleteへ誤って書き戻す事象が計**4回**再発しており（2026-09-22〜09-26、`REQUIREMENTS.md`再発記録）、**恒久的な防御は無い**。唯一有効な策は `04-REQUIREMENTS-GUARD.md` の手運用（実行前に退避 → 実行後に diff → 差し戻し）で、v2へ持ち越す |
 | あいまい検索を本家Sekka準拠の**ローマ字同士**のJaro-Winklerへ作り直す（D-57、Phase 02.1） | かな同士の比較では `Nihogno` が「にほgの」という別物になり、意図した「日本語」に戻れなかった（実測）。本家 `sekka-jarowinkler.el` は閾値0.94・2/3/4文字プレフィックス索引・長さ差足切りでローマ字同士を比較している | ✓ Phase 02.1 完了。本家テストベクタ（JW 3件・かな→ヘボン 5件）が `cargo test` で完全一致。実機での候補件数はPhase 3で検証 |
 | マスター辞書を**書き込み権限を要求しない不変フォーマット**（単一ファイル・mmap・二分探索・ローマ字索引同梱）にする（D-61、Phase 02.1） | root所有・読み取り専用の `/usr/share/fcitx5/sekka/` に置けることが配布の前提。sledでは開けない。索引をビルド時に焼き込めばCtrl-Jごとの辞書全走査も消える（D-59） | ✓ Phase 02.1 完了。フル辞書175,789キー→21.7MBの単一ファイル、ローマ字索引133,292件。ユーザー辞書はsledのまま |
 | 辞書生成をCMakeビルドに統合し、SKK-JISYO.Lは固定コミット＋SHA256で取得する（D-62 / D-63、Phase 02.1） | FR-015の実体が無く、62MBの `master-dict.db` は手動の `nkf` ＋ `sekka-dict-tool` で作られたgit管理外の成果物だった | ✓ Phase 02.1 完了。既定OFF（`SEKKA_BUILD_DICT`）でビルドの重さは不変、オフライン逃げ道（`SEKKA_SKKJISYO_SOURCE`）つき |
@@ -81,4 +101,4 @@
 | 候補ラベルを空文字列にし、番号選択を実装しない（D-115、Phase 5） | 本家 Sekka では選び直し中の数字キーは「表示中の候補で確定して数字を挿入」であり番号選択は存在しない（D-12/D-13、Phase 01.3 D-29）。番号ラベルを出すと、実装されていない操作を UI が示唆することになる | ✓ Phase 5 で実装。ctest と E2E の二重で固定し、実 Wayland の目視でも確認 |
 
 ---
-*Last updated: 2026-09-26 after Phase 5（fcitx5統合・設定検証） — 本milestone完了（11/11 phases, 52/52 plans）*
+*Last updated: 2026-09-26 after v1.0 milestone（実機検証と本家Sekka準拠化） — 11/11 phases, 52/52 plans, 122 tasks*
