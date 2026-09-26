@@ -27,8 +27,10 @@ from dbus_helpers import (
     CONTROL,
     KEYSYM,
     SEKKA_ADDON_URI,
+    candidates_from_client_side_ui,
     config_option_types,
     drain_all,
+    drain_until,
     get_config,
     process_key,
     send_text,
@@ -115,3 +117,186 @@ def test_設定スキーマにあいまい検索閾値の項目が無い(mini_di
     assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}, (
         f"value辞書のキー集合が期待と異なる（実測: {set(value[1].keys())}）"
     )
+
+
+# --- Task 3: D-109（次候補も同じ設定項目で動く）/ D-111（普通の文字キーも受け入れる）
+# / FR-007のエッジ4件 ------------------------------------------------------
+#
+# ここも Task 1 の docstring に書いたとおり "Ka"（1モーラ）ではなく
+# "Nihongo"→"日本語"（ミニ辞書に完全一致する2モーラ以上の既存語）を使う。
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_トリガーキーを変えると選び直し中の次候補も新しいキーで進む(mini_dict_db, sekka_session_factory):
+    """D-109: 1つの設定項目（TriggerKey）が変換と次候補の両方を動かす。
+    Ctrl-N/Ctrl-P（本家固定キー）はTriggerKeyを変えても効き続ける。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    set_config(
+        conn,
+        SEKKA_ADDON_URI,
+        {"TriggerKey": ("a{sv}", {"0": ("s", "Control+space")})},
+    )
+    queue.clear()
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+
+    # Ctrl-Space #1: 変換（確定表示状態へ）
+    assert process_key(conn, addr, KEYSYM["space"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    # Ctrl-Space #2: 選び直し開始（選択位置は常に0で入場する）
+    assert process_key(conn, addr, KEYSYM["space"], state=CONTROL) is True
+    sig = drain_until(conn, queue, "UpdateClientSideUI")
+    candidates, cursor = candidates_from_client_side_ui(sig)
+    assert cursor == 0
+    assert len(candidates) >= 2, "選び直しの候補は2件以上のはず"
+    queue.clear()
+
+    # Ctrl-Space #3: 次候補（同じ設定項目が次候補も動かす、D-109の核心）
+    assert process_key(conn, addr, KEYSYM["space"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    new_candidates, new_cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
+    assert new_candidates == candidates, "候補列自体は変わらないはず"
+    assert new_cursor == 1, "Ctrl-Spaceで次候補へ進んでいない"
+    queue.clear()
+
+    # Ctrl-P（本家固定キー）はTriggerKeyの変更に関わらず前候補へ戻す。
+    assert process_key(conn, addr, KEYSYM["p"], state=CONTROL) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    _, back_cursor = candidates_from_client_side_ui(step2["UpdateClientSideUI"][-1])
+    assert back_cursor == 0, "Ctrl-Pで選択位置が1つ戻っていない"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_ローマ字バッファと衝突するキーをトリガーにしてもトリガーが優先される(
+    mini_dict_db, sekka_session_factory
+):
+    """D-111: ローマ字バッファへ入る普通のキー（修飾キーなしの`space`）を
+    TriggerKeyに割り当てても弾かれず、判定順はトリガーが先。設定も
+    弾かれずに読み戻せることを確認する。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    set_config(
+        conn,
+        SEKKA_ADDON_URI,
+        {"TriggerKey": ("a{sv}", {"0": ("s", "space")})},
+    )
+    queue.clear()
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+    # 修飾キーなしのspace。トリガー判定が無ければ「その他のキー」に落ちて
+    # ローマ字のまま確定・転送されるはずだが、判定順はトリガーが先。
+    assert process_key(conn, addr, KEYSYM["space"]) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [("日本語", 0)], (
+        "spaceトリガーで変換が起きていない"
+        f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+    )
+    assert "CommitString" not in step, "トリガーとして消費されたのでコミットは起きないはず"
+
+    # 設定が弾かれていないこと（get_configでTriggerKeyがspaceとして読み戻せる）
+    value, _desc = get_config(conn, SEKKA_ADDON_URI)
+    assert value[1]["TriggerKey"] == ("a{sv}", {"0": ("s", "space")})
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_トリガーキーを空リストにするとどのキーでも変換が起きない(mini_dict_db, sekka_session_factory):
+    """FR-007のboundary/emptyエッジ: TriggerKeyを空にすると
+    `Key::checkKeyList`が空コンテナに対して常に偽を返すため、
+    Ctrl-JもCtrl-Spaceもトリガーにならず変換が起きない。回復不能な状態には
+    ならないことも示す: Control+jを書き戻すと変換が復活し、Ctrl-N（本家
+    固定キー）は選び直し中も生きている。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    set_config(conn, SEKKA_ADDON_URI, {"TriggerKey": ("a{sv}", {})})
+    queue.clear()
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step1 = drain_all(conn, queue, settle=0.1)
+    assert step1["UpdateFormattedPreedit"][-1].body[0] != [("日本語", 0)], (
+        "空のTriggerKeyでもCtrl-Jで変換が起きてしまっている"
+    )
+    assert "CommitString" in step1 and step1["CommitString"][-1].body == ("Nihongo",), (
+        "トリガーが無ければ「その他のキー」としてローマ字のまま確定するはず"
+        f"（実測: {step1.get('CommitString')}）"
+    )
+    queue.clear()
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+    assert process_key(conn, addr, KEYSYM["space"], state=CONTROL) is True
+    step2 = drain_all(conn, queue, settle=0.1)
+    assert step2["UpdateFormattedPreedit"][-1].body[0] != [("日本語", 0)], (
+        "空のTriggerKeyでもCtrl-Spaceで変換が起きてしまっている"
+    )
+    queue.clear()
+
+    # 回復: Control+jを書き戻すと変換が復活する。
+    set_config(
+        conn, SEKKA_ADDON_URI, {"TriggerKey": ("a{sv}", {"0": ("s", "Control+j")})}
+    )
+    queue.clear()
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step3 = drain_all(conn, queue, settle=0.1)
+    assert step3["UpdateFormattedPreedit"][-1].body[0] == [("日本語", 0)], (
+        "Control+jを書き戻したのに変換が復活していない"
+    )
+    queue.clear()
+
+    # 選び直しに入り、Ctrl-N（本家固定キー）が生きていることを確認する。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+    assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
+    step4 = drain_all(conn, queue, settle=0.1)
+    _, cursor = candidates_from_client_side_ui(step4["UpdateClientSideUI"][-1])
+    assert cursor == 1, "空リストの経験後もCtrl-Nは次候補として生きているはず"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_トリガーキーを2件割り当てるとどちらのキーでも変換が起き順序と重複に依らない(
+    mini_dict_db, sekka_session_factory
+):
+    """FR-007のboundary/orderingエッジ: `Key::checkKeyList`は最初の一致で
+    真を返すbool判定であり、どのキーが一致したかを返さないため、複数件
+    割り当てたときの順序・重複は変換が起きるという結果に影響しない。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    conn, addr, queue = session.conn, session.addr, session.queue
+
+    def _assert_converts_with(trigger_values, key_name, mod):
+        set_config(conn, SEKKA_ADDON_URI, {"TriggerKey": ("a{sv}", trigger_values)})
+        queue.clear()
+        assert all(send_text(conn, addr, "Nihongo")), "Nihongoの全キーがhandled=Trueであるはず"
+        assert process_key(conn, addr, KEYSYM[key_name], state=mod) is True
+        step = drain_all(conn, queue, settle=0.1)
+        assert step["UpdateFormattedPreedit"][-1].body[0] == [("日本語", 0)], (
+            f"{trigger_values}の{key_name}での変換確認に失敗"
+            f"（実測: {step['UpdateFormattedPreedit'][-1].body[0]}）"
+        )
+        queue.clear()
+
+    two_keys = {"0": ("s", "Control+j"), "1": ("s", "Control+space")}
+    _assert_converts_with(two_keys, "j", CONTROL)
+    _assert_converts_with(two_keys, "space", CONTROL)
+
+    reordered = {"0": ("s", "Control+space"), "1": ("s", "Control+j")}
+    _assert_converts_with(reordered, "j", CONTROL)
+    _assert_converts_with(reordered, "space", CONTROL)
+
+    duplicated = {"0": ("s", "Control+j"), "1": ("s", "Control+j")}
+    _assert_converts_with(duplicated, "j", CONTROL)
