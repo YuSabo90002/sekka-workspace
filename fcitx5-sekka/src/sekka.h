@@ -4,6 +4,14 @@
 
 #include <string>
 
+// notifications_public.h — notificationsアドオンへの任意依存インタフェース
+// （D-105）。`Fcitx5::Module::Notifications`（INTERFACE ライブラリ）の
+// `INTERFACE_INCLUDE_DIRECTORIES` はnotificationsモジュールのヘッダ
+// ディレクトリそのもの（`.../include/Fcitx5/Module/fcitx-module/notifications`）
+// を指すため、`<fcitx-module/notifications/notifications_public.h>`という
+// 長い形はこのビルドでは解決しない（実測、Fcitx5ModuleNotificationsConfig.cmake）。
+// 短い形を使う。
+#include <notifications_public.h>
 #include <fcitx-utils/inputbuffer.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addonmanager.h>
@@ -164,6 +172,17 @@ private:
     /// 辞書を開き直し、すべての入力コンテキストに設定し直す
     void reloadDictionaries();
 
+    /// 辞書ロード失敗をユーザーへ通知する（D-105 / FR-009）。
+    ///
+    /// - 通知の失敗が入力を止めてはならない。例外を投げず、戻り値も見ない
+    ///   （D-105 / D-35 / D-102の「失敗は入力を止めない」規律）
+    /// - 文面にユーザーの入力履歴を載せない。出すのは辞書のパスと失敗の
+    ///   種別だけである（sekka.cpp:262-264の規律）
+    /// - notificationsは任意依存であり、notifications()はnullになりうる
+    /// - 重複抑制は「直前と同一の(パス, 本文)の組」に限る
+    void notifyDictionaryError(const std::string &path,
+                                const std::string &body);
+
     Instance *instance_;
     SekkaConfig config_;
     FactoryFor<SekkaState> factory_;
@@ -175,6 +194,15 @@ private:
     /// ユーザー辞書のパス（openDictionaries()が実際に使った値。
     /// save()の警告ログでどのファイルへの保存が失敗したかを示すために保持する）
     std::string userDictPath_;
+
+    /// notificationsアドオンへの任意依存ローダー（D-105）。
+    /// `notifications()`は`AddonInstance *`（nullになりうる）を返す
+    /// メンバ関数で、`_notificationsFirstCall_`/`_notifications_`の
+    /// 2メンバへ展開される。
+    FCITX_ADDON_DEPENDENCY_LOADER(notifications, instance_->addonManager());
+
+    /// 直前に通知した(パス, 本文)の組を連結したキー。重複抑制用（D-105）
+    std::string lastNotifiedDictError_;
 };
 
 /// Sekkaアドオンファクトリ

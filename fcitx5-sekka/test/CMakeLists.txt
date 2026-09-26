@@ -16,6 +16,7 @@ target_link_libraries(sekka_test
         GTest::Main
         PkgConfig::SEKKA
         Fcitx5::Core
+        Fcitx5::Module::Notifications
 )
 
 target_include_directories(sekka_test

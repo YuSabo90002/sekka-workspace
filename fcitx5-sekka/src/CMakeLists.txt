@@ -9,6 +9,7 @@ target_link_libraries(sekka-module
     PRIVATE
         Fcitx5::Core
         PkgConfig::SEKKA
+        Fcitx5::Module::Notifications
 )
 
 target_include_directories(sekka-module

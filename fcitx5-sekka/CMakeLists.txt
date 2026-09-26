@@ -6,6 +6,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Fcitx5Core 5.0.0 REQUIRED)
+# notificationsアドオンへの任意依存（D-105/FR-009）。このパッケージは
+# Fcitx5::Module::Notificationsという INTERFACE ライブラリを定義し、
+# notifications公開ヘッダのインクルードディレクトリだけを提供する
+# （リンクするライブラリ本体は無い。アドオン間の呼び出しは実行時に
+# AddonManager経由で解決されるため）。
+find_package(Fcitx5ModuleNotifications REQUIRED)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(SEKKA REQUIRED IMPORTED_TARGET sekka)

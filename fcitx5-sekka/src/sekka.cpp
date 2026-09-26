@@ -353,6 +353,36 @@ void SekkaEngine::reloadDictionaries() {
     });
 }
 
+// D-105 / FR-009: 辞書のロードに失敗したことをnotificationsアドオン経由で
+// ユーザーへ伝える。openDictionaries()の全失敗分岐（拒否 + D-64の3種別 +
+// default + ユーザー辞書ロード失敗）から呼ばれる。
+//
+// - 通知の失敗が入力を止めてはならない。例外を投げず、戻り値（通知ID）も
+//   見ない（D-105 / D-35 / D-102の「失敗は入力を止めない」規律）
+// - 文面にユーザーの入力履歴を載せない。出すのは辞書のパスと失敗の種別
+//   だけである（sekka.cpp:262-264の規律をここにも適用する）
+// - notificationsは任意依存であり、notifications()はnullになりうる
+//   （notificationsアドオンが無効・ロード失敗のとき）。nullなら何もせず
+//   既存のFCITX_WARNだけが残る
+// - 重複抑制は「直前と同一の(パス, 本文)の組」に限る。reloadDictionaries()が
+//   同じ設定で何度も呼ばれても通知が積み上がらないようにする
+void SekkaEngine::notifyDictionaryError(const std::string &path,
+                                         const std::string &body) {
+    auto key = path + "\n" + body;
+    if (key == lastNotifiedDictError_) {
+        return;
+    }
+    auto *n = notifications();
+    if (!n) {
+        return;
+    }
+    n->call<fcitx::INotifications::sendNotification>(
+        "sekka", 0, "dialog-error", "Sekka: 辞書を読み込めませんでした", body,
+        std::vector<std::string>{}, 5000, fcitx::NotificationActionCallback{},
+        fcitx::NotificationClosedCallback{});
+    lastNotifiedDictError_ = key;
+}
+
 void SekkaEngine::openDictionaries() {
     // マスター辞書を読み込む
     auto dictPath = config_.dictionaryPath.value();
@@ -367,6 +397,15 @@ void SekkaEngine::openDictionaries() {
         FCITX_WARN() << "マスター辞書パスが書き込み可能なため安全のためロードを"
                         "拒否します（root所有・644での配置を推奨）: "
                      << dictPath;
+        // notifyDictionaryError()はdictPath.clear()より前に呼ぶこと
+        // （クリア後だとパスが空になり通知の文面に載せられない）。
+        // dictPath.clear()自体はここでは変えない — 拒否された辞書が
+        // ロードされないという振る舞いはD-105が「一切変えない」と明記している
+        // （02.1-REVIEW CR-01。mmap中の書き換えによるSIGBUS回避）。
+        notifyDictionaryError(
+            dictPath, "マスター辞書パスが書き込み可能なため安全のためロードを"
+                      "拒否しました（root所有・644での配置を推奨）: " +
+                          dictPath);
         dictPath.clear();
     }
     if (!dictPath.empty()) {
@@ -374,25 +413,42 @@ void SekkaEngine::openDictionaries() {
         masterDict_ = sekka_file_dict_new_with_error(dictPath.c_str(), "UTF-8",
                                                       &dictError);
         if (!masterDict_) {
-            // D-64/SC6: 辞書ロード失敗の3種別を区別したログを出す。ユーザーへの
-            // 提示（notificationsアドオン連携）はPhase 5の担当（D-65）。
+            // D-64/SC6: 辞書ロード失敗の3種別を区別したログを出す。
+            // D-105/FR-009: 同じ文面をnotificationsアドオン経由でユーザーへ
+            // 伝える（planner追加分。D-105が列挙する「拒否 + 3種別」に
+            // ユーザー辞書のロード失敗も同じ問題として加える。スコープの
+            // 縮小ではなく、同じ意図の範囲内での追加である）。
             switch (dictError) {
             case SEKKA_DICT_ERROR_NOT_FOUND:
                 FCITX_WARN() << "マスター辞書が見つかりません: " << dictPath;
+                notifyDictionaryError(dictPath,
+                                      "マスター辞書が見つかりません: " +
+                                          dictPath);
                 break;
             case SEKKA_DICT_ERROR_UNREADABLE:
                 FCITX_WARN()
                     << "マスター辞書を開けません（権限を確認してください）: "
                     << dictPath;
+                notifyDictionaryError(
+                    dictPath,
+                    "マスター辞書を開けません（権限を確認してください）: " +
+                        dictPath);
                 break;
             case SEKKA_DICT_ERROR_CORRUPT:
                 FCITX_WARN()
                     << "マスター辞書が壊れています（形式またはバージョンが不正）: "
                     << dictPath;
+                notifyDictionaryError(
+                    dictPath,
+                    "マスター辞書が壊れています（形式またはバージョンが不正）: " +
+                        dictPath);
                 break;
             default:
                 FCITX_WARN() << "マスター辞書のロードに失敗しました: "
                              << dictPath;
+                notifyDictionaryError(dictPath,
+                                      "マスター辞書のロードに失敗しました: " +
+                                          dictPath);
                 break;
             }
         }
@@ -418,6 +474,12 @@ void SekkaEngine::openDictionaries() {
         if (!userDict_) {
             FCITX_WARN() << "ユーザー辞書のロードに失敗しました: "
                          << userDictPath;
+            // D-105/FR-009: マスター辞書と同じ通知経路に乗せる（planner
+            // 追加分。ユーザー辞書の失敗も同じopenDictionaries()内の
+            // 同種の問題であるため）。
+            notifyDictionaryError(userDictPath,
+                                  "ユーザー辞書のロードに失敗しました: " +
+                                      userDictPath);
         } else {
             // save()の警告ログでどのファイルへの保存が失敗したかを示すために
             // 実際に使ったパスを保持する（D-102）。
