@@ -120,3 +120,14 @@ if not isinstance(user_dict_db, _OmitLine):
 _Reviewed: 2026-09-27T00:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+---
+
+## オーケストレータ注記（WR-01 の再確認）
+
+WR-01 の前提は成り立たない可能性が高い。探索モードの候補列は `resolveMasterDictionaryCandidates()` が
+`paths().locateAll(StandardPathsType::PkgData, …)` で作っており（`fcitx5-sekka/src/sekkadictpath.cpp`）、
+`locateAll` は**実在するファイルだけ**を返す。したがって `$XDG_DATA_HOME/fcitx5/sekka/master-dict.db` が
+存在しない場合、それは `walk.attempts` に入らず、`NotFound` の個別通知は出ない。探索モードで `NotFound` が
+出るのは、locate した後に開くまでの間にファイルが消えた場合（Phase 6 で持ち越した WR-01 TOCTOU）に限られる。
+README の記述は現行実装と一致しているとみなし、文書修正は行わない。最終判断は検証（07-VERIFICATION.md）に委ねる。
