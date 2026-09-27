@@ -62,7 +62,7 @@
   3. 本家Sekka（kiyoka/sekka）の学習単位・順位付けの調査結果と、選んだ比較順（tier と frequency の関係）およびその理由が Key Decisions に記録として残る
   4. 新しい順序を固定する回帰テスト（`Moto`→元→`Ato` の順序、`merge_candidate` のtier扱い）を含め、3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が全通過する
 
-**Plans**: 2/3 plans executed
+**Plans**: 3/3 plans executed
 
 Plans:
 **Wave 1**
@@ -75,7 +75,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 08-03-PLAN.md — Key Decisions に本家の調査結果・比較順・理由を記録（D-153）、RANK-F1 と todo の記述を D-144 のもとでの意味に訂正（D-154）
+- [x] 08-03-PLAN.md — Key Decisions に本家の調査結果・比較順・理由を記録（D-153）、RANK-F1 と todo の記述を D-144 のもとでの意味に訂正（D-154）
 
 ### Phase 9: 確定直後のキー転送と候補選択中BackSpaceの修正
 
@@ -97,5 +97,5 @@ Plans:
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
-| 8. 候補順位の再設計 | v1.2 | 2/3 | In Progress|  |
+| 8. 候補順位の再設計 | v1.2 | 3/3 | In Progress|  |
 | 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 0/TBD | Not started | - |

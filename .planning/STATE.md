@@ -4,17 +4,17 @@ milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 08
 current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
-status: executing
-stopped_at: Completed 08-02-PLAN.md
-last_updated: "2026-09-27T04:16:03.460Z"
+status: verifying
+stopped_at: Completed 08-03-PLAN.md
+last_updated: "2026-09-27T04:24:53.497Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 08 execution started
-state_head: 27dfcf8efa3408e58f0c70692d7e7332f05facd7
+state_head: c45a1e7196040dfbc052b3947e73812716fafa65
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 Phase: 08 (候補順位の再設計（学習が完全一致を追い越さない）) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-27 — Phase 08 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -135,6 +135,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P03 | 単一セッション | 2 tasks | 2 files |
 | Phase 08 P01 | single-session | 2 tasks | 7 files |
 | Phase 08 P02 | single-session | 2 tasks | 2 files |
+| Phase 08 P03 | 15 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -167,6 +168,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 07]: [Phase 07/07-03]: USER-02（XDG_DATA_HOME未設定）はD-46(2)隔離不変条件と衝突するためE2Eにせず、既存GTest 2本（SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset / GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset）で担保する（D-137） — 隔離を破らずに未設定ケースを実fcitx5で作ることはできないため、単体テストで担保する方針を採った
 - [Phase 08]: match_stage ヘルパーで段(D-144)を導入し、sort_candidates を group_rank→段→frequency→tier→scoreに変更した。学習したあいまい候補が未学習の完全一致を追い越さなくなった（RANK-01）。完全一致内の学習優先（RANK-02）は退行なし — 旧D-96のfrequency>tier比較順のままだと別の読みで学習したあいまい候補が未学習の完全一致を追い越す不具合があった。段をfrequencyの前に挟むことで直しつつ、段の中ではfrequencyを先に比べることで学習の優先度（RANK-02/D-145/D-146）を維持した
 - [Phase 08]: [Phase 08/08-02]: merge_candidate に match_stage による段判定を挟み、段を跨ぐ重複マージで曖昧段の頻度を完全一致段へ持ち越さないようにした（D-147）。tier は関わった候補の最小値に畳み、learn_pair は first-wins のまま変えていない — 現行の呼び出し順（tier0→1→2）では曖昧のあとに完全一致が来る経路は到達しないが、D-148がこの経路をテストで固めることを要求しているため debug_assert ではなく実際に値を置き換える実装を選んだ
+- [Phase 08]: [Phase 08/08-03]: PROJECT.md の Key Decisions に1行追加（D-153）。本家kiyoka/sekkaの2リスト連結・読みキー単位の学習と、選んだ比較順（group_rank→段→frequency→tier→score、D-144〜D-147）、本家より学習を強く効かせた理由（D-145、RANK-F1、打鍵4→11の代償）を記録した — 本家のsekka-henkan.elは完全一致とあいまい一致のリストを別々に作ってappendで連結するだけで、学習(sekka-jisyo-kakutei)は読みキーの境界を跨がない。我々はD-144で段をfrequencyの前に挟むことで学習が完全一致を追い越さないようにしつつ、D-145で本家より学習を強く効かせる案を選んだ（打ち間違いの綴りに完全一致の候補が無い場合に限り前回のあいまい候補を残すため）
+- [Phase 08]: [Phase 08/08-03]: REQUIREMENTS.md の RANK-F1 と todo の記述を D-144 のもとでの正しい意味に訂正した（D-154） — D-144導入前は「v1.2では現行の挙動を残す」で無条件に正しかったが、D-144（完全一致を常にあいまい一致より上へ）導入後は「打ち間違いの綴りに完全一致の候補が無い場合に限り」残るという条件付きに変わった。この意味のズレをRANK-F1とtodoの両方で訂正した。学習の単位（読み→単語）を変えない決定自体は変えていない
 
 ### Pending Todos
 
@@ -216,8 +219,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T04:16:03.444Z
-Stopped at: Completed 08-02-PLAN.md
+Last session: 2026-09-27T04:24:53.481Z
+Stopped at: Completed 08-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
