@@ -164,7 +164,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 ### Pending Todos
 
-- [2026-09-27] [tooling] Restore worktree isolation despite missing origin remote — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md) — Needs Candidates (evaluate in this order):.
+- [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
 ### Blockers/Concerns
 
