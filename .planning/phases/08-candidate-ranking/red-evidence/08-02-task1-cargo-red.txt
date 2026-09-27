@@ -1,0 +1,43 @@
+   Compiling sekka v0.2.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.52s
+     Running unittests src/lib.rs (target/debug/deps/sekka-6e26f4967b0c03a8)
+
+running 4 tests
+test context::tests::merge_candidate_folds_frequency_by_maximum_within_the_same_stage ... ok
+test context::tests::merge_candidate_takes_the_exact_match_frequency_and_tier_when_an_exact_match_arrives_after_a_fuzzy_one ... FAILED
+test context::tests::merge_candidate_does_not_carry_a_fuzzy_frequency_into_an_exact_match ... FAILED
+test context::tests::learning_a_word_under_a_neighbouring_reading_does_not_lift_it_among_exact_matches ... FAILED
+
+failures:
+
+---- context::tests::merge_candidate_takes_the_exact_match_frequency_and_tier_when_an_exact_match_arrives_after_a_fuzzy_one stdout ----
+
+thread 'context::tests::merge_candidate_takes_the_exact_match_frequency_and_tier_when_an_exact_match_arrives_after_a_fuzzy_one' (1416192) panicked at src/context.rs:2273:9:
+assertion `left == right` failed: tier folds to the minimum (the exact match's tier), Pitfall 7
+  left: 2
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- context::tests::merge_candidate_does_not_carry_a_fuzzy_frequency_into_an_exact_match stdout ----
+
+thread 'context::tests::merge_candidate_does_not_carry_a_fuzzy_frequency_into_an_exact_match' (1416190) panicked at src/context.rs:2145:9:
+assertion `left == right` failed: a fuzzy-stage frequency (learned under a different reading) must not be carried into the exact match
+  left: 5
+ right: 0
+
+---- context::tests::learning_a_word_under_a_neighbouring_reading_does_not_lift_it_among_exact_matches stdout ----
+
+thread 'context::tests::learning_a_word_under_a_neighbouring_reading_does_not_lift_it_among_exact_matches' (1416189) panicked at src/context.rs:3607:9:
+assertion `left == right` failed: 角 must not carry over the frequency learned under かど (D-147, RANK-01): ["角", "核", "格", "門", "かく", "カク", "Ｋａｋｕ", "Kaku"]
+  left: 1
+ right: 0
+
+
+failures:
+    context::tests::learning_a_word_under_a_neighbouring_reading_does_not_lift_it_among_exact_matches
+    context::tests::merge_candidate_does_not_carry_a_fuzzy_frequency_into_an_exact_match
+    context::tests::merge_candidate_takes_the_exact_match_frequency_and_tier_when_an_exact_match_arrives_after_a_fuzzy_one
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
