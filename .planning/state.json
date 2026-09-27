@@ -21,13 +21,13 @@
     {
       "number": "9",
       "name": "確定直後のキー転送とBackSpace修正",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
     "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 09 of 2 · 100% · ready to verify"
+    "label": "Advance to the next step (plan phase 8)",
+    "reason": "Phase 8 of 2 — needs a plan"
   },
-  "updated_at": "2026-09-27T10:42:43.953Z"
+  "updated_at": "2026-09-27T11:17:58.999Z"
 }

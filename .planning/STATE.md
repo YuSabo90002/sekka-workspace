@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
-current_phase: 09
-current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
+current_phase: 8
+current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
 status: verifying
-stopped_at: Completed 09-04-PLAN.md
-last_updated: "2026-09-27T10:43:26.934Z"
+stopped_at: Phase 09 complete; Phase 8 awaiting verification (08-VERIFICATION human_needed/stale)
+last_updated: "2026-09-27T11:17:58.988Z"
 last_activity: 2026-09-27
-last_activity_desc: Phase 09 execution started
-state_head: ac8d6654530e1350c47736f6e0b6fd2460b63036
+last_activity_desc: Phase 09 complete, transitioned to Phase 8
+state_head: 1118bcdf73e567645039c61f9f91fb2e9ad4a0b4
 progress:
   total_phases: 2
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 7
   completed_plans: 7
   percent: 100
@@ -25,22 +25,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 09 — 確定直後のキー転送と候補選択中BackSpaceの修正
+**Current focus:** Phase 8 — 候補順位の再設計（検証待ち）
 
 ## Current Position
 
-Phase: 09 (確定直後のキー転送と候補選択中BackSpaceの修正) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-09-27 — Phase 09 execution started
+Phase: 8 — 候補順位の再設計（学習が完全一致を追い越さない）
+Plan: 3 of 3
+Status: Executed — verification pending（08-VERIFICATION.md が human_needed かつ stale。`/gsd-verify-work 08` で閉じる）
+Last activity: 2026-09-27 — Phase 09 complete, transitioned to Phase 8
 
-Progress: [██████████] 100%
+Progress: [██████████] 100%（プラン 7/7、フェーズ 1/2 完了）
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 61
+- Total plans completed: 65
 - Average duration: N/A
 - Total execution time: 0 hours
 
@@ -61,6 +61,7 @@ Progress: [██████████] 100%
 | 05 | 6 | - | - |
 | 06 | 5 | - | - |
 | 07 | 4 | - | - |
+| 09 | 4 | - | - |
 
 **Recent Trend:**
 
@@ -183,7 +184,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 ### Pending Todos
 
 - [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — Needs TBD（新機能なので discuss/plan フェーズ相当の設計が要る）。.
-- [2026-09-27] [general] Committed text lost when a commit is followed by a forwarded key (apps without surroundingText) — [todo file](.planning/todos/pending/2026-09-27-backspace-during-candidate-window-discards-preedit-and-leaks.md)
+- [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit（Phase 9 で適用範囲外として切り出し） — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
+- [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
 - [2026-09-27] [general] Stop learned fuzzy candidates outranking exact-reading candidates (check original Sekka) — [todo file](.planning/todos/pending/2026-09-27-check-fuzzy-learned-candidate-outranking-exact-reading.md)
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
@@ -198,7 +200,6 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
 - [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.2 では covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
-- [Context/v1.2] Phase 9（不具合A）の根本原因はwaylandim経路の実機でのみMEDIUM confidence（未検証の仮説）。隔離DBus E2Eはこのクラスのバグを構造的に観測できないため、実機Wayland確認（Alacritty/WezTerm、隔離dbus-daemon）を修正の根拠にセットで使うこと（research/SUMMARY.md Pitfall 1/2）
 
 ### Roadmap Evolution
 
@@ -229,9 +230,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-09-27T10:43:26.909Z
-Stopped at: Completed 09-04-PLAN.md
+Stopped at: Phase 09 complete; Phase 8 awaiting verification
 Resume file: None
 
 ## Operator Next Steps
 
-- `/gsd-plan-phase 8` で Phase 8（候補順位の再設計）を計画する（08-CONTEXT.md 作成済み）
+- `/gsd-verify-work 08` で Phase 8 の検証を閉じる（プラン 3/3 実行済み・UAT pass 済み、08-VERIFICATION.md が human_needed かつ stale）。閉じたら v1.2 の全フェーズが完了し `/gsd-complete-milestone v1.2` へ
