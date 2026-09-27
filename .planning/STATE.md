@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
-current_phase: 8
+current_phase: 08
 current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
-status: planning
+status: executing
 stopped_at: Phase 8 planned
-last_updated: "2026-09-27T03:42:28.190Z"
+last_updated: "2026-09-27T03:44:51.602Z"
 last_activity: 2026-09-27
-last_activity_desc: v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
-state_head: 4ec07e3bf3175c66d2c3059073fa66b2ba1d235f
+last_activity_desc: Phase 08 execution started
+state_head: 3dffbb5124e45372375925d47f7ddf4f1c89c9dc
 progress:
   total_phases: 2
   completed_phases: 0
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.2 ROADMAP.md 作成完了（Phase 8/9）— 承認待ち
+**Current focus:** Phase 08 — 候補順位の再設計（学習が完全一致を追い越さない）
 
 ## Current Position
 
-Phase: 8 (候補順位の再設計（学習が完全一致を追い越さない）) — READY TO EXECUTE
-Plan: 0 of 3（08-01〜08-03 作成済み、3 wave 逐次）
-Status: Ready to execute（計画チェック通過、決定カバレッジ 11/11）
-Last activity: 2026-09-27 — v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
+Phase: 08 (候補順位の再設計（学習が完全一致を追い越さない）) — EXECUTING
+Plan: 1 of 3
+Status: Executing Phase 08
+Last activity: 2026-09-27 — Phase 08 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
