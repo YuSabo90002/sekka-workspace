@@ -62,7 +62,7 @@
   3. 本家Sekka（kiyoka/sekka）の学習単位・順位付けの調査結果と、選んだ比較順（tier と frequency の関係）およびその理由が Key Decisions に記録として残る
   4. 新しい順序を固定する回帰テスト（`Moto`→元→`Ato` の順序、`merge_candidate` のtier扱い）を含め、3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が全通過する
 
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 
 Plans:
 **Wave 1**
@@ -71,7 +71,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 08-02-PLAN.md — `merge_candidate` が段を跨ぐ頻度を持ち越さず tier を最小値で畳む（D-147、`Kado`→角 のあとの `Kaku`）。アドオンを作り直して clippy と3層テストゲート（D-151）
+- [x] 08-02-PLAN.md — `merge_candidate` が段を跨ぐ頻度を持ち越さず tier を最小値で畳む（D-147、`Kado`→角 のあとの `Kaku`）。アドオンを作り直して clippy と3層テストゲート（D-151）
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -97,5 +97,5 @@ Plans:
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
-| 8. 候補順位の再設計 | v1.2 | 1/3 | In Progress|  |
+| 8. 候補順位の再設計 | v1.2 | 2/3 | In Progress|  |
 | 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 0/TBD | Not started | - |

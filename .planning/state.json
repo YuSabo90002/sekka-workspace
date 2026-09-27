@@ -16,7 +16,7 @@
     {
       "number": "8",
       "name": "候補順位の再設計",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "9",
@@ -29,5 +29,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 08 of 2 · 0% · executing"
   },
-  "updated_at": "2026-09-27T04:02:55.261Z"
+  "updated_at": "2026-09-27T04:15:18.898Z"
 }
