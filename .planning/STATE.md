@@ -5,11 +5,11 @@ milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 09
 current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
 status: executing
-stopped_at: Phase 9 context gathered
-last_updated: "2026-09-27T06:53:08.069Z"
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-09-27T08:07:20.834Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 09 execution started
-state_head: 8aad36b846c49b197d44f6356298d20cf0f74d8f
+state_head: 9d0c9d7d35d26ad7149c59d65b065e9fbcb6280b
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 09 (確定直後のキー転送と候補選択中BackSpaceの修正) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 09
+Plan: 2 of 4
+Status: Ready to execute
 Last activity: 2026-09-27 — Phase 09 execution started
 
 Progress: [████░░░░░░] 43%
@@ -136,6 +136,7 @@ Progress: [████░░░░░░] 43%
 | Phase 08 P01 | single-session | 2 tasks | 7 files |
 | Phase 08 P02 | single-session | 2 tasks | 2 files |
 | Phase 08 P03 | 15 min | 2 tasks | 3 files |
+| Phase 09 P01 | continuation session | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -170,6 +171,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 08]: [Phase 08/08-02]: merge_candidate に match_stage による段判定を挟み、段を跨ぐ重複マージで曖昧段の頻度を完全一致段へ持ち越さないようにした（D-147）。tier は関わった候補の最小値に畳み、learn_pair は first-wins のまま変えていない — 現行の呼び出し順（tier0→1→2）では曖昧のあとに完全一致が来る経路は到達しないが、D-148がこの経路をテストで固めることを要求しているため debug_assert ではなく実際に値を置き換える実装を選んだ
 - [Phase 08]: [Phase 08/08-03]: PROJECT.md の Key Decisions に1行追加（D-153）。本家kiyoka/sekkaの2リスト連結・読みキー単位の学習と、選んだ比較順（group_rank→段→frequency→tier→score、D-144〜D-147）、本家より学習を強く効かせた理由（D-145、RANK-F1、打鍵4→11の代償）を記録した — 本家のsekka-henkan.elは完全一致とあいまい一致のリストを別々に作ってappendで連結するだけで、学習(sekka-jisyo-kakutei)は読みキーの境界を跨がない。我々はD-144で段をfrequencyの前に挟むことで学習が完全一致を追い越さないようにしつつ、D-145で本家より学習を強く効かせる案を選んだ（打ち間違いの綴りに完全一致の候補が無い場合に限り前回のあいまい候補を残すため）
 - [Phase 08]: [Phase 08/08-03]: REQUIREMENTS.md の RANK-F1 と todo の記述を D-144 のもとでの正しい意味に訂正した（D-154） — D-144導入前は「v1.2では現行の挙動を残す」で無条件に正しかったが、D-144（完全一致を常にあいまい一致より上へ）導入後は「打ち間違いの綴りに完全一致の候補が無い場合に限り」残るという条件付きに変わった。この意味のズレをRANK-F1とtodoの両方で訂正した。学習の単位（読み→単語）を変えない決定自体は変えていない
+- [Phase 09]: D-155実機ログ(2026-09-27): COMMIT-02判定はLOSS(A-C-esc: Alacritty確定表示中にEscを押すと「漢字」が消えた)。原因はfcitx5のWaylandメッセージ送出順序(commit_string→forward key)自体は正しいが、Alacrittyがcommit_stringの反映を終える前に転送キーを処理してしまう非決定的な競合状態と判明。09-04でsekka.cpp:147-150のコメントを訂正する — 09-02のD-163 checkpoint:decisionが発火する根拠。ログでcommit_stringの到達自体は確認できたため、fcitx5側の送出順序ではなくクライアント側の反映競合が原因と特定できた
+- [Phase 09]: D-155のuat/README.md・スクリプト一式は.planning/phases/09-backspace/uat/にフェーズ内保存(公開ミラーへは出さず、環境固有パス/tmp/sekka-uat-p9を既定にした)
 
 ### Pending Todos
 
@@ -219,9 +222,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T05:44:21.520Z
-Stopped at: Phase 9 context gathered
-Resume file: .planning/phases/09-backspace/09-CONTEXT.md
+Last session: 2026-09-27T08:07:20.814Z
+Stopped at: Completed 09-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
