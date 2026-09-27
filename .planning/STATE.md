@@ -182,8 +182,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 ### Pending Todos
 
 - [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — Needs TBD（新機能なので discuss/plan フェーズ相当の設計が要る）。.
-- [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit（Phase 9 で適用範囲外として切り出し） — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
+- [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
+- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — Needs TBD（操作モデルの設計が要る）。ユーザー案: Alt を押しながら打ったキーを、.
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
 ### Blockers/Concerns
