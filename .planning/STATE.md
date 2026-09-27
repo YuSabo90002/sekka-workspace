@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.3
 milestone_name: 単語登録と Alt 素通し
 status: planning
-last_updated: "2026-09-27T12:28:59.890Z"
+last_updated: "2026-09-27T00:00:00.000Z"
 last_activity: 2026-09-27
 progress:
-  total_phases: 0
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.2 shipped（2026-09-27）— 次 milestone は `/gsd-new-milestone` で定義する
+**Current focus:** v1.3 Phase 10「単語登録」— ROADMAP.md 作成済み、未着手
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-09-27 — Milestone v1.3 started
+Phase: 10 of 11（単語登録）— v1.3 は Phase 10-11 の2フェーズ
+Plan: —（未計画）
+Status: Ready to plan
+Last activity: 2026-09-27 — ROADMAP.md 作成（Phase 10: 単語登録、Phase 11: Alt 素通しと統合検証。v1.3 の15要件を100%マッピング）
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -59,7 +61,7 @@ Last activity: 2026-09-27 — Milestone v1.3 started
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.2 shipped）
+- Trend: N/A（v1.3 は未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -144,7 +146,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 あいまい検索のローマ字化、不変辞書フォーマット、トリガーキー判定のC++移管など）は
 `PROJECT.md` の「Key Decisions」表が正。
 
-（次 milestone の決定はここに積む）
+（v1.3 の決定はここに積む）
 
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
@@ -176,10 +178,10 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 ### Pending Todos
 
-- [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — Needs TBD（新機能なので discuss/plan フェーズ相当の設計が要る）。.
+- [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — v1.3 Phase 10（REG-01〜10）で対応中
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
-- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — Needs TBD（操作モデルの設計が要る）。ユーザー案: Alt を押しながら打ったキーを、.
+- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — v1.3 Phase 11（ALT-01〜03）で対応中
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
 ### Blockers/Concerns
@@ -192,10 +194,14 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [Context] 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
-- [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.2 では covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
+- [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.3 でも covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
+- [Phase 10] 研究間の相違点3点（研究SUMMARY.md）が discuss-phase/plan-phase での決定待ち: (1) 単語登録の確定を新しいC ABI関数として公開するか、既存関数の内部分岐だけで済ませるか (2) 登録モードのUI表示を`setAuxUp`（aux行）にするか単一preedit文字列への合成にするか (3) `LastCommit`への`reading`フィールド新設の要否（4分岐 CaseBased/HiraganaConvertible・NumberOnly・NumberPrefixed・Symbol それぞれが素のひらがな読みを実際に持つかの再確認込み）
+- [Phase 10] discuss-phase で決めるべき細部（PROJECT.md Key context）: Ctrl-R を `Selecting` 状態限定で受けるか第1候補 preedit 状態でも受けるか、取消キー（Esc 等）と登録モード中の BackSpace・非印字キーの扱い、`cancel_registration` が外側の `last_commit` を復元するか、sled の flush タイミング（登録直後に即 flush するか）
+- [Phase 11] discuss-phase で決めるべき細部（PROJECT.md Key context）: Alt+Shift の扱い、変換中（preedit あり）に Alt+key が来たときに確定してから転送するか変換を中断して転送するか、fcitx5 コアのグローバルホットキー先取りは「到達後保証」として仕様上の対象外にする旨の明文化
 
 ### Roadmap Evolution
 
+- v1.3 ROADMAP.md 作成（2026-09-27）: research/SUMMARY.md はビルド順の依存関係から5フェーズ（基盤/キー処理/耐性/Alt素通し/実機UAT）を提案したが、小規模マイルストーン方針（v1.1・v1.2 の前例）に合わせて意図的に圧縮した。単語登録は状態機械・C ABI接続・フォーカス耐性・E2Eまでを1本の Phase 10 にまとめ（`libsekka` の変更が直列依存のため分割しても並行化できない）、Alt 素通し（ファイルレベルで独立、C++側1箇所の変更）と両機能のE2E固定（TEST-04）・実デスクトップUAT（TEST-05、両機能にまたがる）を Phase 11 にまとめた。TEST-04/TEST-05 は両機能に依存するため最後に両方が揃う Phase 11 に置いた。要件15/15を100%マッピング、孤立要件なし。研究で未決着の3つの相違点（C ABI新設の要否・UI合成方式・reading フィールド新設）と Key context の打鍵列判断は discuss-phase/plan-phase へ持ち越し
 - v1.2 ROADMAP.md 作成（2026-09-27）: research/SUMMARY.md の推奨順に従い、Phase 8「候補順位の再設計」（RANK-01/02、`candidate.rs` 一関数に閉じた低リスクな不具合Bを先に倒す）と Phase 9「確定直後のキー転送と候補選択中BackSpaceの修正」（COMMIT-01〜04、`sekka.cpp` のcommit/forward経路再構成＋実機Wayland確認）の2フェーズに分割。v1.1 の小規模スコープの前例に倣い意図的に少数フェーズとした。COMMIT-04（実機確認）は独立フェーズにせずPhase 9に含めた。要件6/6を100%マッピング、孤立要件なし
 - Phase 1.1 inserted after Phase 1: 操作モデルを本家Sekka準拠に変更（Phase 2 discuss で spec.md と本家の乖離が判明） (URGENT)
 - Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
@@ -211,7 +217,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
 | uat_gaps | 09/09-D156-UAT.md | unknown（UAT 形式でない実機記録。`COMMIT-04 判定: PASS`、open scenario 0） | 2026-09-27 | v1.2 |
-| todos | 2026-09-27-add-user-word-registration.md | (presence-only) | 2026-09-27 | v1.2 |
 | todos | 2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md | (presence-only) | 2026-09-27 | v1.2 |
 | todos | 2026-09-27-decide-learning-unit-for-retyped-misspelling.md | (presence-only) | 2026-09-27 | v1.2 |
 | todos | 2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md | (presence-only) | 2026-09-27 | v1.2 |
@@ -230,9 +235,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-09-27
-Stopped at: Milestone v1.2 archived
+Stopped at: v1.3 ROADMAP.md / REQUIREMENTS.md トレーサビリティ作成完了（Phase 10-11、要件15/15マッピング）
 Resume file: None
 
 ## Operator Next Steps
 
-- v1.2 shipped。次 milestone を `/gsd-new-milestone` で始める（候補は PROJECT.md「Next Milestone Goals」）
+- ROADMAP.md 作成済み（Phase 10: 単語登録、Phase 11: Alt 素通しと統合検証）。次は `/gsd-discuss-phase 10` で登録モードの細部（取消キー、Ctrl-R を第1候補 preedit 状態でも受けるか、C ABI新設の要否、UI合成方式など）を決めてから `/gsd-plan-phase 10`

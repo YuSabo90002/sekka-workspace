@@ -50,16 +50,31 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 
 ## Traceability
 
-どのフェーズがどの要件を担うか。ロードマップ作成時に埋める。
+どのフェーズがどの要件を担うか。
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| REG-01 | Phase 10 | Pending |
+| REG-02 | Phase 10 | Pending |
+| REG-03 | Phase 10 | Pending |
+| REG-04 | Phase 10 | Pending |
+| REG-05 | Phase 10 | Pending |
+| REG-06 | Phase 10 | Pending |
+| REG-07 | Phase 10 | Pending |
+| REG-08 | Phase 10 | Pending |
+| REG-09 | Phase 10 | Pending |
+| REG-10 | Phase 10 | Pending |
+| ALT-01 | Phase 11 | Pending |
+| ALT-02 | Phase 11 | Pending |
+| ALT-03 | Phase 11 | Pending |
+| TEST-04 | Phase 11 | Pending |
+| TEST-05 | Phase 11 | Pending |
 
 **Coverage:**
 - v1.3 requirements: 15 total
-- Mapped to phases: 0
-- Unmapped: 15 ⚠️
+- Mapped to phases: 15
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-27*
-*Last updated: 2026-09-27 after initial definition*
+*Last updated: 2026-09-27 after ROADMAP.md creation (Phase 10-11 traceability)*
