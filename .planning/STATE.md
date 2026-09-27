@@ -164,6 +164,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 ### Pending Todos
 
+- [2026-09-27] [general] Check fuzzy-learned candidate outranking exact reading against original Sekka — [todo file](.planning/todos/pending/2026-09-27-check-fuzzy-learned-candidate-outranking-exact-reading.md) — Needs TBD。まず調査:.
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
 ### Blockers/Concerns
