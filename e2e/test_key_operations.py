@@ -308,11 +308,12 @@ def test_確定発火後の再Ctrl_Jは直前語の選び直しを始めない(s
 # Task 2: 確定表示状態のキー種別と単一コミットの不変条件（D-12/D-28）
 # ===========================================================================
 
-# --- A. 非文字キーはコミットに続けて転送される（1本、parametrizeで5キー） ----
+# --- A. 非文字キーはコミットに続けて転送される（1本、parametrizeで4キー） ----
+# Space は D-158（Phase 9）でローマ字/確定語に連結して確定し転送しなくなった
+# ため、このparamから外し `e2e/test_printable_key_commit.py` へ移した。
 
 NON_CHAR_KEYS = [
     pytest.param(KEYSYM["Return"], 0, id="Enter"),
-    pytest.param(KEYSYM["space"], 0, id="Space"),
     pytest.param(KEYSYM["Escape"], 0, id="Esc"),
     pytest.param(KEY_TAB, 0, id="Tab"),
     pytest.param(KEY_RIGHT, 0, id="RightArrow"),
@@ -403,34 +404,45 @@ def test_確定表示状態から複数キーを送っても日本語は通算1�
     # Arrange: 確定表示状態に入る。
     _enter_committed_display(conn, addr, queue)
 
-    # Act 1: 非文字キー（Space）でコミットを発火させ、新しいローマ字入力へ。
+    # Act 1: 非文字キー（Space）でコミットを発火させる。D-158（Phase 9）で
+    # Spaceは確定語に連結して確定し転送しなくなったため、CommitStringの
+    # ボディは末尾スペース付きの「日本語 」で届く。
     assert process_key(conn, addr, KEYSYM["space"]) is True
     step1 = drain_all(conn, queue, settle=0.1)
+    assert step1["CommitString"][-1].body == ("日本語 ",), (
+        "Space連結後のCommitStringが「日本語 」になっていない（D-158）"
+    )
     queue.clear()
 
-    # Act 2/3: さらに別のキーを2つ送る。
+    # Act 2/3: さらに別のキーを2つ送る（新しいローマ字入力）。
     assert process_key(conn, addr, KEYSYM["a"]) is True
     step2 = drain_all(conn, queue, settle=0.1)
     queue.clear()
     assert process_key(conn, addr, KEYSYM["b"]) is True
     step3 = drain_all(conn, queue, settle=0.1)
 
-    # Assert: 「日本語」のCommitStringが到着するのは通算1回だけ（D-12の
-    # 単一フラッシュ点。同じ語が2回届く退行を機械的に検出する）。
+    # Assert: 「日本語」を含むCommitStringが到着するのは通算1回だけ（D-12の
+    # 単一フラッシュ点。同じ語が2回届く退行を機械的に検出する。D-158で
+    # ボディが完全一致「日本語」ではなくなったため startswith で数える）。
     all_commits = (
         step1.get("CommitString", [])
         + step2.get("CommitString", [])
         + step3.get("CommitString", [])
     )
-    nihongo_count = sum(1 for sig in all_commits if sig.body == ("日本語",))
+    nihongo_count = sum(1 for sig in all_commits if sig.body[0].startswith("日本語"))
     assert nihongo_count == 1, f"「日本語」は通算1回だけ届くはず: {nihongo_count}回届いた"
 
 
-# --- D. ローマ字入力中の非文字キー（1本、D-03） ------------------------------
+# --- D. ローマ字入力中のSpace（1本、D-158） ----------------------------------
+# D-158（Phase 9）でSpaceはローマ字に連結して確定し転送しなくなったため、
+# このテストは `test_ローマ字入力中の非文字キーはローマ字のまま確定して転送する`
+# から改名した。ローマ字入力中の非文字キーの転送（D-03/D-162）は引き続き
+# `e2e/test_edge_cases.py` の `test_未変換ローマ字がEscで非文字キー転送されそのまま確定する`
+# が固定する。
 
 
 @pytest.mark.e2e
-def test_ローマ字入力中の非文字キーはローマ字のまま確定して転送する(sekka_session):
+def test_ローマ字入力中のSpaceはローマ字に連結して確定し転送しない(sekka_session):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
@@ -440,13 +452,13 @@ def test_ローマ字入力中の非文字キーはローマ字のまま確定�
     drain_all(conn, queue, settle=0.1)
     queue.clear()
 
-    # Act: 非文字キー（Space）。
+    # Act: Space（D-158の印字できるキー）。
     assert process_key(conn, addr, KEYSYM["space"]) is True
 
-    # Assert: CommitStringのボディがローマ字のまま「nihongo」で届き、
-    # Spaceが ForwardKeyで転送される（D-03）。
+    # Assert: CommitStringのボディがローマ字に連結された「nihongo 」で届き、
+    # Spaceは転送されない（D-158）。
     step = drain_all(conn, queue, settle=0.1)
     _assert_common_invariants(step)
 
-    assert step["CommitString"][-1].body == ("nihongo",)
-    assert "ForwardKey" in step, "Spaceが転送されていない（D-03）"
+    assert step["CommitString"][-1].body == ("nihongo ",)
+    assert "ForwardKey" not in step, "Spaceが転送されてはいけない（D-158）"

@@ -123,8 +123,9 @@ def test_未変換ローマ字がEscで非文字キー転送されそのまま�
 @pytest.mark.e2e
 def test_記号のみのバッファがSpaceでraw確定される(sekka_session):
     """Ctrl-Jを押さずに `.` だけを打った状態でSpaceを押すと、`commit_raw_romaji`
-    がローマ字バッファ（辞書引きされていない素のASCII）をそのままコミットし、
-    Spaceが `ForwardKey` で転送される（D-27）。
+    がローマ字バッファ（辞書引きされていない素のASCII）をそのままコミットする
+    （D-27）。D-158（Phase 9）でSpaceはこのコミットに連結されて確定し、もはや
+    転送されない。
     """
     conn = sekka_session.conn
     addr = sekka_session.addr
@@ -137,10 +138,10 @@ def test_記号のみのバッファがSpaceでraw確定される(sekka_session)
     assert process_key(conn, addr, KEYSYM["space"]) is True
 
     step = drain_all(conn, queue, settle=0.1)
-    assert step["CommitString"][-1].body == (".",), (
-        "CommitStringのボディが素のASCIIのまま届いていない（D-27）"
+    assert step["CommitString"][-1].body == (". ",), (
+        "CommitStringのボディが素のASCIIにSpaceを連結した形で届いていない（D-27/D-158）"
     )
-    assert "ForwardKey" in step, "Spaceが転送されていない（D-27）"
+    assert "ForwardKey" not in step, "Spaceが転送されてはいけない（D-158）"
 
 
 # --- D. 空バッファでのCtrl-J（1本） -----------------------------------------

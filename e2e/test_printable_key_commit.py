@@ -53,3 +53,100 @@ def test_ローマ字入力中の記号キーはローマ字に連結して1回�
     )
     if "UpdateFormattedPreedit" in step:
         assert step["UpdateFormattedPreedit"][-1].body[0] == []
+
+
+# --- Task 3: 確定表示中・選び直し中・確定するものが無いとき（D-158/D-165） ------
+
+
+@pytest.mark.e2e
+def test_確定表示状態の記号キーは確定語に連結して1回で確定し転送しない(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongo の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    assert process_key(conn, addr, KEY_PARENLEFT) is True
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("日本語(",)], (
+        f"「日本語(」が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
+    )
+    assert "ForwardKey" not in step, (
+        f"( が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
+    )
+
+
+@pytest.mark.e2e
+def test_確定表示状態のSpaceは確定語に連結して1回で確定し転送しない(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongo の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    assert process_key(conn, addr, KEYSYM["space"]) is True
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("日本語 ",)], (
+        f"「日本語 」が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
+    )
+    assert "ForwardKey" not in step, (
+        f"Space が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
+    )
+
+
+@pytest.mark.e2e
+def test_選び直し中の記号キーは選択中の候補を確定して連結し転送しない(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "Nihongo")), "Nihongo の全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    # 再度Ctrl-Jで選び直しモードへ入る。cursor 0の候補（控える）へ`(`を連結する。
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    sig = drain_until(conn, queue, "UpdateClientSideUI")
+    candidates, cursor = candidates_from_client_side_ui(sig)
+    selected = candidates[cursor]
+    queue.clear()
+
+    assert process_key(conn, addr, KEY_PARENLEFT) is True
+
+    step = drain_all(conn, queue, settle=0.1)
+    expected = selected + "("
+    assert _コミット列(step) == [(expected,)], (
+        f"選択中の候補への連結が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
+    )
+    assert "ForwardKey" not in step, (
+        f"( が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
+    )
+    if "UpdateClientSideUI" in step:
+        candidates2, _cursor2 = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
+        assert candidates2 == [], "選び直し確定後は候補ウインドウが閉じるはず"
+
+
+@pytest.mark.e2e
+def test_確定するものが無いときの記号キーは消費されずアプリへ届く(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, KEY_PLUS) is False
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert "CommitString" not in step, (
+        f"確定するものが無いのにCommitStringが出た: {step.get('CommitString')}"
+    )
+    assert "ForwardKey" not in step, (
+        f"確定するものが無いのにForwardKeyが出た: {step.get('ForwardKey')}"
+    )
