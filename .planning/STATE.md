@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
+current_phase: 8
+current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
 status: planning
-last_updated: "2026-09-27T02:04:20.920Z"
+stopped_at: Phase 8 context gathered
+last_updated: "2026-09-27T02:58:34.996Z"
 last_activity: 2026-09-27
+last_activity_desc: v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
+state_head: b11bb3d3a3b07e8c782db8e067d8042e29542de4
 progress:
   total_phases: 2
   completed_phases: 0
@@ -24,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 ## Current Position
 
-Phase: 8 of 9（候補順位の再設計） — 未着手
+Phase: 8 of 9（候補順位の再設計） — context 収集済み
 Plan: — （`/gsd-plan-phase 8` 未実行）
-Status: Ready to plan（ROADMAP承認待ち）
+Status: Ready to plan（08-CONTEXT.md 作成済み、D-144〜D-154）
 Last activity: 2026-09-27 — v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
 
 Progress: [░░░░░░░░░░] 0%
@@ -207,10 +212,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27
-Stopped at: v1.2 ROADMAP.md 作成完了（Phase 8/9、要件6/6マッピング）、承認待ち
-Resume file: None
+Last session: 2026-09-27T02:58:34.983Z
+Stopped at: Phase 8 context gathered
+Resume file: .planning/phases/08-candidate-ranking/08-CONTEXT.md
 
 ## Operator Next Steps
 
-- ROADMAP.md をレビューし、承認後は `/gsd-plan-phase 8` で最初のフェーズ（候補順位の再設計）を計画する
+- `/gsd-plan-phase 8` で Phase 8（候補順位の再設計）を計画する（08-CONTEXT.md 作成済み）
