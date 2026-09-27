@@ -27,7 +27,21 @@ base="mirror/$prefix"
 head=$(git rev-parse "pub/$prefix")
 count=0
 
+# A replay prepared by an earlier run without --push already sits on pub/<prefix>, but
+# mirror/<prefix> only advances on push, so replaying $base..HEAD from the start would stack
+# a second copy of every commit on top of it. Resume after the last monorepo commit whose
+# subtree already matches pub/<prefix> instead.
+commits=()
+head_tree=$(git rev-parse "$head^{tree}")
 for c in $(git rev-list --reverse "$base..HEAD" -- "$prefix"); do
+    if [ "$(git rev-parse "$c:$prefix")" = "$head_tree" ]; then
+        commits=()
+    else
+        commits+=("$c")
+    fi
+done
+
+for c in "${commits[@]}"; do
     tree=$(git rev-parse "$c:$prefix")
     [ "$tree" = "$(git rev-parse "$head^{tree}")" ] && continue   # no change inside the subtree
     head=$(
