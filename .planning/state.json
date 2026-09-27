@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.1 — 辞書パスの StandardPaths 探索化",
+  "milestone": "v1.2",
   "phases": [
     {
       "number": "1",
@@ -10,19 +10,14 @@
     },
     {
       "number": "6",
-      "name": "辞書パスのStandardPaths探索化",
-      "status": "complete"
-    },
-    {
-      "number": "7",
-      "name": "検証とドキュメント更新",
+      "name": "7",
       "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd:new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete — start a new milestone"
+    "command": "/gsd:discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-09-26T23:46:52.553Z"
+  "updated_at": "2026-09-27T02:04:20.922Z"
 }

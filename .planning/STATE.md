@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-09-27T02:04:20.920Z"
 last_activity: 2026-09-27
 progress:
-  total_phases: 0
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.1 shipped（2026-09-27）— 次 milestone は `/gsd-new-milestone` で定義する
+**Current focus:** v1.2 ROADMAP.md 作成完了（Phase 8/9）— 承認待ち
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-09-27 — Milestone v1.2 started
+Phase: 8 of 9（候補順位の再設計） — 未着手
+Plan: — （`/gsd-plan-phase 8` 未実行）
+Status: Ready to plan（ROADMAP承認待ち）
+Last activity: 2026-09-27 — v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -58,7 +60,7 @@ Last activity: 2026-09-27 — Milestone v1.2 started
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.1 shipped、次 milestone 未開始）
+- Trend: N/A（v1.1 shipped、v1.2 は ROADMAP 作成のみでプラン未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -174,10 +176,12 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [Context] 実機検証はユーザーの実デスクトップfcitx5（Hyprland/Wayland常駐）に影響を与えないよう、隔離dbus-daemon＋専用HOME/XDG_*環境で実施すること。`dbus-run-session`はDBusサービス自動起動により実デスクトップのfcitx5設定を書き換えた実績があるため使用禁止
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
-- [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。次 milestone では covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
+- [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.2 では covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
+- [Context/v1.2] Phase 9（不具合A）の根本原因はwaylandim経路の実機でのみMEDIUM confidence（未検証の仮説）。隔離DBus E2Eはこのクラスのバグを構造的に観測できないため、実機Wayland確認（Alacritty/WezTerm、隔離dbus-daemon）を修正の根拠にセットで使うこと（research/SUMMARY.md Pitfall 1/2）
 
 ### Roadmap Evolution
 
+- v1.2 ROADMAP.md 作成（2026-09-27）: research/SUMMARY.md の推奨順に従い、Phase 8「候補順位の再設計」（RANK-01/02、`candidate.rs` 一関数に閉じた低リスクな不具合Bを先に倒す）と Phase 9「確定直後のキー転送と候補選択中BackSpaceの修正」（COMMIT-01〜04、`sekka.cpp` のcommit/forward経路再構成＋実機Wayland確認）の2フェーズに分割。v1.1 の小規模スコープの前例に倣い意図的に少数フェーズとした。COMMIT-04（実機確認）は独立フェーズにせずPhase 9に含めた。要件6/6を100%マッピング、孤立要件なし
 - Phase 1.1 inserted after Phase 1: 操作モデルを本家Sekka準拠に変更（Phase 2 discuss で spec.md と本家の乖離が判明） (URGENT)
 - Phase 1.2 inserted after Phase 1.1 (2026-09-20): 選び直しの実現方式を再設計。実機 UAT の 4 gap のうち 2 件が決定 D-08（確定済みをアプリから取り返して選び直す）に帰着し、対症療法では同じ種類の不具合が出続けると判断したため (URGENT)
 - Phase 01.3 inserted after Phase 1.2: 句読点・ASCII記号の変換を本家Sekka準拠にする。Phase 2 の discuss で、検証フェーズの前に仕様を固める方針から分離した (URGENT)
@@ -204,9 +208,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-09-27
-Stopped at: Milestone v1.1 archived
+Stopped at: v1.2 ROADMAP.md 作成完了（Phase 8/9、要件6/6マッピング）、承認待ち
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- ROADMAP.md をレビューし、承認後は `/gsd-plan-phase 8` で最初のフェーズ（候補順位の再設計）を計画する

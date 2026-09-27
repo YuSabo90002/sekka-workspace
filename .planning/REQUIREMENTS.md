@@ -40,18 +40,18 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| COMMIT-01 | TBD | Pending |
-| COMMIT-02 | TBD | Pending |
-| COMMIT-03 | TBD | Pending |
-| COMMIT-04 | TBD | Pending |
-| RANK-01 | TBD | Pending |
-| RANK-02 | TBD | Pending |
+| COMMIT-01 | Phase 9 | Pending |
+| COMMIT-02 | Phase 9 | Pending |
+| COMMIT-03 | Phase 9 | Pending |
+| COMMIT-04 | Phase 9 | Pending |
+| RANK-01 | Phase 8 | Pending |
+| RANK-02 | Phase 8 | Pending |
 
 **Coverage:**
 - v1.2 requirements: 6 total
-- Mapped to phases: 0
-- Unmapped: 6 ⚠️
+- Mapped to phases: 6
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-09-27*
-*Last updated: 2026-09-27 after initial definition*
+*Last updated: 2026-09-27 after ROADMAP.md creation (Phase 8/9 mapping)*

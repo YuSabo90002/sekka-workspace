@@ -4,6 +4,7 @@
 
 - ✅ **v1.0 実機検証と本家Sekka準拠化** — Phases 1-5（全11フェーズ、shipped 2026-09-26） — [アーカイブ全文](milestones/v1.0-ROADMAP.md)
 - ✅ **v1.1 辞書パスの StandardPaths 探索化** — Phases 6-7（shipped 2026-09-27） — [アーカイブ全文](milestones/v1.1-ROADMAP.md)
+- 🚧 **v1.2 確定挙動と候補順位の不具合修正** — Phases 8-9（in progress）
 
 ## Phases
 
@@ -40,9 +41,42 @@
 
 </details>
 
+### 🚧 v1.2 確定挙動と候補順位の不具合修正（In Progress）
+
+**Milestone Goal:** 確定した文字列が後続キーの転送で消えないようにし、学習したあいまい候補が読みの完全一致の候補を追い越さないようにする。本家 Sekka の挙動は調べるが準拠目標にはせず、判断材料の一つとしてよりよい方法を選ぶ。新機能（単語登録など）は入れない。
+
+- [ ] **Phase 8: 候補順位の再設計（学習が完全一致を追い越さない）** - `candidate.rs` のソート順を直し、あいまい一致で学習した候補が完全一致の候補を追い越さないようにする
+- [ ] **Phase 9: 確定直後のキー転送と候補選択中BackSpaceの修正** - `sekka.cpp` のcommit/forward経路を再構成し、確定と同時のキー転送で文字列が消えないようにし、Wayland実機で確認する
+
+## Phase Details
+
+### Phase 8: 候補順位の再設計（学習が完全一致を追い越さない）
+**Goal**: 学習の有無にかかわらず、読みが完全一致する候補が常にあいまい一致の候補より上に来て、完全一致の候補どうしの中ではこれまでどおり学習した候補が上に来る順序にする。
+**Depends on**: Nothing（Phase 9 とは独立な不具合。`libsekka/src/candidate.rs` の `sort_candidates` 一関数に閉じたスコープ。research/SUMMARY.md の推奨順に従い、独立性が高く低リスクなこちらを先に倒す）
+**Requirements**: RANK-01, RANK-02
+**Success Criteria** (what must be TRUE):
+  1. `Moto`→元 を学習した状態で `Ato` と入力しても、完全一致の候補（後）が先頭に表示され、あいまい一致で学習した「元」はそれより後に並ぶ（学習の有無に関わらず常にこの順）
+  2. 完全一致の候補が複数ある場合は、これまでどおり学習して選んだ候補が先頭に表示される（退行なし）
+  3. 本家Sekka（kiyoka/sekka）の学習単位・順位付けの調査結果と、選んだ比較順（tier と frequency の関係）およびその理由が Key Decisions に記録として残る
+  4. 新しい順序を固定する回帰テスト（`Moto`→元→`Ato` の順序、`merge_candidate` のtier扱い）を含め、3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が全通過する
+**Plans**: TBD
+
+### Phase 9: 確定直後のキー転送と候補選択中BackSpaceの修正
+**Goal**: 確定と同時に後続キーが転送されても確定文字列がアプリに届くようにし、候補ウインドウ表示中のBackSpaceがアプリへ漏れないようにし、その効果をWayland実機で確認する。
+**Depends on**: Nothing（Phase 8 とは独立な不具合。ロードマップの並び順は低リスクな不具合Bを先に倒す方針による）
+**Requirements**: COMMIT-01, COMMIT-02, COMMIT-03, COMMIT-04
+**Success Criteria** (what must be TRUE):
+  1. 未変換のローマ字の直後に記号キー（`+` など）を打っても、それまでの入力が消えずにアプリへ届く（例: `Ctrl` の後の `+` で「Ctrl+」相当がアプリに残る）
+  2. 確定と同時にEnter・Esc・Tab・矢印・Ctrl系のキーを押しても、確定文字列とキーの効果の両方がアプリに届く
+  3. 候補ウインドウ表示中にBackSpaceを押してもキーがアプリへ漏れず、その扱い（本家・ddskk・現行D-09/D-13を比較した上での選び直し方）が決め直されている
+  4. Wayland（Hyprland）上の Alacritty または WezTerm 内の TUI を実際に操作し、上記1〜3の効果を目視で確認できる。手順は実デスクトップの fcitx5 設定を書き換えないものを Phase 9 で決める（既存の隔離環境は Wayland を無効化しているため、そのままでは使えない）。隔離 DBus E2E の緑だけを「直った」根拠にしない
+**Plans**: TBD
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|-----------------|--------|-----------|
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
+| 8. 候補順位の再設計 | v1.2 | 0/TBD | Not started | - |
+| 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 0/TBD | Not started | - |
