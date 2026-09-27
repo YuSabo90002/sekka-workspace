@@ -89,7 +89,7 @@ Plans:
   3. 候補ウインドウ表示中にBackSpaceを押してもキーがアプリへ漏れず、その扱い（本家・ddskk・現行D-09/D-13を比較した上での選び直し方）が決め直されている
   4. Wayland（Hyprland）上の Alacritty または WezTerm 内の TUI を実際に操作し、上記1〜3の効果を目視で確認できる。手順は実デスクトップの fcitx5 設定を書き換えないものを Phase 9 で決める（既存の隔離環境は Wayland を無効化しているため、そのままでは使えない）。隔離 DBus E2E の緑だけを「直った」根拠にしない
 
-**Plans**: 2/4 plans executed
+**Plans**: 3/4 plans executed
 
 Plans:
 **Wave 1**
@@ -102,7 +102,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 09-03-PLAN.md — 確定表示中・選び直し中の BackSpace を「元のローマ字に戻して1文字削る」にする（`LastCommit.raw_romaji`、BackSpace を flush より前に判定、D-09 の表に BackSpace。D-160 / D-161）。隔離 DBus の E2E と3層ゲート
+- [x] 09-03-PLAN.md — 確定表示中・選び直し中の BackSpace を「元のローマ字に戻して1文字削る」にする（`LastCommit.raw_romaji`、BackSpace を flush より前に判定、D-09 の表に BackSpace。D-160 / D-161）。隔離 DBus の E2E と3層ゲート
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -115,4 +115,4 @@ Plans:
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8. 候補順位の再設計 | v1.2 | 3/3 | In Progress|  |
-| 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 2/4 | In Progress|  |
+| 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 3/4 | In Progress|  |
