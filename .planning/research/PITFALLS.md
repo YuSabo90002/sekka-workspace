@@ -1,196 +1,152 @@
 # Pitfalls Research
 
-**Domain:** fcitx5 IME エンジン — 確定＋キー転送の競合修正（不具合A）と、学習あいまい候補の順位修正（不具合B）
+**Domain:** fcitx5 IME 拡張への機能追加（IME内単語登録モード／Alt素通し転送） — milestone v1.3
 **Researched:** 2026-09-27
-**Confidence:** MEDIUM（fcitx5 開発元ブログ・公式 GitHub issue・関連プロジェクトの PR で複数ソースを突き合わせた部分は MEDIUM。Wayland 側の具体的な競合機構についてはこのプロジェクトのコードから直接確認できないため、該当箇所は個別に LOW と明記する）
+**Confidence:** MEDIUM（fcitx5公式リポジトリのソース・Issueで裏付けた項目、および本リポジトリのコード直接確認は根拠が強い。本家Sekka側の一次資料が薄い項目・一般的なIME論の項目はLOWと明記）
+
+このドキュメントは v1.3 の2機能（IME内単語登録モード、Alt素通し）を**既存の** fcitx5-sekka / libsekka に追加するときの落とし穴に絞る。ゼロからのIME実装一般論は扱わない。
+
+---
 
 ## Critical Pitfalls
 
-### Pitfall 1: 「fcitx5 が commit を forward より先に届ける」という保証を額面通り信じる
+### Pitfall 1: 登録コミットが「学習の出口は1箇所」という既存の不変条件を破る
 
 **What goes wrong:**
-`sekka.cpp:148-150` のコメントは「fcitx5 は commitString が forward より先にクライアントへ届くことを保証する」と書いているが、これは **fcitx5 コア側の frontend 実装が持つ保証**であり、「クライアント（アプリ）が実際にその順序で処理する」保証ではない。この差を無視して「fcitx5 側だけ直せば直る」と思い込むと、修正後も TUI アプリ側の受信順・適用順で再び同じ症状が出る。
+登録モードの Enter を、既存の確定経路（`SekkaContext::flush_last_commit`、`libsekka/src/context.rs:498`）を通さない**別のコミット出口**として実装してしまう。その結果、通常の確定と登録確定とで学習（頻度記録）の呼び出し回数・タイミングが変わり、二重カウントや記録漏れが起きる。
 
 **Why it happens:**
-fcitx5 開発者自身のブログ（"Get event order right"）が説明する保証は、**DBus など同期的に処理できるフロントエンド**が「processKeyEvent の返信が返るまで、そのキーに関するクライアント向けリクエスト（commitString 等）をブロックする」ことで実現されている。ところが LotusInputMethod/fcitx5-lotus の PR #510 が示すように、GTK4 アプリを DBus フロントエンド経由で使う場合でも、**アプリ側（IM モジュール）が DBus の返信（キーが consumed かどうか）と commit-string シグナルを別々の非同期経路で受け取り、アプリの `filter_keypress` が先に consumed 済みキーを処理してしまう**ことで confirm/commit が失われるバグが実際に踏まれている（Vietnamese diacritics の最終文字が欠落）。Wayland 経路（waylandim / virtual keyboard）に至っては、commit は `zwp_text_input_v3` の `commit_string` + `done`（シリアル番号でゲートされる二重バッファプロトコル）で届き、forward（キー転送）は別の仕組みで注入されるため、**両者が同一のワイヤ順序で届く保証自体がそもそもない**。本プロジェクトの症状（候補ウインドウ表示中の BackSpace、`Ctrl` の後の `+`）は Wayland 上の Alacritty/WezTerm という組み合わせで報告されており、まさにこの経路にあたる。
+`ConversionState` は現状 `Input` / `Converting` / `Selecting` の3値（`context.rs:36-45`）で、登録モードはこのどれにも当てはまらない新しい状態になる。「Ctrl-R で入ってEnterで確定してアプリへコミット」という要求を素直に実装しようとすると、登録モード専用の新しい commit 関数をつい書いてしまう。D-34/D-37 が「記録点は確定の唯一の出口1箇所」に置いた設計意図（`.planning/PROJECT.md` Key Decisions）を知らないと、この一枚岩の前提を無意識に破る。
 
 **How to avoid:**
-- 「commit → forwardKey」という**同一キーイベント内で2つの別々の宛先（commit 経路と forward 経路）に書く**設計そのものを見直す。todo に書かれている選択肢のうち、(a)「転送せず、キーに相当する文字列を確定文字列へ連結して一括 commit する」は、宛先を1つ（commit のみ）に減らせるため、フロントエンドごとの配送順序に依存しない。BackSpace のように連結できないキーは (a) が使えないため、そのキーだけ扱いを変える（Pitfall 5 参照）。
-- (b)「forwardKey の前にフロントエンドへ確定を確実に流す手段を探す」を採用する場合は、fcitx5 の公開 API に实際に flush 相当があるかを **fcitx5 本体のソース（`src/lib/fcitx/inputcontext.cpp` 等）で確認**してから実装する。ブログの説明を根拠に「保証されているはず」で止めない。
-- 修正の妥当性は、DBus 隔離環境の E2E だけでなく、実際に症状が出た Wayland 上の Alacritty/WezTerm で目視確認する（Pitfall 2 参照）。
+登録モードの Enter も最終的には既存の `flush_last_commit` / `record_selection`（`libsekka/src/dictionary/user_dict.rs:160-232`）を呼ぶ一本の経路に合流させる。登録モードは「確定前にユーザー辞書へ書き込む語を通常と違う方法（Sekkaの変換で組み立てる）で決める」だけの前段階とし、実際の確定・学習・コミットは既存の1箇所に委譲する設計にする。
 
 **Warning signs:**
-- 修正コミットが `libsekka`/`fcitx5-sekka` 側だけで完結していて、実機 Wayland 上の TUI アプリでの確認記録が無い。
-- コメントや PR 説明が「fcitx5 のドキュメント/ブログに保証と書いてあるので直った」で終わっている。
+- `context.rs` に `flush_last_commit` 以外の `commit` 系メソッドが増えている
+- 登録モードのテストと通常確定のテストで学習頻度の初期値・増分ロジックが重複している（同じロジックを2箇所に書いている兆候）
 
 **Phase to address:**
-不具合A（確定＋キー転送）の原因究明フェーズ。本家 Sekka の挙動調査より前に、まずこの保証の射程（DBus は成立するが Wayland waylandim / virtual keyboard 経路は未確認）を切り分ける調査を置くべき。
+IME内登録モードを実装するフェーズ（設計フェーズで真っ先に固めるべき）
 
 ---
 
-### Pitfall 2: 隔離 E2E（DBus フロントエンド限定）だけで「直った」と判定する見せかけの緑
+### Pitfall 2: 登録語の検証漏れ（空・空白・ローマ字残り）
 
 **What goes wrong:**
-本プロジェクトの実機検証は、安全上の制約（実デスクトップの fcitx5 設定を壊さないため）により、`fcitx5 --disable=wayland,waylandim,xcb,xim,...` で起動し `InputContext1` を DBus 経由で操作する隔離環境で行っている。ところが症状が実際に報告されたのは **Wayland 上の Alacritty/WezTerm という、まさに `--disable` で無効化した waylandim フロントエンド**の経路である。DBus の `ProcessKeyEvent` は同期的にブロックする（Pitfall 1 参照）ため、そもそも commit/forward の順序問題が起きにくい。したがって、この隔離 E2E に回帰テストを追加して緑になっても、**Wayland waylandim 経路のバグが直った証拠にはならない**（false green のリスク）。
+Ctrl-R を押したときの読みが空（変換対象がまだ何も確定していない preedit 段階での Ctrl-R）だったり、登録モード中に何も入力せず Enter を押して空文字列を登録したり、あるいは登録モード内の Sekka 変換が未確定ローマ字（例: `ny` のような送り仮名の途中）を残したまま Enter で確定してしまうと、`UserDict` に空語・ローマ字混じりの壊れたエントリが永続化される。
 
 **Why it happens:**
-安全制約（`dbus-run-session` 禁止、実デスクトップに触れない）は正当だが、その結果 E2E のカバレッジと実際の不具合の発生経路が一致しなくなっている。これは新しい問題ではなく、`.planning/PROJECT.md` の Context 節にも明記されている既知の制約であり、今回の2つの不具合はどちらもこの制約の外側（waylandim / 実アプリのキー処理）で起きている点が v1.0/v1.1 の不具合と異なる。
+`DictEntry::new(word)`（`user_dict.rs:196`）は渡された文字列をそのまま受け取り、空文字列やASCII文字列であることをチェックしない。登録モード内の変換も内部的には同じロマ字バッファ機構を使うため、通常の変換中と同様に「未確定ローマ字が残ったまま次の操作に進む」余地がある。
 
 **How to avoid:**
-- 回帰テストは「隔離 DBus E2E で緑」と「実機 Wayland（隔離 dbus-daemon、専用 HOME/XDG、実デスクトップは触らない）の Alacritty/WezTerm での目視再現テスト」の**両方**をセットで扱い、後者を UAT のチェック項目として明示する。
-- 隔離 DBus E2E に追加するテストは「確定文字列とキーの両方が正しい順序で"ic_.commitString"/"ic_.forwardKey"を呼ばれたこと」という**呼び出し順の単体テスト**（capi.rs / sekka.cpp レベル）として位置づけ、「Wayland のクライアント側受信順の証明」だと過大に扱わない。
-- 可能なら、libsekka 側の対策（Pitfall 1 の (a) 案：転送せず連結 commit）を選ぶことで、そもそも Wayland 側の配送順序に依存しない実装にし、E2E のカバレッジギャップ自体の影響を減らす。
+登録確定（Enter）の直前に、(1) 読みが非空のひらがな列であること、(2) 登録モード内の変換結果が未確定ローマ字を含まないこと（登録モード内で `flush` 相当の処理を先に済ませる）、(3) 組み立てた語が非空であることの3点を確定関数の入口でガードする。ガードに失敗した場合は登録をキャンセルしてEnterを通常のキー入力として扱わない（無言で失敗させない）。
 
 **Warning signs:**
-- UAT / VERIFICATION.md に「隔離 fcitx5 (DBus) で確認」としか書かれておらず、Wayland 上の実アプリでの確認記録が無い。
-- 症状の再現条件（Alacritty/WezTerm、surroundingText 非対応）を満たすテストクライアントが E2E ハーネスに存在しない。
+- ユーザー辞書ダンプに空文字列キー・空文字列語のエントリが混じる
+- E2Eテストで「preedit が空の状態で Ctrl-R」のケースが用意されていない
 
 **Phase to address:**
-不具合A の検証フェーズ（実装フェーズと同一でも可）。回帰テストを書く時点で、この E2E の限界を明記した上で実施する。
+IME内登録モードを実装するフェーズ
 
 ---
 
-### Pitfall 3: 「確定＋転送を1イベント内で行う」設計自体を疑わずに対症療法で終わる
+### Pitfall 3: フォーカスアウト・InputContextReset で登録モードの状態が漏れる/固まる
 
 **What goes wrong:**
-2つの症状（候補ウインドウ表示中の BackSpace、`Ctrl` の後の `+`）はどちらも「その他のキー」分岐で `confirm()`/`commit_raw_romaji()` の後に `forward_key = true` になるという**同じコードパス**（`capi.rs:381-390` と `capi.rs:206-210`）を通っている。ここだけをキーごとに個別修正すると、同じパターンを通る別のキー（今後 `+` 以外の未実装記号が増えたときなど）で同種の不具合が再発する。
+登録モードに入ったまま別ウィンドウにフォーカスが移動した後、同じ入力欄に戻ってきたときに登録モードの内部状態（読み・組み立て中の語・preedit表示）が残っていたり、逆にfcitx5側からの `InputContextReset`（IME切り替えなど）で中途半端に状態が破棄されてアプリへの部分的な文字列漏れが起きたりする。
 
 **Why it happens:**
-「症状1を直す」「症状2を直す」という単位で作業を分けると、根本原因（確定と転送を同一イベント内で別々の宛先に書くという設計）ではなく、症状ごとのパッチ（例: BackSpace だけ特別扱いする、`+` だけ特別扱いする）に落ち着きやすい。todo 自身も「どちらも同じ原因と見ている」と明記している。
+既存の `ConversionState` はフォーカス変化やリセットイベントを意識した設計になっていない（そもそも通常の変換は短命なので気づきにくい）。fcitx5本体の他のアドオンは、この種の問題を `InputContextFocusOut` / `InputContextReset` イベントに明示的なリセットコールバックを登録することで解決している。実装例として `fcitx5/src/modules/quickphrase/quickphrase.cpp` は `instance_->watchEvent(EventType::InputContextFocusOut, EventWatcherPhase::Default, reset)` と `EventType::InputContextReset` の両方を購読し、モーダルなバッファ状態をフォーカス変化の度に強制的にクリアしている（fcitx5公式リポジトリ、MEDIUM確信度）。fcitx5-sekka がこの種のイベント購読を持っていない場合、登録モードだけが「フォーカスをまたいで生き残るモーダル状態」になる。
 
 **How to avoid:**
-- 修正は「その他のキー」分岐全体（`dispatch_input` の confirm→forward 経路）に対して一箇所で適用する。キーごとの特例を増やさない。
-- 打鍵列（キー入力の系列）を並べて、修正前後で同じ打鍵数・同じ最終結果になることを示す（ユーザーの既存の指摘スタイルに合わせる）。個別キーごとに打鍵列を確認するのではなく、代表的な打鍵列（BackSpace 系、記号系、それ以外の未実装キー系）を横断して確認する。
+quickphrase と同じパターンで、登録モードに入った時点で `InputContextFocusOut` と `InputContextReset` の両方を購読し、どちらが来ても登録モードを強制終了（preeditもバッファも破棄、アプリへの中途コミットはしない）する。D-155/D-158 で確定文字列の消失原因をアプリ側の反映競合と特定した経緯（`.planning/PROJECT.md` Key Decisions）を踏まえ、モード終了時に半端な文字列を転送しないことを最優先にする。
 
 **Warning signs:**
-- 修正の diff が `is_romaji_char` や BackSpace 判定など特定キーの分岐だけに閉じていて、`confirm()`/`commit_raw_romaji()` と `forward_key` の関係そのものを変えていない。
+- 登録モード中に Alt-Tab やマウスクリックで別ウィンドウに切り替えるE2Eケースが無い
+- `fcitx5-sekka/src/sekka.cpp` に `InputContextFocusOut` / `InputContextReset` のハンドラが登録モード用に追加されていない
 
 **Phase to address:**
-不具合A の実装フェーズ。原因究明フェーズの結論（Pitfall 1 の (a)/(b)/(c) のどれを選ぶか）を、キー個別ではなく分岐全体に適用する設計として反映する。
+IME内登録モードを実装するフェーズ
 
 ---
 
-### Pitfall 4: BackSpace の扱いを再決定する際、「末尾1文字だけ消える」正常系と「全部消える」バグを混同する
+### Pitfall 4: `record_selection` を経由しない書き込みで、あいまい検索・ローマ字索引が更新されない
 
 **What goes wrong:**
-todo に明記されている通り、仕様（D-09/D-13）どおりなら「選択中の候補を確定 → BackSpace がアプリへ転送」で確定語の**末尾1文字だけ**が消えるはずだが、報告された症状は確定語**ごと**消えている。この2つは別の問題（「BackSpace を転送する設計」自体の是非、と「転送の実装が壊れていて全消えする」という実装バグ）であり、D-09 を「BackSpace は転送しない（cancel 扱い）」に変更しただけでは、末尾1文字消しという**意図した動作**まで失われる、あるいは逆に転送の実装バグ自体は直っていない、という取り違えが起きうる。
+登録した語が、完全一致では出るのにあいまい検索では出ない（またはその逆）。原因は、登録処理が `UserDict::record_selection`（`user_dict.rs:160-232`）を経由せず、`sled::Db` へ直接書き込むような近道を取った場合に起きる。
 
 **Why it happens:**
-「候補ウインドウ表示中の BackSpace の扱いを本家を調べた上で決め直す」という milestone の目標と、「確定文字列が消える」というバグ修正が同じ todo・同じ症状記述の中に混在しているため、実装時に両者を1つの決定（例: 単に転送をやめる）で片付けたくなる。
+現行コードのコメントがまさにこの罠を予告している。`user_dict.rs:213-223` は次のように書いている:「D-73/D-95 currently have no observable effect (... libsekka has no word-registration feature, so every user dictionary key also exists in the master dictionary. The structure mirrors upstream as the foundation for a future word-registration feature)」。つまり、ローマ字索引（D-73）とSymSpell索引（D-95）への `insert` フックは**この機能のためにすでに仕込まれている**が、これは `record_selection` 関数の中でのみ呼ばれる（`user_dict.rs:224-229`）。登録処理を新しい `sled` 書き込みパスとして別実装すると、このフックを素通りしてしまい、インメモリの `roman_index` / `symspell_index`（`RwLock` で保持、`UserDict::open` 時に1回だけ全件から構築、`user_dict.rs:53-61`）が更新されない。結果、fcitx5を再起動してユーザー辞書を再読込するまで、登録した語はあいまい検索・ローマ字前方一致に出てこない。
 
 **How to avoid:**
-- まず「転送の実装バグ」（Pitfall 1〜3 の対応）を直し、その上で「末尾1文字が正しく消えるか」を確認する回帰テストを追加する。
-- その後で D-09 の**設計判断**（BackSpace を転送する/しない）を本家調査と選択肢比較で決め直す。実装バグの修正と設計判断の変更を同じコミットに混ぜない。
-- 決定した設計（転送する場合・しない場合）双方について、打鍵列と最終的な表示結果を明示して比較する。
+Pitfall 1 と同じ結論に帰着する：登録確定は `record_selection(reading, word)` をそのまま呼ぶ。この関数はCAS方式（`fetch_and_update`）で重複排除・頻度加算・索引更新を1回のトランザクションでまとめて行うよう既に設計されており、新しい語（reading, word の組み合わせが未登録）でも `DictEntry::new(word).with_frequency(1)` として正しく追加される（`user_dict.rs:187-197`）。**この関数を再利用する**ことが、Pitfall 1・4・重複排除の3つを一挙に解決する最短経路であり、逆に新しい書き込み経路を作ることが3つの罠を同時に生む最短経路でもある。
 
 **Warning signs:**
-- 「BackSpace は転送しない」に変更した結果、既存の `candidate_list_test.cpp` や capi.rs の BackSpace 系テスト（`backspace_in_the_commit_display_state_*` 等）が意味を失う、または削除されている。
-- 変更後の打鍵列で、末尾1文字だけを消したいユーザー操作の打鍵数が増えている。
+- `dictionary/user_dict.rs` に `record_selection` 以外から `db.insert` や `db.fetch_and_update` を呼ぶ新しい関数が増えている
+- 登録直後のあいまい検索テストが「同一プロセス内」でのみ検証されておらず、プロセス再起動を挟まないと通らない
 
 **Phase to address:**
-不具合A の中でも「BackSpace の扱いの再決定」は独立した検討事項として milestone に明記されている。原因究明→実装バグ修正→設計判断（本家調査込み）→回帰テストの順で、実装バグ修正フェーズと設計判断フェーズを分けて計画するとよい。
+IME内登録モードを実装するフェーズ
 
 ---
 
-### Pitfall 5: BackSpace の転送方式を変えると、アプリ側のキーリピートと衝突する
+### Pitfall 5: `sled` の保存タイミング（30分タイマー任せ）に登録を委ねると、強制終了で消える
 
 **What goes wrong:**
-fcitx5 開発者のブログ（"Key repetition and key event handling issue with Wayland input method protocols"）によれば、Wayland では**アプリがクライアント側でキーリピートのタイマーを持つ**ため、IME が最初の BackSpace を横取りしてバッファを消費している間、アプリはリピートタイマーを開始できない。IME 側がバッファを使い切って初めて BackSpace をアプリへ転送すると、そこでようやくアプリのリピートタイマーが始動し、体感で最大 600ms 程度の遅延が生じる。さらに、IME が「見えているテキスト」を編集可能な preedit に変換するタイプの実装では、**アプリ側で自動生成された2回目以降の BackSpace リピートが IME を経由せず直接アプリに届く**ため、想定外の削除が起きるケースもあると説明されている。
+ユーザーが手間をかけて Ctrl-R で単語登録したのに、直後にセッションがクラッシュ（fcitx5のOOM kill、Waylandコンポジタのクラッシュ、電源断など正常終了経路を通らない停止）すると、登録した語が消えている。
 
 **Why it happens:**
-X11 はサーバー側でキーリピートを生成するため IME にも複数回イベントが届くが、Wayland はクライアント側リピートが基本であり、IME が最初の1回を握ってしまうと後続のリピートの扱いに構造的なズレが生じる。
+`sled::Db::flush()` は明示的に呼ばれない限りディスクへの耐久性を保証しない。本プロジェクトの現行実装では、`UserDict::save()`（`user_dict.rs:71-75`、内部で `self.db.flush()`）は `SekkaEngine::save()`（`fcitx5-sekka/src/sekka.cpp:362-370`）から呼ばれ、その `save()` はfcitx5コアの `AddonInstance::save()` フック経由で「シャットダウン時・アイドル保存タイマー（既定 `AutoSavePeriod` 30分）・D-Busからの明示的な保存要求」のいずれかでしか発火しない（`sekka.cpp:350-355` のコメントに明記）。これは既存の「学習」（候補選択の頻度記録）にも同じ露出があり、D-35で「記録の失敗はコミットをブロックしない」として意図的に許容された設計だが、学習は**背景で自動的に起きる**行為であるのに対し、単語登録は**ユーザーが明示的に時間をかけて行う**行為であり、消えたときの体感的な損失がまったく違う。同じ猶予（最大30分、または次回保存まで）を無条件に流用してよいかは要判断。
 
 **How to avoid:**
-- BackSpace の再決定（D-09）を行う際、単発の BackSpace だけでなく「長押しでのリピート」も打鍵列の確認対象に含める。
-- 転送方式を変える場合は、リピート中の体感遅延・二重削除が悪化していないかを実機（Alacritty/WezTerm、隔離環境）で確認する。
+登録が完了した直後（Enterで確定した直後）に、通常の学習とは別に明示的な `save_dictionaries()` 呼び出し（`context.rs:560`、`capi.rs:1019` の `sekka_context_save_dictionaries`）を追加で発火させるかどうかをこのフェーズの設計判断として明記する。「毎回のCtrl-J確定でも即flushする」設計にはしない（キー入力のたびにディスクI/Oが挟まるのは既存の学習の考え方と矛盾する）が、「明示的な登録操作の直後だけは即flushする」非対称な扱いは合理的であり、既存の30分タイマーとは独立した経路として実装できる。
 
 **Warning signs:**
-- BackSpace 長押しのテストケースが無いまま「単発 BackSpace で直った」とだけ確認して完了扱いにする。
+- 登録直後に `kill -9` でプロセスを落として再起動するテストが無い
+- 「登録は成功した」という通知やUIフィードバックはあるのに、実際のディスク書き込みタイミングの検証が無い
 
 **Phase to address:**
-不具合A の BackSpace 再決定フェーズ。設計判断の比較表に「長押し時の挙動」を明記する。
+IME内登録モードを実装するフェーズ（設計判断は discuss-phase で明示的に決める）
 
 ---
 
-### Pitfall 6: tier とfrequency の優先順位を単純に入れ替えると、既存の学習挙動テストを壊す
+### Pitfall 6: Alt素通しの `forwardKey` が、修飾子の状態とキーリリースの扱いでアプリに矛盾した信号を送る
 
 **What goes wrong:**
-`sort_candidates`（`candidate.rs:116-127`）は現在 `group_rank → frequency(降順) → tier(昇順) → score` の順。todo の案(a)「tier を frequency より先にする」を機械的に適用すると、`candidate.rs:722`「D-96: tier is compared after frequency and before score」や `candidate.rs:753`「confirming D-96 did not change existing behaviour」とコメントされている既存テスト（`sorting_with_combined_conditions` を含む）が、コメントの前提ごと変わることになる。これは意図した変更だが、**テストの assertion もコメントも書き換えないまま実装だけ変えると、テストが「古い意味のまま」偶然通ってしまう**、あるいは逆に無関係な既存ケースまで一緒に壊れて原因の切り分けが難しくなる。
+Alt を押しながら打ったキーを「Alt を外した素のキー」としてアプリへ転送する実装で、(a) キー押下(press)だけ転送してキー解放(release)を転送し忘れる、または逆に解放だけ転送する、(b) 転送するキーの `keysym`/文字コードからは Alt を外したのに、実際にアプリ（あるいはコンポジタ）が見る修飾子の状態ビットには Alt が立ったままになる、のいずれかが起きると、アプリ側でモディファイアが「論理的に押しっぱなし」になったり、押していないはずのキーリピートが起きたりする。
 
 **Why it happens:**
-D-07/D-96 は「学習済み候補がグループ内で勝つ既存挙動を維持するため」という明確な意図を持って frequency を先に置いた決定であり、これを覆すのは軽微な並べ替えではなく**設計判断の変更**である。実装者がテスト修正をコード変更の付随作業として扱うと、意図の記録（D-番号によるコメント更新）が漏れる。
+fcitx5の `InputContext::forwardKey` はキーをそのままクライアントへ転送するだけで、転送後にそのキーが自分の入力メソッドを再び通ることはない（fcitx5公式Issue #1692、MEDIUM確信度：`forwardKey` の効果を発行元のアドオン自身が観測できないため、Backspaceで確定文字列を訂正するIME実装ですら別プロセス（uinputデーモン）を必要としたという実例）。また、fcitx5のXIMフロントエンドでは「preedit（本ケースでは変換中の状態）が表示されている間に、印字可能キーのキーリリースイベントを転送すると、`FABRICATED`/`COMPOUND_TEXT` の競合でCJKロケールのクライアントに文字が漏れる」という既知の不具合が報告されている（fcitx5公式Issue #1693、MEDIUM確信度）。Alt素通しは press と release の両方の扱いを対称に設計しないと、この種の非対称な転送漏れ・二重送信を生みやすい。
 
 **How to avoid:**
-- 案(a)/(b)/(c) のどれを選ぶにせよ、新しい D-番号を発行し、`sort_candidates` のドキュメントコメントと `candidate.rs:722`/`:753` 付近のコメントを新しい優先順位に書き換える。
-- 既存テスト `sorting_with_combined_conditions` を「新しい優先順位のもとで何が保証されるか」を表すテストに書き換え、旧 D-96 の意図（tier 0 内での学習優先）が新設計でも成立することを別テストで確認する。
-- tier 0（完全一致）内での頻度優先は今回の不具合と無関係なので、これを壊していないことを回帰テストで明示する。
+(1) Alt+key の press と release を必ず対で転送する（片方だけ転送しない）。(2) 転送する `Key` オブジェクトはAltビットを外した状態を明示的に構築し、元のイベントは `filter()`/`accept()` で消費済みとしてマークし、二重配送（元のAlt付きキー＋転送した素のキーの両方がアプリに届く）を避ける。(3) preedit表示中（＝Sekkaの変換中）にAlt+keyが来たときの扱いを固める。Alt素通しは常時有効という要求（PROJECT.md）だが、変換中に割り込むと確定処理と競合しうるので、「変換中のAlt+keyは先に確定してから転送する」のか「変換を中断して転送する」のかを discuss-phase で明示的に決める。
 
 **Warning signs:**
-- `candidate.rs` の diff にテストコードの変更が無い、またはコメントだけ古い D-96 の説明が残っている。
-- tier 0 内の複数候補（学習頻度違い）の順序を検証するテストが無くなっている。
+- 転送処理が `isRelease` を見ずに press 相当の処理だけ書かれている
+- Alt+key を連打するE2Eケース、あるいはAlt+keyの最中に別のキーが挟まるケースが無い
 
 **Phase to address:**
-不具合B（候補順位）の実装フェーズ。本家調査（学習が読み単位かtier単位か）の結論を D-番号として記録してから着手する。
+Alt素通しを実装するフェーズ
 
 ---
 
-### Pitfall 7: 重複候補マージ（`merge_candidate`）が tier を更新しないため、フルクリーンな tier 逆転が起きない
+### Pitfall 7: AltGr（ISO_Level3_Shift）やCtrl+Alt remapとの誤判定、fcitx5コア側のグローバルホットキーとの競合
 
 **What goes wrong:**
-`context.rs:96-113` の `merge_candidate` は同じ表記の候補が複数経路（完全一致・SymSpell・JW）から来たとき、`frequency` と `score` は最大値で更新するが、**`tier` は最初に挿入された候補の値のまま**である（更新コードが無い）。案(a)（tier を frequency より先に比較する）を実装しても、もし実装順序や呼び出し順序の都合で「fuzzy 経路の候補が先に `all` へ挿入され、後から来た完全一致の同一表記候補がマージされて tier だけ古い（tier 1 のまま）」という経路があると、tier 優先の並べ替えを入れても効果が出ない、または逆に完全一致の候補が誤って tier 1 として扱われる。
+「Alt+key を素通しする」判定を modifier ビットのAlt(Mod1)だけで単純に行うと、(a) 一部のキーボードレイアウト・環境設定でCtrl+AltがAltGr(ISO_Level3_Shift相当)として扱われるよう remap されているケースで、ユーザーが意図したAltGr合成入力（欧文アクセント記号など）まで「素通し対象」に巻き込んでしまう可能性がある。(b) fcitx5コア自身がAltを含むグローバルホットキー（既定でグループ切り替えに `Alt+Shift` が割り当てられる環境がある、Unicode入力アドオンの既定は `Ctrl+Shift+Alt+U` など）を、個々の入力メソッドの `keyEvent()` より**先**に処理してしまうため、それらの組み合わせは Sekka の Alt素通しロジックに到達する前にfcitx5コアに消費される。
 
 **Why it happens:**
-`merge_candidate` の設計意図（`learn_pair` は first-wins、`frequency`/`score` は max、`tier` は無言及＝実質 first-wins）は元々「学習の来歴を守る」ためのものであり、tier の優先順位変更を見越して設計されていない。呼び出し順序（完全一致 lookup が SymSpell より必ず先に呼ばれるか）は `context.rs` の呼び出し箇所を実際に確認しないと保証できない。
+AltGr自体は多くの環境で `Alt_L`/`Alt_R` とは別の `ISO_Level3_Shift` キーシムとして届くため、Alt判定そのものを誤ることは少ない（fcitx5公式Issue #503・複数のディストリビューションのフォーラム記録、MEDIUM確信度）。しかし、fcitx5のキーボードエンジンが「オプション無しのキーマップでキーコードを再変換する」ことでコンポジタのXKBオプション（例: `ctrl:swapcaps`）と食い違いを起こす既知の不具合（fcitx5公式Issue #1675、MEDIUM確信度）があり、fcitx5内部で見える「Altが押されている」状態が、コンポジタ・アプリ側の実際の解釈と完全に一致する保証はない。またfcitx5のイベント処理順序上、コアのグローバルホットキー処理は入力メソッドアドオンより前段にあるため、「常時有効・例外なし」という設計方針（PROJECT.md）は文字通りには成立しない場面が最初から存在する。
 
 **How to avoid:**
-- 案(a)/(b) を実装する前に、`merge_candidate` 呼び出し元で完全一致（tier 0）が常に SymSpell/JW より先に `build_candidates`/`merge_candidate` へ渡されることをコードで確認する。保証がなければ `merge_candidate` 自体に「tier は最小値を採用する」ロジックを追加する。
-- `merge_candidate` の単体テストに「tier の異なる同一表記候補をマージした場合の tier」を明示的に確認するケースを追加する（現状無い場合は追加）。
+「Alt素通しは常時有効」という要件を、実装時は「Sekkaの `keyEvent()` に到達したAlt+keyはすべて素通しする」という**到達後の**保証として定義し直し、fcitx5コアのグローバルホットキーに先取りされるケースは仕様の対象外（fcitx5本体の設定の問題）として明記する。ドキュメント・UAT記録にもこの限界を明示し、「Alt+Shift や Ctrl+Shift+Alt+U が効かない」という報告が来ても不具合として扱わないようにする。AltGrについては、判定ロジックが `ISO_Level3_Shift` を独立したキーシムとして扱い、Mod1(Alt)ビットのみで判定していることをユニットテストで固定する。
 
 **Warning signs:**
-- `merge_candidate` の diff が `frequency`/`score` のみで `tier` に触れていないのに、案(a)/(b) の効果検証が「候補全体の最終順序」だけで行われていて、マージ後の個別フィールドを確認していない。
+- 「Alt+Shift でグループ切り替えができない」「Ctrl+Alt+U が効かない」という報告を、Alt素通し機能の不具合として調査してしまう
+- AltGr配列（独・仏・ポーランド語配列など）でのE2E・実機確認が一度も行われていない
 
 **Phase to address:**
-不具合B の実装フェーズ、tier 優先順位変更と同じコミット内で確認する。
-
----
-
-### Pitfall 8: あいまい候補が「一度も学習されない」設計にすると、別の期待を裏切る
-
-**What goes wrong:**
-todo の案(b)「頻度が効くのは tier 0 のみにし、fuzzy 経由の候補は頻度を無視する」を選ぶと、症状2（`Moto`→元 の学習後に `Ato` で 元 が優先される）は解消するが、**あいまい検索で毎回同じ入力ミスを繰り返し選び直すユーザーにとって、その候補が永久に upranked されない**という新しい制約が生まれる。これは症状ではなく設計判断だが、「不具合を直したつもりが、別の期待されていた挙動（学習による打鍵数削減）を静かに失っている」ことに気づかれにくい。
-
-**Why it happens:**
-案(b)は実装が単純（tier 0 以外は frequency 比較をスキップするだけ）で、症状2 を確実に消すため選ばれやすいが、「あいまい候補が学習されなくなる」というトレードオフが todo 内には書かれているものの、実装時に決定の記録（D-番号・理由）が抜け落ちやすい。
-
-**How to avoid:**
-- 案(a)/(b)/(c) の比較表に「あいまい候補が学習可能かどうか」を明示的な列として残し、選んだ案がどちらを選択したかを D-番号のコメントに明記する。
-- 本家 kiyoka/sekka が曖昧一致の候補にも学習による昇格を効かせているかを確認し（todo の調査項目2）、本家と異なる挙動を選ぶ場合はその理由を記録する。
-
-**Warning signs:**
-- 決定の記録（Key Decisions 相当）に「症状2が消えた」としか書かれておらず、「あいまい候補の学習」への影響が触れられていない。
-
-**Phase to address:**
-不具合B の設計判断フェーズ（本家調査を含む）。
-
----
-
-### Pitfall 9: `phase.complete` が二相にまたがる要件を早期に Complete 化する（本プロジェクト既知の自動化バグ）
-
-**What goes wrong:**
-本プロジェクトでは `phase.complete`/`requirements.mark-complete` が、複数フェーズにまたがる要件（例: 「原因究明フェーズ」と「実装・回帰テストフェーズ」に分かれる要件）を、片方のフェーズ完了時点で誤って Complete と書き戻す事象が**過去に4回再発**している（`.planning/PROJECT.md` Key Decisions、FR-005/FR-009/FR-011/FR-012/FR-015 で発生）。恒久的な自動防御は無い。
-
-**Why it happens:**
-自動化が「フェーズが閉じた」ことと「要件が満たされた」ことを混同しやすい構造上の問題で、根本修正はまだない。
-
-**How to avoid:**
-- 不具合A・不具合Bのどちらも、原因究明と実装・回帰テストを別フェーズに分ける計画になった場合、`04-REQUIREMENTS-GUARD.md` と同様の手運用（要件セクションを実行前に退避 → 実行後に diff → 誤書き戻しがあれば差し戻す）を各フェーズの `phase.complete` 実行前後で行う。
-- Active 要件3件（確定+転送、BackSpace再決定、候補順位）が、原因究明フェーズだけで Complete 表示になっていないか、フェーズ遷移のたびに目視確認する。
-
-**Warning signs:**
-- `REQUIREMENTS.md`（または `PROJECT.md` の Active 節）が、実装・回帰テストがまだのフェーズ完了時点で該当項目にチェックが入っている。
-
-**Phase to address:**
-すべてのフェーズ共通（フェーズ境界のたびに確認）。
+Alt素通しを実装するフェーズ（仕様文書に「到達後保証」であることを明記するのはdiscuss-phase）
 
 ---
 
@@ -198,92 +154,86 @@ todo の案(b)「頻度が効くのは tier 0 のみにし、fuzzy 経由の候�
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|-----------------|------------------|
-| BackSpace や `+` など症状ごとに個別分岐を追加して直す（Pitfall 3） | 該当キーの症状はすぐ消える | 未実装の記号キーが増えるたびに同種の不具合が再発する。分岐が増えるほど D-09/D-13 の見通しが悪くなる | 一時的な hotfix として使い、後続フェーズで「その他のキー」分岐全体の設計修正に必ず戻すことが決まっている場合のみ |
-| CR-01 の TOCTOU（Backlog 記載の v1.1 tech debt）を「ついでに」直す | コード近傍を触るついでで効率的に見える | v1.2 の目的（不具合A・Bの修正）に無関係な変更が混ざり、レビュー・切り戻しが困難になる。milestone のスコープ外条項に反する | 常に不可（今回の milestone では明示的にスコープ外） |
-| tier 優先順位の変更を `merge_candidate` の tier 未更新のまま入れる（Pitfall 7） | 実装が最小限で済む | マージ経路によって効果が出たり出なかったりする不安定な挙動が残る | 不可。tier の扱いを確認せずに出荷しない |
-| E2E 隔離環境（DBus）だけで確認して実機 Wayland 確認を省略する（Pitfall 2） | 検証コストが低い | Wayland waylandim 経路のバグが直っていない可能性を見逃す | 不可（今回の不具合の再現条件そのものが Wayland 上の TUI アプリのため） |
+| 登録確定を `record_selection` に完全委譲せず、専用の新しい辞書書き込み関数を書く | 登録専用のロジックを1箇所に閉じ込められて見通しが良く見える | Pitfall 1/4 のとおり学習の二重化・索引更新漏れを生む。修正には2箇所の整合性を取り直す作業が要る | 何らかの理由で登録の頻度初期値や重複規則が通常の学習と本質的に異なる場合のみ（v1.3の要求には現時点でその差分は無い） |
+| 登録直後は即 `flush` せず、既存の30分タイマー・シャットダウン保存に相乗りする | 実装コストがゼロ（何もしなくていい） | クラッシュで登録した語が消える体験は、暗黙の学習が消えるより心理的コストが高い（Pitfall 5） | プロトタイプ段階、または「登録は失われても良い」とユーザーが明示的に受け入れた場合のみ |
+| Alt素通しのE2E検証をDBus層（`ProcessKeyEvent`とforwardKeyの引数確認）だけで済ませ、waylandim経路の実機確認を先送りする | 既存のE2Eハーネス（Wayland無効化）をそのまま使い回せる | 「アプリに実際に届く」ところまでは検証していないため、v1.2のCOMMIT-04と同種の手作業UATが結局必要になる | 一次リリースの範囲を「fcitx5がforwardKeyを正しい引数で呼ぶこと」までに区切り、実機確認をUATの手順書として明示的に別立てする場合 |
+| 登録モードの状態を新しい `enum` バリアントとして `ConversionState` に直接足す | 状態遷移の分岐を1箇所（既存のmatch文）に集約でき、コード量が少ない | 既存の `Selecting` 状態向けに書かれた分岐条件と混線しやすく、レビューコスト（IN-01/IN-02のような境界の緩さの再発）が上がる | 登録モードの状態遷移が本当に単純（読み確定→組み立て→Enter/Escの2〜3遷移のみ）であることを設計時に確認できた場合 |
 
 ## Integration Gotchas
 
 | Integration | Common Mistake | Correct Approach |
-|-------------|----------------|-------------------|
-| fcitx5 コアの commit/forward 順序保証（DBus フロントエンド） | 「fcitx5 が保証しているから直る」と信じて Wayland 側の検証を省く | DBus は同期実装で保証が成立しやすいことを理解した上で、Wayland 側は別途実機確認する（Pitfall 1・2） |
-| Wayland waylandim / `zwp_text_input_v3` | commit と forward が同じワイヤ順序で届く前提でコードを書く | `zwp_text_input_v3` は `commit_string`/`preedit_string` が pending 状態で `done` のシリアル番号がゲートする二重バッファプロトコルであることを踏まえ、順序に依存しない設計（転送しない/連結 commit）を優先する（Pitfall 1） |
-| GTK4 アプリ + DBus フロントエンド（他プロジェクト事例） | アプリ側の IM モジュールが DBus 返信と commit シグナルを別経路で受け取ることを見落とす | 同種の構成（DBus 経由で commit + forward を両方使う）を採用する場合、LotusInputMethod/fcitx5-lotus PR #510 のように「commit をキーイベント処理から外に出す（0ms タイマー等）」設計を検討する |
-| 隔離 E2E（DBus, waylandim 無効化） | 隔離 E2E の緑を Wayland 実機での修正確認の代わりにする | 隔離 E2E は「呼び出し順の単体検証」、実機 Wayland（Alacritty/WezTerm、隔離 dbus-daemon）は「配送順の確認」として役割を分けて両方実施する（Pitfall 2） |
-| アプリ側キーリピート（Wayland クライアント側リピート） | BackSpace 転送方式の変更をリピートなしの単発キー入力だけで確認する | 長押しリピート時の体感遅延・二重削除も確認する（Pitfall 5） |
+|-------------|-----------------|-------------------|
+| fcitx5 `InputContext::forwardKey` | 転送したキーが自分の `keyEvent()` に戻ってくると期待して、転送後に状態を更新するロジックを書く | `forwardKey` はfire-and-forgetであり、効果は観測できない（fcitx5公式Issue #1692）という前提で設計する。転送後の状態確定は転送前に済ませておく |
+| fcitx5 XIMフロントエンド（レガシーXアプリ・一部のXWayland経由アプリ） | preedit表示中に印字可能キーのキーリリースまで律儀に転送する | Issue #1693 の推奨どおり、変換中は印字可能キーのリリース転送を抑制するか、その挙動が自分のAlt素通し実装と衝突しないか個別に確認する |
+| Wayland（waylandim, virtual-keyboardプロトコル） | Altを外した`Key`オブジェクトを作れば転送先のコンポジタも正しく解釈すると仮定する | コンポジタは生のキーコード列から修飾子状態を追跡するため、`keysym`/状態ビットだけを書き換えてもキーコードが元のままだと期待通りに解釈されない場合がある（fcitx5-osk実装の既知の回避策を参照）。実機（Hyprland）での目視確認をUATに組み込む |
+| sled (`libsekka/src/dictionary/user_dict.rs`) | `db.insert()` を直接呼んで登録を実装し、`record_selection` の索引更新フックを素通りする | 常に `record_selection(reading, word)` を通す。新しい書き込みパスを追加しない |
+| fcitx5コアのグローバルホットキー処理 | Alt絡みの挙動不良をすべてSekkaのバグとして調査する | fcitx5コアがAlt系ホットキーを先取りする既知の順序（Issue #333関連の議論も参照）を理解し、Sekkaの`keyEvent()`に到達する前の話かどうかを切り分ける |
 
 ## Performance Traps
 
-本 milestone は不具合修正のみでスケール要件の変更は無く、深刻な性能トラップは想定しにくい。関連する既知事項のみ記載する。
-
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|-----------------|
-| `sort_candidates` の比較キーを1段増やしても、既知の D-97（SymSpell 層の件数上限なし、`かんじ` 等で564〜602候補）と組み合わさると目視での順位検証が煩雑になる | 手動テストで「上から数えて何番目が正しいか」の確認に時間がかかる | 候補数が少ない mini-dict や `inspect-candidates` の出力で tier/frequency を明示表示して検証する。D-97 自体の解消は本 milestone のスコープ外 | 候補数がさらに増える辞書拡張（DICT-V2-01/02、対象外）を行うとき |
+| 登録モード内の語組み立てにSekka自身の変換をフルに使う | 長い語を登録しようとすると候補生成が遅くなる（既知のD-97: SymSpell層に件数上限がなく候補が500件超に膨張することがある） | 登録モード内の変換も通常の変換と同じ候補生成パスを使う以上、D-97の制約をそのまま引き継ぐことを認識し、登録モード専用の追加最適化はしない（既存の遅延予算内に収まることを実測で確認する） | 長い読み・多義的な読みを登録しようとしたとき（頻度は低いが、キー入力の反応が遅れるとユーザーが登録操作自体を疑う） |
 
 ## Security Mistakes
 
-本 milestone はネットワーク非依存・ローカル変換のみで、セキュリティ上の新規リスクは薄い。強いて挙げるなら以下。
-
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| 不具合Aの修正で「転送せず確定文字列に連結する」方式を選ぶ際、BackSpace のように連結不能なキーまで無理に文字列化する | 制御キーの意味（削除操作）が文字として commit されてしまい、アプリ側の解釈が崩れる | BackSpace 等の非文字キーは引き続き転送し、連結方式は文字キー（`+` のような印字可能キー）に限定する（todo の案(a)自身がこの限定を明記している） |
+| 登録処理が誤ってマスター辞書のパスに書き込もうとする | マスター辞書は不変・mmap前提（CR-01のSIGBUSガード対象）であり、書き込み可能なファイルとして扱うとfcitx5デーモン全体がSIGBUSで落ちるリスクの再発になる | 登録の書き込み先は常に `UserDict`（sled）のみであることをアーキテクチャ上明示し、`ImmutableDict`（マスター辞書）に書き込みメソッドを一切生やさない設計を維持する |
+| 登録語の長さ・内容を無制限に受け入れる | 極端に長い文字列や制御文字を含む語がユーザー辞書に永続化され、後続のシリアライズ（`serde_json`）や表示（Text）で異常系を引き起こす可能性がある | 登録確定時に語の長さの妥当性チェックと、制御文字を含まないことの検証をPitfall 2のガードと合わせて行う |
 
 ## UX Pitfalls
 
 | Pitfall | User Impact | Better Approach |
 |---------|--------------|-------------------|
-| BackSpace の扱い（転送する/しない）をどちらに倒しても、既存ユーザーの「候補ウインドウ表示中に BackSpace で1文字消す」操作感が変わる | 慣れた打鍵列が通用しなくなる、または逆に期待していた「選択中候補をキャンセルして再入力」ができなくなる | 変更前後の打鍵列と結果を並べて提示し、ユーザー（本人）に選ばせる（既存メモリの「打鍵列を並べて示す」を踏襲） |
-| BackSpace の転送方式変更が長押しリピート時の遅延を悪化させる（Pitfall 5） | Alacritty/WezTerm で BackSpace を押しっぱなしにしたときの削除が一瞬止まって見える | 長押しケースを打鍵列テストに含め、体感遅延が悪化していないか確認する |
-| tier 優先順位の変更で「あいまい入力からの学習」が事実上効かなくなる（案(b)選択時） | 誤入力を繰り返すたびに毎回候補を選び直す必要が生じ、学習によるショートカットが失われたとユーザーが感じる | 決定内容（あいまい候補が学習可能かどうか）を明示し、必要なら本家 Sekka の挙動を判断材料として提示する |
+| モードレス設計（Sekkaの一貫した売り）と登録モードの共存で、今どちらのモードにいるか分かりにくい | ユーザーが登録モード中に通常の変換キー操作をしてしまい、意図しない語を登録する、あるいはEscで抜けたつもりが実は語が確定していた、という誤操作が起きる | 登録モード中は候補ウインドウ・preedit表示を通常の変換と明確に区別できる見た目にし、Escで「必ず何も変更せずに抜けられる」ことをテストで固定する |
+| Alt+key常時素通しの代償（AltがMetaとして使えなくなる）をユーザーが後から知る | readlineの `M-b`/`M-f`、Emacsの `M-x`、tmuxのプレフィックスなど、Alt(Meta)を多用するツールを併用しているユーザーが不意打ちを食らう | PROJECT.mdに明記されている既知のトレードオフを、README・リリースノートなど利用者が実際に読む場所にも明示する（実装フェーズの成果物として文書更新を含める） |
+| 登録した語を削除する手段が無い（v1.3のスコープ外) | 誤字・不要語を登録してしまうと、本人にはUI上取り消す手段が無いままユーザー辞書に残り続ける | 実装フェーズの範囲外だが、少なくとも「登録前に必ず確認・キャンセルできる」（Enterを押すまでは何も書き込まれない）ことを保証し、誤登録の入口を絞る |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **不具合Aの修正:** 隔離 DBus E2E が緑なだけで、Wayland 上の Alacritty/WezTerm（surroundingText 非対応アプリ）での実機確認記録が無い場合、直った根拠として不十分 — 実機（隔離 dbus-daemon、実デスクトップ非接触）での目視確認を確認する
-- [ ] **不具合Aの修正:** BackSpace の「末尾1文字だけ消える」正常系の回帰テストと「確定語ごと消える」バグの再現テストが分離されているか確認する（Pitfall 4）
-- [ ] **不具合Aの修正:** BackSpace 長押し（リピート）時の挙動を確認したか（Pitfall 5）
-- [ ] **不具合Bの修正:** `merge_candidate` の tier フィールドが優先順位変更後も意図通りに動くことを、マージを経由する候補で個別に確認したか（Pitfall 7）
-- [ ] **不具合Bの修正:** 既存テスト `sorting_with_combined_conditions` 等が、新しい優先順位のもとで何を保証するテストに書き換わっているか（コメントの D-96 参照が更新されているか）（Pitfall 6）
-- [ ] **不具合Bの修正:** あいまい候補の学習可否について、選んだ案(a)/(b)/(c) のトレードオフが D-番号として記録されているか（Pitfall 8）
-- [ ] **両方の修正共通:** 本家 kiyoka/sekka の該当挙動（学習単位、BackSpace の扱い）を調べた記録が、実装より前に残っているか
-- [ ] **両方の修正共通:** `phase.complete` によるフェーズ遷移で、まだ実装・回帰テストが済んでいない要件が誤って Complete 表示になっていないか（Pitfall 9）
-- [ ] **両方の修正共通:** 単語登録や CR-01 TOCTOU など、milestone のスコープ外項目に手を広げていないか
+- [ ] **単語登録**: Enterで確定したように見えても、`record_selection` を経由していなければローマ字索引・SymSpell索引が更新されず — 同一プロセス内で再度あいまい検索して出てくるか確認する
+- [ ] **単語登録**: 登録直後は正しく候補に出ても、`kill -9` 相当の強制終了後に再起動すると消えていないか確認する（Pitfall 5）
+- [ ] **単語登録**: フォーカスを外して戻る、あるいは他アプリへ切り替えるE2Eケースを踏んでいるか（Pitfall 3）
+- [ ] **Alt素通し**: 隔離DBus E2Eで `forwardKey` の引数（Altビットが落ちていること）を確認しただけで満足していないか — 実機（Hyprland）でVimのノーマルモード操作が実際に機能するかを目視確認する
+- [ ] **Alt素通し**: press/release の両方を転送するテストになっているか（片方だけのテストで緑になっていないか）
+- [ ] **Alt素通し**: AltGr配列環境（独・仏・ポーランド語配列など）で誤爆しないことを、少なくとも一度は確認しているか
 
 ## Recovery Strategies
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|----------------|------------------|
-| Pitfall 1/2: Wayland 実機で修正が効いていなかった | MEDIUM | 隔離 DBus E2E の緑を根拠にせず、転送を伴わない代替方式（案(a): 連結 commit）に切り替える。切り替え自体は `dispatch_input` の1箇所に閉じているため影響範囲は限定的 |
-| Pitfall 4: BackSpace の再決定で「末尾1文字消し」が壊れた | LOW | D-09/D-13 の変更点を独立コミットに分離しているため、当該コミットのみ revert し、実装バグ修正コミットは残す |
-| Pitfall 6/7: tier 優先順位の変更で既存の学習テストが赤くなった | LOW〜MEDIUM | `sort_candidates` と `merge_candidate` の変更点を切り分け、どちらが原因かを既存テストの失敗箇所で特定してから修正し直す。テストで検知できるため深刻化しにくい |
-| Pitfall 8: あいまい候補が学習されなくなり、別のユーザー不満が出た | LOW | 案(b)から案(a)（tier優先だが頻度比較は全tierで維持）へ切り替える。D-番号の記録があれば判断の再検討が速い |
+| 登録済みだが誤字・重複だった語が残る（削除機能なし） | HIGH | `user-dict.db`（sled）を直接停止中に検査・編集するか、当該エントリだけ除いて再構築する。UIからの復旧手段は無いことをユーザーに周知する |
+| インメモリのローマ字/SymSpell索引が古いまま反映されない | LOW | fcitx5（Sekkaアドオン）を再起動する。`UserDict::open` が起動時に全件から索引を再構築するため、プロセス再起動だけで直る |
+| 強制終了で直近の登録が消えた（sledのflushタイミング問題） | MEDIUM | 再登録してもらうしかない。恒久対策は Pitfall 5 の「登録直後の明示的flush」を実装すること |
+| 登録モードが固まって抜けられない | MEDIUM | フォーカスを外す（別ウィンドウをクリック）操作で `InputContextFocusOut` を発火させ、登録モードの強制終了ハンドラ（Pitfall 3の対策）に頼る。それでも直らない場合はfcitx5の再起動が最終手段 |
 
 ## Pitfall-to-Phase Mapping
 
 | Pitfall | Prevention Phase | Verification |
 |---------|-------------------|----------------|
-| 1. commit/forward 順序保証を過信する | 不具合A: 原因究明フェーズ | fcitx5 本体ソース・実機ログで DBus と Wayland waylandim の経路差を確認した記録が残っているか |
-| 2. 隔離 E2E の false green | 不具合A: 検証フェーズ（実装フェーズと併走可） | 隔離 DBus E2E の緑に加え、Wayland 実機（隔離 dbus-daemon）での目視確認記録があるか |
-| 3. 症状ごとの個別分岐で対症療法にする | 不具合A: 実装フェーズ | diff が「その他のキー」分岐全体に対する設計変更になっているか（キーごとの特例が増えていないか） |
-| 4. BackSpace の正常系とバグの混同 | 不具合A: BackSpace再決定フェーズ | 「末尾1文字消し」と「全消えバグ」を分けた回帰テストが両方あるか |
-| 5. BackSpace 転送方式変更とキーリピートの衝突 | 不具合A: BackSpace再決定フェーズ | 長押しリピートのテスト・確認記録があるか |
-| 6. tier/frequency 入れ替えで既存テストの意味が崩れる | 不具合B: 実装フェーズ | `candidate.rs` のコメント・テストが新しい D-番号と優先順位を反映しているか |
-| 7. `merge_candidate` の tier 未更新 | 不具合B: 実装フェーズ | マージを経由する候補の tier を個別に確認するテストがあるか |
-| 8. あいまい候補が学習不能になる設計変更の見落とし | 不具合B: 設計判断フェーズ（本家調査込み） | 選んだ案のトレードオフが D-番号として記録されているか |
-| 9. `phase.complete` の要件誤 Complete 化 | 全フェーズ共通（フェーズ境界ごと） | フェーズ遷移前後で Active 要件のチェック状態を手動 diff しているか |
+| 学習出口の単一原則を破る（Pitfall 1） | IME内登録モード実装フェーズ | `flush_last_commit`/`record_selection` 以外にコミット・記録経路が増えていないことをコードレビューで確認、既存の学習系ユニットテストが全て緑のまま |
+| 登録語の検証漏れ（Pitfall 2） | IME内登録モード実装フェーズ | 空読み・空語・未確定ローマ字混入の3ケースを回帰テストで固定 |
+| フォーカスアウト/リセットでの状態漏れ（Pitfall 3） | IME内登録モード実装フェーズ | 隔離fcitx5 E2Eでフォーカス切り替えを挟むケースを追加、`InputContextFocusOut`/`InputContextReset` 発火時に登録モードが必ず終了することを確認 |
+| あいまい索引の更新漏れ（Pitfall 4） | IME内登録モード実装フェーズ | 登録直後・同一プロセス内であいまい検索に出ることをテストで固定（プロセス再起動を挟まずに） |
+| sledのflushタイミング（Pitfall 5） | IME内登録モード実装フェーズ（設計判断はdiscuss-phase） | 登録直後に強制終了→再起動して残っていることを確認するテスト（実機またはE2E） |
+| forwardKeyのpress/release非対称・二重配送（Pitfall 6） | Alt素通し実装フェーズ | press/release双方を転送するユニットテスト、実機での連打・組み合わせ入力の目視確認 |
+| AltGr誤判定・グローバルホットキー競合（Pitfall 7） | Alt素通し実装フェーズ | AltGrキーシム(`ISO_Level3_Shift`)を独立して扱うユニットテスト、仕様書に「到達後保証」である旨を明記 |
 
 ## Sources
 
-- [The Road to Fcitx 5: 7 Get event order right — CS Slayer（fcitx5 開発者ブログ、commit/forwardKey の順序保証の設計意図）](https://www.csslayer.info/wordpress/fcitx-dev/the-road-to-fcitx-5-7-get-event-order-right/)
-- [Key repetition and key event handling issue with Wayland input method protocols — CS Slayer（Wayland のクライアント側キーリピートと IME の構造的な衝突）](https://www.csslayer.info/wordpress/linux/key-repetition-and-key-event-handling-issue-with-wayland-input-method-protocols/)
-- [fix: defer commit out of key event on dbus frontend for GTK4 apps — PR #510, LotusInputMethod/fcitx5-lotus（DBus フロントエンドでも commit と forward の非同期経路差でコミットが失われた実例）](https://github.com/LotusInputMethod/fcitx5-lotus/pull/510)
-- [fix(text): the zwp_text_input_v3 done serial gates what is applied — Issue #371, react-native-linux/react-native-linux（text-input-v3 のシリアル番号ゲートで preedit/commit が破棄される機構）](https://github.com/react-native-linux/react-native-linux/issues/371)
-- [Can't clear preedit text when using inline IME — Issue #6313, alacritty/alacritty（BackSpace と IME preedit クリアの相互作用の実例）](https://github.com/alacritty/alacritty/issues/6313)
-- [wayland: support text-input-v3 for IME — Issue #1772, wezterm/wezterm（WezTerm の text-input-v3 対応状況）](https://github.com/wezterm/wezterm/issues/1772)
-- [Using Fcitx 5 on Wayland — fcitx-im.org wiki（waylandim フロントエンドの protocol 構成の概要）](https://fcitx-im.org/wiki/Using_Fcitx_5_on_Wayland)
-- 未確認（LOW、要フェーズ内での裏取り）: fcitx5 の forwardKey が Wayland 上で具体的にどのプロトコル経路（virtual-keyboard か waylandim 自身の input-method 経由か）を使って注入されるかは、公開ソースの直接確認ができておらず、本ドキュメントの記述は community 上の間接情報からの推測を含む
-- プロジェクト内部ソース: `.planning/todos/pending/2026-09-27-backspace-during-candidate-window-discards-preedit-and-leaks.md`、`.planning/todos/pending/2026-09-27-check-fuzzy-learned-candidate-outranking-exact-reading.md`、`.planning/PROJECT.md`、`libsekka/src/capi.rs`、`libsekka/src/context.rs`、`libsekka/src/candidate.rs`、`libsekka/src/dictionary/user_dict.rs`、`fcitx5-sekka/src/sekka.cpp`
+- fcitx5公式リポジトリ（GitHub `fcitx/fcitx5`）Issue #1692「Real key events for addons on KDE and GNOME Wayland」— `forwardKey` の一方向性についての一次情報（MEDIUM）
+- fcitx5公式リポジトリ Issue #1693「XIM: forwarding printable key-release events while composing causes character leaks」— preedit中のキーリリース転送の既知不具合（MEDIUM）
+- fcitx5公式リポジトリ Issue #1675「keyboard engine re-translates raw keycodes with an option-less keymap」— fcitx5内部の修飾子状態とコンポジタの食い違い（MEDIUM）
+- fcitx5公式リポジトリ Issue #503、および複数のディストリビューションフォーラム（Fedora Discussion, Arch Linux Forums, KDE Discuss）— `ISO_Level3_Shift`(AltGr)がAltとは別のキーシムとして扱われる一般的挙動（MEDIUM、複数の独立記事で一致）
+- fcitx5公式リポジトリ `src/modules/quickphrase/quickphrase.cpp`（GitHub上のソース直接確認）— `InputContextFocusOut`/`InputContextReset` 購読によるモーダル状態リセットの実装パターン（MEDIUM）
+- fcitx5-osk（`fortime/fcitx5-osk`, `sglkc/fcitx5-osk`）README/Issue — 「fcitx5はWaylandで修飾子イベントを正しく転送しない」という既知の制約（MEDIUM）
+- fcitx5公式Issue #333、Arch Wiki「Fcitx5」— fcitx5コアのグローバルホットキー処理とAlt系キーの競合に関する一般的知見（MEDIUM〜LOW）
+- 本リポジトリのソースコード直接確認（`libsekka/src/context.rs`, `libsekka/src/dictionary/user_dict.rs`, `fcitx5-sekka/src/sekka.cpp`）— `ConversionState`、`record_selection`、`flush_last_commit`、`save()`のタイミング、および「D-73/D-95はcurrently no observable effect... foundation for future word-registration feature」というコード内コメント自体が本milestoneの主要な罠を予告している（コードベース直接確認、HIGH相当）
+- `.planning/PROJECT.md`（本プロジェクトのKey Decisions: D-34/D-35/D-37/D-73/D-95/D-102/D-110/D-155/D-158、Key context: 本家kiyoka/sekkaのCtrl-R実装への言及）— 本milestoneの意思決定の一次記録（プロジェクト内一次資料、HIGH相当）
+- 本家 kiyoka/sekka（`emacs/sekka.el`）のCtrl-R実装については、独立した二次資料を web 検索で見つけられなかった。PROJECT.mdの引用（`emacs/sekka.el:150,668-745`）を唯一の参照点として扱う（LOW、単一情報源）
+- sledのdurability（flush）セマンティクスについては、sled固有の一次資料は見つからず、一般的なDB durability論（WAL/fsync解説記事）から類推した。本リポジトリの既存実装（`user_dict.rs:71-75` の明示的`flush()`、D-102）が示す設計意図と矛盾しないことは確認済み（LOW、一般論からの類推）
 
 ---
-*Pitfalls research for: fcitx5-sekka v1.2（確定挙動と候補順位の不具合修正）*
+*Pitfalls research for: fcitx5 IME拡張（単語登録モード・Alt素通し）*
 *Researched: 2026-09-27*

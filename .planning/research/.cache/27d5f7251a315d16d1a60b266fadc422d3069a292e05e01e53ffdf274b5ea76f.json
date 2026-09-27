@@ -1,0 +1,1 @@
+{"content":"macOSはOptionキーを既定でアクセント合成に使うため、ターミナル側でOption as Meta等の明示設定がないとVimでAlt/Metaマッピングが効かない。IME自体のAlt素通し機構の一次情報は見つからず。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:13.135Z","ttl":86400000,"kind":"web"}

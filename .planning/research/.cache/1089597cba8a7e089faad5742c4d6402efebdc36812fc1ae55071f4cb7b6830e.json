@@ -1,0 +1,1 @@
+{"content":"Mozcの単語登録はIME内モードでなく外部ダイアログ(mozc_tool --mode=word_register_dialog)。変換中の候補選択とは独立した画面。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:12.748Z","ttl":86400000,"kind":"web"}

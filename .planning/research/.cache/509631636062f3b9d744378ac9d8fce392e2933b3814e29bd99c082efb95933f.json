@@ -1,0 +1,1 @@
+{"content":"端末のMeta慣習はAlt+キー→ESCプレフィックス(metaSendsEscape)。xtermのmodifyOtherKeysはより厳密だが対応がばらつき、Kittyの新プロトコルが近年推奨される。","source":"web","provider":"tavily","confidence":"MEDIUM","fetched_at":"2026-09-27T12:33:13.216Z","ttl":86400000,"kind":"web"}

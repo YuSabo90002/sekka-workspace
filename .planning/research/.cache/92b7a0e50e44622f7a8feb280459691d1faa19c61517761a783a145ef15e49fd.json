@@ -1,0 +1,1 @@
+{"content":"VimはAlt→ESC+キーの曖昧性でInsertモード中にAlt-Aなどが誤ってEscとして解釈されNormalモードに抜ける既知の問題がある。IME側でAlt素通しをしてもこの曖昧性はアプリ側(端末プロトコル解釈)に残る。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:13.292Z","ttl":86400000,"kind":"web"}

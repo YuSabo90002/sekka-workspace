@@ -1,90 +1,98 @@
-# Stack Research — v1.2 確定挙動と候補順位の不具合修正
+# Stack Research
 
-**Domain:** fcitx5 日本語IME（libsekka Rust + fcitx5-sekka C++20）の不具合修正 — 新規スタック導入ではない
+**Domain:** fcitx5 IME アドオン（C++20）＋ Rust 変換エンジン（C ABI） — 単語登録モードと Alt 素通しの追加
 **Researched:** 2026-09-27
-**Confidence:** Bug A（確定＋キー転送）は HIGH（fcitx5本体・Hyprlandのソースを直接確認）。Bug Aの「なぜHyprland上のAlacritty/WezTermで起きるか」の最終原因はMEDIUM（複数のソース事実から一貫した仮説を構成したが、隔離環境での実機再現・ログ確認は未実施）。Bug Bは対象範囲外（Rust生態系の追加検討は不要）。
-
-このドキュメントは新しいライブラリ選定ではなく、**fcitx5本体のどのAPI・どのプロトコル層がBug Aに関与するか**、**他のfcitx5エンジンがcommit+転送をどう扱っているか**を、fcitx5・Hyprland・winit・wezternの実ソースで裏付けた調査結果です。バージョンは `fcitx5-sekka` の既存下限（fcitx5 5.1.13+）を前提にしています。
+**Confidence:** HIGH（fcitx5 本体ソース `/tmp/fcitx5-repo`＝5.1.23、Nix store の 5.1.16/5.1.19 ヘッダ、および本プロジェクトの `fcitx5-sekka/src/sekka.cpp`・`libsekka/src/capi.rs`・`libsekka/src/context.rs`・`libsekka/src/dictionary/user_dict.rs` を直接読んで確認。バージョン下限 5.1.13 の API 面は 5.1.13〜5.1.23 の全ヘッダで不変）
 
 ## Recommended Stack
 
-### Core Technologies（Bug A に関与する層）
+### Core Technologies
 
-| レイヤ / API | バージョン | 役割 | 本件との関係 |
-|---|---|---|---|
-| `fcitx::InputContext::commitString` / `forwardKey` / `updatePreedit` | fcitx5本体 全バージョン共通（`src/lib/fcitx/inputcontext.cpp:433-487`） | addonからクライアントへ文字列確定・キー転送・preedit更新を要求するC++ API | sekka.cppが直接呼んでいる3関数そのもの。**HIGH**: いずれも`InputContextPrivate::pushEvent<...Event>()`を呼ぶだけで、`blockEventToClient_`が立っていない限り即座に`deliverEvent()`→`commitStringImpl()`/`forwardKeyImpl()`/`updatePreeditImpl()`を**同一コールスタック内で同期呼び出し**する（`inputcontext_p.h:38-141`）。つまりsekka.cpp内でのC++呼び出し順（commit→updatePreedit→forwardKey）は、fcitx5本体のレベルでは確実に保たれる |
-| `CapabilityFlag::KeyEventOrderFix` + `InputContextEventBlocker` | fcitx5 5.0系で導入（commit `b83372a`, 2022-02-04。5.1.13の957コミット前＝下限より十分古い） | commit文字列と（未filterのまま素通しされる）キーの到達順を、クライアント側の非同期処理から守るための**フレームワーク側の既存の解決策** | **HIGH**: `src/frontend/dbusfrontend/dbusfrontend.cpp:141`のみが使用。クライアントが`KeyEventOrderFix`を宣言すると、`ProcessKeyEvent`一回分の処理全体を`InputContextEventBlocker`で包み、その間に発生した全イベントを`blockedEvents_`に貯め、ブロッカ破棄時に**commit文字列をひとつにまとめて先に`commitStringImpl()`し、その後にforwardKey等を配達**する（`inputcontext_p.h:96-149`）。導入コミットメッセージ本文は「hangulの確定順で、GTK4がsync処理をまだ正しくできないため、commit文字列がキー処理の返信より先に届く必要がある」と明記しており、**「commitがforwardより先に届く」はfcitx5が無条件に保証する性質ではなく、フロントエンドごとに個別対応が要るバグだったことをfcitx5自身が認めている** |
-| `waylandim`（`zwp_input_method_v2` + `zwp_virtual_keyboard_v1`） | fcitx5 5.1.13+（本プロジェクトの下限）に同梱、Wayland入力メソッドフロントエンド | Hyprland上のAlacritty/WezTermが実際に使うフロントエンド | **HIGH（構造）/MEDIUM（本件への帰結）**: `commitStringImpl`は`zwp_input_method_v2.commit_string`+`.commit(serial)`（`src/frontend/waylandim/waylandimserverv2.h:101-110`）、`forwardKeyImpl`は**別プロトコル**の`zwp_virtual_keyboard_v1.key()`（`waylandimserverv2.cpp:610-654`の`sendKeyToVK`/`forwardKeyDelegate`）。**`waylandim`には`KeyEventOrderFix`も`InputContextEventBlocker`も一切使われていない**（`waylandimserverv2.cpp`・`waylandim.cpp`をgrepして確認、ヒット0件）。つまりD-Bus/GTK4フロントエンドで必要だった「順序保証の後付け」が、Waylandフロントエンドには存在しない |
-| Hyprlandの`CInputMethodRelay`（`src/managers/input/InputMethodRelay.cpp`） | Hyprland（wlrootsベース、text-input-v3/input-method-v2/virtual-keyboard-v1を自前実装） | fcitx5からのWayландリクエストを実際のフォーカスアプリへ中継するコンポジタ側コード | **HIGH（構造）**: `onCommit`ハンドラは`getFocusedTextInput()`が`nullptr`なら**警告もエラーも出さずデバッグログ一行で何もせず戻る**（`InputMethodRelay.cpp:28-34`: `if (!PTI) { LOG(DEBUG, "No focused TextInput on IME Commit"); return; }`）。`getFocusedTextInput()`はフォーカス中サーフェスに紐づく`zwp_text_input_v3`オブジェクトを`m_textInputs`から探すだけなので、**フォーカス先アプリがtext-input-v3をまったく実装していない（＝bindしていない）場合、`commitString()`はコンポジタの時点で無音に消える**。一方`zwp_virtual_keyboard_v1`はシート全体に対する仮想ハードウェアキーボードのエミュレーションで、対象アプリ側のプロトコル対応に一切依存せず常に届く |
+新機能2つとも**新しいコア技術は不要**。既存の Rust 2021（libsekka）／C++20（fcitx5-sekka、fcitx5 >= 5.1.13）の上で完結する。
 
-### 他のfcitx5エンジンが「確定＋同一イベントでのキー転送」をどう扱っているか
+| Technology | Version | Purpose | Why Recommended |
+|------------|---------|---------|-----------------|
+| fcitx5 core（`fcitx-utils`/`fcitx`） | >= 5.1.13（既存下限を維持） | `Key`/`KeyStates`/`InputContext::forwardKey`/`InputPanel` | Alt 素通しは `fcitx::Key` の構築とビットマスク操作だけで実現できる。登録モードの UI も既存の `Text`/`InputPanel` の枠内（`setPreedit`/`setClientPreedit`/`setAuxUp`/`setAuxDown`）で足りる。新しいアドオン依存もフロントエンド固有 API も不要 |
+| Rust 2021（libsekka） | 既存（`Cargo.toml` `edition = "2021"`, `version = "0.3.0"`） | 登録モードの状態遷移とユーザー辞書書き込み | 登録は「読みを保持したまま Sekka 自身の変換で単語を組み立てる」だけなので、既存の `SekkaContext` の状態機械（`ConversionState`）に一状態を足す形で表現でき、変換ロジック自体（ローマ字→かな漢字、候補生成）を再利用できる |
+| sled 0.34.7（既存、`user_dict.rs`） | 0.34.7（`Cargo.lock` 固定） | ユーザー辞書への書き込み | `UserDict::record_selection` がすでに「無ければ作る・あれば頻度を足す」の CAS 書き込み＋在庫の romaji/SymSpell インデックス更新まで一気通貫で実装済み。単語登録はこの経路にそのまま乗る（後述） |
 
-`InputContext::forwardKey()`の呼び出し箇所を5エンジンの現行masterで直接grepした結果（すべてHIGH、ソース直読）:
+### Supporting Libraries
 
-| エンジン | `forwardKey`呼び出し | 実際のパターン |
-|---|---|---|
-| fcitx5-skk（`src/skk.cpp`） | **0件** | `skk_context_process_key_event()`がfalseを返す＝未消費のキーは、そもそも`keyEvent.filterAndAccept()`を呼ばない。fcitx5本体の「未filterのキーはそのままクライアントへ通る」という既定動作に委ねている（`skk.cpp:642-672`） |
-| fcitx5-cskk（`src/cskk.cpp`） | **0件** | 同上。`keyEvent.filterAndAccept()`を呼ぶのは消費した時だけ |
-| fcitx5-anthy（`src/engine.cpp`） | **0件** | `filterAndAccept()`は1箇所のみ、確定文字列とともに消費した場合に限る |
-| fcitx5-rime（`src/rimeengine.cpp`） | **0件** | 同上（2箇所とも消費時のみ） |
-| fcitx5-mozc（`fcitx-contrib/fcitx5-mozc`, `src/unix/fcitx5/mozc_engine.cc`） | **0件** | 同上（1箇所のみ） |
+新規追加ライブラリは**なし**。既存 API の再利用と、既存パターンに沿った薄い拡張のみ。
 
-**含意（HIGH、直接観測に基づく）**: 調査した5エンジンはいずれも「確定してから、同じキーを改めて転送する」という二段階操作を一度も使っていない。「このキーはIMEが処理しない」という結論に達したら**`filterAndAccept()`自体を呼ばずにイベントを未消費のまま返し**、fcitx5本体の通常配送（このキーは元々コンポジタ/クライアントに向かうはずだったものなので、フロントエンドが未消費キーの配送を担う。waylandim単体で言えば`keyCallback`/`repeat()`内の`if (!ic->keyEvent(event)) sendKeyToVK(...)`— `waylandimserverv2.cpp:301-303,540`）に任せている。**`ic_.forwardKey()`をIME側から明示的に呼ぶのは、fcitx5生態系全体で見ても標準的な「確定＋通過」の手段ではない**。Sekka（`sekka.cpp:151-153`）と、fcitx5本体・DBusフロントエンドの内部実装（`instance.cpp:1706-1710`、`waylandimserverv2.cpp`のグラブキー再送）以外に、これを使う実例が見つからなかった。
+| Library / API | Version | Purpose | When to Use |
+|---------|---------|---------|-------------|
+| `fcitx::Key` / `fcitx::Flags<KeyState>` | fcitx5-utils（既存下限のまま） | Alt を外したキーの構築 | 転送直前に `event.rawKey().states().unset(KeyState::Alt)` で Alt ビットだけを落とした `KeyStates` を作り、`Key(sym, states, code)` で組み直して `ic_.forwardKey(...)` に渡す。手書きの `& ~0x8` より `unset()` の方が意図が読める（`fcitx-utils/flags.h:103` `constexpr Flags unset(Enum f) const`） |
+| `fcitx::InputPanel::setAuxUp` / `setAuxDown` | fcitx5-core（既存下限のまま。`inputpanel.h:61,64`） | 登録モードのプロンプト表示 | 現状 `sekka.cpp` は `setPreedit`/`setClientPreedit` しか使っていない。登録モードでは `ic_.inputPanel().setAuxUp(Text("単語登録: " + reading))` のように読みや状態を aux 行に出し、単語そのものは今まで通り preedit（＋候補ウィンドウ）に置くのが素直な棲み分け |
+| `fcitx::Text` / `fcitx::TextFormatFlag` | fcitx5-core（既存） | 登録モードの見た目の区別 | `TextFormatFlag::HighLight`/`Underline` 等で登録モードの preedit を通常変換と視覚的に区別できる（他エンジンでの一般的な用法）。新しい依存は増えない |
+| `libsekka::UserDict::record_selection(reading, word)`（既存、`user_dict.rs:160`） | 既存 | 単語登録の書き込み経路そのもの | 「読み → 候補配列（JSON）」への CAS な read-modify-write、無ければ `frequency=1` で新規作成、成功後に `roman_index`（D-73）と `symspell_index`（D-95）へ同期挿入——という単語登録に必要な処理が**まさにこの関数の既存実装そのもの**。新しい sled 書き込みパターンを考える必要がない（後述） |
 
-## Bug A: 確定＋キー転送で確定文字列が消える — 3層の事実
+## Installation
 
-1. **fcitx5本体レベル（HIGH）**: `sekka.cpp:143-153`のコメント「fcitx5はcommitStringがforwardより先にクライアントへ届くことを保証する」は、**C++呼び出し順としては正しい**（`inputcontext_p.h`の同期dispatch）。ただし「クライアントに届く」という結果まで保証しているわけではない。fcitx5自身がこの一段深いところに`KeyEventOrderFix`という別の仕組みを用意しているのは、C++呼び出し順の保証だけでは不十分な実例（GTK4/D-Bus）が実在するからである。
-2. **Waylandプロトコルレベル（HIGH構造／MEDIUM帰結）**: `waylandim`はcommitStringとforwardKeyを**別プロトコル**（`zwp_input_method_v2` vs `zwp_virtual_keyboard_v1`）で送る。fcitx5→Hyprland間は同一Wayland接続なので書き込み順は保たれ、Hyprlandの中継コード（`InputMethodRelay.cpp`／`TextInput.cpp`）もシングルスレッドで同期的だが、**この「別プロトコル間の順序保存」はWayland仕様が定めるものではなく、コンポジタ実装の詳細に過ぎない**。fcitx5がD-Bxフロントエンドで専用の順序保証機構を後付けした前例があることを踏まえると、`waylandim`側にその機構が一切無いこと自体がリスクである。
-3. **アプリ側の対応状況（MEDIUM、issue tracker由来）**: Hyprlandの`CInputMethodRelay::onCommit`は、フォーカス中サーフェスに有効な`zwp_text_input_v3`が無ければ**確定文字列を無言で捨てる**（`InputMethodRelay.cpp:28-34`）。Alacritzyはwinit経由でtext-input-v3を実装している（`winit-wayland/src/seat/text_input/mod.rs`、`window/state/ime.rs`）が、KWin向けの`enable()`タイミング問題など実装上の不具合が最近まで報告されていた。WezTermのtext-input-v3対応は2022年のissue（[wezterm/wezterm#1772](https://github.com/wezterm/wezterm/issues/1772)、2022-03成立・2022-08クローズ、当時は「nightlyで修正」）から入った比較的新しい機能で、ビルドやバージョンによっては効いていない可能性がある。**「surroundingTextを持たないアプリで起きる」というユーザーの相関観察は、実際には「text-input-v3のenable/preedit状態がフォーカス変化やcommit直後の`updatePreedit`呼び出しと絡んで不安定な実装のアプリ」を指している可能性が高い** — `zwp_virtual_keyboard_v1`はプロトコル対応に関係なく常に届くのに対し、`zwp_input_method_v2`経由のcommitはコンポジタ・アプリ双方の状態に依存するため、非対称に見える。
+```bash
+# 新規パッケージは無い。既存のとおり:
+# libsekka
+cargo build --release  # Cargo.toml に変更なし
 
-**この仮説はまだ未検証**（todoの`Solution`セクションが要求する「隔離環境での再現とfcitx5デバッグログ確認」は本調査のスコープ外）。実機検証フェーズでは`WAYLANDIM_DEBUG`ログ（`fcitx5 -d`または`FCITX_LOG_LEVEL=debug`）でcommit_stringとvirtual-keyboard keyの実際の送出順・Hyprland側`InputMethodRelay`のログ（`LOG(Log::DEBUG, "No focused TextInput on IME Commit")`が出るかどうか）を確認することを推奨する。
+# fcitx5-sekka
+cmake --build build    # CMakeLists.txt の find_package(Fcitx5Core 5.1.13 REQUIRED) は変更なし
+```
 
-### 副次的に見つけた注意点（MEDIUM、根本原因の断定はしない）
+## Alternatives Considered
 
-`WaylandIMInputContextV2::updatePreeditDelegate`（`waylandimserverv2.cpp:660-705`）は、preeditが空になったとき`ic_->setPreeditString(...)`を**呼ばない**が、`ic_->commit(serial_)`は無条件に呼ぶ。したがってsekka.cppの`checkAndCommit()`（1回目の`commit_string`+`commit()`）→`updatePreedit()`（2回目の空の`commit()`）→`forwardKey()`という流れは、`zwp_input_method_v2.commit()`を2回連続で送っている。プロトコル上は空コミットは無害のはずだが、Hyprlandの`onCommit`リスナーが呼ばれる回数が2倍になる点は実機ログで確認しておく価値がある。
+| Recommended | Alternative | When to Use Alternative |
+|-------------|-------------|--------------------------|
+| `event.rawKey().states().unset(KeyState::Alt)` で Alt だけ外した `Key` を作って `forwardKey` する | `event.rawKey().sym()` だけを渡し `code=0` で転送する | 使わない。`code` を渡さないと waylandim/xim は xkb の現在の state から keysym→keycode を逆引きする経路に落ち（`waylandimserverv2.cpp:630-649`, `xim.cpp:418-441`）、実キーコードを保持したまま渡すより不確実になる。実キーイベントには常に `rawKey().code()` が入っているので、そのまま使うほうが確実 |
+| 単語登録用に libsekka へ薄い C ABI 関数（例: `sekka_context_confirm_registration` のような専用エントリ）を1本足し、内部で既存 `UserDict::record_selection` を呼ぶ | `fcitx5-sekka` 側から直接 sled や `UserDict` を触る | 採らない。`fcitx5-sekka` は `SekkaDictionaryFfi`/`SekkaContextFfi` という不透明ポインタしか持たず、sled や `Dictionary` トレイトを知らない。境界（Rust=変換とデータ、C++=UI とキー判定）を保つなら、登録の「確定」操作も既存の C ABI 関数群（`sekka_context_*`）と同じ層に置く |
+| 登録モードの UI を既存の preedit／候補ウィンドウ機構の中に留める | 新しいポップアップ/ダイアログを fcitx5 の別 UI コンポーネントとして作る | 採らない。fcitx5 の入力メソッドは preedit・aux・候補窓の3枠が基本で、これ以上のカスタム UI は configtool 等の GUI 側の話になり、IME 内蔵の軽量な登録モードという要求（本家 Ctrl-R 相当）にはむしろ過剰 |
 
-## Alternatives Considered（修正方針の選択肢。決定はしない — discuss/plan-phaseの役割）
+## What NOT to Use
 
-| 方針 | 内容 | 根拠となった事実 |
-|---|---|---|
-| (a) キーをcommit文字列へ畳み込む | `+`のような印字可能キーは`forwardKey`を使わず、`commit_raw_romaji()`が生成する文字列に連結して一括`commitString()`する | 5エンジンいずれも「確定＋転送」の二段階を使わない。1回の`commitString()`にまとめればWaylandの別プロトコル間順序問題そのものが発生しない |
-| (b) 未消費キーは`filterAndAccept()`ごと呼ばない | BackSpaceのような非文字キーは、confirmだけ行い、`event.filterAndAccept()`を呼ばずに返す。fcitx5本体の「未filterキーは通常配送される」経路に委ねる | skk/cskk/anthy/rime/mozc全てがこの型。ただしlibsekka側の`consumed`の意味（「フィルタする／しない」と「確定する／しない」を独立させる必要がある）をC ABI設計から見直す必要があり、影響範囲は(a)より大きい |
-| (c) 転送キーをfilterせず素通し（todo記載） | `filterAndAccept()`しない代わりに、確定だけ先に出す | (b)とほぼ同じ発想。fcitx5には「未消費キーの配送」を明示的に`forwardKey()`で行うAPIしか無く、"filterせず持ち越す"という中間状態は無い（`filterAndAccept()`を呼んだ時点でこのイベントの配送責任はaddon側に移る、`inputcontext.h`のコメントに準ずる） |
-| (現状維持) `forwardKey()`のまま | 何もしない | 他エンジンに前例が無い設計であり、`waylandim`に順序保証機構が無いことがBug Aの構造的原因である以上、現状維持では再発を防げない |
+| Avoid | Why | Use Instead |
+|-------|-----|-------------|
+| `fcitx5-sekka` 側で `libxkbcommon` を直接リンクして keysym→keycode 変換を自前実装する | 各フロントエンド（waylandim/xim）がすでに `xkb_state_key_get_one_sym` 等で自分の xkb 状態から解決している（`waylandimserverv2.cpp:634-641`, `xim.cpp:428-440`）。アドオン側で二重に持つ意味がなく、`event.rawKey().code()` をそのまま使えば不要な依存が増えるだけ | `event.rawKey().code()` を保持したまま `Key` を再構築して渡す（`code` が非0なら各フロントエンドは keysym 逆引きをスキップする） |
+| libsekka に新しい KVS/クレート（例: `rocksdb`, `redb`）を登録用に追加する | D-61 で sled 以外を検討済み、ユーザー辞書は既に sled で確定運用中。登録も「読み→候補配列」という同じデータモデルの追記に過ぎず、新しいストレージ層を正当化する要件がない | 既存 `UserDict`（sled 0.34.7）をそのまま使う |
+| Alt 修飾を落とすために `Key::normalize()` を使う | `normalize()` は「設定ファイルとの比較用に Ctrl/Alt/Shift/Super だけを残し、a-z/A-Z では Shift を畳む」ための関数（`key.h:154-158`、実際に `sekka.cpp:114-134` でトリガー判定にのみ使われている）。転送用の実キーの再構成には向かない。副作用として code を保持しない構築経路に迷い込みやすい | `Flags::unset(KeyState::Alt)` で必要なビットだけを落とす |
 
-## What NOT to Use / Add
+## Stack Patterns by Variant
 
-| 避けるべきもの | 理由 | 代わりに |
-|---|---|---|
-| `CapabilityFlag::KeyEventOrderFix`を`waylandim`向けに実装する | フロントエンド（fcitx5本体）側の変更が必要で、fcitx5-sekka単体では実現できない。上流にパッチを送る規模の話で、v1.2「不具合修正のみ」のスコープを超える | (a)(b)いずれかでaddon側だけで完結する設計に寄せる |
-| `wl_display_flush()`を明示的に呼ぶような独自Wayland直叩き | fcitx5-sekkaはfcitx5のInputContext APIより下のレイヤ（wayland-client）に一切触れていない。触れ始めると`fcitx5-cskk`のC++20パターン踏襲という既存方針からも外れ、フロントエンド差し替え時に壊れる密結合を生む | fcitx5の`InputContext`公開APIの範囲で解決する |
-| SurroundingText capabilityの有無で分岐する実装 | `libsekka`/`fcitx5-sekka`のどちらにもsurroundingText参照コードは無く、ユーザーの「surroundingTextが無いアプリ」という表現は相関であって直接の分岐条件ではない（todo本文にも明記）。SurroundingTextとtext-input-v3のcommit到達可否は別物 | `CapabilityFlag::Preedit`や実際のcommit到達有無を実機ログで確認してから分岐条件を選ぶ |
-| Bug B側でのRustクレート追加検討 | 質問で明示された通り、Bug B（`candidate.rs:107-127`のソート順）はタプル比較の並べ替えのみで完結する既存ロジックの修正であり、strsim/SymSpell/sledなど既存依存に変更は要らない。新規crateの出番はない | `sort_candidates`のタプル比較キーの並べ替えのみで対応 |
+**Alt 素通し（転送するキーの構築）:**
+- `sekka.cpp` の `SekkaState::keyEvent()` 内、`ic_.forwardKey(event.rawKey(), false)` を呼んでいる箇所（167行目付近）を、Alt が立っている場合だけ Alt を外した `Key` に差し替える
+- 具体形: `Key raw = event.rawKey(); if (raw.states().test(KeyState::Alt)) { raw = Key(raw.sym(), raw.states().unset(KeyState::Alt), raw.code()); } ic_.forwardKey(raw, false);`
+- 理由: waylandim/xim/dbusfrontend の3フロントエンドはいずれも `rawKey().states()` をビットマスクとしてほぼそのまま下流（Wayland 仮想キーボードの modifiers、XCB の `state`、D-Bus 経由の modifiers 整数）へ渡すだけで、フロントエンド側で「Alt を外す」変換はしてくれない（`waylandimserverv2.cpp:630-649`／`xim.cpp:418-448`／`dbusfrontend.cpp:277-291` を確認）。Alt を外す責務はアドオン側に置くしかない
+- 既存の `libsekka` 側（`capi.rs` の `dispatch_input`）はすでに Alt 単体を「非文字キー」と同じ扱いで forward_key=true にしている（`other = (modifiers & (MOD_ALT | MOD_SUPER)) != 0` の分岐、`capi.rs:227-276`）ため、**libsekka 側の変更は基本的に不要**——C++ 側で転送直前の `Key` を差し替えるだけで要件を満たせる可能性が高い。ただし「変換中（ローマ字未確定）に Alt+キーが来た場合の挙動」はこの分岐が `flush_last_commit()` を経由して未確定ローマ字を確定させてから転送する現行仕様に乗るため、discuss-phase で打鍵列として確認すること（PROJECT.md の持ち越し事項）
+- Alt+Shift の扱いは `KeyState::Alt_Shift`（`Alt | Shift` の合成値、`keysym.h:29`）がすでに定義済みなので、区別が必要になった場合も新しい概念を持ち込まずに判定できる
+
+**単語登録モード（読みの保持と単語の組み立て）:**
+- 読みは「変換対象のひらがな」＝現在 `SekkaContext` が保持している対象（`context.rs` の変換状態、`LastCommit`/`romaji_buffer` 相当の情報）から取り出す。新しいデータ型は不要で、既存の状態にモード用の1バリアントを足す形が既存コードのパターンに合う
+- 単語の組み立てには、通常のかな漢字変換パス（`process_key`／`dispatch_input`）をそのまま登録モード用に再利用できる。preedit と候補ウィンドウの更新は `SekkaState::updatePreedit()` の既存ロジック（`sekka.cpp:194-236`）がそのまま使える
+- 登録モードであることの表示は `ic_.inputPanel().setAuxUp(...)`（未使用の既存 API）を使う。preedit 本体は今まで通り
+
+**単語登録の確定（sled への書き込み）:**
+- 新しい sled 書き込みパターンは不要。`UserDict::record_selection(reading, word)`（`user_dict.rs:160-232`）が「無ければ `frequency=1` で新規作成、CAS で衝突しても安全、成功後に romaji インデックス（D-73）と SymSpell インデックス（D-95）へ挿入」まで全部やってくれる
+- ただし現状これは `Dictionary` トレイトのメソッドで、呼び出し元は `SekkaContext::flush_last_commit()` の中の「学習」経路（`learn_pair` 経由、確定した候補の頻度を1増やす）に限定されている（`context.rs:491-510`）。単語登録はこれとは違う入口（Ctrl-R → 組み立て → Enter）から同じ `record_selection` を呼ぶ新しい呼び出し経路が要る、というのが実装上のギャップ。ストレージ層のパターンそのものは流用でよい
+- 「あいまい検索にも乗る」（要件）は `record_selection` が呼ばれた時点で自動的に満たされる。索引更新を意識的に呼び分ける必要はない（既存コードのコメントにもあるとおり `record_selection` の2つの `insert` 呼び出しは冪等）
 
 ## Version Compatibility
 
-| 項目 | バージョン | 備考 |
-|---|---|---|
-| fcitx5 下限 | 5.1.13（既存のBUILD-01/02、v1.1で確定） | `KeyEventOrderFix`はこれより957コミット前に導入済みなので、fcitx5側APIとしては利用可能。ただし`waylandim`では未使用 |
-| `InputContext::updatePreedit(bool forceUpdate)` | fcitx5 5.1.23〜 | sekka.cppは無引数版のみ使用しており影響なし。参考情報として記録 |
-| Hyprland | wlrootsベースの自前実装（バージョン非依存の構造的事実として引用） | `InputMethodRelay.cpp`のAPIはHyprlandのリリースにより変わりうるため、実機検証時は使用中のHyprlandバージョンでの挙動確認を推奨 |
-| Alacritty / winit | winit-wayland (`winit-wayland/src/seat/text_input`) がtext-input-v3を実装 | バージョンごとのenable()タイミング差異が報告されているため、再現時にAlacritty/winitのバージョンを記録すること |
-| WezTerm | text-input-v3対応は2022年のissue（#1772）以降 | 古いビルドではtext-input-v3が無い可能性がある。再現時にWezTermのバージョンを記録すること |
+| Package A | Compatible With | Notes |
+|-----------|-----------------|-------|
+| fcitx5 5.1.13〜5.1.23 | `Key`/`Flags::unset`/`InputPanel::setAuxUp`/`setAuxDown`/`TextFormatFlag` | いずれも `@since` タグの無い古参 API（`setRawKey` のような 5.0.4 以降の新しい API とは違う層）。5.1.13〜5.1.23 の全ヘッダで signature 不変を確認済み。今回の2機能のために fcitx5 の下限を上げる必要はない |
+| sled 0.34.7 | `UserDict::record_selection` の CAS 実装 | `fetch_and_update` の挙動（`None` を返すとキー削除になる sled 内部仕様）に依存したコードなので、sled のマイナーバージョンを上げる場合はこの関数のコメント（`user_dict.rs:147-159`）ごと再確認すること。今回は sled のバージョン変更は不要 |
+| libsekka C ABI（`capi.rs`） | `fcitx5-sekka`（`sekka.h`／cbindgen 生成ヘッダ） | 単語登録用に新しい `sekka_context_*` 関数を足す場合も、既存の「不透明ポインタ＋`catch_unwind`＋`sekka_`プレフィックス」の型パターンをそのまま踏襲すればよく、cbindgen/cargo-c のツールチェーン自体（flake.nix の `cargo-c`/`rust-cbindgen`）は変更不要 |
 
 ## Sources
 
-- `fcitx/fcitx5` — `src/lib/fcitx/inputcontext.cpp:433-487`, `inputcontext.h:182-215`, `inputcontext_p.h:38-149`（commitString/forwardKey/updatePreeditの同期dispatchとイベントブロッカ）— HIGH（ソース直読）
-- `fcitx/fcitx5` — `src/lib/fcitx/instance.cpp:1683-1712`（`KeyEventOrderFix`によるforwardKey再送ロジック）— HIGH（ソース直読）
-- `fcitx/fcitx5` — `src/frontend/dbusfrontend/dbusfrontend.cpp:139-144`（`InputContextEventBlocker`の使用箇所）— HIGH（ソース直読）
-- `fcitx/fcitx5` — commit `b83372a6589566e37cef93a7e889dd9ed639e7b3`（2022-02-04, wengxt, "Add a new variant of ProcessKeyEvent to allow piggy back event..."）— HIGH（GitHub commit APIで本文確認）。https://github.com/fcitx/fcitx5/commit/b83372a6589566e37cef93a7e889dd9ed639e7b3
-- `fcitx/fcitx5` — `src/frontend/waylandim/waylandimserverv2.h:87-116`, `waylandimserverv2.cpp:220-340,500-660`（commitStringDelegate/forwardKeyDelegate/updatePreeditDelegateの実装、`KeyEventOrderFix`不使用の確認）— HIGH（ソース直読・grep 0件確認）
-- `fcitx/fcitx5` — `src/frontend/virtualinputcontext/virtualinputcontext.h`（`VirtualInputContextGlue`の`commitStringImpl`→`commitStringDelegate`委譲構造）— HIGH（ソース直読）
-- `hyprwm/Hyprland` — `src/managers/input/InputMethodRelay.cpp:1-179`（`onCommit`のtext-input未検出時の無音破棄、`onKeyboardFocus`のtext-input-v3限定の`enter()`）— HIGH（ソース直読）
-- `fcitx/fcitx5-skk`（`src/skk.cpp:642-729`）, `fcitx/fcitx5-cskk`（`src/cskk.cpp`）, `fcitx/fcitx5-anthy`（`src/engine.cpp`）, `fcitx/fcitx5-rime`（`src/rimeengine.cpp`）, `fcitx-contrib/fcitx5-mozc`（`src/unix/fcitx5/mozc_engine.cc`）— `forwardKey`呼び出し0件をgrepで確認 — HIGH（ソース直読）
-- [wezterm/wezterm#1772 "wayland: support text-input-v3 for IME"](https://github.com/wezterm/wezterm/issues/1772)（2022-03作成、2022-08クローズ）— MEDIUM（issue tracker、現行stable版での対応状況までは未確認）
-- `rust-windowing/winit` — `winit-wayland/src/seat/text_input/mod.rs`, `window/state/ime.rs`（Alacrittyが依存するtext-input-v3実装の所在）— HIGH（ファイル所在確認）／実装詳細の細部はMEDIUM（コード内容までは未読了）
-- WebSearch各種（Alacritty issue #6644 "IME purpose should be set to terminal"、#6313 preeditクリア不具合、#5065 "IME not working on Wayland"、"only GNOME Shell and KWin have full text-input-v3 support"という記述）— MEDIUM〜LOW（検索結果要約であり一次ソース全文は未読了。傾向の裏付けとして採用し、断定には使っていない）
+- `/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/src/sekka.cpp`（HIGH, プロジェクト自身のソース） — 既存のキー転送・preedit 更新・辞書ロードの実装
+- `/home/yuta/Documents/sekka-fcitx5/libsekka/src/capi.rs`（HIGH, プロジェクト自身のソース） — `dispatch_input`/`handle_selecting_key` の Alt/Ctrl/Super 分岐、C ABI 関数一覧
+- `/home/yuta/Documents/sekka-fcitx5/libsekka/src/context.rs`（HIGH, プロジェクト自身のソース） — `flush_last_commit`／`learn_pair`／`LastCommit` の学習経路
+- `/home/yuta/Documents/sekka-fcitx5/libsekka/src/dictionary/user_dict.rs`（HIGH, プロジェクト自身のソース） — `UserDict::record_selection` の sled CAS 書き込みと索引更新
+- `/tmp/fcitx5-repo`（fcitx5 5.1.23 のソースチェックアウト、HIGH, 一次情報） — `src/lib/fcitx-utils/key.h`（`Key`/`normalize`/`checkKeyList`）, `src/lib/fcitx-utils/keysym.h`（`KeyState` のビット値）, `src/lib/fcitx-utils/flags.h`（`Flags::unset`）, `src/lib/fcitx/inputcontext.h`・`inputcontext.cpp`（`forwardKey`）, `src/lib/fcitx/event.h`（`KeyEventBase::rawKey/origKey/key`）, `src/lib/fcitx/inputpanel.h`（`setAuxUp`/`setAuxDown`）, `fcitx-utils/textformatflags.h`（`TextFormatFlag`）, `src/frontend/waylandim/waylandimserverv2.cpp`（`forwardKeyDelegate` の keycode/keysym/state 処理）, `src/frontend/xim/xim.cpp`（`forwardKeyImpl` の xcb state 処理）, `src/frontend/dbusfrontend/dbusfrontend.cpp`（`forwardKeyImpl` の D-Bus 転送）
+- `/nix/store/*-fcitx5-5.1.16` および `*-fcitx5-5.1.19` のインストール済みヘッダ（HIGH, 一次情報） — 上記 API の signature が本プロジェクトの下限〜インストール環境の実バージョンで一致することの確認用
+- `/home/yuta/Documents/sekka-fcitx5/libsekka/Cargo.toml`・`Cargo.lock`（HIGH, プロジェクト自身のソース） — sled 0.34.7／strsim 0.11.1／serde_json 1.0.149 の固定バージョン確認
+- `/home/yuta/Documents/sekka-fcitx5/fcitx5-sekka/CMakeLists.txt`（HIGH, プロジェクト自身のソース） — `find_package(Fcitx5Core 5.1.13 REQUIRED)` の既存下限確認
+- `/home/yuta/Documents/sekka-fcitx5/flake.nix`（HIGH, プロジェクト自身のソース） — `cargo-c`/`rust-cbindgen` のツールチェーン確認（変更不要）
 
 ---
-*Stack research for: fcitx5-sekka v1.2 バグ修正（確定＋キー転送 / 候補順位）*
+*Stack research for: fcitx5 IME アドオンへの単語登録モード（Ctrl-R 相当）と Alt 素通しの追加（milestone v1.3）*
 *Researched: 2026-09-27*

@@ -1,200 +1,286 @@
-# Architecture Research — v1.2 確定挙動と候補順位の不具合修正
+# Architecture Research
 
-**Domain:** 既存 IME（fcitx5 addon、Rust C ABI + C++20 フロントエンド）への統合修正
+**Domain:** IME（fcitx5アドオン）— libsekka（Rust状態機械 + C ABI）／fcitx5-sekka（C++20フロントエンド）
 **Researched:** 2026-09-27
-**Confidence:** MEDIUM（コードパスは HIGH、Bug A の真因と再現手段は未検証の仮説を含むため MEDIUM）
+**Confidence:** HIGH（既存コード読解に基づく。太字で明示した箇所のみdiscuss-phase委任のMEDIUM）
 
-対象は新規アーキテクチャではなく、既存2層構成（`libsekka` の状態機械 + `fcitx5-sekka` のfcitx5アダプタ）への**局所的な統合点の変更**。以下、Bug A（確定＋転送で確定文字列が消える）と Bug B（学習したあいまい候補が完全一致候補を追い越す）それぞれについて、コードパスを file:line で特定し、設計選択肢とテスト影響・ビルド順を示す。
+## 対象
 
----
+v1.3の2機能をどう既存アーキテクチャに接続するかの設計調査:
+1. **ユーザー単語登録**（IME内の登録モード、本家Ctrl-R相当）
+2. **Alt素通し**（常時ON）
 
-## Bug A: 確定＋キー転送が同一イベントで起きる
+読んだファイル: `libsekka/src/context.rs`（全4299行、本体コードは1-1245行、以降はテスト）、`libsekka/src/capi.rs`（全3637行、本体コードは1-1085行）、`libsekka/src/dictionary/mod.rs`、`libsekka/src/dictionary/user_dict.rs`、`libsekka/src/candidate.rs`（先頭200行）、`fcitx5-sekka/src/sekka.cpp`、`fcitx5-sekka/src/sekka.h`、`fcitx5-sekka/src/sekkacandidatelist.h/.cpp`（先頭）、fcitx-utils `key.h`。
 
-### システム概要（現行のイベントフロー）
-
-```
-┌────────────────────────────────────────────────────────────────────┐
-│ fcitx5-sekka (C++)  SekkaState::keyEvent()                          │
-│   sekka.cpp:74-155                                                  │
-│                                                                      │
-│   trigger key? ──yes──▶ sekka_context_trigger()        (capi.rs:999)│
-│              └──no───▶ sekka_context_process_key_event() (capi.rs:354)│
-│                                                                      │
-│   consumed==1 の場合、単一の直列処理（sekka.cpp:142-154）:           │
-│     event.filterAndAccept()   … fcitx5コアへ「消費した」と通知       │
-│     checkAndCommit()          … poll_output() → ic_.commitString()  │
-│     updatePreedit()           … プリエディット/候補窓の再描画        │
-│     take_forward_key()==1 なら ic_.forwardKey(rawKey, false)         │
-│                                … 同一イベント内で生キーを転送         │
-└────────────────────────────────────────────────────────────────────┘
-                          ▲
-                          │ forward_key フラグは libsekka 側 (capi.rs)
-                          │ が dispatch_input() 内で立て、
-                          │ sekka_context_take_forward_key() で読み出し
-                          │ かつ 0 にリセットされる（1回限りの通知）
-┌────────────────────────────────────────────────────────────────────┐
-│ libsekka (Rust)  capi.rs / context.rs                               │
-│   dispatch_input()  capi.rs:183-219                                 │
-│   handle_selecting_key()  capi.rs:95-156                            │
-│   SekkaContext::flush_last_commit()  context.rs:392-411             │
-│   SekkaContext::commit_raw_romaji()  context.rs:318-332             │
-│   SekkaContext::backspace()  context.rs:345-353                     │
-└────────────────────────────────────────────────────────────────────┘
-```
-
-**唯一の統合点**: `sekka.cpp:142-154` が commit と forward を同一イベント・同一関数内で直列に呼ぶ、ただ1箇所。libsekka 側のどの分岐を通っても、C++ 側のこのブロックだけが実際に `ic_.commitString()` と `ic_.forwardKey()` を呼ぶ。修正の介入点はここ一箇所に絞れる。
-
-### commit + forward が同一イベントで起きる全パターン（file:line）
-
-`forward_key` が立つのは `capi.rs` の3箇所のみ。それぞれがどのキー種別で発火するかを列挙する（todo記載のBackSpaceと`+`は氷山の一角で、実際にはもっと広い）。
-
-| # | 発火箇所 | 条件 | 対象キー種別 |
-|---|----------|------|--------------|
-| 1 | `capi.rs:192-198`（`dispatch_input`、BackSpace専用分岐） | `flush_last_commit()`（`capi.rs:190`）が `true`（＝確定表示状態、またはSelecting経由での再入で `confirm()` 済み）のときの BackSpace (0xFF08) | BackSpace のみ |
-| 2 | `capi.rs:206-211`（`dispatch_input`、「その他のキー」分岐、`commit_raw_romaji()`経由） | ローマ字バッファが空でない状態で非文字キーが来た（D-03） | Enter/Return (0xFF0D/0xFF8D)、Escape (0xFF1B)、Space (0x20)、Tab、矢印・機能キー、`is_romaji_char`に無い記号（`+` `=` `` ` `` `~` `#` `$` `%` `^` `&` `*` `(` `)` `_` `\|` `{` `}` `<` `>` `/` `"` 等）、Ctrl/Alt/Super付きの任意キー（Ctrl+R、Ctrl+C等。`ctrl \|\| other` が真だと`is_romaji_char`分岐に入れず必ずここに落ちる） |
-| 3 | `capi.rs:214-217`（`dispatch_input`、「その他のキー」分岐、`flushed`経由） | ローマ字バッファは空だが確定表示状態だった（`flush_last_commit()`が`true`）ときに#2と同じ非文字キー群が来た | 上記#2と同じキー種別の集合。**BackSpace以外の非文字キー全部**がこの経路 |
-| 4 | `capi.rs:381-394`（`sekka_context_process_key_event`、Selecting状態の「その他のキー」再入） | `handle_selecting_key()`（`capi.rs:95-156`）のD-09キー表に無いキーが選択中に来た。`ctx.ctx.confirm()`（`context.rs:504-539`）で確定表示状態へ遷移させたのち、同じキーで`dispatch_input`を再呼び出し→結局#1か#3を通る | BackSpace（todo症状1そのもの）、Escape以外の未定義キー全て（Escapeと`q`はD-09表で`cancel()`扱い、Space/Ctrl-J/Ctrl-N/Ctrl-P/Ctrl-M/Ctrl-G/Ctrl-A/Ctrl-U/Ctrl-I/Ctrl-K/Ctrl-L/Ctrl-Eは表内で処理されforwardしない） |
-
-**まとめ**: 「確定表示状態、またはSelecting中」で「D-09/D-12が定義する専用キー以外」を押すと、**ほぼ例外なく commit+forward が同一イベントで起きる**。BackSpaceと`+`はtodoが最初に踏んだ実例に過ぎず、Enter・Escape・Tab・矢印キー・Ctrl系ショートカット・多くの記号キーが同じ経路を通る。todo記載の「症状2」（`Ctrl` + `+`）は経路#2、「症状1」（Selecting中BackSpace）は経路#4→#1の合成。
-
-これを裏付けるテスト（現在も緑）: `capi.rs:1108`（Enter）、`capi.rs:1146`（Space）、`capi.rs:1169`（Escape）、`capi.rs:2013`（Selecting中の非文字キー全般、0xFF53/0xFF09/0xFF08）、`capi.rs:2125`（`backspace_in_the_commit_display_state_commits_the_word_and_forwards`）。**これら全部が「forward_key==1」を正としてpinしている**ため、C ABI契約（`forward_key`フラグの意味）を変えずに解決範囲を広げると、この5系統のテストすべてに触る。
-
-### 真因についての現在の仮説と検証状況
-
-`sekka.cpp:148-150`のコメントは「fcitx5がcommitStringをforwardより先にクライアントへ届けることを保証する」ことを前提にしている。この前提は **`dbusfrontend` アドオンでは構造的に真になる**が、Wayland実クライアント（waylandim経由）で真かどうかは未検証。
-
-`/tmp/dbusfrontend.cpp`（本セッションでfcitx5本体ソースから直接確認）を見ると:
-
-- `commitStringImpl()`（178-186行付近）は`CommitString`というDBusシグナルを`FCITX_OBJECT_VTABLE_SIGNAL`（495行）で同期的に発火するだけ。
-- `forwardKeyImpl()`（268-283行付近）は`ForwardKey`シグナル（511行）を同じ接続上で同期的に発火するだけ。
-
-同一DBus接続上のシグナルは送信順序が保存されるため、**dbusfrontendでは`CommitString`が`ForwardKey`より先に届く順序保証がプロトコルレベルで自動的に成立する**。E2Eが使っているのはまさにこの`dbusfrontend`（`e2e/conftest.py`の`fcitx5_launcher`既定`enable_addons=("sekka", "keyboard", "dbus", "dbusfrontend")`、`e2e/dbus_helpers.py`のCommitString/ForwardKey待受）。つまり **E2Eが検証しているのはsekka.cpp側の呼び出し順序が正しいことだけであり、dbusfrontend以外のフロントエンド実装（waylandim、xim等）が同じ順序保証を持つかどうかは一切検証していない**。
-
-fcitx5の`waylandim`アドオンは`input-method-unstable-v2`（および一部v1/v3）プロトコルを実装しており（fcitx5本体 `src/frontend/waylandim/waylandimserverv2.cpp`）、`forwardKeyImpl`はDBusシグナルではなくコンポジタへのキー再送（合成キーイベント）という別の経路を通る。この経路がtext-input側の`commit_string`イベントと同じトランザクション内で順序保証されるかはコンポジタ実装依存であり、**「surroundingTextを持たないアプリ」という報告者の観察は、実際には『waylandim経由でキー再送されるアプリ全般』を指している可能性が高い**（真の分岐条件は本文推定どおりフロントエンド種別）。この仮説はコード読解のみに基づく MEDIUM confidence。
-
-### 現行の隔離E2Eハーネスはこのバグを観測できるか
-
-**観測できない。** 理由:
-
-1. `e2e/conftest.py`の`assert_isolation_invariants()`（`e2e/conftest.py:106-140`）が D-46(3) として `WAYLAND_DISPLAY` と `DISPLAY` を**キー自体の非存在**として強制している（`e2e/conftest.py:138-140`）。
-2. `fcitx5_launcher`（`e2e/conftest.py`内）は`--disable=all`固定＋`--enable=sekka,keyboard,dbus,dbusfrontend`が既定で、`waylandim`/`xcb`/`xim`のいずれも有効化しない。
-3. PROJECT.mdの手動隔離手順（`isolated-fcitx5-run`メモリが指す手順、PROJECT.md §Context）も`fcitx5 --disable=wayland,waylandim,xcb,xim,...`で起動しており、**手動検証もwaylandim経路を通らない**。
-
-つまり、自動E2Eだけでなく、既存の「実機検証」文化そのものがこのクラスのバグに構造的に盲目である。todoの症状は「ユーザーの実デスクトップ（実Hyprland/Wayland、実Alacritty/WezTerm）」で見つかったもので、隔離環境の外で発見された。
-
-### 再現ハーネスに何が要るか
-
-隔離不変条件（実デスクトップのfcitx5・DBusセッションバス・HOMEに絶対に触れない）を**維持したまま**waylandim経路を検証するには、次の要素が要る。
-
-1. **ネストされたヘッドレスWaylandコンポジタ**: `sway`（wlroots系）を`WLR_BACKENDS=headless`で起動する案が最有力（`input-method-unstable-v2`と`text-input-v3`の両方をwlrootsがサポート済みであることをweb調査で確認、MEDIUM confidence — 実機での動作は未検証）。`cage`は単一ウィンドウkiosk用途でIM系プロトコルの対応状況が薄く非推奨。`weston --backend=headless-backend.so`は代替候補だが、fcitx5の`waylandim`が要求する`input-method-unstable-v2`のweston側対応バージョンを個別に確認する必要がある。
-2. **自前の`WAYLAND_DISPLAY`ソケット**: ネストコンポジタが払い出す一意なソケット名（例: `wayland-sekka-e2e-<uuid>`）を、隔離`XDG_RUNTIME_DIR`配下に作らせ、`WAYLAND_DISPLAY`にその名前だけを設定する。**実デスクトップのHyprlandが払い出したソケット名を絶対に継承しないこと**が唯一の安全条件であり、「`WAYLAND_DISPLAY`というキー自体が存在してはいけない」というD-46(3)の**文言**は緩和が必要だが、**意図**（実デスクトップに触れない）は保てる。
-3. **text-input-v3を実装するクライアント**: 実際のTUIアプリ（Alacritty/WezTermのようなsurroundingText非対応クライアント相当）をこのネストコンポジタ内で動かし、キー入力と確定文字列の受信順序を観測する。フットプリントの軽い代替として、最小限のtext-input-v3クライアント（Rust/C、`wayland-client`crateや`libwayland`直叩き）を自作し、受信した`commit_string`イベントと`key`イベントの到着順を記録する方法もある（実アプリより検証コストは低いが、実アプリで見えた挙動を正確に再現できるかは要検証）。
-4. **fcitx5の起動オプション変更**: `--enable=sekka,keyboard,waylandim`（`dbus`/`dbusfrontend`は不要）、`WAYLAND_DISPLAY`をネストコンポジタのソケットに向ける以外は既存の隔離手順（独自HOME/XDG_*/独自dbus-daemon、servicedir無し）をそのまま流用する。
-
-**この投資は本milestoneのスコープと衝突しうる**（PROJECT.md: 「新機能は入れない」「v1.0/v1.1のtech debtも入れない」）。恒久的なE2E基盤としてではなく、Bug A修正の**検証専用スパイク**（1回限りの手動確認、自動化はBacklog行き）として位置づけることを推奨する。恒久自動化する場合は新しいテスト層（現行の3層 cargo test/ctest/pytest e2eに次ぐ第4層）としてロードマップに明示すべきで、既存`workflow.test_command`に無条件で組み込むとCI時間・環境依存性が跳ね上がる。
-
-### 設計選択肢と C ABI 契約・既存テストへの影響
-
-| 選択肢 | 概要 | 介入点 | C ABI契約への影響 | 既存テストへの影響 |
-|---|---|---|---|---|
-| **(a) 転送キーを確定文字列へ連結してcommit** | `forward_key`が立つキーのうち印字可能なもの（`+`等）は、生キーをフォワードせず、その文字を確定文字列に連結して**1回のcommitStringで送る**。BackSpaceのような非挿入キーには適用不可（後述） | `sekka.cpp:142-154`を、`take_forward_key()`を`ic_.forwardKey()`より前に読み、印字可能キーならpoll_outputの文字列に連結してから1回commitするよう再構成。libsekka側はキーのUnicode表現を持たない（`Key::toString()`はC++側にしかない）ため、**連結の判断と実装はC++側だけで完結できる**（ABI変更不要） | 変更不要（`forward_key`フラグの意味は変えず、C++側が「forwardする代わりに連結する」と決めるだけ）。ただしBackSpace等の非挿入キーには適用できないため**単独では不完全な解**（(c)との併用が前提） | `capi.rs`側のテスト（Rustのforward_keyの値そのもの）は無傷。**`e2e/test_key_operations.py`・`e2e/test_edge_cases.py`のCommitString/ForwardKeyアサーション（`+`相当のテストは現状無いが、Space・Escape等は該当）を書き換える**必要がある（「ForwardKeyが来る」→「CommitStringの中身に生キー文字が連結されている」に変わるため） |
-| **(b) forwardKeyの前にflushを保証する手段を探す** | fcitx5 APIに「flush相当」（クライアントへの到達を同期的に保証する呼び出し）があるか調査し、あれば`ic_.forwardKey()`の前に呼ぶ | `sekka.cpp:151-153` | 変更不要 | 影響なし（内部実装の変更のみ） | 現時点でfcitx5本体に汎用flush APIがある確証は無い（未調査、LOW confidence）。**調査だけでコストがかかる割に確証が薄く、優先度は低い** |
-| **(c) 転送するキーをfilterせず素通しにする** | `event.filterAndAccept()`を「forwardする予定のキー」については**呼ばない**。commitとpreedit更新だけ行い、キーイベントを未処理のまま返す。fcitx5コアの「未処理キーは通常どおりクライアントへ配送する」という、あらゆる非変換時キー入力で常時使われている経路にそのまま乗せる（`ic_.forwardKey()`という合成再送の特別扱いをやめる） | `sekka.cpp:128-154`。`take_forward_key()`の呼び出し位置を`event.filterAndAccept()`より**前**に動かし、`forward_key==1`なら`filterAndAccept()`も`forwardKey()`も呼ばずに`checkAndCommit()`＋`updatePreedit()`だけ行って戻る | 変更不要（`sekka_context_take_forward_key`の意味を「forwardKeyを呼べ」から「filterAndAcceptを呼ぶな（＝キーを未消費のまま返せ）」に**解釈だけ**変える。関数シグネチャそのものは不変） | BackSpace・Escape・Space等の全forward系テストで**「ForwardKeyシグナルが来る」という現在のアサーションが成立しなくなる**（dbusfrontendの`ForwardKey`シグナルは、fcitx5コアが明示的に`forwardKeyImpl`を呼んだ場合にのみ発火するため、「未処理として返す」経路が同じシグナルを出すかは要確認。**出ない可能性が高く、その場合はE2E側のアサーションを『ForwardKeyの代わりに、DBusのProcessKeyEventの戻り値がfalse=未消費になる』に全面的に書き換える必要がある**——これはE2Eの検証プロトコル自体の変更なので影響が最も大きい） |
-| **(d) 転送を次のイベントループへ遅延** | `instance_->eventLoop()`に0ms遅延のタイマーを積んで`forwardKey()`を1ティック後に呼ぶ | `sekka.cpp:151-153` | 変更不要 | 影響は小さいが、**非決定的なタイミング依存を新たに持ち込む**ため根本解決にならず、レースを減らすだけの緩和策に留まる。単独では非推奨、応急処置としてのみ検討 |
-
-**推奨**: (a)+(c)の併用。印字可能キー（`+`等の記号、将来的にはOkurigana用の`` ` ``/`+`実装時にも同じ経路になりうる）は(a)で連結commit、BackSpace・Escape・Enter・Tab・矢印・Ctrl系ショートカットのような非挿入キーは(c)で素通し。(b)は調査コストに見合わないため見送り、(d)は保険的な緩和策として温存する（(c)が実機で効かなかった場合のフォールバック候補）。
-
-いずれの案も**Bug Aの「別の論点」であるBackSpaceの扱い（D-09/D-13の見直し）とは独立**に評価できる。BackSpaceを「confirmしてforward」ではなく「cancelして転送しない」（本家準拠なら）に変える場合、変更点は`capi.rs:95-156`の`handle_selecting_key`にBackSpace分岐を追加するだけで、(a)(c)の修正とは別レイヤーの変更として並行実装できる。
-
----
-
-## Bug B: 学習したあいまい候補が完全一致候補を追い越す
-
-### ランキング決定箇所
+## 現行アーキテクチャの要約
 
 ```
-context.rs: build_candidate_list()  (context.rs:705-736)
-  └─▶ lookup_dictionary()  (context.rs:930-1097)
-        ├─ 完全一致 (tier 0)        … merge_candidate() (context.rs:96-113) で重複統合
-        ├─ SymSpell (tier 1)        … 同上
-        └─ Jaro-Winkler<1.0 (tier 2) … 同上
-  └─▶ sort_candidates()  (candidate.rs:116-128) ★ここが並べ替えの単一の場所
+┌────────────────────────────────────────────────────────────────┐
+│ fcitx5-sekka (C++20)                                            │
+│  SekkaEngine ── factory ──> SekkaState (per InputContext)        │
+│    keyEvent(): Key::checkKeyList でトリガーキー判定              │
+│      → 一致: sekka_context_trigger()                            │
+│      → 不一致: sekka_context_process_key_event(keysym,modifiers) │
+│    updatePreedit(): get_preedit/get_candidate_count を毎回ポーリング│
+│    checkAndCommit(): poll_output をポーリングして commitString   │
+│    SekkaCandidateList: get_candidate_count/get_candidates/       │
+│      select_candidate/confirm_candidate/get_candidate_index だけ │
+│      を呼ぶ（SekkaContextFfi の内部状態は一切知らない）           │
+└───────────────────────┬──────────────────────────────────────────┘
+                         │ C ABI（sekka.h、手書き・cbindgen生成物とは別管理）
+┌───────────────────────┴──────────────────────────────────────────┐
+│ libsekka (Rust)                                                  │
+│  capi.rs: SekkaContextFfi { ctx: SekkaContext, forward_key: bool }│
+│    sekka_context_process_key_event()                             │
+│      state()==Selecting → handle_selecting_key()（D-09の表）      │
+│      それ以外        → dispatch_input()（D-03/D-12/D-158/D-160）  │
+│  context.rs: SekkaContext（状態機械本体）                          │
+│    ConversionState { Input, Converting(未観測), Selecting }        │
+│    last_commit: Option<LastCommit>  ← 「確定済みだが未送出」の１本の在庫│
+│    flush_last_commit() ← 学習記録＋送出の唯一の出口（D-34/D-37）    │
+│    dictionaries: Vec<Arc<dyn Dictionary>>（ユーザー辞書が先頭）     │
+│  dictionary/user_dict.rs: UserDict（sled）                        │
+│    record_selection(reading, word) → 既存なら頻度+1、無ければ新規作成│
+│      → roman_index/symspell_index にも同じフックで反映（D-73/D-95）│
+└────────────────────────────────────────────────────────────────┘
 ```
 
-**唯一の比較関数**: `candidate.rs:117-127`の`sort_by`クロージャ。優先順位は
-`group_rank`（昇順）→ `frequency`（降順）→ `tier`（昇順）→ `score`（降順）。
-**frequencyがtierより先**（`candidate.rs:120`が`121`より前）というこの1行の順序が、Bug Bの直接の原因。tier1（SymSpellであいまい一致した「元」、頻度1）がtier0（完全一致の「後」、頻度0）を`frequency.cmp`の段階で追い越す。
+**最重要の発見**: `UserDict::record_selection(reading, word)` は「既存の候補の頻度を上げる」用途に見えるが、実装上は**任意の (reading, word) ペアを新規キーとして書き込める**（sledの`fetch_and_update`が既存キーなしでも新規作成し、その直後に`roman_index`/`symspell_index`双方へ`insert`する、D-73/D-95）。`user_dict.rs`のコメント自身が「libsekkaに単語登録機能がないので現状は無効な仕込みだが、将来の単語登録機能の土台としてある」と明言している（139-141行, 219-223行）。**つまりユーザー辞書側のAPIは無改修で使える。** これがv1.3のユーザー単語登録における最大の設計上の追い風であり、以下の設計はすべてこの事実の上に立つ。
 
-**dedupの副作用**: `merge_candidate()`（context.rs:96-113）は同一`display`文字列が複数経路（辞書間、または同一辞書内の複数キー）から来たとき`frequency`を最大値で畳む（`context.rs:103-105`）。tierやscoreも同様に最大化されるが、`tier`は畳まれた後の値がそのまま使われるため、**tier自体を書き換えることはない**（tierは辞書由来の値をそのまま持ち回るだけで、mergeで「昇格」はしない）。Bug Bの本質は`sort_candidates`の比較順であり、mergeはそれを増幅する副次要因ではあるが単独の原因ではない。
+## 登録モードの状態設計
 
-### 現在の順序をpinしているテスト
+### 選択肢と却下理由
 
-| テスト | 場所 | pinしている内容 | 変更案(a)(b)への影響 |
-|---|---|---|---|
-| `a_lower_tier_wins_and_is_compared_between_frequency_and_score` | `candidate.rs:721-748` | **同一frequency**（両方0）でtier0がtier1に勝つ | 影響なし（frequencyが同値なので順序を入れ替えても結果は同じ） |
-| `with_equal_tiers_descending_score_still_applies` | `candidate.rs:750-777` | 同一tierでのscore降順 | 影響なし |
-| `sorting_by_frequency` / `sorting_with_combined_conditions` | `candidate.rs:444-480`, `779-817` | **全候補が同一tier(0)**の中でのfrequency降順 | 影響なし（同一tier内なので比較順を変えても不変） |
-| `branches_2_and_5_let_learning_lead_within_a_group_through_sort_candidates_without_crossing_groups` | `context.rs:3163-3222` | 全候補がマスター辞書の完全一致（tier0）で、学習頻度がグループ内順位を変えること | 影響なし（全部tier0なので(a)(b)いずれでも成立） |
-| `branch_6_lets_learning_lead_through_the_dictionary_list_order_without_changing_the_candidate_set` | `context.rs:3225-3278` | 記号分岐（`sort_candidates`を通らない別経路）での学習順位 | 無関係（この分岐は`sort_candidates`自体を呼ばない、`context.rs:839-845`） |
-| `deduplication_keeps_the_higher_frequency_and_score` | `context.rs:2086-2106` | mergeがfrequency/scoreを最大化すること自体 | (b)案（tier0限定でfrequencyを効かせる）でも、この테스트はtier0候補同士のmergeなので無傷 |
+| 案 | 内容 | 判定 |
+|----|------|------|
+| A. `ConversionState`に`Registering`を追加 | 既存enumに4つ目の値を足す | **却下**。登録モード中は「読みを打ち、Sekka自身の変換でローマ字→候補→確定」という**もう1本のフル状態機械**が要る（romaji_buffer、candidates、last_commitの全部）。enumの値を1つ増やすだけでは表現できず、結局どこかにネストした状態を持つ羽目になる |
+| B. 別建ての`RegistrationContext`（新しいC ABIオペークポインタ） | `sekka_registration_new()`のような新規型 | **却下**。C++側が2本のオペークポインタのライフサイクル（生成・破棄・フォーカス変更時のreset・辞書リロード時のset_dictionaries）を協調させる必要が生じ、`SekkaState`/`SekkaEngine`の変更面積が大きい |
+| C. **`SekkaContext`が`Option<Box<RegistrationSession>>`として自分自身をネストして持つ**（`RegistrationSession { reading: String, inner: SekkaContext, draft: String }`） | 登録モードの「入力欄」は普通の変換と全く同じ機構（ローマ字→かな漢字変換）なので、既存の`SekkaContext`をそのまま再帰的に１個インスタンス化して使う | **採用** |
 
-**重要な発見**: **異なるtier間でfrequencyの大小がsort_candidatesの結果を左右することを明示的にpinしたテストは現状ゼロ**。つまり「tierをfrequencyより先にする」変更(選択肢a)は、既存のユニットテストを一切壊さずに実装できる可能性が高い（未実行のため断定はできないが、静的な読解ではそう判断できる。HIGH confidence for the静的分析、実行確認は実装フェーズで必須）。
+案Cを採用する理由:
+- 「登録モードの中でSekka自身の変換を使う」という要件を、コードを複製せずそのまま満たす（`convert_and_stage`/`confirm`/`cancel`/`backspace`/候補ソートなど、既存のロジックを一切変更せず再利用できる）
+- `inner: SekkaContext`は`committed_output: Option<String>`を自分専用に持つので、**登録モード中のCtrl-J確定・BackSpace・再変換はすべてinner自身の中で完結し、外側（アプリへの出力）に一切漏れない**。「確定は登録バッファに閉じ込める」という要件を、特別な分岐なしに型の分離だけで満たせる（後述）
+- C ABI（`sekka.h`）のシグネチャを一切変えずに実装できる（後述）
 
-### 選択肢ごとの最小変更点
+### `SekkaContext`への追加フィールド
 
-| 選択肢 | 概要 | 変更点 | 症状1（同じ綴りの再入力）| 症状2（別綴りでの優先）|
-|---|---|---|---|---|
-| **(a) tierをfrequencyより先に** | 比較順を `group_rank → tier → frequency → score` に変更 | `candidate.rs:117-127`の`then_with`の順序を2行入れ替えるだけ（1行変更） | 解消しない（同一readingでの再入力は同一tier0内の比較になるため、学習頻度が引き続き効く——症状1は「別tierの候補が完全一致を追い越す」問題ではなく「同一tier内の頻度勝ち」自体なので、本家仕様次第で残すか判断） | **解消する**（tier1の「元」はtier0の「後」に構造的に勝てなくなる） |
-| **(b) frequencyはtier0限定** | tier0の候補にのみ`frequency`を効かせ、tier1/tier2では`frequency`比較を`0`扱いにする（比較関数内で`if a.tier==0 { a.frequency } else { 0 }`のように読み替える） | `candidate.rs:117-127`の比較クロージャ内、`frequency`の参照箇所を条件付きに変更（1関数内で完結） | 症状1は残る（tier0同士の比較は従来どおり） | 解消する |
-| **(c) 学習キーを「入力綴り→単語」に** | `record_selection`（`user_dict.rs:160`）の呼び出し元（`context.rs:392-411`の`flush_last_commit`内、`context.rs:401`）が渡す`reading`を、辞書由来の読みではなく**入力されたローマ字そのもの**に変える | `context.rs`の`learn_pair`の生成箇所（`candidate.rs:139-160`の`build_candidates`が`Some((reading, entry.word))`を設定する部分、および`context.rs`各所で`reading`として何を渡しているかの見直し）と、`user_dict.rs`の`lookup`/`roman_bucket`/`symspell_bucket`のキー空間の再設計を伴う、**3案の中で最も大掛かり**。あいまい検索がユーザー辞書を引く経路（`context.rs:990`, `1010`の`symspell_bucket`呼び出し）にも影響する | 症状1は解消する（入力ごとに別キーで記録されるため） | 症状2も解消する（`Ato`と`Moto`は別キーになる） |
+```rust
+struct RegistrationSession {
+    /// 登録モードに入った時点でキャプチャした「変換対象のひらがな」読み。
+    reading: String,
+    /// 登録モードの入力欄。dictionaries は外側と同じ Arc を共有する
+    /// （clone は Arc の参照カウント増加のみで安価）。
+    inner: SekkaContext,
+    /// inner が確定を出すたび（Ctrl-J→他キーでの確定、Enterでの確定など）に
+    /// ここへ追記していく「登録される単語」の途中経過。
+    draft: String,
+}
 
-**本家Sekka（kiyoka/sekka）の学習・順位付け仕様の確認が必須**という点はtodo記載どおりで、この文書だけでは(a)(b)(c)のどれを採るべきかは決め切れない。ただし**症状2（milestoneのActive requirementそのもの）は(a)か(b)のどちらでも解消し、どちらも1関数内の変更で完結する**ため、本家調査の結果次第で(a)/(b)のいずれかを選べば実装コストは小さい。(c)は本家が「読み単位で学習する」ことが判明した場合にのみ必要になる、より大きな変更であり、必要性が確認されるまで着手すべきではない。
+pub struct SekkaContext {
+    // ...既存フィールドは無変更...
+    registration: Option<Box<RegistrationSession>>,
+}
+```
 
-### E2Eでの固定状況
+### `reading`（変換対象のひらがな）の取り方 — 既存フィールドの再利用では不十分
 
-現行E2E（`e2e/test_fuzzy_search.py`, `e2e/test_learning_persistence.py`）にBug Bのシナリオ（`Moto`→元学習後に`Ato`を入力）を直接pinしたテストは無い（grep未検出）。したがって(a)/(b)どちらを選んでも**新規E2E追加のみ**で、既存E2Eの書き換えは発生しない見込み（要:実装時の再確認）。
+`last_commit.candidates[last_commit.index].reading`（選択中候補の`Candidate.reading`）をそのまま使いたくなるが、これは**辞書検索キー**であって「ひらがな」そのものではない場合がある:
+- 送り仮名ありの変換では`exact_key`は`stem_kana`＋送り仮名ローマ字の先頭1文字（例: `かんj`）で、末尾がASCII英字の「送り仮名あり慣例キー」（D-94のテストが明示的に区別している）
+- 数字ブランチ（`build_number_candidates`）では`reading`はローマ字の数字そのもの
+- 記号ブランチ・カナ/カタカナ/英字フォールバック候補では概ね素のひらがな読みだが、経路によって作られ方が違う
 
----
+PROJECT.mdが明記する「読みは変換対象のひらがな」を、辞書キーの内部表現に依存せず一貫して満たすには、**`LastCommit`に`reading: String`フィールドを新設**し、`build_candidate_list`が返す値に含めて`convert_and_stage`/`confirm`で伝播させるのが最も素直である。具体的には`build_candidate_list`の戻り値を`Vec<Candidate>`から`(Vec<Candidate>, String)`に変え、4つの分岐（CaseBased/HiraganaConvertible、NumberOnly、NumberPrefixed、Symbol）それぞれが今すでに内部で計算している素のひらがな文字列（`full_kana`、`digits`、`reading`変数など）をそのまま返すだけで済む。`confirm()`は既に`raw_romaji`をreselect跨ぎで引き継いでいる（`last_commit.take().map(|last| last.raw_romaji)`）のと全く同じ書き方で`reading`も引き継げる。
 
-## 新規 vs 既存コンポーネント
+**この設計により`Candidate`構造体・`learn_pair`の意味は一切変更しない**（`learn_pair`は「通常の確定で学習する対象」のままで、登録モードの`reading`とは別物として扱う）。
+
+### 登録モードの開始・終了
+
+```rust
+impl SekkaContext {
+    /// Ctrl-R。last_commit があるとき（コミット表示中）だけ真になる。
+    /// last_commit を「フラッシュ」ではなく「消費」する点が
+    /// flush_last_commit と根本的に違う（学習は記録しない・出力もしない）。
+    fn begin_registration(&mut self) -> bool {
+        let Some(last) = self.last_commit.take() else { return false };
+        let mut inner = SekkaContext::new();
+        inner.set_dictionaries(self.dictionaries.clone()); // Arc clone
+        self.registration = Some(Box::new(RegistrationSession {
+            reading: last.reading,
+            inner,
+            draft: String::new(),
+        }));
+        true
+    }
+
+    /// Enter。inner の未送出ステージを確定してから draft と合成し、
+    /// 最初の ReadWrite 辞書に record_selection、そのまま外側の
+    /// committed_output に載せてアプリへ確定する。
+    fn finish_registration(&mut self) -> bool {
+        let Some(mut session) = self.registration.take() else { return false };
+        session.inner.finalize_staged(); // 未確定候補があれば inner 内で確定
+        if let Some(tail) = session.inner.poll_output() {
+            session.draft.push_str(&tail);
+        }
+        if !session.draft.is_empty() {
+            if let Some(dict) = self.dictionaries.iter()
+                .find(|d| d.mode() == DictionaryMode::ReadWrite) {
+                let _ = dict.record_selection(&session.reading, &session.draft); // D-35: 失敗はブロックしない
+            }
+            self.committed_output = Some(session.draft);
+        }
+        self.preedit.clear();
+        true
+    }
+
+    /// Esc / Ctrl-G 相当。登録内容を破棄する。
+    /// last_commit を復元するかどうかは discuss-phase 判断（後述）。
+    fn cancel_registration(&mut self) -> bool { ... }
+
+    pub(crate) fn is_registering(&self) -> bool { self.registration.is_some() }
+}
+```
+
+`flush_last_commit`には防御的なガードを1行追加する: `if self.registration.is_some() { return false; }`。capi.rs側の分岐が正しく書かれていれば到達しないはずだが、「学習の記録点を1箇所に保つ」というD-34/D-37の設計思想を壊さないための多重防御であり、コストはほぼゼロ。
+
+### 委譲（delegation）で済ませる部分 — C ABI無改修の理由
+
+`get_preedit()`・`get_candidates()`・`get_candidate_index()`・`next_candidate()`/`prev_candidate()`（`select_candidate`のループが使う）は、`self.registration`が`Some`のとき**素通しでinnerに委譲**する:
+
+```rust
+pub fn get_preedit(&self) -> String {
+    match &self.registration {
+        Some(session) => format!("{}{}{}", REGISTRATION_PROMPT, session.reading, ...),
+        None => self.preedit.clone(),
+    }
+}
+```
+
+これにより`fcitx5-sekka/src/sekkacandidatelist.cpp`は**1行も変更不要**（`sekka_context_get_candidate_count`等をそのまま呼ぶだけで、登録モード中の再変換の候補ウィンドウがそのまま出る）。`sekka.cpp`の`updatePreedit()`/`checkAndCommit()`も無改修で動く（プリエディット文字列・確定文字列を無条件にポーリングしているだけなので、中身が登録モード合成文字列でも普通の文字列でも区別する必要がない）。
+
+## プリエディットの合成（プロンプト＋読み＋登録中の単語＋ネストしたローマ字）
+
+現行の`fcitx5-sekka`は単一セグメントのプリエディット表示（`preeditText.append(preedit)`、候補ラベルなしのD-115方針）しか持たない。この最小主義を崩さないため、**登録モード用の複数セグメント描画をC++側に新設しない**ことを推奨する。代わりに、Rust側の`get_preedit()`が「プロンプト＋読み＋確定済み下書き＋inner未確定プリエディット」を**1本の文字列に合成**して返す（例: `【よみ】draft + innerのpreedit`）。これにより:
+- `sekka.h`のシグネチャ（`sekka_context_get_preedit`）は無改修
+- `sekka.cpp::updatePreedit()`も無改修
+- カーソル位置は現行同様「常に末尾」（`get_preedit().len()`）のままで矛盾しない
+
+将来、読み部分と入力中の単語部分を視覚的に区別したくなった場合（下線やハイライトを変える等）は、`sekka_context_get_registration_reading()`のような新規C ABIを追加して`sekka.cpp`側で`Text::append(str, format)`を複数回呼ぶ拡張が可能。**ただしv1.3のスコープでは不要**と判断する（既存UIの情報量に対して不釣り合いに複雑）。
+
+## トリガーキー判定との関係
+
+**Ctrl-Rはトリガーキー判定を一切通らない。** `sekka.cpp::keyEvent()`の`Key::checkKeyList(normalizedTriggerKeys)`は既定でCtrl-Jのみを見ており、Ctrl-Rは無条件で`sekka_context_process_key_event()`に渡る一非トリガーキーである。これはCtrl-A/U/I/K/L/E（D-09、選び直し中の直接候補種別選択）と全く同じ立ち位置 — **設定不可能なSekka内部のショートカット**であり、D-110が言う「トリガーキーの判定はC++側の責務」という境界の外にある。したがって`sekka.cpp`のキー判定ロジックには一切手を入れず、Rust側の`dispatch_input`/`handle_selecting_key`にCtrl-Rの分岐を足すだけで完結する。
+
+分岐を入れる位置が重要: `dispatch_input`は非トリガーキー処理の先頭でD-12の単一フラッシュ点（`flush_last_commit()`)を呼ぶが、**Ctrl-Rの判定はこのフラッシュより前**に置く必要がある（BackSpace/D-160と全く同じ理由 — 先にフラッシュしてしまうと`last_commit`が消え、登録の読みを拾えなくなる）。
+
+## capi.rsの構造変更（新規関数・シグネチャ変更）
+
+現在`dispatch_input`/`handle_selecting_key`は`&mut SekkaContextFfi`（`forward_key`フィールドを直接読み書き）を受け取る作りになっている。登録モード中のキーは**inner（`SekkaContext`のプレーンな値、`SekkaContextFfi`でラップされていない）に同じロジックを適用する必要がある**ため、この2関数のシグネチャを次のように一般化するリファクタが必要:
+
+```rust
+// Before: fn dispatch_input(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int
+// After:
+fn dispatch_input(ctx: &mut SekkaContext, forward_key: &mut bool, keysym: u32, modifiers: u32) -> c_int
+fn handle_selecting_key(ctx: &mut SekkaContext, forward_key: &mut bool, keysym: u32, modifiers: u32) -> bool
+```
+
+呼び出し側は`&mut ffi.ctx, &mut ffi.forward_key`を渡すだけで既存の2箇所の呼び出しは動作不変。これにより新設する`handle_registration_key`が、`registration.inner`に対して**全く同じ関数を再利用**できる:
+
+```rust
+fn handle_registration_key(ctx: &mut SekkaContextFfi, keysym: u32, modifiers: u32) -> c_int {
+    // Enter → finish_registration、Esc/Ctrl-G → cancel_registration はここで先取り
+    // それ以外は session.inner に対して既存の handle_selecting_key / dispatch_input を
+    // 委譲呼び出しし、inner の poll_output() を毎回 session.draft へ吸い上げる。
+    // 登録モード中は forward_key を立てない（アプリへの転送はしない=モーダル、要discuss-phase確認）。
+}
+```
+
+`sekka_context_process_key_event`の分岐を1段追加するだけで済む:
+
+```rust
+if ctx.ctx.is_registering() {
+    return handle_registration_key(ctx, keysym, modifiers);
+}
+if ctx.ctx.state() == ConversionState::Selecting { ... } else { dispatch_input(...) }
+```
+
+**`sekka.h`のC ABI関数シグネチャは1つも変わらない。** 新規`#[no_mangle]`エクスポートは不要という結論になる（登録モードの開始・終了・状態はすべて`sekka_context_process_key_event`/`get_preedit`/`get_candidates`という既存関数の内部で完結する）。これはD-09/D-110が確立した「Sekka内部のアドホックなキー割り当てはRust側に閉じる」という既存方針の自然な延長であり、C++側（`sekka.h`、`sekka.cpp`のキー判定部、`sekkacandidatelist.{h,cpp}`）を無改修に保てる最大の理由になっている。
+
+## Alt素通しのレイヤリング
+
+**libsekkaを一切変更しない。C++側（`fcitx5-sekka/src/sekka.cpp`）だけで完結する。** 理由:
+
+1. Alt付きキーは現行でも`is_romaji_char`/`is_printable_ascii`のガード（`!ctrl && !other`、`other = Alt|Super`）に阻まれて「romaji文字」にも「印字キー追記」（D-158）にもならず、無条件で`dispatch_input`最後の「anything else」分岐（コミット＋転送、D-03）に落ちる。`handle_selecting_key`側も`other`が立っていれば即`false`を返し、`sekka_context_process_key_event`が`confirm()`してから同じ`dispatch_input`に渡す。**つまりAlt付きキーの「未確定ローマ字を確定してから転送する」という状態遷移ロジックは今のままで正しく、変える必要がない。**
+2. 変えるべきは「何を転送するか」だけ = **転送する`Key`からAltビットを外す**という、Rustの状態機械には何の関係もない純粋な出力整形。fcitx-utilsの`Key`は`Key(KeySym sym, KeyStates states, int code = 0)`というコンストラクタを持ち（`fcitx-utils/key.h`）、`KeyStates`は`Flags<KeyState>`で減算（`- KeyState::Alt`）が可能。したがって`sekka.cpp::keyEvent()`の`ic_.forwardKey(event.rawKey(), false)`の直前で
+
+```cpp
+if (sekka_context_take_forward_key(ctx_)) {
+    auto raw = event.rawKey();
+    Key toForward(raw.sym(), raw.states() - KeyState::Alt, raw.code());
+    ic_.forwardKey(toForward, false);
+}
+```
+
+のように書き換えるだけで完結する。常時ON（設定トグルなし、PROJECT.md確定事項）なので条件分岐も不要 — Altビットは無条件に外す。
+3. libsekka側でAlt判定をやり直す（例えば新しいC ABI「このキーはAlt素通しの対象か」を追加する）案は**却下**。理由は、この機能が扱う情報（「フォワードするキーのraw表現をどう作るか」）はfcitx5の`Key`/`KeyEvent`型に完全に閉じており、libsekkaはそもそも転送するキーの生データ（`event.rawKey()`）を持っていない（Rust側にはX11 keysymとビットマスク化したmodifiersしか渡っていない）。libsekkaを経由させるとC ABIに新しい「転送用のkeysym/modifiersを返す」概念を追加することになり、現行の「forward_keyはbool 1つ」という単純な契約を壊す。C++側で完結させれば契約変更ゼロ。
+
+この設計は「Alt+j」のような文字キーだけでなく、Alt+矢印キーやAlt+Enterなど、D-03の「anything else」分岐に落ちる**あらゆる**Alt付きキーに一律で効く（`is_modifier_keysym`で弾かれる単独Altキー自体は元々何もしないので対象外）。Alt+Shiftの扱い（Shiftは残すかどうか）は明記のとおりdiscuss-phase判断だが、アーキテクチャ上はどちらでも上記の1行の`states() - KeyState::Alt`（Shiftは触らない）で足りる。
+
+### 登録モードとAlt素通しの独立性
+
+両機能は完全に独立したレイヤーで実装される: 登録モードはlibsekka（`context.rs`/`capi.rs`）のみ、Alt素通しは`fcitx5-sekka/sekka.cpp`のみ。ファイルレベルで重ならないため、並行実装・並行レビューが可能。強いて依存を挙げるなら、登録モード中にAlt付きキーが来た場合の扱い（モーダルとして飲み込むか、Alt素通しを登録モード中も効かせるか）は、`handle_registration_key`の「それ以外は委譲」ルールに素直に従えば、登録モードのinner側で`other`判定に落ちて確定＋（forward_keyを登録モードでは無効化する設計なら）転送されない、という一貫した挙動になる。この一点だけがdiscuss-phase確認事項として残る。
+
+## 新規 vs 変更コンポーネント（一覧）
 
 | コンポーネント | 種別 | 変更内容 |
 |---|---|---|
-| `fcitx5-sekka/src/sekka.cpp` `SekkaState::keyEvent()` | **既存・変更** | Bug A: commit/forward/filterAndAcceptの呼び出し順序を再構成（(a)+(c)案）。BackSpaceのD-09見直しを実装する場合もここが二次的な確認点（libsekka側の変更が主） |
-| `libsekka/src/capi.rs` `handle_selecting_key()` | **既存・変更（BackSpace再決定時のみ）** | Selecting状態でのBackSpaceの扱いを本家調査結果に応じて追加分岐 |
-| `libsekka/src/candidate.rs` `sort_candidates()` | **既存・変更** | Bug B: 比較クロージャの順序変更（(a)）または条件分岐追加（(b)） |
-| `libsekka/src/context.rs` `record_selection`呼び出し周り | **既存・変更（(c)採用時のみ）** | 学習キーの単位変更。今回は不要になる可能性が高い |
-| ネストWaylandコンポジタ再現ハーネス（sway headless等） | **新規（任意・spike）** | Bug Aの実フロントエンド経路の検証専用。恒久E2E化はBacklog候補、本milestoneのコア納品物ではない |
-| `e2e/test_key_operations.py` 等の既存forward系アサーション | **既存・変更** | (c)採用時、「ForwardKeyシグナル待受」から「ProcessKeyEventの戻り値/未消費」ベースの検証への書き換えが必要になる可能性 |
-| Bug A/B双方の新規回帰テスト（`capi.rs`, `context.rs`, `candidate.rs`のユニットテスト） | **新規** | todo記載の「backspace_in_the_commit_display_state_*」付近への追加、Moto→元→Ato順序固定テストの追加 |
+| `libsekka/src/context.rs` `LastCommit` | 変更 | `reading: String`フィールド追加。`raw_romaji`と同じ規律でreselect/confirm間を引き継ぐ |
+| `libsekka/src/context.rs` `build_candidate_list` | 変更 | 戻り値を`(Vec<Candidate>, String)`にし、4分岐それぞれが素のひらがな読みを返す |
+| `libsekka/src/context.rs` `SekkaContext` | 変更 | `registration: Option<Box<RegistrationSession>>`フィールド追加。`get_preedit`/`get_candidates`/`get_candidate_index`/`next_candidate`/`prev_candidate`を登録モード委譲対応に。`flush_last_commit`に防御ガード追加 |
+| `RegistrationSession`（`context.rs`内） | **新規** | `{ reading: String, inner: SekkaContext, draft: String }` |
+| `SekkaContext::begin_registration/finish_registration/cancel_registration/is_registering` | **新規メソッド** | 登録モードの開始・終了。`record_selection`は既存APIをそのまま呼ぶだけ |
+| `libsekka/src/capi.rs` `dispatch_input`/`handle_selecting_key` | 変更（シグネチャ） | `&mut SekkaContextFfi` → `&mut SekkaContext, &mut bool`に一般化（挙動不変） |
+| `handle_registration_key`（`capi.rs`内） | **新規関数** | Enter/Esc/Ctrl-Gを先取りし、それ以外は既存関数へinner委譲 |
+| `sekka_context_process_key_event` | 変更 | 登録モード判定の分岐を1段追加、Ctrl-R判定を`dispatch_input`のD-12フラッシュより前に追加 |
+| `libsekka/src/dictionary/user_dict.rs` `record_selection` | **無変更** | 既存実装がそのまま新規単語登録に使える（本文参照） |
+| `libsekka/src/candidate.rs`（`Candidate`/`learn_pair`） | **無変更** | 登録モードの`reading`は`learn_pair`と独立した概念として扱う |
+| `fcitx5-sekka/src/sekka.h` | **無変更** | C ABIシグネチャに変更なし |
+| `fcitx5-sekka/src/sekkacandidatelist.{h,cpp}` | **無変更** | 既存の`get_candidate_*`呼び出しがそのまま登録モードでも動く |
+| `fcitx5-sekka/src/sekka.cpp` `SekkaState::keyEvent` | 変更 | `ic_.forwardKey`直前でAltビットを外した`Key`を構築（Alt素通し）。登録モードに関する変更は不要（C ABI経由で透過的に動く） |
 
----
+## ビルド順序
 
-## 提案するビルド順
+1. **`LastCommit.reading`の追加と`build_candidate_list`の戻り値変更**（依存なし）。既存の`cargo test`が壊れないことを確認する土台作業。単体で先に着手できる。
+2. **`RegistrationSession`と`SekkaContext`の登録系メソッド**（1に依存）。`flush_last_commit`ガード、委譲対応の各種getterを含む。この時点でRustユニットテストだけで「読みの捕捉→内部変換→record_selection呼び出し→索引反映」までを検証できる（fcitx5側は未着手でよい）。
+3. **`capi.rs`のリファクタと`handle_registration_key`新設**（2に依存）。既存2関数のシグネチャ変更は挙動不変であることをctest/既存cargo testの全緑で確認してから、Ctrl-R/Enter/Esc分岐を追加する。
+4. **libsekka側のユニットテスト拡充**（3まで完了後）: 状態遷移（開始・確定・キャンセル）、学習伝播（登録直後に同じ読みで変換すると候補先頭に出る）、あいまい検索への即時反映（`roman_bucket`/`symspell_bucket`）。ここまでで機能1（単語登録）はfcitx5-sekka側の変更なしに動作するはずである（C ABI無改修のため）。
+5. **Alt素通し（`sekka.cpp`のみ）**は1〜4と完全に独立なので、**並行して着手可能**。`ctest`で「Alt+文字キーがAlt無しで転送されること」を固定する。
+6. **実機UAT（隔離fcitx5、v1.2の手順を踏襲）**: 単語登録（Ctrl-R→変換→Enter→再変換で候補に出る）とAlt素通し（Vimのノーマルモード操作、Alacritty/gedit相当の実アプリでの確認）。両機能は独立レイヤーなので同一UATセッション内で別項目として検証できる。
 
-1. **本家Sekka調査（両バグ共通の前提）**: (i) Selecting中のBackSpaceの扱い（D-09/D-13再決定の材料）、(ii) 学習の記録単位（読み単位か入力綴り単位か）と、あいまい一致候補への学習適用可否。この2点は両方ともBug A/Bの設計選択肢を絞り込む前提情報であり、コード変更より先に必要（PROJECT.mdの milestone Goal 自体が「本家の挙動は調べる」ことを明記）。
-2. **Bug B修正（先行推奨、理由: 影響範囲が`candidate.rs`一関数に閉じており、Bug Aのような複数レイヤー・複数フロントエンドの調査を要さないため、独立して早く倒せる）**: 選択肢(a)または(b)を本家調査結果に基づき決定 → `sort_candidates`変更 → 既存ユニットテスト全緑確認 → 新規回帰テスト（Moto→元→Ato）追加 → 新規E2E追加。
-3. **Bug A修正 本体（(a)連結commit + (c)filterAndAccept見送り）**: `sekka.cpp:keyEvent()`の再構成 → 既存`capi.rs`側ユニットテストは無傷であることを確認（forward_keyフラグの意味自体は変えないため）→ `sekka.cpp`側で新しく要る単体テスト（`fcitx5-sekka/test/`、GoogleTest）を追加 → 既存E2Eのforward系アサーション（`e2e/test_key_operations.py`, `e2e/test_edge_cases.py`, `e2e/test_candidate_ui.py`）を新しい観測方法に書き換え。
-4. **BackSpace（D-09/D-13）の再決定実装**: 手順1の調査結果に基づき`handle_selecting_key()`にBackSpace分岐を追加（cancelにする場合）または現状維持を明文化。手順3と同じ`sekka.cpp`修正のすぐ後に来るのが自然（同じ関数群を触るため、コンフリクトを避ける目的でも直列にする）。
-5. **（任意・spike、milestone納品物か要判断）Bug Aの実Wayland経路での再現確認**: ネストヘッドレスコンポジタでの手動検証。手順3実装後の受け入れ確認として位置づけ、恒久自動化するかはロードマップ時点で明示的に決める（費用対効果次第でBacklog送りも可）。
+順序の根拠: 2は1のデータモデルに依存し、3は2が公開するメソッドに依存するため直列。5は1〜4のどの成果物にも依存しないため、実装リソースが複数あるなら4と5は並行可能（ファイルが重ならないため衝突リスクもない）。6はすべてに依存する最終工程。
 
----
+## discuss-phaseに委ねる論点（このアーキテクチャが決めないこと）
+
+PROJECT.mdが既に明示している3点に加え、本調査で新たに浮かんだ論点を含む:
+
+- Ctrl-Rを「コミット表示状態（Input状態でlast_commitあり)」だけで受けるか、`Selecting`状態でも受けるか（`begin_registration`の呼び出し箇所が`dispatch_input`だけか`handle_selecting_key`にも要るかを左右する）
+- 登録モード中のBackSpace: innerの`backspace()`にそのまま委譲するか、inner側のromaji_buffer/last_commitが尽きたときに登録モード自体を抜けるか
+- 登録モード中に「forwardすべき」とinner側が判定したキー（非印字キーなど）を実際にアプリへ転送するか、モーダルとして握りつぶすか（本文で「握りつぶす」を仮の既定として書いたが要確認）
+- `cancel_registration`（Esc/Ctrl-G）が外側の`last_commit`（登録開始時に消費した候補）を復元するか、単に破棄するか
+- Alt+Shiftのときシフトも含めて素通しするか、Altだけ外すか
 
 ## Sources
 
-- `libsekka/src/capi.rs`（`dispatch_input`, `handle_selecting_key`, `sekka_context_process_key_event`, forward_keyフラグのテスト群）
-- `libsekka/src/context.rs`（`SekkaContext::flush_last_commit`/`commit_raw_romaji`/`backspace`/`confirm`、学習・重複統合まわりのテスト群）
-- `libsekka/src/candidate.rs`（`sort_candidates`, `group_rank`, `merge_candidate`呼び出し元、ソートのユニットテスト）
-- `fcitx5-sekka/src/sekka.cpp`（`SekkaState::keyEvent`, `checkAndCommit`, `updatePreedit`）
-- `e2e/conftest.py`（`assert_isolation_invariants`, `fcitx5_launcher`の`enable_addons`既定値）
-- `e2e/dbus_helpers.py`（`ForwardKey`/`CommitString`シグナルの型・待受ヘルパー）
-- `/tmp/dbusfrontend.cpp`（fcitx5本体、本セッションで直接確認: `commitStringImpl`/`forwardKeyImpl`がいずれも同一DBus接続上の同期シグナル発火であること）
-- 本家fcitx5リポジトリ（GitHub, `fcitx/fcitx5`）の`src/frontend/waylandim/waylandimserverv2.cpp`（web検索経由、`input-method-unstable-v2`実装の存在確認、未直接読了 — MEDIUM confidence）
-- sway/wlrootsの`WLR_BACKENDS=headless`とinput-method-v2/text-input-v3対応（web検索経由、実機未検証 — MEDIUM confidence）
-- `.planning/todos/pending/2026-09-27-backspace-during-candidate-window-discards-preedit-and-leaks.md`
-- `.planning/todos/pending/2026-09-27-check-fuzzy-learned-candidate-outranking-exact-reading.md`
-- `.planning/PROJECT.md`（隔離検証環境の制約、milestone v1.2のスコープ定義）
+- `libsekka/src/context.rs`（`SekkaContext`, `ConversionState`, `LastCommit`, `flush_last_commit`, `convert_and_stage`, `confirm`, `begin_reselect`）
+- `libsekka/src/capi.rs`（`dispatch_input`, `handle_selecting_key`, `sekka_context_process_key_event`, `SekkaContextFfi`）
+- `libsekka/src/dictionary/mod.rs`（`Dictionary`トレイト, `record_selection`のデフォルト実装）
+- `libsekka/src/dictionary/user_dict.rs`（`UserDict::record_selection`, D-73/D-95のインデックス反映フック）
+- `libsekka/src/candidate.rs`（`Candidate`, `learn_pair`, `build_candidates`, `sort_candidates`）
+- `fcitx5-sekka/src/sekka.cpp`（`SekkaState::keyEvent`, トリガーキー判定, `updatePreedit`, `checkAndCommit`）
+- `fcitx5-sekka/src/sekka.h`（C ABI宣言, `SekkaState`/`SekkaEngine`）
+- `fcitx5-sekka/src/sekkacandidatelist.h/.cpp`（候補リストがC ABIをどう呼ぶか）
+- `/nix/store/.../fcitx5-5.1.19/include/Fcitx5/Utils/fcitx-utils/key.h`（`Key`コンストラクタ, `KeyStates`）
+- `.planning/PROJECT.md`（v1.3のGoal/Key context/Out of Scope）
 
 ---
-*Architecture research for: fcitx5-sekka v1.2（確定挙動と候補順位の不具合修正）*
+*Architecture research for: IME milestone v1.3（単語登録・Alt素通し）*
 *Researched: 2026-09-27*

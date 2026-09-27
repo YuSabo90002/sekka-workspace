@@ -1,0 +1,1 @@
+{"content":"ibusのprocess_key_eventは消費しなければfalseでアプリへ委譲、明示転送はforward_key_event。X11では非同期処理でイベント順序が崩れる既知バグ(ibus#1713)。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:13.057Z","ttl":86400000,"kind":"web"}

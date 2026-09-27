@@ -1,0 +1,1 @@
+{"content":"fcitx5公式開発ガイドが修飾キー付きイベントをアプリ固有ホットキーのため素通しさせる設計を推奨。per-application状態はIC単位が標準だが、Wayland text-inputはグローバル入力コンテキストの制約がある。","source":"web","provider":"tavily","confidence":"MEDIUM","fetched_at":"2026-09-27T12:33:12.980Z","ttl":86400000,"kind":"web"}

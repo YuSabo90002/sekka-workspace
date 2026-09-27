@@ -1,0 +1,1 @@
+{"content":"本家kiyoka/sekka一次情報: 同一読み+同一語が既存候補にあれば登録せずnil(既に登録済です)。未登録なら先頭挿入。重複は上書きでなく無視、順序も変えない。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:12.901Z","ttl":86400000,"kind":"web"}

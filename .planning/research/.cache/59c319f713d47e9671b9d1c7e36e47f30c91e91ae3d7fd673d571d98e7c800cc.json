@@ -1,0 +1,1 @@
+{"content":"libskkは新語登録・補完・数値変換等をサポート。CLI実行例で登録モード中の入れ子変換(▼かぱ【▼蚊】)を確認、登録中でも通常変換機構を再利用する設計。","source":"web","provider":"tavily","confidence":"LOW","fetched_at":"2026-09-27T12:33:12.666Z","ttl":86400000,"kind":"web"}
