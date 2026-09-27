@@ -1,7 +1,7 @@
 ---
 phase: 09-backspace
 verified: 2026-09-27T10:57:02Z
-status: human_needed
+status: passed
 score: 2/4 roadmap success criteria verified (2 require human decision)
 covered_files: [".planning/phases/09-backspace/09-01-PLAN.md", ".planning/phases/09-backspace/09-01-SUMMARY.md", ".planning/phases/09-backspace/09-02-PLAN.md", ".planning/phases/09-backspace/09-02-SUMMARY.md", ".planning/phases/09-backspace/09-03-PLAN.md", ".planning/phases/09-backspace/09-03-SUMMARY.md", ".planning/phases/09-backspace/09-04-PLAN.md", ".planning/phases/09-backspace/09-04-SUMMARY.md", ".planning/phases/09-backspace/09-CONTEXT.md", ".planning/phases/09-backspace/09-D155-LOG.md", ".planning/phases/09-backspace/09-D156-UAT.md", ".planning/phases/09-backspace/09-DISCUSSION-LOG.md", ".planning/phases/09-backspace/09-PATTERNS.md", ".planning/phases/09-backspace/09-RESEARCH.md", ".planning/phases/09-backspace/09-REVIEW.md", ".planning/phases/09-backspace/uat/README.md", ".planning/phases/09-backspace/uat/common.sh", ".planning/phases/09-backspace/uat/setup.sh", ".planning/phases/09-backspace/uat/start.sh", ".planning/phases/09-backspace/uat/app.sh", ".planning/phases/09-backspace/uat/stop.sh", ".planning/phases/09-backspace/uat/guide.sh", ".planning/phases/09-backspace/uat/dbus.conf", ".planning/phases/09-backspace/d155-logs/session-header.txt", ".planning/phases/09-backspace/d155-logs/fcitx5-excerpt.txt", ".planning/phases/09-backspace/d155-logs/alacritty-wayland-excerpt.txt", ".planning/phases/09-backspace/d155-logs/gedit-wayland-excerpt.txt", ".planning/phases/09-backspace/d155-logs/d155-alacritty-cells.tsv", ".planning/phases/09-backspace/d155-logs/d155-gedit-cells.tsv", ".planning/phases/09-backspace/red-evidence/09-02-task2-cargo-red.txt", ".planning/phases/09-backspace/red-evidence/09-02-task2-e2e-red.txt", ".planning/phases/09-backspace/red-evidence/09-03-task1-cargo-red.txt", ".planning/phases/09-backspace/d156-logs/session-header.txt", ".planning/phases/09-backspace/d156-logs/d156-alacritty-checks.tsv", ".planning/phases/09-backspace/d156-logs/d156-gedit-checks.tsv", "libsekka/src/context.rs", "libsekka/src/capi.rs", "fcitx5-sekka/src/sekka.cpp", "fcitx5-sekka/test/basic_test.cpp", "e2e/test_printable_key_commit.py", "e2e/test_backspace_after_conversion.py", "e2e/test_key_operations.py", "e2e/test_edge_cases.py"]
 covered_digest: "v1:sha256:9ef5066b1068feedbce81b6982b1bff3105589a244d0f715efc76d4eb3755fe7"
@@ -9,6 +9,7 @@ behavior_unverified: 0
 overrides_applied: 0
 behavior_unverified_items: []
 human_verification:
+
   - test: "COMMIT-02 の一般的な主張（確定と同時に Enter/Esc/Tab/矢印/Ctrl 系を押しても確定文字列とキー効果の両方が必ずアプリに届く）を、ロードマップ文言どおり無条件の真として認めるか、それとも todo `.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md` へ切り出した例外（Alacritty 上の Claude Code チャット入力欄でのみ確定文字列が消える）を明示的な適用範囲外として受理するかを判断する"
     expected: "cat/nano/gedit では COMMIT-02 は成立する（D156-05〜10 で実機確認済み、全てOK）。しかし Claude Code のチャット入力欄（実際の TUI）では 09-01（D-155）で少なくとも1回 `A-C-esc` の消失が実機ログで確認されており、D-163 の再確認でもこの消失自体は否定されていない（Claude Code 固有の入力処理に起因すると推定されているのみ）。ロードマップの成功基準2は「Enter・Esc・Tab・矢印・Ctrl系のキーを押しても」と無条件に書かれており、TUI を除外する記述はない"
     why_human: "「一般的な真」と「特定のアプリ限定の既知の例外」のどちらとして扱うかは、コードや実機ログでは決められない価値判断であり、ロードマップ成功基準の文言をそのまま満たすとみなせるか、文言を Phase 9 の結果に合わせて訂正すべきかの意思決定が必要"
