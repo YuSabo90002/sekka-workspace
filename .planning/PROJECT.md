@@ -27,9 +27,16 @@
 
 </details>
 
-## Next Milestone Goals
+## Current Milestone: v1.2 確定挙動と候補順位の不具合修正
 
-未定義。`/gsd-new-milestone` で要件から決める。候補は下の Backlog（v1.0／v1.1 の持ち越し）と v2 要件（`DICT-V2-01` / `DICT-V2-02`）。
+**Goal:** 確定した文字列が後続キーの転送で消えないようにし、学習したあいまい候補が読みの完全一致の候補を追い越さないようにする。本家 Sekka の挙動は調べるが準拠目標にはせず、判断材料の一つとしてよりよい方法を選ぶ。
+
+**Target features:**
+- 確定＋キー転送で確定文字列が消える不具合の根本原因特定と修正（症状: 候補ウインドウ表示中の BackSpace、preedit「Ctrl」の後の `+`。再現環境は Wayland 上の Alacritty/WezTerm 内の TUI）
+- 候補ウインドウ表示中の BackSpace の扱いの再決定（現行 D-09 / D-13 は我々の決定。本家の挙動を調べたうえで選択肢を比較する）
+- 学習したあいまい候補（例: `Moto`→元 の学習後の `Ato`）が完全一致の読みの候補（後）より上に来ない並べ順（現行 D-96 の frequency > tier を、本家の学習・順位付けを調べてから決め直す）
+
+**前提:** 新機能は入れない（単語登録は対象外）。v1.0/v1.1 の tech debt（下の Backlog）も入れない。実機検証は隔離 fcitx5 で行う。
 
 ## Backlog（v1.0 / v1.1 からの持ち越し）
 
@@ -70,7 +77,9 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 
 ### Active
 
-（次 milestone の要件は `/gsd-new-milestone` で定義する）
+- [ ] 確定の直後にキーが転送されても、確定文字列がアプリに届く（v1.2）
+- [ ] 候補ウインドウ表示中の BackSpace の扱いを、本家を調べたうえで決め直す（v1.2）
+- [ ] 学習したあいまい候補が、完全一致の読みの候補を追い越さない（v1.2）
 
 ### Out of Scope
 
@@ -79,7 +88,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 も可搬性修正に限った。次 milestone で改めて判断する
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 も可搬性修正に限った。v1.2 も不具合修正に限る（単語登録は todo に残す）
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
@@ -149,4 +158,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after v1.1 milestone*
+*Last updated: 2026-09-27 after v1.2 milestone start*

@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.1
-milestone_name: 辞書パスの StandardPaths 探索化
-status: Awaiting next milestone
-stopped_at: Milestone v1.1 archived
-last_updated: "2026-09-27T00:14:06.885Z"
+milestone: v1.2
+milestone_name: 確定挙動と候補順位の不具合修正
+status: planning
+last_updated: "2026-09-27T02:04:20.920Z"
 last_activity: 2026-09-27
-last_activity_desc: Milestone v1.1 completed and archived
-state_head: 7026efcd64b5b8bcc76de967f4b65dbe8301e52d
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 9
-  completed_plans: 9
-  percent: 100
-current_phase: 07
-current_phase_name: 検証とドキュメント更新
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -29,10 +24,10 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 ## Current Position
 
-Phase: Milestone v1.1 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-09-27 — Milestone v1.1 completed and archived
+Status: Defining requirements
+Last activity: 2026-09-27 — Milestone v1.2 started
 
 ## Performance Metrics
 
