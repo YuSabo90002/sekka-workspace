@@ -5,16 +5,16 @@ milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 08
 current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
 status: executing
-stopped_at: Phase 8 planned
-last_updated: "2026-09-27T03:44:51.602Z"
+stopped_at: Completed 08-01-PLAN.md
+last_updated: "2026-09-27T04:03:33.793Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 08 execution started
-state_head: 3dffbb5124e45372375925d47f7ddf4f1c89c9dc
+state_head: 42fdfd072da827dd1e8e410d1e17482015334120
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 3
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 08 (候補順位の再設計（学習が完全一致を追い越さない）) — EXECUTING
-Plan: 1 of 3
-Status: Executing Phase 08
+Plan: 2 of 3
+Status: Ready to execute
 Last activity: 2026-09-27 — Phase 08 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -133,6 +133,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P04 | 単一セッション | 2 tasks | 7 files |
 | Phase 07 P02 | 単一セッション | 2 tasks | 1 files |
 | Phase 07 P03 | 単一セッション | 2 tasks | 2 files |
+| Phase 08 P01 | single-session | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -163,6 +164,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 07]: [Phase 07/07-02]: D-135(a)/(b)のテストは2つの辞書（prefix側=ミニ辞書、ユーザー側=学習用辞書）をそれぞれにしか無い語（OkonaU→行う、Kanji→漢字）で区別し、両方向（採用ログの有無・候補列の有無）から観測した
 - [Phase 07]: [Phase 07/07-03]: sekka_restart_session_factoryにenv_overrides/OMIT_LINEを追加配線（D-130）。既存呼び出し7本は無改変で緑のまま — sekka_session_factory（07-01）と同じ形に揃え、起動ロジックを複製せずfcitx5_launcherへ転送するだけにした
 - [Phase 07]: [Phase 07/07-03]: USER-02（XDG_DATA_HOME未設定）はD-46(2)隔離不変条件と衝突するためE2Eにせず、既存GTest 2本（SekkaUserDictPathTest.MatchesV1PathWhenXdgDataHomeIsUnset / GlobalInstanceMatchesV1PathWhenXdgDataHomeIsUnset）で担保する（D-137） — 隔離を破らずに未設定ケースを実fcitx5で作ることはできないため、単体テストで担保する方針を採った
+- [Phase 08]: match_stage ヘルパーで段(D-144)を導入し、sort_candidates を group_rank→段→frequency→tier→scoreに変更した。学習したあいまい候補が未学習の完全一致を追い越さなくなった（RANK-01）。完全一致内の学習優先（RANK-02）は退行なし — 旧D-96のfrequency>tier比較順のままだと別の読みで学習したあいまい候補が未学習の完全一致を追い越す不具合があった。段をfrequencyの前に挟むことで直しつつ、段の中ではfrequencyを先に比べることで学習の優先度（RANK-02/D-145/D-146）を維持した
 
 ### Pending Todos
 
@@ -212,9 +214,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T02:58:34.983Z
-Stopped at: Phase 8 context gathered
-Resume file: .planning/phases/08-candidate-ranking/08-CONTEXT.md
+Last session: 2026-09-27T04:03:33.777Z
+Stopped at: Completed 08-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
