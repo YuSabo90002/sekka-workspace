@@ -38,14 +38,19 @@
 
 </details>
 
-## Next Milestone Goals
+## Current Milestone: v1.3 単語登録と Alt 素通し
 
-未定（`/gsd-new-milestone` で定義する）。候補になる未着手の項目:
+**Goal:** 候補に出てこない語を、変換中のその場で登録できるようにする。Alt を押しながら打ったキーを素のキーとしてアプリへ送り、IME を切り替えずに Vim などを操作できるようにする。
 
-- ユーザー単語登録（新機能。本家のキー割り当てと登録 UI の調査から。todo `add-user-word-registration`）
-- 打ち間違いの綴りを再入力したときの学習の単位（RANK-F1。todo `decide-learning-unit-for-retyped-misspelling`）
-- Alacritty 上の Claude Code チャット入力欄で、非印字キーの転送直後に確定文字列が消える件（todo `claude-code-chat-loses-commit-before-forwarded-key`）
-- 下の Backlog（v1.0〜v1.2 の tech debt）
+**Target features:**
+- **ユーザー単語登録（本家 Ctrl-R 相当、IME 内の登録モード）**: 変換中に Ctrl-R で登録モードに入る。読みは変換対象のひらがな、単語は登録モードの中で Sekka 自身の変換で組み立て、Enter で登録してアプリへ確定する。登録語はユーザー辞書に入り、D-73 のローマ字索引経由であいまい検索にも乗る
+- **Alt 素通し**: Sekka が有効な間、`Alt+キー` は Alt を外した素のキーとしてアプリへ届く（Vim のノーマルモード操作を IME 切り替えなしで行う）。設定項目は設けない
+
+**Key context（2026-09-27 の質問で決めたこと）:**
+- 登録 UI は IME 内の登録モード（案A）。「直前の確定をまとめて登録」（案B）は、登録を思い立つのが「候補に出てこない」と気づいた変換中であり、読みがまだ preedit にあるので流れに合わない。外部ツール（案C）も採らない
+- Alt 素通しは常時有効（案X）。Sekka はモードレスを目指した設計であり、設定トグル（案Y）は結局モードを一つ作ることになる。利便性よりコンセプトを優先する。代償として Sekka 有効中は Alt を Meta として使えない（readline の `M-b`/`M-f`、Emacs の `M-x`、tmux 等）ことを承知で採る
+- 本家 kiyoka/sekka は判断材料。本家の登録は候補選択モードの Ctrl-R → 「(自分で入力する)」→ ミニバッファで単語入力（`emacs/sekka.el:150,668-745`）。本家に Alt 素通し相当の機構は無い（ローマ字を平文でバッファに書くので問題自体が起きない）
+- 細部（Ctrl-R を第1候補の preedit 状態でも受けるか、登録モード中の Esc/BackSpace/転送、Alt 素通し時の未確定ローマ字、Alt+Shift）は discuss-phase で打鍵列表を示して決める
 
 ## Backlog（v1.0〜v1.2 からの持ち越し）
 
@@ -99,7 +104,9 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 
 ### Active
 
-（次 milestone で定義する。候補は上の「Next Milestone Goals」）
+- [ ] 変換中に Ctrl-R で IME 内の登録モードに入り、読みに対する単語を Sekka の変換で組み立てて登録できる（v1.3）
+- [ ] 登録した語が以後の変換（完全一致・あいまい一致）で候補に出る（v1.3）
+- [ ] `Alt+キー` が Alt を外した素のキーとしてアプリへ届く（v1.3）
 
 ### Out of Scope
 
@@ -108,10 +115,13 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った（単語登録は todo に残し、次 milestone の候補）
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 で単語登録と Alt 素通しの2機能だけを加える
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
+- 登録語の削除（IME 内・外部ツールとも） — 本家にも削除操作は無い。v1.3 は登録のみ（ユーザー指定、2026-09-27）
+- 外部ツールでの単語登録・「直前の確定をまとめて登録」 — v1.3 の登録 UI は IME 内の登録モードに絞った（上の Current Milestone）
+- Alt 素通しの設定トグル — モードを一つ増やすことになり、Sekka のモードレス設計に反する（v1.3、ユーザー判断）
 - fcitx5 本体・Hyprland・端末エミュレータ（Alacritty 等）側の修正 — 本プロジェクトの管理外。必要なら upstream 報告に留める（v1.2。確定文字列消失の原因は Alacritty 側の反映競合だった、D-155）
 
 ## Context
@@ -183,4 +193,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after v1.2 milestone*
+*Last updated: 2026-09-27 after v1.3 milestone start*

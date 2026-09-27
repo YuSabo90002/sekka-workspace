@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.2
-milestone_name: 確定挙動と候補順位の不具合修正
-status: Awaiting next milestone
-stopped_at: Milestone v1.2 archived
-last_updated: "2026-09-27T11:32:27.041Z"
+milestone: v1.3
+milestone_name: 単語登録と Alt 素通し
+status: planning
+last_updated: "2026-09-27T12:28:59.890Z"
 last_activity: 2026-09-27
-last_activity_desc: Milestone v1.2 completed and archived
-state_head: ea548a154ae278f3320f0d2c8d4336c60391b797
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 7
-  completed_plans: 7
-  percent: 100
-current_phase: 09
-current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -29,10 +24,10 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 ## Current Position
 
-Phase: Milestone v1.2 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-09-27 — Milestone v1.2 completed and archived
+Status: Defining requirements
+Last activity: 2026-09-27 — Milestone v1.3 started
 
 ## Performance Metrics
 
