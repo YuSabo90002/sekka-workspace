@@ -2,6 +2,53 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: v1.1 — 辞書パスの StandardPaths 探索化
+
+**Shipped:** 2026-09-27
+**Phases:** 2 | **Plans:** 9 | **Tasks:** 19 | **Commits:** 79 | **Sessions:** 記録なし
+
+### What Was Built
+
+- **マスター辞書の StandardPaths 探索** — `DictionaryPath` が空なら `locateAll(PkgData, "sekka/master-dict.db")` の全候補を CR-01（書き込み可能なら拒否）と D-64 の種別で1件ずつ判定して読む。候補解決とウォークを `sekkadictpath.{h,cpp}` に分離し、実 `fcitx::StandardPaths` 相手の GTest で順序・飛ばし・非フォールバックを固定
+- **見つからないときの通知** — 探索場所を先頭3件＋件数に畳んだ要約を、1回の読み込み分の束として重複抑止（D-127）
+- **v1.0 設定との互換** — 旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` の完全一致だけをメモリ上で空に読み替え（`sekka.conf` へ書き戻さない）。入口は `readSekkaConfig()` 1か所で起動・reload・SetConfig の全経路に効く
+- **ユーザー辞書の既定パス** — `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db`。`XDG_DATA_HOME` 未設定なら v1.0 と文字列として同一
+- **E2E での固定** — `XDG_DATA_DIRS` を一時 prefix だけに向けた NixOS 相当、`XDG_DATA_HOME` の 0444 優先と CR-01 フォールバック、旧既定値の読み替え、SetConfig での切り替え、ユーザー辞書の作成と再起動後の学習保持。環境変数上書きは許可リスト＋門番1か所
+- **文書** — README（日英）に「辞書の探索」節、spec.md / quickstart.md / research.md を探索仕様へ
+
+### What Worked
+
+- **小さく切ったこと** — 「一つのサブシステムの可搬性修正」を2フェーズ（実装／検証・文書）に分け、2日で閉じた。v1.0 のような挿入フェーズは0本
+- **参照実装を先に決めたこと** — fcitx5-anthy / hangul（`locate(PkgData)`）と fcitx5-skk（`userDirectory(PkgData)`）を最初から基準にしたので、API 選択の議論がほぼ無かった
+- **コードレビューの Critical を UAT の判断に載せたこと** — 06-REVIEW CR-01（列挙失敗で候補0件）は「現行 fcitx5 では到達しない」経路だったが、UAT でユーザーが防御的修正を選び、gap closure（06-05）として RED 記録つきで直した
+- **隔離不変条件を E2E の門番に落としたこと** — `XDG_DATA_HOME` を外す E2E は実ホームへ書く経路を開くので、GTest に回した（D-137）。代わりに E2E 側の上書きを許可リストと `assert_isolation_invariants` 1か所に絞った
+
+### What Was Inefficient
+
+- **covered_files の運用を v1.0 の教訓どおりに直さなかった** — Phase 6 の VERIFICATION が README（日英）を covered_files に入れ、Phase 7 の DOC-01 が触って stale。v1.0 に続き `override_closeout` になった。Phase 7 でも VALIDATION.md を入れて UAT 直後に stale になった（restamp で解消）
+- **UAT の status 更新漏れ** — `06-UAT.md` が gap 修正後も `diagnosed` のまま残り、close 時の監査で acknowledge が必要になった
+- **CI に E2E が無いまま** — 3層ゲートはローカルの `test_command` だけ。公開ミラーの PR では探索挙動の回帰を捕まえられない
+
+### Patterns Established
+
+- **表示用の情報取得は、本処理と別の例外境界で守る** — 通知用の「探した場所」の列挙失敗が、読める辞書を捨てさせてはいけない（G-06-1）
+- **設定値の互換は「入口1か所でメモリ上だけ読み替える」** — ファイルへは書き戻さない
+- **E2E の環境変数上書きは許可リスト＋門番** — 隔離を崩す上書きは起動前に落とす
+
+### Key Lessons
+
+1. **covered_files には「そのフェーズだけが触るファイル」しか入れない。** README・共有プランニング文書・自フェーズの VALIDATION.md は後続の工程が必ず触る。v1.0 で分かっていたのに v1.1 でも踏んだので、次 milestone は plan 段階で明示的に決める
+2. **gap を閉じたら、その gap を出した UAT ファイルも同じコミットで閉じる。**
+3. **到達しないと思える例外経路でも、壊れ方が「候補0件」のように大きいなら直す価値がある。** 依存ライブラリの実装に依存しない防御は安い
+
+### Cost Observations
+
+- Model mix: 記録なし
+- Sessions: 記録なし。git の期間は 2日間（2026-09-26 → 2026-09-27）、79 commits
+- Notable: 9プランのうち E2E・文書のプラン（Phase 7 の4本）は製品コードの gap を1件も見つけなかった。Phase 6 の GTest（実 `StandardPaths` 相手）で挙動がほぼ固まっていたため
+
+---
+
 ## Milestone: v1.0 — 実機検証と本家Sekka準拠化
 
 **Shipped:** 2026-09-26
@@ -62,13 +109,16 @@
 | Milestone | Sessions | Phases | Key Change |
 |-----------|----------|--------|------------|
 | v1.0 | 記録なし | 11（挿入5） | 「検証の前に仕様を固める」挿入フェーズの型が確立。3層テストが `workflow.test_command` の単一ゲートに集約（D-80） |
+| v1.1 | 記録なし | 2（挿入0） | 実装／検証・文書の2フェーズ構成。参照実装（fcitx5-anthy / hangul / skk）を先に固定。レビューの Critical を UAT 判断経由で gap closure プランに載せた |
 
 ### Cumulative Quality
 
 | Milestone | Tests | Coverage | Zero-Dep Additions |
 |-----------|-------|----------|-------------------|
 | v1.0 | cargo 319 / ctest 26 / pytest e2e 94+1 xfail（05の各SUMMARY記録値。close時に再実行していない） | 計測なし（カバレッジツール未導入） | jeepney + pytest（E2E用、Package Legitimacy Gate をユーザー承認で通過）、sled / strsim / memmap 系は初期実装から |
+| v1.1 | cargo 338 / ctest 70 / pytest e2e 125+1 xfail（07-02 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし（fcitx5 の下限を 5.1.13 に引き上げただけ） |
 
 ### Top Lessons (Verified Across Milestones)
 
-1. （v1.0 のみ。複数マイルストーンで検証された教訓はまだない）
+1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決める。** v1.0・v1.1 とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
+2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1 は先に固定して挿入0本
