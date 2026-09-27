@@ -1,0 +1,73 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_printable_key_commit.py::test_ローマ字入力中の記号キーはローマ字に連結して1回で確定し転送しない FAILED [100%]
+
+=================================== FAILURES ===================================
+____________________ test_ローマ字入力中の記号キーはローマ字に連結して1回で確定し転送しない ____________________
+
+sekka_session = SekkaSession(conn=<jeepney.io.blocking.DBusConnection object at 0x79866757c190>, addr=DBusAddress('/org/freedesktop/po...sender: 7>: ':1.1'}), ([], -1, [], [], [], 0, 0, False, False))], maxlen=64), proc=None, dict_path=None, log_path=None)
+
+    @pytest.mark.e2e
+    def test_ローマ字入力中の記号キーはローマ字に連結して1回で確定し転送しない(sekka_session):
+        conn = sekka_session.conn
+        addr = sekka_session.addr
+        queue = sekka_session.queue
+    
+        assert all(send_text(conn, addr, "Ctrl")), "Ctrl の全キーが handled=True であるべき"
+        drain_all(conn, queue, settle=0.1)
+        queue.clear()
+    
+        assert process_key(conn, addr, KEY_PLUS) is True
+    
+        step = drain_all(conn, queue, settle=0.1)
+>       assert _コミット列(step) == [("Ctrl+",)], (
+            f"「Ctrl+」が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
+        )
+E       AssertionError: 「Ctrl+」が1回で確定していない（D-158）: 実測 [('Ctrl',)]
+E       assert [('Ctrl',)] == [('Ctrl+',)]
+E         
+E         At index 0 diff: ('Ctrl',) != ('Ctrl+',)
+E         
+E         Full diff:
+E           [
+E               (
+E         -         'Ctrl+',
+E         ?              -
+E         +         'Ctrl',
+E               ),
+E           ]
+
+test_printable_key_commit.py:48: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /home/yuta/Documents/sekka-fcitx5/libsekka/tests/fixtures/mini-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-475/mini-dict0/mini-dict.db
+total lines:          18
+skipped lines:        12
+error lines:          0
+headwords:            6
+total candidates:     10
+dictionary file size: 957 bytes
+romaji index entries: 2
+---------------------------- Captured stderr setup -----------------------------
+    Finished `release` profile [optimized] target(s) in 0.02s
+=========================== short test summary info ============================
+FAILED test_printable_key_commit.py::test_ローマ字入力中の記号キーはローマ字に連結して1回で確定し転送しない - AssertionError: 「Ctrl+」が1回で確定していない（D-158）: 実測 [('Ctrl',)]
+assert [('Ctrl',)] == [('Ctrl+',)]
+  
+  At index 0 diff: ('Ctrl',) != ('Ctrl+',)
+  
+  Full diff:
+    [
+        (
+  -         'Ctrl+',
+  ?              -
+  +         'Ctrl',
+        ),
+    ]
+============================== 1 failed in 0.31s ===============================

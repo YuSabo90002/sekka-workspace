@@ -1,0 +1,24 @@
+   Compiling sekka v0.2.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running unittests src/lib.rs (target/debug/deps/sekka-6e26f4967b0c03a8)
+
+running 1 test
+test capi::tests::a_printable_symbol_during_input_is_appended_to_the_romaji_and_not_forwarded ... FAILED
+
+failures:
+
+---- capi::tests::a_printable_symbol_during_input_is_appended_to_the_romaji_and_not_forwarded stdout ----
+
+thread 'capi::tests::a_printable_symbol_during_input_is_appended_to_the_romaji_and_not_forwarded' (1617143) panicked at src/capi.rs:1167:13:
+assertion `left == right` failed
+  left: "Ctrl"
+ right: "Ctrl+"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    capi::tests::a_printable_symbol_during_input_is_appended_to_the_romaji_and_not_forwarded
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 330 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
