@@ -1,0 +1,6 @@
+date: 2026-09-27 16:12:07.870135
+HEAD: 1f433f6c45c4c2edade55d3811a7bb3ca9125184
+status (libsekka/fcitx5-sekka/e2e):
+fcitx5 --version: 5.1.16
+sekka.so mtime: 2026-09-27 16:02:28
+wayland-debug: true
