@@ -1,0 +1,98 @@
+   Compiling sekka v0.2.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running unittests src/lib.rs (target/debug/deps/sekka-6e26f4967b0c03a8)
+
+running 13 tests
+test capi::tests::backspace_deletes_one_romaji_character ... ok
+test context::tests::backspace_does_not_commit_while_there_is_romaji ... ok
+test context::tests::backspace_returns_false_with_an_empty_buffer_and_no_staged_candidate ... ok
+test capi::tests::backspace_in_selection_mode_closes_the_window_and_reverts_to_the_romaji ... FAILED
+test capi::tests::backspace_then_retyping_after_conversion_converts_the_corrected_romaji ... FAILED
+test capi::tests::backspace_in_the_commit_display_state_reverts_to_the_romaji_and_does_not_forward ... FAILED
+test context::tests::backspace_after_cancelling_reselection_reverts_to_the_raw_romaji ... FAILED
+test context::tests::backspace_after_confirming_a_reselected_word_reverts_to_the_same_raw_romaji ... FAILED
+test context::tests::backspace_during_reselection_closes_the_window_and_reverts_to_the_raw_romaji ... FAILED
+test context::tests::backspace_in_the_commit_display_state_reverts_to_the_raw_romaji_without_committing ... FAILED
+test context::tests::repeated_backspace_after_conversion_empties_the_buffer_and_then_returns_false ... FAILED
+test context::tests::backspace_returns_true_in_the_commit_display_state_even_with_an_empty_buffer ... FAILED
+test context::tests::backspace_to_the_raw_romaji_records_no_learning ... FAILED
+
+failures:
+
+---- capi::tests::backspace_in_selection_mode_closes_the_window_and_reverts_to_the_romaji stdout ----
+
+thread 'capi::tests::backspace_in_selection_mode_closes_the_window_and_reverts_to_the_romaji' (1683539) panicked at src/capi.rs:2479:13:
+assertion failed: output.is_null()
+
+---- capi::tests::backspace_then_retyping_after_conversion_converts_the_corrected_romaji stdout ----
+
+thread 'capi::tests::backspace_then_retyping_after_conversion_converts_the_corrected_romaji' (1683541) panicked at src/capi.rs:2506:13:
+assertion failed: output.is_null()
+
+---- capi::tests::backspace_in_the_commit_display_state_reverts_to_the_romaji_and_does_not_forward stdout ----
+
+thread 'capi::tests::backspace_in_the_commit_display_state_reverts_to_the_romaji_and_does_not_forward' (1683540) panicked at src/capi.rs:2441:13:
+assertion failed: output.is_null()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- context::tests::backspace_after_cancelling_reselection_reverts_to_the_raw_romaji stdout ----
+
+thread 'context::tests::backspace_after_cancelling_reselection_reverts_to_the_raw_romaji' (1683542) panicked at src/context.rs:3332:9:
+assertion `left == right` failed
+  left: ""
+ right: "Kanj"
+
+---- context::tests::backspace_after_confirming_a_reselected_word_reverts_to_the_same_raw_romaji stdout ----
+
+thread 'context::tests::backspace_after_confirming_a_reselected_word_reverts_to_the_same_raw_romaji' (1683543) panicked at src/context.rs:3305:9:
+assertion `left == right` failed
+  left: ""
+ right: "Kanj"
+
+---- context::tests::backspace_during_reselection_closes_the_window_and_reverts_to_the_raw_romaji stdout ----
+
+thread 'context::tests::backspace_during_reselection_closes_the_window_and_reverts_to_the_raw_romaji' (1683545) panicked at src/context.rs:3352:9:
+assertion `left == right` failed
+  left: Selecting
+ right: Input
+
+---- context::tests::backspace_in_the_commit_display_state_reverts_to_the_raw_romaji_without_committing stdout ----
+
+thread 'context::tests::backspace_in_the_commit_display_state_reverts_to_the_raw_romaji_without_committing' (1683546) panicked at src/context.rs:3149:9:
+assertion failed: ctx.poll_output().is_none()
+
+---- context::tests::repeated_backspace_after_conversion_empties_the_buffer_and_then_returns_false stdout ----
+
+thread 'context::tests::repeated_backspace_after_conversion_empties_the_buffer_and_then_returns_false' (1683550) panicked at src/context.rs:3270:9:
+assertion `left == right` failed
+  left: ""
+ right: "k"
+
+---- context::tests::backspace_returns_true_in_the_commit_display_state_even_with_an_empty_buffer stdout ----
+
+thread 'context::tests::backspace_returns_true_in_the_commit_display_state_even_with_an_empty_buffer' (1683548) panicked at src/context.rs:3242:9:
+assertion failed: ctx.poll_output().is_none()
+
+---- context::tests::backspace_to_the_raw_romaji_records_no_learning stdout ----
+
+thread 'context::tests::backspace_to_the_raw_romaji_records_no_learning' (1683549) panicked at src/context.rs:3387:9:
+assertion `left == right` failed: backspace-to-romaji must not record learning for 幹事
+  left: "い"
+ right: "漢字"
+
+
+failures:
+    capi::tests::backspace_in_selection_mode_closes_the_window_and_reverts_to_the_romaji
+    capi::tests::backspace_in_the_commit_display_state_reverts_to_the_romaji_and_does_not_forward
+    capi::tests::backspace_then_retyping_after_conversion_converts_the_corrected_romaji
+    context::tests::backspace_after_cancelling_reselection_reverts_to_the_raw_romaji
+    context::tests::backspace_after_confirming_a_reselected_word_reverts_to_the_same_raw_romaji
+    context::tests::backspace_during_reselection_closes_the_window_and_reverts_to_the_raw_romaji
+    context::tests::backspace_in_the_commit_display_state_reverts_to_the_raw_romaji_without_committing
+    context::tests::backspace_returns_true_in_the_commit_display_state_even_with_an_empty_buffer
+    context::tests::backspace_to_the_raw_romaji_records_no_learning
+    context::tests::repeated_backspace_after_conversion_empties_the_buffer_and_then_returns_false
+
+test result: FAILED. 3 passed; 10 failed; 0 ignored; 0 measured; 333 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
