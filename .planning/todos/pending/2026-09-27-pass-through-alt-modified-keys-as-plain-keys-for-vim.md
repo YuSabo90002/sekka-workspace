@@ -3,6 +3,7 @@ created: 2026-09-27T11:58:47.077Z
 title: Pass through Alt-modified keys as plain keys for Vim
 area: general
 severity: minor
+resolves_phase: 11
 files:
   - fcitx5-sekka/src/sekka.cpp:95-145
   - libsekka/src/capi.rs:117-121

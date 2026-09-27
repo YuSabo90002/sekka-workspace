@@ -3,6 +3,7 @@ created: 2026-09-27T01:52:10.818Z
 title: Add user word registration (original Sekka key possibly Ctrl-R)
 area: general
 severity: minor
+resolves_phase: 10
 files:
 
   - libsekka/src/dictionary/user_dict.rs
