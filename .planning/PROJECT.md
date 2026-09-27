@@ -10,26 +10,40 @@
 
 ## Current State
 
-**Shipped: v1.0 実機検証と本家Sekka準拠化**（2026-09-26） — 10フェーズ・52プラン・122タスク。`.planning/milestones/v1.0-ROADMAP.md` に全文をアーカイブ。
+**Shipped: v1.1 辞書パスの StandardPaths 探索化**（2026-09-27） — 2フェーズ・9プラン・19タスク。`.planning/milestones/v1.1-ROADMAP.md` に全文をアーカイブ。
+
+マスター辞書は `DictionaryPath` が空なら `fcitx::StandardPaths::locateAll(PkgData, "sekka/master-dict.db")` の候補を順に CR-01（書き込み可能なら拒否）で判定して読み、ユーザー辞書の既定パスは `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db`。`/usr/share` を持たない環境（`XDG_DATA_DIRS` 上の別 prefix にだけ辞書がある NixOS 相当）でも設定なしで変換できることを隔離 fcitx5 の E2E で固定した。v1.0 の旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` はメモリ上で空に読み替える（`sekka.conf` へは書き戻さない）。fcitx5 の下限は 5.1.13。`fcitx5-sekka`（C++ `src/` 1,799行、うち新規 `sekkadictpath.{h,cpp}` 451行）。
+
+**閉じ方**: `override_closeout`。Phase 6 の VERIFICATION は、`covered_files` の README（日英）を Phase 7（DOC-01）が書き換えたため指紋が stale（v1.0 と同じ構造的原因。frontmatter は passed）。`06-UAT.md` の `diagnosed` は gap 修正済み（06-05）のまま status が古かったものを acknowledge した。現行ツリーの判定は v1.1 監査（要件16/16・統合16/16・フロー6/6、`tech_debt`）と Phase 7 の検証が担う。
+
+<details>
+<summary>v1.0 実機検証と本家Sekka準拠化（2026-09-26）</summary>
+
+**v1.0 実機検証と本家Sekka準拠化**（2026-09-26） — 10フェーズ・52プラン・122タスク。`.planning/milestones/v1.0-ROADMAP.md` に全文をアーカイブ。
 
 `libsekka`（Rust 13,065行）＋`fcitx5-sekka`（C++ 1,441行 / ヘッダ 402行）＋E2Eハーネス（Python 5,624行）。テストは3層（`cargo test` / `ctest` / `pytest e2e`）が `workflow.test_command` で一括実行される（D-80）。マスター辞書はSKK-JISYO.L由来175,789キーの不変単一ファイル（mmap・21.7MB・ローマ字索引133,292件・SymSpell削除バリアント索引同梱、FORMAT_VERSION=2）、ユーザー辞書はsled。Ctrl-JのE2E遅延はフル辞書で中央値0.64〜1.70ms（予算100msに対し97ms以上の余裕）。
 
 **閉じ方**: `override_closeout`。11フェーズ中9フェーズの `*-VERIFICATION.md` は `covered_digest` 指紋照合で `stale` だが、これは後続フェーズが同じソースを触ることによる構造的帰結で、判定の否認ではない。現行ツリーに対する判定は v1.0 milestone監査（要件15/15・クロスフェーズBLOCKER 0・フロー6/6、`tech_debt`）とPhase 5の検証（45ファイルの指紋が現行と一致）が担っている。詳細は `.planning/MILESTONES.md` と `STATE.md` の Deferred Items。
 
-## Current Milestone: v1.1 辞書パスの StandardPaths 探索化
+</details>
 
-**Goal:** 辞書の位置を fcitx5 の StandardPaths で解決し、`/usr/share` を持たない環境（NixOS 等）でも設定なしで Sekka が動くようにする。
+## Next Milestone Goals
 
-**Target features:**
-- マスター辞書: `DictionaryPath` の既定値を空にし、空なら `StandardPaths::locate(PkgData, "sekka/master-dict.db")` で探索する（XDG_DATA_HOME → XDG_DATA_DIRS → fcitx5 のインストール先）。明示指定したパスは従来どおり最優先
-- ユーザー辞書: 既定パスを `$HOME` の手組み立てから `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ揃える（XDG_DATA_HOME 未設定なら従来と同じパス）
-- 旧 `StandardPath`（deprecated）ではなく新 `StandardPaths` API を使い、fcitx5 の下限を 5.1.12 → 5.1.13 へ上げる（standardpaths.h は 5.1.13 で追加。fcitx5-anthy / hangul と同水準）
+未定義。`/gsd-new-milestone` で要件から決める。候補は下の Backlog（v1.0／v1.1 の持ち越し）と v2 要件（`DICT-V2-01` / `DICT-V2-02`）。
 
-**Key context:** Nix パッケージ（flake の packages / derivation）は作らない — アプリ側の可搬性の修正に限る。既存設定ファイルに旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` が残っていても動き続けること。書き込み可能パス拒否ガード（02.1 CR-01）・辞書エラー通知（D-105）・再起動なしのパス差し替えは維持する。参照実装: fcitx5-anthy / fcitx5-hangul（自前データを `locate(PkgData)`）、fcitx5-skk（ユーザー辞書を `userDirectory(PkgData)`）。
+## Backlog（v1.0 / v1.1 からの持ち越し）
 
-## Backlog（v1.0 からの持ち越し）
+milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
 
-v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のスコープ外（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）:
+**v1.1 から:**
+
+- **CR-01 ガードの TOCTOU**（06-REVIEW WR-01）: `walkDictionaryCandidates` の `access(W_OK)` と読み込みの間に隙がある。v1.0 由来だが、探索化で露出面が候補全体へ広がった
+- **CI に E2E が無い**: GitHub Actions（ルート／fcitx5-sekka／libsekka の `ci.yml`）に pytest e2e ジョブが無い。3層ゲートは `test_command` でのみ走り、公開ミラー側の PR では探索挙動の回帰を検出できない
+- **E2E ハーネスの小項目**: `e2e/conftest.py` `_write_sekka_conf` が `user_dict_db` を検証なしに `mkdir(parents=True)`（07-REVIEW WR-02）ほか Info 級数件
+- **covered_digest の運用**: 後続フェーズが触るファイルを `covered_files` に入れると先行フェーズが必ず stale になる。v1.0・v1.1 とも override_closeout になった
+
+**v1.0 から:**
+
 
 - **文書ドリフト**: `specs/001-fcitx5-sekka-impl/data-model.md:135` のヘッダ長が `40バイト固定` のまま（実装は `HEADER_LEN = 48`）。SymSpellハッシュ表・ポスティング配列の節が未追記。`tasks.md:124`（T042）に削除済みC ABIセッター2本の名前が残る
 - **D-97 Deferred**: SymSpell層に件数上限がなく `かんじ` 等で候補が564〜602件に膨張する。遅延予算には余裕があるが選び直しの打鍵数に効くUX判断
@@ -43,24 +57,20 @@ v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のス
 
 ### Validated
 
-<!-- 既存コードから推定。実装済みだが実機検証は未実施（brownfield onboarding）。 -->
-
 - ✓ FR-001〜FR-016（`specs/001-fcitx5-sekka-impl/spec.md`） — 全52タスク（T001〜T052）が実装済み（commit `be547c1` 初期実装、`44167f2` fmt、`6c714f3` 辞書二重解放/Ctrl+J不具合修正、2026-09-19）。onboarding 時点で未確認としていた3つのスタブはすべて決着した: `sekka_context_save_dictionaries()` は Phase 4 で実効化（`sekka_dictionary_save` を新設し `SekkaEngine::save()` から呼ぶ）、`sekka_context_set_trigger_key()` と `sekka_context_set_fuzzy_threshold()` は Phase 5 で**削除**された（D-110: トリガー判定は C++ の `Key::checkKeyList` へ移り libsekka 側は引数なしの `sekka_context_trigger()` を公開する。D-112: あいまい検索閾値は設定面から落とし `FuzzySearchConfig::default()` の 0.94 固定）。
-- ✓ 実機（隔離fcitx5環境）でのコア変換フロー（ローマ字→かな漢字変換、候補選択・確定） — FR-001/FR-002/FR-003/FR-014、Phase 2
-- ✓ 辞書読み込み・あいまい検索・エラー通知 — FR-005/FR-010/FR-011/FR-015/FR-016、Phase 3（FR-009 は Phase 5 で第二相が完結）
-- ✓ ユーザー辞書の学習・永続化 — FR-012/FR-013、Phase 4
-- ✓ fcitx5統合・設定機能 — FR-004/FR-006/FR-007/FR-008、Phase 5
-- ✓ マスター辞書を StandardPaths（PkgData）の探索で見つける。`DictionaryPath` の明示指定は最優先（旧既定値は探索へ読み替え） — PATH-01〜07、Phase 6
-- ✓ ユーザー辞書の既定パスを `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ揃える — USER-01〜03、Phase 6
-- ✓ 新 `StandardPaths` API へ移行し、fcitx5 の下限を 5.1.13 にする — BUILD-01/02、Phase 6
-- ✓ 新しいパス解決を隔離 fcitx5 の E2E で固定する（`XDG_DATA_DIRS` の一時 prefix での探索、`XDG_DATA_HOME` へのユーザー辞書作成と学習の永続化）。3層テストゲートは変更後も全通過 — TEST-01〜03、Phase 7
-- ✓ README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く — DOC-01、Phase 7
+- ✓ 実機（隔離fcitx5環境）でのコア変換フロー（ローマ字→かな漢字変換、候補選択・確定） — FR-001/FR-002/FR-003/FR-014、Phase 2 — v1.0
+- ✓ 辞書読み込み・あいまい検索・エラー通知 — FR-005/FR-010/FR-011/FR-015/FR-016、Phase 3（FR-009 は Phase 5 で第二相が完結） — v1.0
+- ✓ ユーザー辞書の学習・永続化 — FR-012/FR-013、Phase 4 — v1.0
+- ✓ fcitx5統合・設定機能 — FR-004/FR-006/FR-007/FR-008、Phase 5 — v1.0
+- ✓ マスター辞書を StandardPaths（PkgData）の探索で見つける。`DictionaryPath` の明示指定は最優先（旧既定値は探索へ読み替え） — PATH-01〜07、Phase 6 — v1.1
+- ✓ ユーザー辞書の既定パスを `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ揃える — USER-01〜03、Phase 6 — v1.1
+- ✓ 新 `StandardPaths` API へ移行し、fcitx5 の下限を 5.1.13 にする — BUILD-01/02、Phase 6 — v1.1
+- ✓ 新しいパス解決を隔離 fcitx5 の E2E で固定する（`XDG_DATA_DIRS` の一時 prefix での探索、`XDG_DATA_HOME` へのユーザー辞書作成と学習の永続化）。3層テストゲートは変更後も全通過 — TEST-01〜03、Phase 7 — v1.1
+- ✓ README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く — DOC-01、Phase 7 — v1.1
 
 ### Active
 
-<!-- v1.1 辞書パスの StandardPaths 探索化。REQ-ID は .planning/REQUIREMENTS.md が正。 -->
-
-（v1.1 の要件は Phase 6・7 ですべて Validated へ移動。残りは milestone close）
+（次 milestone の要件は `/gsd-new-milestone` で定義する）
 
 ### Out of Scope
 
@@ -69,8 +79,10 @@ v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のス
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 も可搬性修正に限った。次 milestone で改めて判断する
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
+- 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
+- CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
 
 ## Context
 
@@ -79,7 +91,7 @@ v1.0監査が tech debt として明示的に持ち越した項目。v1.1 のス
 - **検証環境の制約（重要）**: ユーザーのデスクトップはHyprland（Wayland）＋home-manager管理のfcitx5（skk使用）が常駐しており、`~/.config/fcitx5/profile`と`config`はNix storeへの読み取り専用symlink。`dbus-run-session`はDBusのサービス自動起動（activation）により実デスクトップのHOME/WAYLAND_DISPLAYを引き継いだ別のfcitx5を起動し、実環境の`~/.config/fcitx5/conf`を書き換えてしまう実績があるため**使用禁止**。実機検証は、自前のdbus-daemon（servicedirなし、ソケットはunix:abstract）＋専用HOME/XDG_*/XDG_RUNTIME_DIR＋DISPLAY/WAYLAND_DISPLAYをunsetした隔離環境で`fcitx5 --disable=wayland,waylandim,xcb,xim,...`を起動し、DBusの`InputContext1`をjeepneyから操作する手順で行う（`ProcessKeyEvent`後のシグナルは`conn.filter`で受信する必要あり）。
 - **テスト三層構成**: `cargo test`（libsekka Rustユニット/統合）、`c_tests/`（C ABI境界テスト — CONCERNS.mdによれば現状未実装）、GoogleTest（`fcitx5-sekka/build/`で`ctest`、`ENABLE_TEST=ON`時）。
 - **既知の技術的懸念**（詳細は`.planning/codebase/CONCERNS.md`）: ユーザー辞書保存API・トリガーキー設定API・あいまい検索閾値設定APIが未実装スタブ。候補選択がO(N)ループ実装。辞書ロードエラーの詳細（no-entry vs backend-error）が区別されず伝達されない。候補数に上限がない。C ABI統合テストとモジュール間結合テストが欠如。
-- **辞書パス**: マスター辞書 `/usr/share/fcitx5/sekka/`、ユーザー辞書 `~/.local/share/fcitx5/sekka/user-dict.db`、設定 `~/.config/fcitx5/conf/sekka.conf`。
+- **辞書パス**（v1.1 以降）: マスター辞書は `DictionaryPath` 明示指定、空なら `StandardPaths` の PkgData 探索（`$XDG_DATA_HOME` → `$XDG_DATA_DIRS` → fcitx5 のインストール先、各 `fcitx5/sekka/master-dict.db`、書き込み可能なものは拒否）。ユーザー辞書は既定 `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら `~/.local/share/...` で v1.0 と同じ）。設定 `~/.config/fcitx5/conf/sekka.conf`。
 
 ## Constraints
 
@@ -137,4 +149,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after Phase 7（検証とドキュメント更新）*
+*Last updated: 2026-09-27 after v1.1 milestone*

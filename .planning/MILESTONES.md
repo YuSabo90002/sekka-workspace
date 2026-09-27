@@ -1,5 +1,53 @@
 # Milestones
 
+## v1.1 辞書パスの StandardPaths 探索化 (Shipped: 2026-09-27)
+
+**Phases completed:** 2 phases, 9 plans, 19 tasks
+**Timeline:** 2026-09-26 → 2026-09-27（2日、79 commits）
+**Git range:** `649b489`（docs: start milestone v1.1）→ `7026efc`
+**Closeout type:** `override_closeout`（下記「Known verification overrides」参照）
+
+**Delivered:** マスター辞書とユーザー辞書の既定パスを fcitx5 の `StandardPaths` で解決するようにし、`/usr/share` を持たない環境（NixOS 等）でも設定なしで Sekka が変換できるようにした。明示指定・v1.0 旧既定値との互換と、書き込み可能な辞書を拒否する CR-01 ガードは維持した。
+
+**Code:** 24 files, +2,973 / −180（`fcitx5-sekka` / `e2e` / `specs` / CI。新規 `sekkadictpath.{h,cpp}` と GTest 1,050行、E2E 3ファイル）
+
+**Key accomplishments:**
+
+- `DictionaryPath` が空のとき `fcitx::StandardPaths::locateAll(PkgData, "sekka/master-dict.db")` の全候補を CR-01/D-64 で1件ずつ判定して読み込む経路を、TDD で実 `StandardPaths` インスタンス相手に実証し、fcitx5 の下限を 5.1.13 へ引き上げた。
+- 候補の順序・書き込み可能/壊れた/開けない候補の飛ばし・明示指定の非フォールバックを実 `fcitx::StandardPaths` の10本の回帰テストで固定し、探索で見つからないときの「探索場所に見つかりません」通知（探索場所を先頭3件＋件数に畳んだ要約付き）を、1回の読み込み分をまとめて重複抑止する束として `SekkaEngine::notifyDictionaryErrors()` に実装した。
+- `DictionaryPath` の既定値を空文字列にし、v1.0の旧固定パスと完全一致する値だけをメモリ上で空へ読み替える機構（`sekka.conf` へは書き戻さない）を、設定読み込みの唯一の入口 `readSekkaConfig()` に集約して起動時・`reloadConfig()`・`setConfig()` の全経路に配線し、2つのパス項目にツールチップと日本語訳を付けた。
+- `UserDictionaryPath` が空のときのユーザー辞書の既定パスを、v1.0 の `HOME` 環境変数の手組みから `fcitx::StandardPaths::userDirectory(PkgData)/sekka/user-dict.db` へ置き換え、`XDG_DATA_HOME` 未設定なら v1.0 と文字列として完全一致するパスで学習データを引き継ぐようにした。provider 例外・空・非絶対パスのいずれでも落ちない例外境界を実 `fcitx::StandardPaths`（ローカルインスタンスと本番の `global()` の両方）で固定し、`sekka.cpp` から環境変数の直読みと例外を投げるディレクトリ作成を除いた。
+- `resolveMasterDictionaryCandidates()` の探索分岐を locate と searched 列挙の2つの独立した例外境界に分離し、列挙側の失敗でも locate 済みの候補を破棄しないよう修正（G-06-1 / 06-REVIEW.md CR-01）。挙動不変リファクタ→故障注入によるRED→分離によるGREENのTDDサイクルを踏み、分離の反対側（locate失敗）とCR-01の維持も characterization テストで固定した。
+- `DictionaryPath`を書かず`XDG_DATA_DIRS`を一時prefixだけに向けた隔離fcitx5が、その prefixの辞書で変換できることを実fcitx5で初めて確認し、`env_overrides`の門番と「見つからない」通知（D-132）を独立テストで固定した。
+- v1.0旧既定値の読み替え（PATH-05）、SetConfigでの再起動なし切り替え（PATH-07）、`$XDG_DATA_HOME`の0444優先とCR-01拒否フォールバック（PATH-03）の3件を実fcitx5のE2Eで固定し、製品側のgapは見つからなかった。
+- `XDG_DATA_HOME`を隔離HOME配下の別名ディレクトリへ向けると、ユーザー辞書がそこ（`fcitx5/sekka/user-dict.db`）に作られ、学習がSIGTERM再起動後も第1候補・ダンプの両方に残ることを実fcitx5で確認し、`sekka_restart_session_factory`に`env_overrides`/`OMIT_LINE`を追加配線した。
+- README（日英）の設定表の既定値を実態（辞書パスは空で自動探索、ユーザー辞書パスは `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`）に訂正し、探索順・明示指定による上書き・0444の条件を説明する「辞書の探索」節を新設。libsekka の `dump` 例と spec 文書3本（spec.md/quickstart.md/research.md）も同じ仕様に揃えた。
+
+
+**Requirements:** 16/16 充足（PATH-01〜07、USER-01〜03、BUILD-01〜02、TEST-01〜03、DOC-01）
+
+**Audit:** `milestones/v1.1-MILESTONE-AUDIT.md` — 判定 `tech_debt`（要件 16/16、フェーズ 2/2、統合 16/16、E2Eフロー 6/6、Nyquist compliant）
+
+### Known verification overrides
+
+`Known verification overrides: 1 newly acknowledged, 0 carried forward from a prior close (see STATE.md Deferred Items)`
+
+- **uat_gaps: `06-UAT.md`（status: diagnosed）** — UAT で報告した CR-01 の gap は 06-05（G-06-1）で修正し、06-VERIFICATION の再検証で passed 済み。UAT ファイルの status だけが更新されていなかったため acknowledge した
+- **Phase 6 の `verification_status` が `stale`** — `covered_files` に入っていた `fcitx5-sekka/README.md` / `README.en.md` を Phase 7（DOC-01）が書き換えたため指紋が外れた（v1.0 と同じ構造的な原因）。frontmatter は `status: passed`。現行ツリーの判定は v1.1 監査と Phase 7 の検証が担う。再検証を伴わない restamp はしなかった
+
+### Known Gaps / Technical Debt
+
+v1.1 監査の `tech_debt`（全文は `milestones/v1.1-MILESTONE-AUDIT.md`）:
+
+- WR-01: `walkDictionaryCandidates` の `access(W_OK)` と読み込みの間の TOCTOU（v1.0 由来、探索候補全体に露出面が拡大）
+- WR-02: `e2e/conftest.py` `_write_sekka_conf` が `user_dict_db` を検証なしに `mkdir(parents=True)`（現状の呼び出しでは踏まれない）
+- GitHub Actions CI に pytest e2e ジョブが無い。3層ゲートは `test_command` でのみ走り、公開ミラー側の PR では探索挙動の回帰を検出できない
+- USER-02 の「`XDG_DATA_HOME` 本当に未設定」は E2E ではなく GTest 2本で担保（隔離不変条件 D-46(2) と衝突するため、D-137）
+- Info 級: `sekka.cpp` の未使用 include、notifyTexts/logTexts の二重構築、`DictionaryErrorNotice::path` の名前と中身の食い違い、conftest のコメント不足ほか
+- Tooling: `gsd-tools verification status` が VERIFICATION.md があっても `missing` を返す
+
+---
+
 ## v1.0 実機検証と本家Sekka準拠化 (Shipped: 2026-09-26)
 
 **Phases completed:** 10 phases（ROADMAP上は11フェーズ。Phase 1 はプラン0本のベースライン）, 52 plans, 122 tasks

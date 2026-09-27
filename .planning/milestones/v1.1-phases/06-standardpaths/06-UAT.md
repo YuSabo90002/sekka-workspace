@@ -4,6 +4,10 @@ phase: 06-standardpaths
 source: [06-VERIFICATION.md]
 started: 2026-09-26T15:40:58Z
 updated: 2026-09-26T15:45:26Z
+audit_acknowledged:
+  milestone: v1.1
+  at: 2026-09-27
+  gap_snapshot: "diagnosed::scenarios=0"
 ---
 
 ## Current Test
@@ -13,6 +17,7 @@ updated: 2026-09-26T15:45:26Z
 ## Tests
 
 ### 1. 06-REVIEW.md CR-01（Critical, 未修正）の実害有無の確定
+
 expected: `directories()` / `locateAll()` が例外を投げない実装であれば到達不能でフェーズゴールを脅かさない。投げうるなら try/catch を分離して修正する
 result: issue
 reported: "修正する"

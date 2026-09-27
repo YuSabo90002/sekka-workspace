@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 辞書パスの StandardPaths 探索化
-current_phase: 07
-current_phase_name: 検証とドキュメント更新
-status: completed
-stopped_at: Phase 07 complete — all phases complete
-last_updated: "2026-09-26T23:46:52.542Z"
+status: Awaiting next milestone
+stopped_at: Milestone v1.1 archived
+last_updated: "2026-09-27T00:14:06.885Z"
 last_activity: 2026-09-27
-last_activity_desc: Phase 07 complete
-state_head: 03d11349deaa836c32d76dc4056fb8abccaa64ea
+last_activity_desc: Milestone v1.1 completed and archived
+state_head: 7026efcd64b5b8bcc76de967f4b65dbe8301e52d
 progress:
   total_phases: 2
   completed_phases: 2
   total_plans: 9
   completed_plans: 9
   percent: 100
+current_phase: 07
+current_phase_name: 検証とドキュメント更新
 ---
 
 # Project State
@@ -25,23 +25,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.1 の全フェーズ完了 — milestone close 待ち
+**Current focus:** v1.1 shipped（2026-09-27）— 次 milestone は `/gsd-new-milestone` で定義する
 
 ## Current Position
 
-Phase: 07
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-09-27 — Phase 07 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.1 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-09-27 — Milestone v1.1 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
 
 - Total plans completed: 61
-- Average duration: N/A (v1.1 ロードマップ配下ではまだplan実行なし)
+- Average duration: N/A
 - Total execution time: 0 hours
 
 **By Phase:**
@@ -59,15 +57,13 @@ Progress: [██████████] 100%
 | 03.1 | 5 | - | - |
 | 04 | 5 | - | - |
 | 05 | 6 | - | - |
-| 06 (v1.1) | 0 (TBD) | - | - |
-| 07 (v1.1) | 0 (TBD) | - | - |
 | 06 | 5 | - | - |
 | 07 | 4 | - | - |
 
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A (v1.1 未開始)
+- Trend: N/A（v1.1 shipped、次 milestone 未開始）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -197,6 +193,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | 06/06-UAT.md | diagnosed（CR-01 gap は 06-05 で修正済み・06-VERIFICATION 再検証で passed。UAT の status のみ未更新） | 2026-09-27 | v1.1 |
+| verification_override | Phase 6 の `verification_status` が stale（covered_files の fcitx5-sekka/README.md・README.en.md を Phase 7 DOC-01 が更新） | override_closeout として受理（frontmatter は `status: passed`。現行ツリーの判定は v1.1 監査 16/16 と Phase 7 検証が担保、restamp はしない） | 2026-09-27 | v1.1 |
+| tech_debt | v1.1 監査が記録した tech debt 10項目（WR-01 TOCTOU、e2e/conftest.py WR-02、CI に pytest e2e ジョブ無し、gsd-tools verification status の誤判定 他） | 次 milestone へ持ち越し（`milestones/v1.1-MILESTONE-AUDIT.md` が正） | 2026-09-27 | v1.1 |
 | verification_override | 9フェーズ（1, 1.1, 1.2, 1.4, 2, 2.1, 3, 3.1, 4）の `verification_status` が covered-digest 指紋不一致で `stale` | override_closeout として受理（frontmatter は全て `status: passed`。現行ツリーの判定は v1.0 監査と Phase 5 検証が担保） | 2026-09-26 | v1.0 |
 | tech_debt | v1.0 監査が記録した tech debt 9項目（文書ドリフト、D-97 候補件数上限、回帰テストの穴、UAT caveat、Nyquist/SECURITY カバレッジ、`phase.complete` 誤書き戻し 他） | 次 milestone へ持ち越し（`MILESTONES.md` § Known Gaps、`milestones/v1.0-MILESTONE-AUDIT.md` が正） | 2026-09-26 | v1.0 |
 | Gap | G-01.1-2 — SurroundingText 非対応アプリで BackSpace フォールバックが効かず確定語が消えない | Phase 1.2 へ移管（解決済み） | 2026-09-20 | v1.0 |
@@ -207,9 +206,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-09-27
-Stopped at: Phase 07 complete — all phases complete
+Stopped at: Milestone v1.1 archived
 Resume file: None
 
 ## Operator Next Steps
 
-- Phase 7 の discuss/plan に進む（`/gsd-discuss-phase 7` または `/gsd-plan-phase 7`）
+- Start the next milestone with /gsd-new-milestone
