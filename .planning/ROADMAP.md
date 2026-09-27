@@ -59,7 +59,20 @@
   2. 完全一致の候補が複数ある場合は、これまでどおり学習して選んだ候補が先頭に表示される（退行なし）
   3. 本家Sekka（kiyoka/sekka）の学習単位・順位付けの調査結果と、選んだ比較順（tier と frequency の関係）およびその理由が Key Decisions に記録として残る
   4. 新しい順序を固定する回帰テスト（`Moto`→元→`Ato` の順序、`merge_candidate` のtier扱い）を含め、3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が全通過する
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 08-01-PLAN.md — トレーサー: `Moto`→元 を学習したあとの `Ato` の第1候補が 後 になる経路を context テストと隔離 fcitx5 の E2E で通し、`sort_candidates` に段（`match_stage`）を挟む（D-144）。比較規則（RANK-01/02・D-145・D-146）の単体テストとコメント（D-152）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 08-02-PLAN.md — `merge_candidate` が段を跨ぐ頻度を持ち越さず tier を最小値で畳む（D-147、`Kado`→角 のあとの `Kaku`）。アドオンを作り直して clippy と3層テストゲート（D-151）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 08-03-PLAN.md — Key Decisions に本家の調査結果・比較順・理由を記録（D-153）、RANK-F1 と todo の記述を D-144 のもとでの意味に訂正（D-154）
 
 ### Phase 9: 確定直後のキー転送と候補選択中BackSpaceの修正
 **Goal**: 確定と同時に後続キーが転送されても確定文字列がアプリに届くようにし、候補ウインドウ表示中のBackSpaceがアプリへ漏れないようにし、その効果をWayland実機で確認する。

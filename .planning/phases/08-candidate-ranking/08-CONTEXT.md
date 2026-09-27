@@ -56,7 +56,7 @@
   - context レベル: `MockDictionary` と一時ディレクトリの `UserDict` を使い、`Moto`→元 を確定・記録したあとの `Ato` の第1候補が 後 になる。`Moto` の第1候補は 元 のままになる。
 - **D-149（専用のミニ辞書で E2E を1本足す）:** `e2e/fixtures/` に、あと・もと だけを持つ新しい SKK 形式の小辞書を足す（例: `あと /後/跡/`、`もと /基/元/`）。もと は学習前の第1候補が 元 にならない並びにする。隔離 fcitx5 で `Moto` → 元 を選び直して確定し、学習させる。そのあと `Ato` の第1候補が 後 であること（RANK-01）と、`Moto` の第1候補が 元 であること（RANK-02）を確かめる。
   既存の `mini-dict.skk` と `learning-dict.skk` には手を入れない（D-89 止まる条件①を避ける）。辞書のビルドは `e2e/conftest.py` の `learning_dict_db` フィクスチャと同じ型で行う。
-- **D-150（止まる条件: 学習の無いテストの並びは1件も動かさない）:** 全候補の頻度が0なら、D-144 の比較順は現行と同じ並びになる。したがって、学習の無いテストの期待値が1件でも変わったら、手を止めて相談する。対象は、ミニ辞書 E2E 66件、本家 `emacs/sekka-tests.el` 由来のテストベクタ、ゴールデンテスト、`test_fuzzy_search.py` などである。
+- **D-150（止まる条件：学習の無いテストの並びは1件も動かさない）:** 全候補の頻度が0なら、D-144 の比較順は現行と同じ並びになる。したがって、学習の無いテストの期待値が1件でも変わったら、手を止めて相談する。対象は、ミニ辞書 E2E 66件、本家 `emacs/sekka-tests.el` 由来のテストベクタ、ゴールデンテスト、`test_fuzzy_search.py` などである。
   書き換えてよいのは、D-96 の「frequency > tier」を前提にしたテストとそのコメントだけである（`candidate.rs` の `a_lower_tier_wins_and_is_compared_between_frequency_and_score`、`with_equal_tiers_descending_score_still_applies`、`sorting_with_combined_conditions` など）。書き換えたものは全件、理由を付けて SUMMARY に列挙する。書き換えるときは、旧 D-96 の意図（完全一致の中では学習した候補が勝つ）が新しい順序でも成り立つことを、別のテストで残す。
 - **D-151:** 3層テストゲート（`cargo test` / `ctest` / `pytest e2e`）が全て通ること（成功基準4）。新しい E2E は既存の自動ゲート（D-80）にそのまま載る場所に置く。
 
