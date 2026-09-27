@@ -19,8 +19,8 @@
 
 ### 候補の順位（RANK）
 
-- [ ] **RANK-01**: 学習の有無にかかわらず、読みが完全一致する候補があいまい一致の候補より常に上に来る（例: `Moto`→元 を学習した後でも `Ato` の先頭は 後）
-- [ ] **RANK-02**: 完全一致の候補の中では、これまでどおり学習した候補が上に来る
+- [x] **RANK-01**: 学習の有無にかかわらず、読みが完全一致する候補があいまい一致の候補より常に上に来る（例: `Moto`→元 を学習した後でも `Ato` の先頭は 後）
+- [x] **RANK-02**: 完全一致の候補の中では、これまでどおり学習した候補が上に来る
 
 ## Future Requirements
 
@@ -44,8 +44,8 @@
 | COMMIT-02 | Phase 9 | Complete |
 | COMMIT-03 | Phase 9 | Complete |
 | COMMIT-04 | Phase 9 | Complete |
-| RANK-01 | Phase 8 | Pending |
-| RANK-02 | Phase 8 | Pending |
+| RANK-01 | Phase 8 | Complete |
+| RANK-02 | Phase 8 | Complete |
 
 **Coverage:**
 
@@ -55,4 +55,4 @@
 
 ---
 *Requirements defined: 2026-09-27*
-*Last updated: 2026-09-27 after ROADMAP.md creation (Phase 8/9 mapping)*
+*Last updated: 2026-09-27 after Phase 8 completion (RANK-01/02 Complete)*

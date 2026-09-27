@@ -1,7 +1,7 @@
 ---
 phase: 08-candidate-ranking
 verified: 2026-09-27T14:20:00Z
-status: human_needed
+status: passed
 score: 8/8 must-haves verified
 covered_files:
   - .planning/phases/08-candidate-ranking/08-01-PLAN.md
@@ -38,6 +38,16 @@ human_verification:
 **Verified:** 2026-09-27T14:20:00Z
 **Status:** human_needed
 **Re-verification:** No — initial verification
+
+## Acknowledged Override (2026-09-27)
+
+`human_verification` の1件（WR-01、`context.rs` の D-96 記述）は 89f2069 で訂正され、08-UAT.md テスト1で pass した（cbb2850）。
+`covered_digest` は記録時点（bddee1b）の内容と一致することを再計算で確認済み。現在 stale なのは、検証後に
+`libsekka/src/context.rs` がコードレビュー修正（89f2069 WR-01 / aff1e34 WR-02）と Phase 09（921300a / 2e271b0）で
+変更されたためで、検証の中身の誤りではない。WR-02 の挙動は
+`merge_candidate_takes_the_exact_match_frequency_and_tier_when_an_exact_match_arrives_after_a_fuzzy_one` の
+learn_pair assert で固定され、validate（9682c38）もこの修正後に行われた。ユーザー承認のうえ override として
+`status: passed` とし、指紋は restamp しない（STATE.md Deferred Items に記録）。
 
 ## Goal Achievement
 

@@ -16,7 +16,7 @@
     {
       "number": "8",
       "name": "候補順位の再設計",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "9",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
-    "label": "Advance to the next step (plan phase 8)",
-    "reason": "Phase 8 of 2 — needs a plan"
+    "command": "/gsd-complete-milestone v1.2",
+    "label": "Close milestone v1.2",
+    "reason": "All v1.2 phases complete (Phase 8 via verification override)"
   },
-  "updated_at": "2026-09-27T11:17:58.999Z"
+  "updated_at": "2026-09-27T12:00:00.000Z"
 }
