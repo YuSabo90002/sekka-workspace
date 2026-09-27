@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.2",
+  "milestone": "v1.2 — 確定挙動と候補順位の不具合修正",
   "phases": [
     {
       "number": "1",
@@ -12,12 +12,22 @@
       "number": "6",
       "name": "7",
       "status": "complete"
+    },
+    {
+      "number": "8",
+      "name": "候補順位の再設計",
+      "status": "pending"
+    },
+    {
+      "number": "9",
+      "name": "確定直後のキー転送とBackSpace修正",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd:discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step (plan phase 8)",
+    "reason": "Phase 8 of 2 — needs a plan"
   },
-  "updated_at": "2026-09-27T02:04:20.922Z"
+  "updated_at": "2026-09-27T03:42:28.201Z"
 }

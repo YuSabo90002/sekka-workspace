@@ -5,15 +5,15 @@ milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 8
 current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
 status: planning
-stopped_at: Phase 8 context gathered
-last_updated: "2026-09-27T02:58:34.996Z"
+stopped_at: Phase 8 planned
+last_updated: "2026-09-27T03:42:28.190Z"
 last_activity: 2026-09-27
 last_activity_desc: v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
-state_head: b11bb3d3a3b07e8c782db8e067d8042e29542de4
+state_head: 4ec07e3bf3175c66d2c3059073fa66b2ba1d235f
 progress:
   total_phases: 2
   completed_phases: 0
-  total_plans: 0
+  total_plans: 3
   completed_plans: 0
   percent: 0
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 ## Current Position
 
-Phase: 8 of 9（候補順位の再設計） — context 収集済み
-Plan: — （`/gsd-plan-phase 8` 未実行）
-Status: Ready to plan（08-CONTEXT.md 作成済み、D-144〜D-154）
+Phase: 8 (候補順位の再設計（学習が完全一致を追い越さない）) — READY TO EXECUTE
+Plan: 0 of 3（08-01〜08-03 作成済み、3 wave 逐次）
+Status: Ready to execute（計画チェック通過、決定カバレッジ 11/11）
 Last activity: 2026-09-27 — v1.2 ROADMAP.md 作成（Phase 8「候補順位の再設計」RANK-01/02、Phase 9「確定直後のキー転送とBackSpace修正」COMMIT-01〜04、要件6/6を100%マッピング）
 
 Progress: [░░░░░░░░░░] 0%
