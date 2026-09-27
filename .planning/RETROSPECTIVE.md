@@ -2,6 +2,54 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: v1.2 — 確定挙動と候補順位の不具合修正
+
+**Shipped:** 2026-09-27
+**Phases:** 2 | **Plans:** 7 | **Tasks:** 17 | **Commits:** 70 | **Sessions:** 記録なし
+
+### What Was Built
+
+- **候補の比較順の再設計** — `group_rank` → 段（完全一致 / あいまい一致）→ frequency → tier → score（D-144〜D-146）。`Moto`→元 を学習しても `Ato` の先頭は 後。完全一致の中の学習優先は維持
+- **段を跨がない重複マージ** — `merge_candidate` が別の読みの頻度を完全一致の候補へ持ち越さない（D-147、`Kado`→角 / `Kaku`）
+- **印字できるキーの確定連結** — 確定と同時に押した記号・スペースを確定文字列に連結し、転送しない（`commit_with_trailing_char`、D-158）。`C t r l +` → 「Ctrl+」
+- **変換後 BackSpace の1規則化** — 確定表示中・選び直し中とも「元のローマ字に戻して1文字削る」、確定・転送・学習なし（`LastCommit.raw_romaji`、`backspace()` 1か所、D-160 / D-161）
+- **実 Wayland での確認手順** — 隔離 fcitx5 を実 Hyprland にだけ繋ぐ `uat/` スクリプト一式（D-156）。修正前の48セルの実機ログで原因を特定（D-155）、修正後を Alacritty・gedit 各14項目で目視確認（09-D156-UAT）
+
+### What Worked
+
+- **直す前に実機ログで原因を確定したこと** — 09-01 の D-155 ログで「fcitx5 の送出順序は正しく、Alacritty 側の反映競合」と分かったので、fcitx5 側で順序を保証しようとする案（flush 相当の探索など）に時間を使わずに済んだ。D-158 は原因に依存しない形（確定直後にキーを送らない）を選べた
+- **本家を「準拠先」でなく「判断材料」にしたこと** — 本家は学習が読みキーを跨がない。そのまま真似ると RANK-F1 の挙動（打ち間違いの綴りで前回のあいまい候補が先頭）を失うことが分かり、本家より学習を強く効かせる案（D-145）を打鍵数の代償（4→11）を示したうえで選べた
+- **checkpoint で前提を再確認したこと** — D-163 は当初 `workaround` だったが、トレーサー確認時の再確認で消失が Claude Code のチャット入力欄に限られると分かり `proceed` に変わった。Enter/Esc 等の挙動を無理に変えずに済んだ
+- **小さく切ったこと** — v1.1 に続き2フェーズ・挿入0本で、1日で閉じた
+
+### What Was Inefficient
+
+- **covered_files の教訓をまた踏んだ（3回目）** — Phase 8 の VERIFICATION が `libsekka/src/context.rs` を covered に入れ、レビュー修正と Phase 9 が触って stale。v1.0・v1.1 に続き `override_closeout`。今回は共有プランニング文書ではなくソースファイルで、逐次フェーズが同じファイルを触る限り避けられない
+- **解決した todo を pending に残した** — Phase 8 が解決した todo が close 時の監査まで pending にあった（v1.1 の `06-UAT.md` の status 更新漏れと同じ型）
+- **実機記録の形式** — `09-D156-UAT.md` は UAT 形式でないため audit-open が status を読めず、acknowledge が要った
+- **受理範囲の限定を文言に戻さなかった** — COMMIT-02/04 は範囲を限定して受理したが、ROADMAP の成功基準と 09-VERIFICATION 本文の Status 行は無条件のまま残った
+
+### Patterns Established
+
+- **クライアント側の競合は「送らない」形で避ける** — 順序を保証できない相手には、確定直後にキーを送らない設計（連結）を選ぶ
+- **実 Wayland 確認は隔離 fcitx5 を実コンポジタにだけ繋ぐ** — 実 fcitx5 は `systemctl --user stop/start` で一時停止し、設定には触らない。隔離 DBus E2E の緑は補助証拠に留める（D-157）
+- **本家との違いを選ぶときは打鍵列で代償を示す** — D-145 は 4→11 の打鍵増を見せたうえで決めた
+
+### Key Lessons
+
+1. **covered_files に、後続フェーズが触る可能性のあるソースを入れるなら、フェーズ完了直後の restamp を運用に入れる。** 入れない運用だけでは逐次 milestone で必ず stale が出る
+2. **フェーズで todo を解決したら、同じコミットで `todos/done/` へ移す。** `resolves_phase` を付けただけでは移らない
+3. **要件を範囲限定で受理したら、ROADMAP の成功基準と VERIFICATION 本文も同時に直す。**
+4. **不具合の原因が外部（端末エミュレータ等）にあると分かったら、原因に依存しない回避を先に探す。**
+
+### Cost Observations
+
+- Model mix: 記録なし
+- Sessions: 記録なし。git の期間は1日（2026-09-27）、70 commits
+- Notable: 製品コードの変更は `libsekka` の3ファイル＋`sekka.cpp` のコメントのみ（12 files, +2,088 / −132、うち大半がテスト）。時間の多くは実機ログ取得（48セル）と目視確認（28項目）の手作業に使った
+
+---
+
 ## Milestone: v1.1 — 辞書パスの StandardPaths 探索化
 
 **Shipped:** 2026-09-27
@@ -110,6 +158,7 @@
 |-----------|----------|--------|------------|
 | v1.0 | 記録なし | 11（挿入5） | 「検証の前に仕様を固める」挿入フェーズの型が確立。3層テストが `workflow.test_command` の単一ゲートに集約（D-80） |
 | v1.1 | 記録なし | 2（挿入0） | 実装／検証・文書の2フェーズ構成。参照実装（fcitx5-anthy / hangul / skk）を先に固定。レビューの Critical を UAT 判断経由で gap closure プランに載せた |
+| v1.2 | 記録なし | 2（挿入0） | 本家 Sekka を準拠先から判断材料へ。修正前に実機ログで原因を確定し、実 Wayland の目視確認を隔離手順で自動ゲートの外に置いた |
 
 ### Cumulative Quality
 
@@ -117,8 +166,10 @@
 |-----------|-------|----------|-------------------|
 | v1.0 | cargo 319 / ctest 26 / pytest e2e 94+1 xfail（05の各SUMMARY記録値。close時に再実行していない） | 計測なし（カバレッジツール未導入） | jeepney + pytest（E2E用、Package Legitimacy Gate をユーザー承認で通過）、sled / strsim / memmap 系は初期実装から |
 | v1.1 | cargo 338 / ctest 70 / pytest e2e 125+1 xfail（07-02 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし（fcitx5 の下限を 5.1.13 に引き上げただけ） |
+| v1.2 | cargo 346 / ctest 70 / pytest e2e 134+1 xfail（09-03 SUMMARY 記録値。v1.2 監査時の cargo test は 365。close時に再実行していない） | 計測なし | なし |
 
 ### Top Lessons (Verified Across Milestones)
 
-1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決める。** v1.0・v1.1 とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
-2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1 は先に固定して挿入0本
+1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決め、逐次フェーズでは restamp の運用も決める。** v1.0・v1.1・v1.2 の3回とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
+2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1・v1.2 は先に固定して挿入0本
+3. **状態を持つ成果物（UAT の status、todo の置き場所）は、解決したコミットで一緒に閉じる。** v1.1（06-UAT）と v1.2（Phase 8 の todo）で close 時に拾い直した
