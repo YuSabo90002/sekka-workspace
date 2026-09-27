@@ -18,7 +18,8 @@ affects: [09-03, 09-04]
 actuals:
   tokens: 13197
   tasks: 3
-  commits: 4
+  commits: 6
+plan_head_before: 35f83f0eae97bfd96bf0b9a070da9e51a3aa4172
 
 # Tech tracking
 tech-stack:
@@ -116,7 +117,10 @@ status: complete
 3. **D-163を`workaround`から`proceed`へ変更** - `d5d1e21` (docs)
 4. **Task 3: D-158を全状態・境界値・修飾キーに拡張** - `09d6770` (feat)
 
-**Plan metadata:** （このコミット直後に作成）
+**Plan metadata:**
+- `74ecd2f` (docs: SUMMARY.md作成)
+- `c6f79f4` (docs: SUMMARY.md自己チェック追記 + STATE.md/ROADMAP.md更新)
+- `9b091b2` (docs: state.jsonミラー同期)
 
 ## Files Created/Modified
 
