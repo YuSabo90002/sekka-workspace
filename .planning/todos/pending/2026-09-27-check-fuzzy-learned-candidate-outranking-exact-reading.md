@@ -1,40 +1,58 @@
 ---
 created: 2026-09-27T01:38:34.560Z
-title: Check fuzzy-learned candidate outranking exact reading against original Sekka
+title: Stop learned fuzzy candidates outranking exact-reading candidates (check original Sekka)
 area: general
-severity: minor
+severity: major
 files:
   - libsekka/src/candidate.rs:107-127
+  - libsekka/src/context.rs:70-105
   - libsekka/src/dictionary/user_dict.rs
 ---
 
 ## Problem
 
-曖昧検索（fuzzy）で本来の読みと異なる候補を選択した後、再度同じ読みを入力すると、
-ユーザー辞書に学習された「読みの違う」候補が、本来の読み（完全一致）の候補より上位に並ぶ。
+曖昧検索（fuzzy）で拾った候補を一度選択して学習すると、以後その候補が、入力に
+完全一致する読みの候補より上位に並ぶ。入力した綴りと学習時の綴りが違っても起きる。
 
-前提条件: ユーザー辞書にはその誤った読みの候補だけが登録されていて、本来の読みを持つ
-漢字の選択頻度は 0。
+報告された2つの症状（同じ原因と見ている）:
 
-ユーザーの所感: 違和感がある。ただし本家 Sekka（kiyoka/sekka）と同一仕様なら許容しうる。
-→ 本家の挙動と一致しているかを確認したい。
+1. **同じ綴りの再入力**（最初の報告, minor 相当）: fuzzy で本来の読みと異なる候補を選んだ後、
+   同じ読みを再入力すると、ユーザー辞書にある誤った読みの候補が、本来の読みの候補
+   （選択頻度0）より上に来る。
+2. **別の綴りでも優先される**（2件目の報告, major）: `Moto` と入力して `元` を選択した後、
+   `Ato` と入力すると `後` ではなく `元` が優先される。
+   ユーザーの表現: 「入力文字列に寄らずユーザー辞書優先度が変化している」。
 
-原因の見当（2026-09-27 時点のコード）: `sort_candidates` の比較順が
+ユーザー辞書の頻度は読み単位で記録されている（`user_dict.rs` の `record_selection` は
+reading → word に紐付け）。したがって「元」の頻度は「もと」の読みにだけ付くはずで、
+単語単位で全体に効いているわけではない。見立て:
+`あと` と `もと` は1文字違い（編集距離1）なので、`Ato` の曖昧検索（SymSpell, tier 1）で
+「もと → 元（頻度1）」が候補に入る。
+
+`sort_candidates`（`candidate.rs:116`）の比較順は
 1. group rank → 2. frequency（降順）→ 3. tier（完全一致=0 / SymSpell=1 / JW<1.0=2）→ 4. score
-となっており、**frequency が tier より先**。コメントには「学習済み候補がグループ内で勝つ
-既存挙動を維持するため（D-07/Phase 01.4, D-96）」とある。つまり fuzzy で拾った tier 1/2 の
-候補でも、頻度 ≥1 なら頻度 0 の tier 0（完全一致）候補を追い越す。これは我々の決定
-（D-07/D-96）であり、本家由来かは未確認。
+で、**frequency が tier より先**。そのため tier 1 の `元`（頻度1）が tier 0 の `後`（頻度0）を
+追い越す。コメントには「学習済み候補がグループ内で勝つ既存挙動を維持するため
+（D-07/Phase 01.4, D-96）」とある。これは我々の決定で、本家由来かは未確認。
+さらに `context.rs:70-105` の重複候補マージは frequency を最大値で畳むため、同じ表記が
+複数経路から来た場合は頻度が引き継がれる点にも注意。
+
+※ `あと/もと` が SymSpell の距離1で拾われているかは未検証。
+`libsekka/examples/inspect-candidates.rs` で `ato` の候補と tier を出して確認すること。
 
 ## Solution
 
-TBD。まず調査:
-1. 本家 kiyoka/sekka でのソート順を確認する（ユーザー辞書の学習頻度と、読みの一致度 /
-   Jaro-Winkler スコアのどちらを優先するか。学習がキー＝入力ローマ字単位か、読み単位か）。
-   本家では学習結果が「入力した綴り → 選んだ単語」に紐付くなら、同じ綴りの再入力で
-   学習候補が先頭に来るのは本家仕様と言える可能性がある。
-2. 本家と同一ならそのまま（説明を D-07 近辺に明記）。異なる／違和感を解消したいなら、
-   例えば「tier 0（完全一致）を frequency より優先」「学習の効果を tier 内に限定」
-   「fuzzy 経由の学習は記録しない/弱める」などを比較して決定する。
-3. どちらにしても `candidate.rs` のソート規則テスト（sorting_with_combined_conditions 等）に
-   このケースを追加する。
+TBD。調査と決定:
+1. 上の見立てを `inspect-candidates` で確認する（`元` の tier と frequency を確認）。
+2. 本家 kiyoka/sekka を確認する。学習（ユーザー辞書の頻度）と読みの一致度 / Jaro-Winkler
+   スコアのどちらが優先か。学習が「入力した綴り → 単語」単位か「読み → 単語」単位か。
+   曖昧一致の候補にも学習による昇格を効かせているか。
+3. 案を比較して決定する（決定は D-番号で記録）:
+   - (a) tier を frequency より先にする。完全一致は常に曖昧一致より上で、学習の効果は
+     tier 内に限る。
+   - (b) 頻度が効くのは tier 0 のみにし、fuzzy 経由の候補は頻度を無視する。
+   - (c) 学習キーを「入力綴り → 単語」にする。症状2は消えるが、症状1（同じ綴りの再入力）は
+     残る。
+   症状2は (a)(b) で解消する。症状1を残すかは本家との一致次第。
+4. `candidate.rs` のソート規則テスト（sorting_with_combined_conditions 等）と、
+   context レベルのテスト（Moto→元 を学習した後、Ato の先頭が 後 になること）を追加する。
