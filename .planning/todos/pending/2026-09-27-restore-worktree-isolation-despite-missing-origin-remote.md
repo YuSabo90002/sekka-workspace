@@ -4,6 +4,7 @@ title: Decide phase branch model and restore worktree isolation without origin
 area: tooling
 severity: minor
 files:
+
   - .claude/gsd-core/bin/lib/worktree-base-ref.cjs:410-446
   - .claude/gsd-core/workflows/execute-phase.md:268-303
   - .claude/gsd-core/bin/lib/commands.cjs:1786-1925
@@ -12,6 +13,10 @@ files:
   - .claude/settings.local.json:209
   - .planning/config.json
   - tools/mirror.sh:21-22
+
+audit_acknowledged:
+  milestone: v1.2
+  at: 2026-09-27
 ---
 
 ## Problem

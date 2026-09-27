@@ -4,8 +4,13 @@ title: Decide whether a retyped misspelling should surface the previously chosen
 area: general
 severity: minor
 files:
+
   - libsekka/src/candidate.rs
   - libsekka/src/dictionary/user_dict.rs
+
+audit_acknowledged:
+  milestone: v1.2
+  at: 2026-09-27
 ---
 
 ## Problem

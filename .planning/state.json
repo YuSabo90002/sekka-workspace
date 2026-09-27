@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-complete-milestone v1.2",
-    "label": "Close milestone v1.2",
-    "reason": "All v1.2 phases complete (Phase 8 via verification override)"
+    "command": "/gsd:progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-09-27T12:00:00.000Z"
+  "updated_at": "2026-09-27T11:32:27.049Z"
 }

@@ -10,11 +10,22 @@
 
 ## Current State
 
+**Shipped: v1.2 確定挙動と候補順位の不具合修正**（2026-09-27） — 2フェーズ・7プラン・17タスク。`.planning/milestones/v1.2-ROADMAP.md` に全文をアーカイブ。
+
+候補の比較順は `group_rank` → 段（完全一致 / あいまい一致）→ frequency → tier → score になり、あいまい一致で学習した候補が完全一致の候補を追い越さなくなった（D-144〜D-147）。確定と同時に押した印字できるキーは確定文字列に連結して転送せず（D-158）、変換後の BackSpace は状態によらず「元のローマ字に戻して1文字削る」（D-160 / D-161）。確定文字列の消失は fcitx5 の送出順序ではなく Alacritty 側の反映競合が原因と実機ログで特定した（D-155）。修正後のアドオンは、実デスクトップの fcitx5 設定を書き換えない手順（隔離 fcitx5 を実 Hyprland にだけ繋ぐ、`milestones/v1.2-phases/09-backspace/uat/`）で Alacritty と gedit の目視確認を通した。`libsekka`（Rust `src/` 13,848行）＋`fcitx5-sekka`（C++ `src/` 1,077行 / ヘッダ 732行）＋E2E（Python 7,091行）。3層テストゲートは `cargo test` 346・`ctest` 70・`pytest` 134 passed + 1 xfailed。
+
+**閉じ方**: `override_closeout`。Phase 8 の VERIFICATION は、検証後にレビュー修正と Phase 9 が `libsekka/src/context.rs` を変えたため指紋が stale（frontmatter は passed）。`09-D156-UAT.md`（UAT 形式でない実機記録）と pending todo 4件を acknowledge した。現行ツリーの判定は v1.2 監査（要件6/6・統合6/6・フロー4/4、`tech_debt`）と Phase 9 の検証が担う。COMMIT-02 は Claude Code チャット入力欄の例外つき、COMMIT-04 は Alacritty（`cat`）と gedit の範囲で受理した。
+
+<details>
+<summary>v1.1 辞書パスの StandardPaths 探索化（2026-09-27）</summary>
+
 **Shipped: v1.1 辞書パスの StandardPaths 探索化**（2026-09-27） — 2フェーズ・9プラン・19タスク。`.planning/milestones/v1.1-ROADMAP.md` に全文をアーカイブ。
 
 マスター辞書は `DictionaryPath` が空なら `fcitx::StandardPaths::locateAll(PkgData, "sekka/master-dict.db")` の候補を順に CR-01（書き込み可能なら拒否）で判定して読み、ユーザー辞書の既定パスは `StandardPaths::userDirectory(PkgData)/sekka/user-dict.db`。`/usr/share` を持たない環境（`XDG_DATA_DIRS` 上の別 prefix にだけ辞書がある NixOS 相当）でも設定なしで変換できることを隔離 fcitx5 の E2E で固定した。v1.0 の旧既定値 `/usr/share/fcitx5/sekka/master-dict.db` はメモリ上で空に読み替える（`sekka.conf` へは書き戻さない）。fcitx5 の下限は 5.1.13。`fcitx5-sekka`（C++ `src/` 1,799行、うち新規 `sekkadictpath.{h,cpp}` 451行）。
 
 **閉じ方**: `override_closeout`。Phase 6 の VERIFICATION は、`covered_files` の README（日英）を Phase 7（DOC-01）が書き換えたため指紋が stale（v1.0 と同じ構造的原因。frontmatter は passed）。`06-UAT.md` の `diagnosed` は gap 修正済み（06-05）のまま status が古かったものを acknowledge した。現行ツリーの判定は v1.1 監査（要件16/16・統合16/16・フロー6/6、`tech_debt`）と Phase 7 の検証が担う。
+
+</details>
 
 <details>
 <summary>v1.0 実機検証と本家Sekka準拠化（2026-09-26）</summary>
@@ -27,20 +38,26 @@
 
 </details>
 
-## Current Milestone: v1.2 確定挙動と候補順位の不具合修正
+## Next Milestone Goals
 
-**Goal:** 確定した文字列が後続キーの転送で消えないようにし、学習したあいまい候補が読みの完全一致の候補を追い越さないようにする。本家 Sekka の挙動は調べるが準拠目標にはせず、判断材料の一つとしてよりよい方法を選ぶ。
+未定（`/gsd-new-milestone` で定義する）。候補になる未着手の項目:
 
-**Target features:**
-- 確定＋キー転送で確定文字列が消える不具合の根本原因特定と修正（症状: 候補ウインドウ表示中の BackSpace、preedit「Ctrl」の後の `+`。再現環境は Wayland 上の Alacritty/WezTerm 内の TUI）
-- 候補ウインドウ表示中の BackSpace の扱いの再決定（現行 D-09 / D-13 は我々の決定。本家の挙動を調べたうえで選択肢を比較する）
-- 学習したあいまい候補（例: `Moto`→元 の学習後の `Ato`）が完全一致の読みの候補（後）より上に来ない並べ順（現行 D-96 の frequency > tier を、本家の学習・順位付けを調べてから決め直す）
+- ユーザー単語登録（新機能。本家のキー割り当てと登録 UI の調査から。todo `add-user-word-registration`）
+- 打ち間違いの綴りを再入力したときの学習の単位（RANK-F1。todo `decide-learning-unit-for-retyped-misspelling`）
+- Alacritty 上の Claude Code チャット入力欄で、非印字キーの転送直後に確定文字列が消える件（todo `claude-code-chat-loses-commit-before-forwarded-key`）
+- 下の Backlog（v1.0〜v1.2 の tech debt）
 
-**前提:** 新機能は入れない（単語登録は対象外）。v1.0/v1.1 の tech debt（下の Backlog）も入れない。実機検証は隔離 fcitx5 で行う。
+## Backlog（v1.0〜v1.2 からの持ち越し）
 
-## Backlog（v1.0 / v1.1 からの持ち越し）
+milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
 
-milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
+**v1.2 から:**
+
+- **選び直し中の BackSpace 分岐**（09-REVIEW WR-01）: `handle_selecting_key` が `backspace()` の戻り値を無視し `debug_assert!` のみに依存（現状の不変条件下では実害なし）
+- **重複**: E2E ヘルパー（08-REVIEW WR-03、09-REVIEW IN-01）、`backspace()` の選び直しウインドウを閉じる3行（09-REVIEW IN-02）。候補選択ループの境界が緩い（08-REVIEW IN-01）
+- **実機確認の範囲**: COMMIT-04 は Alacritty（`cat`）と gedit のみ。raw mode の TUI（nano 等）は未記録。waylandim 経路の自動 E2E（COMMIT-F1、ヘッドレス Wayland コンポジタ）は未着手
+- **文言のずれ**: v1.2 ROADMAP の Phase 9 成功基準2・4 は無条件のまま。`09-VERIFICATION.md` 本文の Status 行が human_needed のまま（frontmatter は passed）
+- **Tooling**: phase ブランチの運用と worktree 分離（origin 名の remote が無い。todo `restore-worktree-isolation-despite-missing-origin-remote`）。`gsd-tools query verification status` が VERIFICATION.md があっても `missing` を返す
 
 **v1.1 から:**
 
@@ -75,11 +92,14 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - ✓ 新しいパス解決を隔離 fcitx5 の E2E で固定する（`XDG_DATA_DIRS` の一時 prefix での探索、`XDG_DATA_HOME` へのユーザー辞書作成と学習の永続化）。3層テストゲートは変更後も全通過 — TEST-01〜03、Phase 7 — v1.1
 - ✓ README（日英）と spec 文書に、辞書の探索順・明示指定による上書き・0444 の条件を書く — DOC-01、Phase 7 — v1.1
 
+- ✓ 学習したあいまい候補が、完全一致の読みの候補を追い越さない。完全一致の中では学習した候補が上 — RANK-01/02、Phase 8 — v1.2
+- ✓ 未変換のローマ字の直後の記号キーで入力が消えない。確定と同時の Enter・Esc・Tab・矢印・Ctrl 系で確定文字列とキーの効果の両方が届く — COMMIT-01/02、Phase 9 — v1.2（Alacritty 上の Claude Code チャット入力欄は例外として todo へ）
+- ✓ 候補ウインドウ表示中の BackSpace がアプリへ漏れない（元のローマ字に戻して1文字削る） — COMMIT-03、Phase 9 — v1.2
+- ✓ 上記を Wayland（Hyprland）上で実デスクトップの設定を書き換えずに目視確認 — COMMIT-04、Phase 9 — v1.2（Alacritty の `cat` と gedit で確認）
+
 ### Active
 
-- [ ] 確定の直後にキーが転送されても、確定文字列がアプリに届く（v1.2）
-- [ ] 候補ウインドウ表示中の BackSpace の扱いを、本家を調べたうえで決め直す（v1.2）
-- [ ] 学習したあいまい候補が、完全一致の読みの候補を追い越さない（v1.2）
+（次 milestone で定義する。候補は上の「Next Milestone Goals」）
 
 ### Out of Scope
 
@@ -88,10 +108,11 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 も可搬性修正に限った。v1.2 も不具合修正に限る（単語登録は todo に残す）
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った（単語登録は todo に残し、次 milestone の候補）
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
+- fcitx5 本体・Hyprland・端末エミュレータ（Alacritty 等）側の修正 — 本プロジェクトの管理外。必要なら upstream 報告に留める（v1.2。確定文字列消失の原因は Alacritty 側の反映競合だった、D-155）
 
 ## Context
 
@@ -100,6 +121,8 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - **検証環境の制約（重要）**: ユーザーのデスクトップはHyprland（Wayland）＋home-manager管理のfcitx5（skk使用）が常駐しており、`~/.config/fcitx5/profile`と`config`はNix storeへの読み取り専用symlink。`dbus-run-session`はDBusのサービス自動起動（activation）により実デスクトップのHOME/WAYLAND_DISPLAYを引き継いだ別のfcitx5を起動し、実環境の`~/.config/fcitx5/conf`を書き換えてしまう実績があるため**使用禁止**。実機検証は、自前のdbus-daemon（servicedirなし、ソケットはunix:abstract）＋専用HOME/XDG_*/XDG_RUNTIME_DIR＋DISPLAY/WAYLAND_DISPLAYをunsetした隔離環境で`fcitx5 --disable=wayland,waylandim,xcb,xim,...`を起動し、DBusの`InputContext1`をjeepneyから操作する手順で行う（`ProcessKeyEvent`後のシグナルは`conn.filter`で受信する必要あり）。
 - **テスト三層構成**: `cargo test`（libsekka Rustユニット/統合）、`c_tests/`（C ABI境界テスト — CONCERNS.mdによれば現状未実装）、GoogleTest（`fcitx5-sekka/build/`で`ctest`、`ENABLE_TEST=ON`時）。
 - **既知の技術的懸念**（詳細は`.planning/codebase/CONCERNS.md`）: ユーザー辞書保存API・トリガーキー設定API・あいまい検索閾値設定APIが未実装スタブ。候補選択がO(N)ループ実装。辞書ロードエラーの詳細（no-entry vs backend-error）が区別されず伝達されない。候補数に上限がない。C ABI統合テストとモジュール間結合テストが欠如。
+- **確定と BackSpace**（v1.2 以降）: 確定と同時に押した印字できるキーは確定文字列に連結して転送しない（D-158）。非印字キー（Enter/Esc/Tab/矢印/Ctrl 系）は commit_string の後に転送する（D-162、アプリ側の反映競合に依存する）。変換後の BackSpace は `LastCommit.raw_romaji` から元のローマ字に戻して1文字削り、確定・転送・学習をしない（D-160 / D-161）。
+- **実機（Wayland）確認の手順**（v1.2）: 隔離 fcitx5 を実 Hyprland にだけ繋ぎ、実 fcitx5 は `systemctl --user stop/start` で一時停止する（`milestones/v1.2-phases/09-backspace/uat/README.md`）。既存の隔離 E2E は Wayland を無効化しているため waylandim 経路は通らない。
 - **辞書パス**（v1.1 以降）: マスター辞書は `DictionaryPath` 明示指定、空なら `StandardPaths` の PkgData 探索（`$XDG_DATA_HOME` → `$XDG_DATA_DIRS` → fcitx5 のインストール先、各 `fcitx5/sekka/master-dict.db`、書き込み可能なものは拒否）。ユーザー辞書は既定 `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら `~/.local/share/...` で v1.0 と同じ）。設定 `~/.config/fcitx5/conf/sekka.conf`。
 
 ## Constraints
@@ -160,4 +183,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after v1.2 milestone start*
+*Last updated: 2026-09-27 after v1.2 milestone*

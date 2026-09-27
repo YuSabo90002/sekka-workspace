@@ -4,9 +4,14 @@ title: Claude Code chat input loses committed text when a non-printable key is f
 area: general
 severity: minor
 files:
+
   - .planning/phases/09-backspace/09-D155-LOG.md
   - fcitx5-sekka/src/sekka.cpp:137-154
   - libsekka/src/capi.rs
+
+audit_acknowledged:
+  milestone: v1.2
+  at: 2026-09-27
 ---
 
 ## Problem

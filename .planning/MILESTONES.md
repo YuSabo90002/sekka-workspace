@@ -1,5 +1,51 @@
 # Milestones
 
+## v1.2 確定挙動と候補順位の不具合修正 (Shipped: 2026-09-27)
+
+**Phases completed:** 2 phases, 7 plans, 17 tasks
+**Timeline:** 2026-09-27（1日、70 commits）
+**Git range:** `c088e38`（docs: start milestone v1.2）→ `ea548a1`
+**Closeout type:** `override_closeout`（下記「Known verification overrides」参照）
+
+**Delivered:** 学習したあいまい候補が読みの完全一致の候補を追い越さないように候補の比較順を直し、確定と同時に押した印字できるキーを確定文字列へ連結して転送しないようにし、変換後の BackSpace を「元のローマ字に戻して1文字削る」1通りにまとめた。修正後のアドオンは実 Hyprland 上の Alacritty と gedit で目視確認した。本家 Sekka は判断材料に留め、新機能は入れていない。
+
+**Code:** 12 files, +2,088 / −132（`libsekka` の `candidate.rs` / `context.rs` / `capi.rs`、`fcitx5-sekka/src/sekka.cpp` のコメント訂正、E2E 新規3ファイル）
+
+**Key accomplishments:**
+
+- `sort_candidates` の比較連鎖に `match_stage(tier)` という段を1つ挟み（group_rank → 段 → frequency → tier → score）、あいまい一致で学習した候補が未学習の完全一致の候補を追い越す不具合（RANK-01）を、context テストと隔離fcitx5のE2E（全層）の両方で赤→緑を確認して修正した。完全一致の中の学習優先（RANK-02）は退行なし。
+- `merge_candidate` に `match_stage`（08-01）による段判定を挟み、`かど`で学習した頻度が`かく`の完全一致候補「角」へ持ち越されるバグ（D-147）を、単体テスト3本と`Kado`/`Kaku`のcontextテストで赤→緑を確認して修正し、アドオン再構築込みの3層テストゲート（cargo test 330件/ctest 70件/pytest 127件収集）を全て緑で通した。
+- PROJECT.md の Key Decisions に本家調査・選んだ比較順・学習を強く効かせた理由を1行で記録し（D-153）、D-144導入で意味が変わった RANK-F1 と todo の記述を「完全一致の候補が無い綴りに限り残る」という正しい意味に訂正した（D-154）。コードは変更していない。
+- 修正前の実機ログ（隔離fcitx5 5.1.16 + 実Hyprland、Alacritty 0.17.0/gedit 50.0）から、確定文字列消失はfcitx5のWayland送出順序ではなくAlacritty側の反映競合に起因すると特定し、COMMIT-02判定をLOSSと確定した
+- 確定と同時に押した記号・スペースを転送せず確定文字列へ連結する`commit_with_trailing_char`をlibsekka単独で実装し、ローマ字入力中・確定表示中・選び直し中の全状態と境界値・修飾キーに広げて3層ゲート（cargo test 339件・ctest 70件・pytest e2e 130件+xfail1件）を緑にした。
+- 確定表示中・候補ウインドウ表示中のBackSpaceを「元のローマ字に戻して1文字削るだけで確定・転送・学習しない」の1規則へ統一し、`backspace()`1箇所に集約。隔離DBus E2E 4本と3層ゲート（cargo test 346・ctest 70・pytest e2e 134+xfail1）を緑にした。
+- D-155の実機ログの結論に合わせてsekka.cppの順序保証コメントを訂正し（コードは無変更）、修正後アドオンを実Hyprland上のAlacritty・geditで目視確認した結果をCOMMIT-04判定PASSとして記録、PROJECT.mdのKey DecisionsにPhase 9の決定（D-166）を1行追加した。
+
+**Requirements:** 6/6 充足（RANK-01〜02、COMMIT-01〜04）。COMMIT-02 は Alacritty 上の Claude Code チャット入力欄の例外つき、COMMIT-04 は Alacritty（`cat`）と gedit の範囲で受理
+
+**Audit:** `milestones/v1.2-MILESTONE-AUDIT.md` — 判定 `tech_debt`（要件 6/6、フェーズ 2/2、統合 6/6、E2Eフロー 4/4、Nyquist compliant）
+
+### Known verification overrides
+
+`Known verification overrides: 5 newly acknowledged, 1 carried forward from a prior close (see STATE.md Deferred Items)`
+
+- **Phase 8 の `verification_status` が `stale`** — 検証（`bddee1b`）の後に covered_files の `libsekka/src/context.rs` をコードレビュー修正（`89f2069` WR-01・`aff1e34` WR-02）と Phase 9（`921300a`・`2e271b0`）が変更したため。frontmatter は `status: passed`。restamp はしていない
+- **uat_gaps: `09-D156-UAT.md`（status: unknown）** — UAT 形式でない実機記録のため audit-open が status を読めない。記録自体は `COMMIT-04 判定: PASS`、open scenario 0
+- **todos 4件** — 次 milestone 候補（単語登録、RANK-F1 の学習単位、Claude Code チャット入力欄の例外）と tooling（worktree 分離）。Phase 8 で解決済みの todo 1件は close 前に `todos/done/` へ移した
+- 持ち越し1件は v1.1 の `06-UAT.md`（diagnosed）
+
+### Known Gaps / Technical Debt
+
+v1.2 監査の `tech_debt`（全文は `milestones/v1.2-MILESTONE-AUDIT.md`）:
+
+- 09-REVIEW WR-01: 選び直し中の BackSpace 分岐が `backspace()` の戻り値を無視し `debug_assert!` のみに依存（現状の不変条件下では実害なし）
+- E2E ヘルパーの重複（08-REVIEW WR-03、09-REVIEW IN-01）、ウインドウを閉じる3行の重複（09-REVIEW IN-02）、候補選択ループの境界の緩さ（08-REVIEW IN-01）
+- COMMIT-04 の実機確認は Alacritty（`cat`）と gedit のみ。raw mode の TUI（nano 等）の記録は無い
+- ROADMAP の Phase 9 成功基準2・4 の文言は受理した範囲に合わせて直していない。`09-VERIFICATION.md` 本文の Status 行が human_needed のまま（frontmatter は passed）
+- Tooling: `gsd-tools query verification status` が 08/09 とも `missing` を返す
+
+---
+
 ## v1.1 辞書パスの StandardPaths 探索化 (Shipped: 2026-09-27)
 
 **Phases completed:** 2 phases, 9 plans, 19 tasks
@@ -22,7 +68,6 @@
 - v1.0旧既定値の読み替え（PATH-05）、SetConfigでの再起動なし切り替え（PATH-07）、`$XDG_DATA_HOME`の0444優先とCR-01拒否フォールバック（PATH-03）の3件を実fcitx5のE2Eで固定し、製品側のgapは見つからなかった。
 - `XDG_DATA_HOME`を隔離HOME配下の別名ディレクトリへ向けると、ユーザー辞書がそこ（`fcitx5/sekka/user-dict.db`）に作られ、学習がSIGTERM再起動後も第1候補・ダンプの両方に残ることを実fcitx5で確認し、`sekka_restart_session_factory`に`env_overrides`/`OMIT_LINE`を追加配線した。
 - README（日英）の設定表の既定値を実態（辞書パスは空で自動探索、ユーザー辞書パスは `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`）に訂正し、探索順・明示指定による上書き・0444の条件を説明する「辞書の探索」節を新設。libsekka の `dump` 例と spec 文書3本（spec.md/quickstart.md/research.md）も同じ仕様に揃えた。
-
 
 **Requirements:** 16/16 充足（PATH-01〜07、USER-01〜03、BUILD-01〜02、TEST-01〜03、DOC-01）
 

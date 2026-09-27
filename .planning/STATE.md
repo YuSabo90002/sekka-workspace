@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
-current_phase: 8
-current_phase_name: 候補順位の再設計（学習が完全一致を追い越さない）
-status: milestone_complete
-stopped_at: Phase 8 complete (verification override); all v1.2 phases complete
-last_updated: "2026-09-27T11:17:58.988Z"
+status: Awaiting next milestone
+stopped_at: Milestone v1.2 archived
+last_updated: "2026-09-27T11:32:27.041Z"
 last_activity: 2026-09-27
-last_activity_desc: Phase 8 complete via verification override; v1.2 ready for milestone close
-state_head: 1118bcdf73e567645039c61f9f91fb2e9ad4a0b4
+last_activity_desc: Milestone v1.2 completed and archived
+state_head: ea548a154ae278f3320f0d2c8d4336c60391b797
 progress:
   total_phases: 2
   completed_phases: 2
   total_plans: 7
   completed_plans: 7
   percent: 100
+current_phase: 09
+current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
 ---
 
 # Project State
@@ -25,22 +25,20 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-27)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.2 の全フェーズ完了 — マイルストーン close 待ち
+**Current focus:** v1.2 shipped（2026-09-27）— 次 milestone は `/gsd-new-milestone` で定義する
 
 ## Current Position
 
-Phase: 8 — 候補順位の再設計（学習が完全一致を追い越さない）
-Plan: 3 of 3
-Status: Complete — UAT pass、08-VERIFICATION.md は override で passed（stale の理由は Deferred Items）
-Last activity: 2026-09-27 — Phase 8 complete (verification override)
-
-Progress: [██████████] 100%（プラン 7/7、フェーズ 2/2 完了）
+Phase: Milestone v1.2 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-09-27 — Milestone v1.2 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 65
+- Total plans completed: 68
 - Average duration: N/A
 - Total execution time: 0 hours
 
@@ -66,7 +64,7 @@ Progress: [██████████] 100%（プラン 7/7、フェーズ 2
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.1 shipped、v1.2 は ROADMAP 作成のみでプラン未着手）
+- Trend: N/A（v1.2 shipped）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -186,7 +184,6 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — Needs TBD（新機能なので discuss/plan フェーズ相当の設計が要る）。.
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit（Phase 9 で適用範囲外として切り出し） — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
-- [2026-09-27] [general] Stop learned fuzzy candidates outranking exact-reading candidates (check original Sekka) — [todo file](.planning/todos/pending/2026-09-27-check-fuzzy-learned-candidate-outranking-exact-reading.md)
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 
 ### Blockers/Concerns
@@ -217,6 +214,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | 09/09-D156-UAT.md | unknown（UAT 形式でない実機記録。`COMMIT-04 判定: PASS`、open scenario 0） | 2026-09-27 | v1.2 |
+| todos | 2026-09-27-add-user-word-registration.md | (presence-only) | 2026-09-27 | v1.2 |
+| todos | 2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md | (presence-only) | 2026-09-27 | v1.2 |
+| todos | 2026-09-27-decide-learning-unit-for-retyped-misspelling.md | (presence-only) | 2026-09-27 | v1.2 |
+| todos | 2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md | (presence-only) | 2026-09-27 | v1.2 |
+| tech_debt | v1.2 監査が記録した tech debt 11項目（08-VERIFICATION の stale、09-REVIEW WR-01、E2E ヘルパー重複、COMMIT-02/04 の受理範囲、ROADMAP 成功基準の文言、gsd-tools verification status の誤判定 他） | 次 milestone へ持ち越し（`milestones/v1.2-MILESTONE-AUDIT.md` が正、PROJECT.md Backlog） | 2026-09-27 | v1.2 |
 | verification_override | Phase 8 の `verification_status` が stale（検証 bddee1b の後に covered_files の `libsekka/src/context.rs` をコードレビュー修正 89f2069 WR-01・aff1e34 WR-02 と Phase 09 の 921300a・2e271b0 が変更。記録時点の指紋は再計算で一致） | override として受理（frontmatter は `status: passed`、restamp はしない。WR-01 は 08-UAT テスト1で pass、WR-02 は `merge_candidate_*` の learn_pair assert と 9682c38 の validate で担保、Phase 09 の変更は 09-VERIFICATION が担保）。`phase.complete` は stale で fail-close するため ROADMAP/REQUIREMENTS/STATE は手で更新した | 2026-09-27 | v1.2 |
 | uat_gaps | 06/06-UAT.md | diagnosed（CR-01 gap は 06-05 で修正済み・06-VERIFICATION 再検証で passed。UAT の status のみ未更新） | 2026-09-27 | v1.1 |
 | verification_override | Phase 6 の `verification_status` が stale（covered_files の fcitx5-sekka/README.md・README.en.md を Phase 7 DOC-01 が更新） | override_closeout として受理（frontmatter は `status: passed`。現行ツリーの判定は v1.1 監査 16/16 と Phase 7 検証が担保、restamp はしない） | 2026-09-27 | v1.1 |
@@ -230,10 +233,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T10:43:26.909Z
-Stopped at: Phase 8 complete; v1.2 all phases complete
+Last session: 2026-09-27
+Stopped at: Milestone v1.2 archived
 Resume file: None
 
 ## Operator Next Steps
 
-- v1.2 の全フェーズが完了。`/gsd-complete-milestone v1.2` へ（Phase 8 の検証は override_closeout 扱い、Deferred Items 参照）
+- v1.2 shipped。次 milestone を `/gsd-new-milestone` で始める（候補は PROJECT.md「Next Milestone Goals」）
