@@ -3,9 +3,9 @@ phase: "9"
 slug: "backspace"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-09-27"
 ---
 
@@ -38,17 +38,19 @@ created: "2026-09-27"
 
 ## Per-Task Verification Map
 
-（プラン確定後に planner / validate-phase が Task ID を埋める。要件 → テストの対応は 09-RESEARCH.md §Validation Architecture を参照）
-
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 9-TBD | TBD | TBD | COMMIT-01（D-158） | — | N/A | unit | `(cd libsekka && cargo test capi::)` | ❌ W0 | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-01（D-158） | — | N/A | e2e | `(cd e2e && pytest test_key_operations.py test_edge_cases.py)` | ⚠️ 書き換え | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-02（D-162、退行なし） | — | N/A | unit + e2e | full suite | ✅ | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-03（D-160 / D-161） | — | N/A | unit | `(cd libsekka && cargo test capi:: context::)` | ❌ W0 | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-03（D-161） | — | N/A | e2e | `(cd e2e && pytest -k <新規E2E>)` | ❌ W0 | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-02 / COMMIT-04（D-155 / D-163） | — | N/A | manual | 実機ログ（checkpoint） | 🔲 | ⬜ pending |
-| 9-TBD | TBD | TBD | COMMIT-04（D-156） | — | N/A | manual | 実 Hyprland 目視 UAT（checkpoint） | 🔲 | ⬜ pending |
+| 09-01-T1 | 09-01 | 1 | COMMIT-04（D-156 手順） | — | 実デスクトップ fcitx5 設定を書き換えない | script check | 09-01-PLAN Task 1 `<automated>`（`bash -n uat/*.sh`、setup.sh 実行後に `$HOME/.config/fcitx5` 無変更） | ✅ | ✅ green |
+| 09-01-T2 | 09-01 | 1 | COMMIT-02 / COMMIT-04（D-155） | — | N/A | manual | 実機ログ取得（checkpoint）→ Manual-Only 参照 | ✅ `d155-logs/` | ✅ 記録済み |
+| 09-01-T3 | 09-01 | 1 | COMMIT-02（D-155 判定） | — | N/A | doc check | 09-01-PLAN Task 3 `<automated>`（`COMMIT-02 判定:` 行） | ✅ `09-D155-LOG.md` | ✅ green |
+| 09-02-T1 | 09-02 | 2 | COMMIT-02（D-163） | — | N/A | decision | checkpoint:decision（proceed） | ✅ | ✅ 決定済み |
+| 09-02-T2 | 09-02 | 2 | COMMIT-01（D-158） | — | N/A | unit + e2e | `(cd libsekka && cargo test)` / `(cd e2e && pytest test_printable_key_commit.py)` | ✅ | ✅ green |
+| 09-02-T3 | 09-02 | 2 | COMMIT-01 / COMMIT-02（D-158 / D-162 / D-164） | — | N/A | unit + ctest + e2e | full suite（`is_printable_ascii_covers_exactly_0x20_to_0x7e`、`test_key_operations.py` NON_CHAR_KEYS） | ✅ | ✅ green |
+| 09-03-T1 | 09-03 | 3 | COMMIT-03（D-160 / D-161） | — | N/A | unit | `(cd libsekka && cargo test capi:: context::)` | ✅ | ✅ green |
+| 09-03-T2 | 09-03 | 3 | COMMIT-03（D-160 / D-161） | — | N/A | e2e | `(cd e2e && pytest test_backspace_after_conversion.py)` | ✅ | ✅ green |
+| 09-04-T1 | 09-04 | 4 | COMMIT-02（D-166 コメント訂正）/ D-165 | — | N/A | full suite + clippy | full suite | ✅ | ✅ green |
+| 09-04-T2 | 09-04 | 4 | COMMIT-04（D-156） | — | N/A | manual | 実 Hyprland 目視 UAT（checkpoint）→ Manual-Only 参照 | ✅ `d156-logs/` | ✅ 記録済み |
+| 09-04-T3 | 09-04 | 4 | COMMIT-04（D-156 判定） | — | N/A | doc check | 09-04-PLAN Task 3 `<automated>`（`COMMIT-04 判定:` 行） | ✅ `09-D156-UAT.md` | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -56,11 +58,11 @@ created: "2026-09-27"
 
 ## Wave 0 Requirements
 
-- [ ] `libsekka/src/capi.rs` — D-158（印字キーの連結確定）の回帰テストと、意味が変わる既存テストの書き換え（D-164）
-- [ ] `libsekka/src/capi.rs` / `context.rs` — D-160 / D-161（BS で元のローマ字に戻して1文字削る）と、`confirm()` 経由の確定表示でも元のローマ字が残ることのテスト
-- [ ] `e2e/test_key_operations.py` / `test_edge_cases.py` / `test_candidate_ui.py` — 該当アサーションの書き換え（D-164）
-- [ ] `e2e/` — 候補ウインドウ表示中の BS の新しい E2E（既存に同シナリオ無し）
-- [ ] 実機ログ取得の手順（`--verbose waylandim=5,key_trace=5`、`WAYLAND_DEBUG=1`）の用意（D-155 / D-156）
+- [x] `libsekka/src/capi.rs` — D-158（印字キーの連結確定）の回帰テストと、意味が変わる既存テストの書き換え（D-164）
+- [x] `libsekka/src/capi.rs` / `context.rs` — D-160 / D-161（BS で元のローマ字に戻して1文字削る）と、`confirm()` 経由の確定表示でも元のローマ字が残ることのテスト
+- [x] `e2e/test_key_operations.py` / `test_edge_cases.py` / `test_candidate_ui.py` — 該当アサーションの書き換え（D-164）
+- [x] `e2e/` — 候補ウインドウ表示中の BS の新しい E2E（既存に同シナリオ無し）
+- [x] 実機ログ取得の手順（`--verbose waylandim=5,key_trace=5`、`WAYLAND_DEBUG=1`）の用意（D-155 / D-156）
 
 ---
 
@@ -76,11 +78,25 @@ created: "2026-09-27"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 90s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 90s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-09-27
+
+---
+
+## Validation Audit 2026-09-27
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+
+- 3層ゲートを本監査で再実行: `cargo test` 346+19 passed / `ctest` 70/70 / `pytest e2e` 134 passed, 1 xfailed（既存の strict xfail、Phase 03.1 由来）。
+- COMMIT-01（D-158）と COMMIT-03（D-160 / D-161）は単体テストと隔離 DBus E2E で自動検証済み。
+- COMMIT-02 / COMMIT-04 の実機部分は Wayland 経路が隔離 DBus E2E を通らないため（D-157）Manual-Only のまま。09-UAT.md で2件とも pass（Claude Code チャット入力欄の消失は todo `2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md` へ切り出し、適用範囲外として受理）。
