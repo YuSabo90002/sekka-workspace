@@ -89,7 +89,7 @@ Plans:
   3. 候補ウインドウ表示中にBackSpaceを押してもキーがアプリへ漏れず、その扱い（本家・ddskk・現行D-09/D-13を比較した上での選び直し方）が決め直されている
   4. Wayland（Hyprland）上の Alacritty または WezTerm 内の TUI を実際に操作し、上記1〜3の効果を目視で確認できる。手順は実デスクトップの fcitx5 設定を書き換えないものを Phase 9 で決める（既存の隔離環境は Wayland を無効化しているため、そのままでは使えない）。隔離 DBus E2E の緑だけを「直った」根拠にしない
 
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -106,7 +106,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 09-04-PLAN.md — `sekka.cpp` の順序保証コメントを実機ログで訂正し最終ゲート（D-166 / D-165）→ 修正後のアドオンを実 Hyprland の Alacritty で目視確認（D-156 / COMMIT-04。ユーザーの実機操作を含む）→ `09-D156-UAT.md` と Key Decisions の1行
+- [x] 09-04-PLAN.md — `sekka.cpp` の順序保証コメントを実機ログで訂正し最終ゲート（D-166 / D-165）→ 修正後のアドオンを実 Hyprland の Alacritty で目視確認（D-156 / COMMIT-04。ユーザーの実機操作を含む）→ `09-D156-UAT.md` と Key Decisions の1行
 
 ## Progress
 
@@ -115,4 +115,4 @@ Plans:
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8. 候補順位の再設計 | v1.2 | 3/3 | In Progress|  |
-| 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 3/4 | In Progress|  |
+| 9. 確定直後のキー転送とBackSpace修正 | v1.2 | 4/4 | In Progress|  |

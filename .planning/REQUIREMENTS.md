@@ -12,10 +12,10 @@
 
 ### 確定の保持（COMMIT）
 
-- [ ] **COMMIT-01**: 未変換のローマ字の直後に記号キー（`+` など）を打っても、それまでの入力が消えずにアプリへ届く（例: `C` `t` `r` `l` `+` で「Ctrl+」相当がアプリに残る）
-- [ ] **COMMIT-02**: 確定と同時に Enter・Esc・Tab・矢印・Ctrl 系のキーを押しても、確定文字列とキーの効果の両方がアプリに届く
-- [ ] **COMMIT-03**: 候補ウインドウ表示中に BackSpace を押しても、キーがアプリへ漏れない（具体的な挙動は本家・ddskk・現行 D-09/D-13 を比較して discuss で決める）
-- [ ] **COMMIT-04**: COMMIT-01〜03 の修正効果を、Wayland（Hyprland）上の Alacritty または WezTerm 内の TUI で手動確認する。実デスクトップの fcitx5 設定を書き換えない手順で行う（隔離 DBus E2E の緑だけを根拠にしない）
+- [x] **COMMIT-01**: 未変換のローマ字の直後に記号キー（`+` など）を打っても、それまでの入力が消えずにアプリへ届く（例: `C` `t` `r` `l` `+` で「Ctrl+」相当がアプリに残る）
+- [x] **COMMIT-02**: 確定と同時に Enter・Esc・Tab・矢印・Ctrl 系のキーを押しても、確定文字列とキーの効果の両方がアプリに届く
+- [x] **COMMIT-03**: 候補ウインドウ表示中に BackSpace を押しても、キーがアプリへ漏れない（具体的な挙動は本家・ddskk・現行 D-09/D-13 を比較して discuss で決める）
+- [x] **COMMIT-04**: COMMIT-01〜03 の修正効果を、Wayland（Hyprland）上の Alacritty または WezTerm 内の TUI で手動確認する。実デスクトップの fcitx5 設定を書き換えない手順で行う（隔離 DBus E2E の緑だけを根拠にしない）
 
 ### 候補の順位（RANK）
 
@@ -40,14 +40,15 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| COMMIT-01 | Phase 9 | Pending |
-| COMMIT-02 | Phase 9 | Pending |
-| COMMIT-03 | Phase 9 | Pending |
-| COMMIT-04 | Phase 9 | Pending |
+| COMMIT-01 | Phase 9 | Complete |
+| COMMIT-02 | Phase 9 | Complete |
+| COMMIT-03 | Phase 9 | Complete |
+| COMMIT-04 | Phase 9 | Complete |
 | RANK-01 | Phase 8 | Pending |
 | RANK-02 | Phase 8 | Pending |
 
 **Coverage:**
+
 - v1.2 requirements: 6 total
 - Mapped to phases: 6
 - Unmapped: 0

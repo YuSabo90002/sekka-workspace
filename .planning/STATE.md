@@ -4,18 +4,18 @@ milestone: v1.2
 milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 09
 current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
-status: executing
-stopped_at: Completed 09-03-PLAN.md
-last_updated: "2026-09-27T10:13:07.824Z"
+status: verifying
+stopped_at: Completed 09-04-PLAN.md
+last_updated: "2026-09-27T10:43:26.934Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 09 execution started
-state_head: c5428f7f7345eb4bf9fa343f4c822e4f9e20f790
+state_head: ac8d6654530e1350c47736f6e0b6fd2460b63036
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 7
-  completed_plans: 6
-  percent: 86
+  completed_plans: 7
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 Phase: 09 (確定直後のキー転送と候補選択中BackSpaceの修正) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-27 — Phase 09 execution started
 
-Progress: [█████████░] 86%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -139,6 +139,7 @@ Progress: [█████████░] 86%
 | Phase 09 P01 | continuation session | 3 tasks | 15 files |
 | Phase 09 P02 | 継続セッション | 3 tasks | 10 files |
 | Phase 09 P03 | 20min | 2 tasks | 4 files |
+| Phase 09 P04 | continuation session | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -177,6 +178,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 09]: D-155のuat/README.md・スクリプト一式は.planning/phases/09-backspace/uat/にフェーズ内保存(公開ミラーへは出さず、環境固有パス/tmp/sekka-uat-p9を既定にした)
 - [Phase 09]: [Phase 09/09-02]: D-158（印字できるキーの確定連結）をlibsekka単独で実装し、C ABI宣言行とfcitx5-sekka/srcは変えなかった。commit_with_trailing_charの連結判定はcommit_raw_romajiの戻り値でなくcommitted_outputの有無で行う（09-RESEARCH Pattern 1のスケッチを訂正、二重flushの罠Pitfall 2を回避）。D-163は`workaround`から`proceed`へ変更（トレーサー確認時のユーザー再確認で、消失がAlacritty上のClaude Codeチャット入力欄に限定されると判明したため、対応をPhase 9の外のtodoへ切り出した）。09-03のpreconditionは成立し計画どおり進む。
 - [Phase 09]: D-160/D-161: backspace()にBackSpaceの規則を1か所で集約し、dispatch_inputはD-12の単一flush点より前で判定、handle_selecting_keyのD-09表に専用分岐を追加した — 変換後のBackSpaceは状態によらず「元のローマ字に戻って1文字削る」の1通りになる（D-161）ため、別メソッド+共通ヘルパー案より1関数への集約を選んだ
+- [Phase 09]: sekka.cpp:147-150の順序保証コメントをD-155の実機ログの結論に訂正し、修正後アドオンを実HyprlandのAlacritty/geditで目視確認した結果をCOMMIT-04判定PASSとして09-D156-UAT.mdに記録、PROJECT.mdのKey Decisionsに1行追加した（D-166）
 
 ### Pending Todos
 
@@ -226,8 +228,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T10:13:07.807Z
-Stopped at: Completed 09-03-PLAN.md
+Last session: 2026-09-27T10:43:26.909Z
+Stopped at: Completed 09-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
