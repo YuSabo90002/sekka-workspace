@@ -3,6 +3,7 @@ created: 2026-09-27T01:48:24.503Z
 title: Committed text lost when a commit is followed by a forwarded key (apps without surroundingText)
 area: general
 severity: major
+resolves_phase: 9
 files:
   - libsekka/src/capi.rs:55-84
   - libsekka/src/capi.rs:86-157

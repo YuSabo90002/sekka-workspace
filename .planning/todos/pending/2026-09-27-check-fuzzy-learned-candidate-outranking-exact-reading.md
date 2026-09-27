@@ -3,6 +3,7 @@ created: 2026-09-27T01:38:34.560Z
 title: Stop learned fuzzy candidates outranking exact-reading candidates (check original Sekka)
 area: general
 severity: major
+resolves_phase: 8
 files:
   - libsekka/src/candidate.rs:107-127
   - libsekka/src/context.rs:70-105
