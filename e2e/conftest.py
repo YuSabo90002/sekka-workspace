@@ -410,6 +410,35 @@ def learning_dict_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def ranking_dict_db(tmp_path_factory) -> Path:
+    """候補順位 E2E 専用のミニ辞書（Phase 8: RANK-01/RANK-02、D-149）を
+    毎回 sled DB に変換する。`learning_dict_db`（`:382-409`）と同じ型。
+
+    `mini-dict.skk` と `learning-dict.skk` とは分ける（D-149。既存 E2E の
+    前提を動かさないため、D-89 止まる条件①）。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+    out_dir = tmp_path_factory.mktemp("ranking-dict")
+    db_path = out_dir / "ranking-dict.db"
+    subprocess.run(
+        [
+            str(tool),
+            "convert",
+            str(REPO_ROOT / "e2e" / "fixtures" / "ranking-dict.skk"),
+            "--output",
+            str(db_path),
+        ],
+        check=True,
+    )
+    return db_path
+
+
+@pytest.fixture(scope="session")
 def sekka_dict_tool() -> Path:
     """`sekka-dict-tool` をビルドし、そのバイナリパスを返す（04-03: D-101の
     `dump` サブコマンド検証用）。

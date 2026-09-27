@@ -1,0 +1,24 @@
+   Compiling sekka v0.2.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running unittests src/lib.rs (target/debug/deps/sekka-6e26f4967b0c03a8)
+
+running 1 test
+test context::tests::a_fuzzy_candidate_learned_under_another_reading_never_outranks_exact_matches ... FAILED
+
+failures:
+
+---- context::tests::a_fuzzy_candidate_learned_under_another_reading_never_outranks_exact_matches stdout ----
+
+thread 'context::tests::a_fuzzy_candidate_learned_under_another_reading_never_outranks_exact_matches' (1392358) panicked at src/context.rs:3342:9:
+assertion `left == right` failed: an unlearned exact match (後) must not be outranked by a fuzzy candidate learned under another reading (RANK-01): ["元", "後", "跡", "基", "あと", "アト", "Ａｔｏ", "Ato"]
+  left: "元"
+ right: "後"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    context::tests::a_fuzzy_candidate_learned_under_another_reading_never_outranks_exact_matches
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 319 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

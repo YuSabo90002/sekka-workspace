@@ -1,0 +1,12 @@
+;; Phase 8（RANK-01 / RANK-02、D-149）の候補順位 E2E 専用のミニ辞書（SKK形式）。
+;; e2e/conftest.py の ranking_dict_db フィクスチャが sekka-dict-tool で
+;; 毎回 sled DB に変換する。
+;;
+;; あと と もと はかな1文字の置換（編集距離1）なので、互いの SymSpell
+;; （tier 1）候補になる。もと は学習前の第1候補が元にならないよう、基を
+;; 先に置いた（08-RESEARCH.md Pitfall 4）。
+;;
+;; `libsekka/tests/fixtures/mini-dict.skk` と `e2e/fixtures/learning-dict.skk`
+;; とは分ける（D-149。既存 E2E の前提を動かさないため、D-89 止まる条件①）。
+あと /後/跡/
+もと /基/元/

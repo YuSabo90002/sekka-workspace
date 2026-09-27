@@ -1,0 +1,105 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_candidate_ranking.py::test_Motoで元を学習してもAtoの第1候補は後でMotoの第1候補は元になる FAILED [100%]
+
+=================================== FAILURES ===================================
+__________________ test_Motoで元を学習してもAtoの第1候補は後でMotoの第1候補は元になる __________________
+
+sekka_session_factory = <function sekka_session_factory.<locals>._factory at 0x751c5eeec180>
+ranking_dict_db = PosixPath('/tmp/pytest-of-yuta/pytest-466/ranking-dict0/ranking-dict.db')
+
+    @pytest.mark.e2e
+    def test_Motoで元を学習してもAtoの第1候補は後でMotoの第1候補は元になる(
+        sekka_session_factory, ranking_dict_db
+    ):
+        """RANK-01 / RANK-02 / D-149。
+    
+        手順:
+        1. `ranking_dict_db`（`あと /後/跡/`、`もと /基/元/`）で fcitx5 を起動する。
+        2. `Moto` を打って 元 を選び直して確定する（学習を1回記録する）。学習前の
+           候補列の先頭2件が `[基, 元]` であること（D-149: もと の学習前の第1候補
+           は元にならない）を確かめる。
+        3. `Moto` を読み、第1候補が元であること（RANK-02: 完全一致の中では
+           学習が効く）を確かめる。
+        4. 選び直しモードから元を確定する（読んだだけで済ませられないため、
+           元の再学習だけが増える。`e2e/test_key_operations.py` 181-215行）。
+        5. `Ato` を読み、第1候補が後であること（RANK-01: 学習したあいまい候補
+           （元）は完全一致の候補（後）を追い越さない）と、候補列の先頭4件が
+           `[後, 跡, 元, 基]` であること（D-145: 学習した元は完全一致の後ろ・
+           曖昧段の先頭に残り、候補列から消えない）を確かめる。
+    
+        fcitx5 は `sekka_session_factory` 経由でだけ起動する（自前でプロセスや
+        バスを起こさない）。
+        """
+        session = sekka_session_factory(dict_path=ranking_dict_db)
+        conn = session.conn
+        addr = session.addr
+        queue = session.queue
+    
+        学習前 = _学習を1回記録して候補列を返す(conn, addr, queue, "Moto", "元")
+        assert 学習前[:2] == ["基", "元"], (
+            f"学習前の Moto の候補列先頭2件が [基, 元] ではない: {学習前}"
+        )
+    
+        first, _候補列 = _第1候補を読む(conn, addr, queue, "Moto")
+        assert first == "元", f"Moto の第1候補が 元 ではない（RANK-02）: first={first!r}"
+    
+        _選び直しを確定する(conn, addr, queue, "元")
+    
+        first, 候補列 = _第1候補を読む(conn, addr, queue, "Ato")
+>       assert first == "後", (
+            f"Ato の第1候補が 後 ではない（RANK-01）: first={first!r} 候補列={候補列}"
+        )
+E       AssertionError: Ato の第1候補が 後 ではない（RANK-01）: first='元' 候補列=['元', '後', '跡', '基', 'あと', 'アト', 'Ａｔｏ', 'Ato']
+E       assert '元' == '後'
+E         
+E         - 後
+E         + 元
+
+test_candidate_ranking.py:170: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /home/yuta/Documents/sekka-fcitx5/e2e/fixtures/ranking-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-466/ranking-dict0/ranking-dict.db
+total lines:          12
+skipped lines:        10
+error lines:          0
+headwords:            2
+total candidates:     4
+dictionary file size: 377 bytes
+romaji index entries: 2
+---------------------------- Captured stderr setup -----------------------------
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.183
+   Compiling rustversion v1.0.22
+   Compiling serde_core v1.0.228
+   Compiling crossbeam-utils v0.8.21
+   Compiling parking_lot_core v0.8.6
+   Compiling crc32fast v1.5.0
+   Compiling zmij v1.0.21
+   Compiling serde_json v1.0.149
+   Compiling serde v1.0.228
+   Compiling multiversion_no_op v1.0.0
+   Compiling encoding_rs v0.8.41
+   Compiling crossbeam-epoch v0.9.18
+   Compiling syn v3.0.6
+   Compiling syn v2.0.117
+   Compiling fs2 v0.4.3
+   Compiling memmap2 v0.9.11
+   Compiling parking_lot v0.11.2
+   Compiling sled v0.34.7
+   Compiling serde_derive v1.0.228
+   Compiling multiversion-macros v0.9.0
+   Compiling multiversion v0.9.0
+   Compiling sekka v0.2.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `release` profile [optimized] target(s) in 3.70s
+=========================== short test summary info ============================
+FAILED test_candidate_ranking.py::test_Motoで元を学習してもAtoの第1候補は後でMotoの第1候補は元になる
+============================== 1 failed in 4.51s ===============================
