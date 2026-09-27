@@ -5,17 +5,17 @@ milestone_name: 確定挙動と候補順位の不具合修正
 current_phase: 09
 current_phase_name: 確定直後のキー転送と候補選択中BackSpaceの修正
 status: executing
-stopped_at: Completed 09-01-PLAN.md
-last_updated: "2026-09-27T08:07:20.834Z"
+stopped_at: Completed 09-02-PLAN.md
+last_updated: "2026-09-27T09:51:38.727Z"
 last_activity: 2026-09-27
 last_activity_desc: Phase 09 execution started
-state_head: 9d0c9d7d35d26ad7149c59d65b065e9fbcb6280b
+state_head: 74ecd2f5f42a926dff1c2468a96f26b55cc1738f
 progress:
   total_phases: 2
-  completed_phases: 0
+  completed_phases: 2
   total_plans: 7
-  completed_plans: 3
-  percent: 43
+  completed_plans: 5
+  percent: 71
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 09 (確定直後のキー転送と候補選択中BackSpaceの修正) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-09-27 — Phase 09 execution started
 
-Progress: [████░░░░░░] 43%
+Progress: [███████░░░] 71%
 
 ## Performance Metrics
 
@@ -137,6 +137,7 @@ Progress: [████░░░░░░] 43%
 | Phase 08 P02 | single-session | 2 tasks | 2 files |
 | Phase 08 P03 | 15 min | 2 tasks | 3 files |
 | Phase 09 P01 | continuation session | 3 tasks | 15 files |
+| Phase 09 P02 | 継続セッション | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -173,6 +174,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 08]: [Phase 08/08-03]: REQUIREMENTS.md の RANK-F1 と todo の記述を D-144 のもとでの正しい意味に訂正した（D-154） — D-144導入前は「v1.2では現行の挙動を残す」で無条件に正しかったが、D-144（完全一致を常にあいまい一致より上へ）導入後は「打ち間違いの綴りに完全一致の候補が無い場合に限り」残るという条件付きに変わった。この意味のズレをRANK-F1とtodoの両方で訂正した。学習の単位（読み→単語）を変えない決定自体は変えていない
 - [Phase 09]: D-155実機ログ(2026-09-27): COMMIT-02判定はLOSS(A-C-esc: Alacritty確定表示中にEscを押すと「漢字」が消えた)。原因はfcitx5のWaylandメッセージ送出順序(commit_string→forward key)自体は正しいが、Alacrittyがcommit_stringの反映を終える前に転送キーを処理してしまう非決定的な競合状態と判明。09-04でsekka.cpp:147-150のコメントを訂正する — 09-02のD-163 checkpoint:decisionが発火する根拠。ログでcommit_stringの到達自体は確認できたため、fcitx5側の送出順序ではなくクライアント側の反映競合が原因と特定できた
 - [Phase 09]: D-155のuat/README.md・スクリプト一式は.planning/phases/09-backspace/uat/にフェーズ内保存(公開ミラーへは出さず、環境固有パス/tmp/sekka-uat-p9を既定にした)
+- [Phase 09]: [Phase 09/09-02]: D-158（印字できるキーの確定連結）をlibsekka単独で実装し、C ABI宣言行とfcitx5-sekka/srcは変えなかった。commit_with_trailing_charの連結判定はcommit_raw_romajiの戻り値でなくcommitted_outputの有無で行う（09-RESEARCH Pattern 1のスケッチを訂正、二重flushの罠Pitfall 2を回避）。D-163は`workaround`から`proceed`へ変更（トレーサー確認時のユーザー再確認で、消失がAlacritty上のClaude Codeチャット入力欄に限定されると判明したため、対応をPhase 9の外のtodoへ切り出した）。09-03のpreconditionは成立し計画どおり進む。
 
 ### Pending Todos
 
@@ -222,8 +224,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-27T08:07:20.814Z
-Stopped at: Completed 09-01-PLAN.md
+Last session: 2026-09-27T09:51:38.706Z
+Stopped at: Completed 09-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

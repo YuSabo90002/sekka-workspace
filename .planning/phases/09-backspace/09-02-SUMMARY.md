@@ -202,3 +202,9 @@ None - 外部サービス設定は不要。
 ---
 *Phase: 09-backspace*
 *Completed: 2026-09-27*
+
+## Self-Check: PASSED
+
+- 作成/更新ファイル11件すべて`[ -f ]`で存在確認済み（e2e/test_printable_key_commit.py、red-evidence 2件、todoファイル、capi.rs、context.rs、test_key_operations.py、test_edge_cases.py、basic_test.cpp、09-D155-LOG.md、本SUMMARY.md）
+- コミット4件すべて`git log --oneline --all`で確認済み（921300a、d5d1e21、09d6770、74ecd2f）
+- Task 3の`<acceptance_criteria>`と2本の`<automated>` verifyコマンド、および全体`<verification>`の7項目を実行し全て合格（本文中の「テスト件数」節参照）
