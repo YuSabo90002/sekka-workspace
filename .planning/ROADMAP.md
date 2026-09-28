@@ -64,35 +64,62 @@
 ## Phase Details
 
 ### Phase 10: 単語登録
+
 **Goal**: 変換中に候補に出てこない語を、その場で読みと単語を組み立ててユーザー辞書に登録でき、以後の変換（完全一致・あいまい一致とも）でその語が使えるようになる
 **Depends on**: Phase 9
 **Requirements**: REG-01, REG-02, REG-03, REG-04, REG-05, REG-06, REG-07, REG-08, REG-09, REG-10
 **Success Criteria** (what must be TRUE):
+
   1. 変換中に Ctrl-R を押すと登録モードに入り、読み（変換対象のひらがな）と組み立て中の単語が preedit に見える
   2. 登録モードの中でもローマ字入力・Ctrl-J 変換・選び直しがそのまま使え、確定した文字列はアプリへ出ずに組み立て中の単語の末尾に足される
   3. Enter で（読み, 単語）がユーザー辞書に登録されて単語がアプリへ確定し、その読みでの次回以降の変換で完全一致・あいまい一致のどちらでも候補に出る
   4. 単語が空のまま Enter しても登録されず、同じ（読み, 単語）を重ねて登録しても辞書に重複ができない
   5. 取消操作やフォーカス喪失で登録をやめても、組み立て途中の文字列がアプリへ漏れず Ctrl-R 前の変換状態に戻り、登録済みの語は fcitx5 の再起動後も残る
+
 **Plans:** 6 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 10-01-PLAN.md — トレーサー: `Sekka C-j C-r Seki C-j Ka C-j Enter` で石火を登録・確定（libsekka → C ABI → preedit/panel の振り分け → E2E）と、D-182 の登録操作（最大＋1・重複なし・索引反映）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 10-02-PLAN.md — 1段の入口と出口: 候補ウインドウ中の C-r、D-169 の受け付けない形、取消（D-174/D-179）、空の Enter、Enter の3状態、内側の候補ウインドウとクリック、ctest 新設
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 10-03-PLAN.md — 登録中のキーの表の残り（BackSpace・転送するはずのキー・記号・C-m）と、段数無制限の再帰登録（D-171）
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 10-04-PLAN.md — フォーカス喪失（D-180）と明示リセット・IM 切替（D-181）の後始末、`sekka_context_finalize_for_reset` と `SekkaState::reset` の付け替え
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 10-05-PLAN.md — 辞書側の E2E: 重複なし（dump）・学習済みの読みでも第1候補・あいまい一致・SIGTERM / SIGKILL 後の永続化、フェーズ最後の3層ゲート
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 10-06-PLAN.md — D-170 / D-171 の見た目の実機 UAT（gedit / Alacritty、隔離 fcitx5 を実 Hyprland に接続）
 
+**Cross-cutting constraints:**
+
+- D-165 相当: プランの終わりに3層ゲート（`cargo test` / ctest / `pytest e2e`）が全て緑
+
 ### Phase 11: Alt 素通しと統合検証
+
 **Goal**: Sekka が有効な間 Alt を押しながら打ったキーが素のキーとしてアプリへ届くようになり、単語登録と合わせて隔離 fcitx5 の自動テストと実デスクトップの目視確認の両方を通す
 **Depends on**: Phase 10
 **Requirements**: ALT-01, ALT-02, ALT-03, TEST-04, TEST-05
 **Success Criteria** (what must be TRUE):
+
   1. Sekka が有効な間、Alt+印字キーが Alt を外した素のキーとしてアプリへ届く。設定項目は無い
   2. preedit にローマ字や候補が残っている状態で Alt+キーを押すと、残っていた内容を確定してから Alt を外したキーが送られ、未確定の入力は失われない
   3. Alt+Shift+キー と Alt+非印字キー（Alt+Enter 等）の扱いが決まっており、そのとおりに動く
   4. 単語登録と Alt 素通しの両方の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
   5. 実デスクトップの設定を書き換えずに Wayland（Hyprland）上で、Alacritty の Vim（`Alt+d` `Alt+d` で `dd`）操作と gedit での登録→再変換を目視確認する
+
 **Plans**: TBD
 
 ## Progress
