@@ -18,7 +18,7 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 - [ ] **REG-07**: 登録した語が、同じ読みの次の変換で第1候補になる
 - [ ] **REG-08**: 登録した語が、ローマ字の揺れ（あいまい一致）でも候補に出る
 - [ ] **REG-09**: 登録した語が fcitx5 の再起動後も残る
-- [ ] **REG-10**: 登録中にフォーカスが外れる／リセットされても、組み立て途中の文字列がアプリへ漏れず、状態が壊れない
+- [x] **REG-10**: 登録中にフォーカスが外れる／リセットされても、組み立て途中の文字列がアプリへ漏れず、状態が壊れない
 
 ### Alt 素通し（ALT）
 
@@ -63,7 +63,7 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 | REG-07 | Phase 10 | Pending |
 | REG-08 | Phase 10 | Pending |
 | REG-09 | Phase 10 | Pending |
-| REG-10 | Phase 10 | Pending |
+| REG-10 | Phase 10 | Complete |
 | ALT-01 | Phase 11 | Pending |
 | ALT-02 | Phase 11 | Pending |
 | ALT-03 | Phase 11 | Pending |

@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 10
 current_phase_name: 単語登録
 status: executing
-stopped_at: Completed 10-03-PLAN.md
-last_updated: "2026-09-28T15:32:38.913Z"
+stopped_at: Completed 10-04-PLAN.md
+last_updated: "2026-09-28T15:57:17.363Z"
 last_activity: 2026-09-28
 last_activity_desc: Phase 10 execution started
-state_head: 8f9476b0e77953cca869dcbc3b24f010e8cc44db
+state_head: 6e22203ab2503b30232da91db32df8188ad0ed2b
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
-  percent: 50
+  completed_plans: 4
+  percent: 67
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 10 (単語登録) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-09-28 — Phase 10 execution started
 
-Progress: [█████░░░░░] 50%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 
@@ -144,6 +144,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P01 | single-session | 2 tasks | 8 files |
 | Phase 10 P02 | single-session | 3 tasks | 5 files |
 | Phase 10-word-registration P03 | single-session | 3 tasks | 3 files |
+| Phase 10 P04 | single-session | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -191,6 +192,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: handle_registration_key の分岐順（Enter→Esc/C-g→BackSpace→転送するはずのキー→内側へ）と would_forward_outside_registration の判定順はD-178/D-177の表そのままにした。各分岐末でabsorb_registration_output()を呼んでからreturnする形に統一し、呼び出し元の重複呼び出しを削除した
 - [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: 段数無制限の再帰登録（D-171）は10-01のRegistrationSessionの入れ子構造がそのまま満たしており、本プランでの実装変更は不要だった。テストのみ追加して固定した
 - [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: CaseBased入力（先頭大文字）はgroup_rankによりKanji群がひらがな群より先に並ぶため、Seki+トリガーの表示は辞書候補「石」になる（10-02の同種テストと同じ実測）。context/capi/E2Eのnested系テストはこの実測を前提にした
+- [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: sekka_context_confirm_candidate(クリック)とsekka_context_finalize_for_reset(リセット)へ入口を分けた。SekkaState::reset(true)だけを新しいC ABIへ付け替え、候補クリックの経路は無改修のまま
+- [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] 内側の段で候補を確定表示させたあと続けて文字を打つとD-12の単一flush点が発火し通常のD-34学習経路でユーザー辞書に書き込まれる(finalize_for_resetとは無関係)。テストの期待値を実測どおりに訂正した
+- [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] E2EでFocusOutを送るとSekka自身のreset(false)より前にfcitx5コア自身がclient preeditをサーバー側でcommitしてしまう(CapabilityFlag::ClientUnfocusCommitが立っていないため)。実Wayland環境は常にこのビットを立てるため、E2Eのfocus-outテストだけでSetCapabilityを呼び直して再現した
 
 ### Pending Todos
 
@@ -251,8 +255,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-28T15:32:38.900Z
-Stopped at: Completed 10-03-PLAN.md
+Last session: 2026-09-28T15:57:17.349Z
+Stopped at: Completed 10-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

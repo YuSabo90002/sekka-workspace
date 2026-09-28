@@ -76,7 +76,7 @@
   4. 単語が空のまま Enter しても登録されず、同じ（読み, 単語）を重ねて登録しても辞書に重複ができない
   5. 取消操作やフォーカス喪失で登録をやめても、組み立て途中の文字列がアプリへ漏れず Ctrl-R 前の変換状態に戻り、登録済みの語は fcitx5 の再起動後も残る
 
-**Plans:** 3/6 plans executed
+**Plans:** 4/6 plans executed
 
 Plans:
 **Wave 1**
@@ -93,7 +93,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 10-04-PLAN.md — フォーカス喪失（D-180）と明示リセット・IM 切替（D-181）の後始末、`sekka_context_finalize_for_reset` と `SekkaState::reset` の付け替え
+- [x] 10-04-PLAN.md — フォーカス喪失（D-180）と明示リセット・IM 切替（D-181）の後始末、`sekka_context_finalize_for_reset` と `SekkaState::reset` の付け替え
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -129,5 +129,5 @@ Plans:
 | 1-5（全11フェーズ） | v1.0 | 52/52 | Complete | 2026-09-26 |
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
-| 10. 単語登録 | v1.3 | 3/6 | In Progress|  |
+| 10. 単語登録 | v1.3 | 4/6 | In Progress|  |
 | 11. Alt 素通しと統合検証 | v1.3 | 0/TBD | Not started | - |
