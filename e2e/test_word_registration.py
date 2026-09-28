@@ -18,6 +18,7 @@ from jeepney import new_method_call
 from conftest import convert_skk_dictionary
 from dbus_helpers import (
     CAP_CLIENT_SIDE_INPUT_PANEL,
+    CAPS_FOR_E2E,
     CONTROL,
     KEYSYM,
     candidates_from_client_side_ui,
@@ -25,6 +26,19 @@ from dbus_helpers import (
     process_key,
     send_text,
 )
+
+#: `CapabilityFlag::ClientUnfocusCommit`（capabilityflags.h、bit 5）。実
+#: Wayland 環境（waylandimserver.cpp / waylandimserverv2.cpp）ではこの
+#: ビットが必須capabilityとして常に立ち、fcitx5コア自身の「フォーカスアウト
+#: 時にclientPreeditをサーバー側でCommitStringする」既定動作（instance.cpp
+#: の InputContextFocusOut・EventWatcherPhase::ReservedFirst ハンドラ、
+#: `SekkaState::reset` より前に走る）を無効化する。このビットを立てずに
+#: FocusOutを送ると、D-170の登録中client preedit（読み）がSekka自身の
+#: reset(false)より前にfcitx5コアによって確定されてしまい、実Wayland環境
+#: では起こらない挙動をE2Eが誤って再現してしまう。`dbus_helpers.py` の
+#: `CAPS_FOR_E2E` は変えず、FocusOutを送るテストだけでこのビットを追加で
+#: 立てる。
+_CAP_CLIENT_UNFOCUS_COMMIT = 1 << 5
 
 # Phase 10 の登録 E2E 専用。D-167/D-171 の打鍵列の例（石火・石）に合わせた。
 # 既存の E2E 用辞書（mini / learning / ranking）は使わず、中身も変えない。
@@ -90,6 +104,17 @@ def _文字列を打つ(session, text):
     drain_all した結果を返してキューをクリアする。"""
     results = send_text(session.conn, session.addr, text)
     assert all(results), f"{text} の打鍵がすべて処理されませんでした: {results}"
+    step = drain_all(session.conn, session.queue, settle=0.1)
+    session.queue.clear()
+    return step
+
+
+def _メソッドを呼ぶ(session, method_name):
+    """`InputContext1` の引数無しメソッド（`FocusOut` / `FocusIn` / `Reset`）を
+    呼び、drain_all した結果を返してキューをクリアする（`e2e/conftest.py` の
+    `_attach_sekka_session` が `FocusIn` を呼ぶのと同じ形。D-180 / D-181、
+    10-04が最初にFocusOut/Resetを呼ぶ）。"""
+    session.conn.send_and_get_reply(new_method_call(session.addr, method_name, "", ()))
     step = drain_all(session.conn, session.queue, settle=0.1)
     session.queue.clear()
     return step
@@ -978,3 +1003,155 @@ def test_登録中の候補ウインドウのCtrlMは決定だけで登録しな
     client_preedit = _client_preedit(step)
     assert client_preedit is not None
     assert _テキスト(client_preedit) == "赤化", f"実測: {client_preedit}"
+
+
+@pytest.mark.e2e
+def test_登録中のフォーカス喪失は何も確定せず登録もしない(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `S e k k a C-j C-r S e k i C-j K a`（panel の preedit が
+    「石Ka」になったところ）で FocusOut を送ると、CommitString も
+    ForwardKey も出ず、全段（入れ子を含む）と C-r 前の候補（赤化）を
+    捨てる（D-180 / REG-10）。フォーカス先は別のアプリでありうるため、
+    ここで確定すると組み立て途中の文字列が漏れる（G-01.1-4 の経路）。
+    FocusIn で戻ったあと、ふつうの変換も登録もそのまま使える。
+
+    実 Wayland 環境が常に立てる `ClientUnfocusCommit`
+    （`_CAP_CLIENT_UNFOCUS_COMMIT`）をここで追加で立てる - このビットが
+    無いと fcitx5 コア自身が Sekka の `reset()` より前に client preedit を
+    サーバー側で commit してしまい（instance.cpp の FocusOut ハンドラ）、
+    実環境では起こらない挙動を E2E が誤って再現してしまう。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+    session.conn.send_and_get_reply(
+        new_method_call(
+            session.addr,
+            "SetCapability",
+            "t",
+            (CAPS_FOR_E2E | _CAP_CLIENT_UNFOCUS_COMMIT,),
+        )
+    )
+
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Seki")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Ka")
+    panel = _panel(step)
+    assert panel is not None
+    panel_preedit, _auxup, _candidates = panel
+    assert panel_preedit == "石Ka", f"実測: {panel_preedit}"
+
+    # FocusOut: 何も確定・登録されない。
+    step = _メソッドを呼ぶ(session, "FocusOut")
+    assert (
+        _コミット列(step) == []
+    ), f"FocusOutでCommitStringが出てはいけない: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "FocusOutでForwardKeyが出てはいけない"
+
+    # FocusIn: 戻ったあと、ふつうの変換がそのまま使える（何も登録されていない）。
+    _メソッドを呼ぶ(session, "FocusIn")
+
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "赤化", f"実測: {client_preedit}"
+
+    # C-r: 登録もそのまま使える（フォーカス喪失後も壊れていない）。
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+    panel = _panel(step)
+    assert panel is not None
+    _preedit, panel_auxup, _candidates = panel
+    assert panel_auxup == "登録 ", f"実測: {panel_auxup}"
+
+    handled, step = _打つ(session, KEYSYM["Escape"])
+    assert handled
+
+
+@pytest.mark.e2e
+def test_登録中の明示リセットは入力位置の読みだけを確定する(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `S e k k a C-j C-r S e k i C-j K a`（panel の preedit が
+    「石Ka」になったところ）で Reset を送ると、アプリの入力位置に見えて
+    いる、いちばん外側の段の読み「せっか」だけが1回だけ確定し、組み立て
+    途中の単語（石Ka）も C-r 前の候補（赤化）も確定しない（D-181 /
+    REG-10）。続けて `Sekka C-j` を打つと client preedit が「赤化」の
+    まま（何も登録されていない）。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Seki")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Ka")
+    panel = _panel(step)
+    assert panel is not None
+    panel_preedit, _auxup, _candidates = panel
+    assert panel_preedit == "石Ka", f"実測: {panel_preedit}"
+
+    step = _メソッドを呼ぶ(session, "Reset")
+    assert _コミット列(step) == [("せっか",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "明示リセットでForwardKeyが出てはいけない"
+    client_preedit = _client_preedit(step)
+    if client_preedit is not None:
+        assert _テキスト(client_preedit) == "", f"実測: {client_preedit}"
+    panel = _panel(step)
+    if panel is not None:
+        _preedit, panel_auxup, _candidates = panel
+        assert panel_auxup == "", f"実測: {panel_auxup}"
+
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "赤化", f"実測: {client_preedit}"
+
+
+@pytest.mark.e2e
+def test_再帰登録中の明示リセットもいちばん外側の読みだけを確定する(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `S e k k a C-j C-r S e k i C-j C-r I s h i` で Reset を
+    送ると、入れ子の登録中でも、確定するのはいちばん外側の読み「せっか」
+    だけで（10-RESEARCH.md Assumptions Log A3）、内側の段（せき）は
+    辿らない（D-181）。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Seki")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Ishi")
+    assert _コミット列(step) == []
+
+    step = _メソッドを呼ぶ(session, "Reset")
+    assert _コミット列(step) == [("せっか",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "明示リセットでForwardKeyが出てはいけない"
