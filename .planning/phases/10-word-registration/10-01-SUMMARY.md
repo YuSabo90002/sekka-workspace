@@ -200,3 +200,8 @@ None - no external service configuration required.
 ---
 *Phase: 10-word-registration*
 *Completed: 2026-09-28*
+
+## Self-Check: PASSED
+
+- All created/modified files found on disk (9/9 checked, including this SUMMARY).
+- All task/metadata commit hashes found in git log (6f06b4d, c80f00c, 9337c5e).
