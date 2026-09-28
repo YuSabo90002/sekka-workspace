@@ -1,0 +1,98 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_word_registration.py::test_石火を登録してアプリへ確定し次の変換で第1候補になる FAILED [100%]
+
+=================================== FAILURES ===================================
+_______________________ test_石火を登録してアプリへ確定し次の変換で第1候補になる ________________________
+
+sekka_session_factory = <function sekka_session_factory.<locals>._factory at 0x76991eb844a0>
+registration_dict_db = PosixPath('/tmp/pytest-of-yuta/pytest-503/registration-dict0/registration-dict.db')
+
+    @pytest.mark.e2e
+    def test_石火を登録してアプリへ確定し次の変換で第1候補になる(
+        sekka_session_factory, registration_dict_db
+    ):
+        """打鍵列: `S e k k a C-j C-r S e k i C-j K a C-j Enter`、続けて
+        `S e k k a C-j C-j` を省略せずに打つ（CONTEXT Specific Ideas の16打鍵＋確認）。
+    
+        Enter の前までは CommitString も ForwardKey も出ない（D-167/REG-02）。
+        Enter で「石火」だけが1回だけ確定し（REG-03）、以後の変換で「石火」が
+        第1候補になる（REG-07）。
+        """
+        session = sekka_session_factory(dict_path=registration_dict_db)
+    
+        # (1) Sekka + C-j: client preedit が「赤化」。
+        step = _文字列を打つ(session, "Sekka")
+        assert _コミット列(step) == []
+        handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+        assert handled
+        assert _コミット列(step) == []
+        client_preedit = _client_preedit(step)
+        assert client_preedit is not None
+        assert _テキスト(client_preedit) == "赤化", f"実測: {client_preedit}"
+    
+        # (2) C-r: CommitStringもForwardKeyも出ない。client preeditが「せっか」に
+        # なり、全セグメントの書式に8（Underline）が立つ。panelはauxUpが
+        # 「登録 」、preeditが「」、候補列が空。
+        handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+        assert handled
+>       assert _コミット列(step) == [], f"C-rでCommitStringが出てはいけない: {_コミット列(step)}"
+E       AssertionError: C-rでCommitStringが出てはいけない: [('赤化',)]
+E       assert [('赤化',)] == []
+E         
+E         Left contains one more item: ('赤化',)
+E         
+E         Full diff:
+E         - []
+E         + [
+E         +     (...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+test_word_registration.py:124: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /tmp/pytest-of-yuta/pytest-503/registration-dict0/registration-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-503/registration-dict0/registration-dict.db
+total lines:          5
+skipped lines:        1
+error lines:          0
+headwords:            4
+total candidates:     5
+dictionary file size: 581 bytes
+romaji index entries: 4
+---------------------------- Captured stderr setup -----------------------------
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.183
+   Compiling rustversion v1.0.22
+   Compiling crossbeam-utils v0.8.21
+   Compiling parking_lot_core v0.8.6
+   Compiling serde_core v1.0.228
+   Compiling crc32fast v1.5.0
+   Compiling zmij v1.0.21
+   Compiling serde_json v1.0.149
+   Compiling serde v1.0.228
+   Compiling multiversion_no_op v1.0.0
+   Compiling encoding_rs v0.8.41
+   Compiling crossbeam-epoch v0.9.18
+   Compiling syn v3.0.6
+   Compiling syn v2.0.117
+   Compiling fs2 v0.4.3
+   Compiling memmap2 v0.9.11
+   Compiling parking_lot v0.11.2
+   Compiling sled v0.34.7
+   Compiling serde_derive v1.0.228
+   Compiling multiversion-macros v0.9.0
+   Compiling multiversion v0.9.0
+   Compiling sekka v0.3.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `release` profile [optimized] target(s) in 4.09s
+=========================== short test summary info ============================
+FAILED test_word_registration.py::test_石火を登録してアプリへ確定し次の変換で第1候補になる
+============================== 1 failed in 4.51s ===============================
