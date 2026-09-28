@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 10
 current_phase_name: 単語登録
 status: executing
-stopped_at: Completed 10-02-PLAN.md
-last_updated: "2026-09-28T15:09:18.269Z"
+stopped_at: Completed 10-03-PLAN.md
+last_updated: "2026-09-28T15:32:38.913Z"
 last_activity: 2026-09-28
 last_activity_desc: Phase 10 execution started
-state_head: 82197c8811b07fa8fbbccc823f4b299db7e60942
+state_head: 8f9476b0e77953cca869dcbc3b24f010e8cc44db
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 2
-  percent: 33
+  completed_plans: 3
+  percent: 50
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 10 (単語登録) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-09-28 — Phase 10 execution started
 
-Progress: [███░░░░░░░] 33%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -143,6 +143,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P04 | continuation session | 3 tasks | 6 files |
 | Phase 10 P01 | single-session | 2 tasks | 8 files |
 | Phase 10 P02 | single-session | 3 tasks | 5 files |
+| Phase 10-word-registration P03 | single-session | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -187,6 +188,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10]: [Phase 10/10-02]: is_registrable_reading（D-169）は「空でなく ASCII を1文字も含まない」の1条件にした。読みに ASCII が残る入力（Kanj→「かんj」）も送りありの慣例キー「かk」と同じ形として拒否側に含めた
 - [Phase 10]: [Phase 10/10-02]: handle_registration_key の Esc/Ctrl-G は ctx.active().state() が Selecting かどうかで振り分けた。Selecting なら route_key へ委譲してD-09のウインドウを閉じるだけの経路を再利用し、それ以外は cancel_registration() を呼ぶ
 - [Phase 10]: [Phase 10/10-02]: 候補の getter 3つと select_candidate/confirm_candidate をすべて active()/active_mut() 経由に委譲し、confirm_candidate は finalize_staged のあと必ず absorb_registration_output を呼ぶ。C++側のSekkaCandidateList::selectAtは無改修のまま登録中のクリックが「決定だけ」になる（D-116/D-173/D-175）
+- [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: handle_registration_key の分岐順（Enter→Esc/C-g→BackSpace→転送するはずのキー→内側へ）と would_forward_outside_registration の判定順はD-178/D-177の表そのままにした。各分岐末でabsorb_registration_output()を呼んでからreturnする形に統一し、呼び出し元の重複呼び出しを削除した
+- [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: 段数無制限の再帰登録（D-171）は10-01のRegistrationSessionの入れ子構造がそのまま満たしており、本プランでの実装変更は不要だった。テストのみ追加して固定した
+- [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-03]: CaseBased入力（先頭大文字）はgroup_rankによりKanji群がひらがな群より先に並ぶため、Seki+トリガーの表示は辞書候補「石」になる（10-02の同種テストと同じ実測）。context/capi/E2Eのnested系テストはこの実測を前提にした
 
 ### Pending Todos
 
@@ -247,8 +251,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-28T15:09:10.151Z
-Stopped at: Completed 10-02-PLAN.md
+Last session: 2026-09-28T15:32:38.900Z
+Stopped at: Completed 10-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
