@@ -21,7 +21,7 @@
     {
       "number": "10",
       "name": "単語登録",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "11",
@@ -32,7 +32,7 @@
   "next": {
     "command": "/gsd:progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 10 of 2 · 17% · executing"
+    "reason": "Phase 10 of 2 · 33% · executing"
   },
-  "updated_at": "2026-09-28T14:46:44.142Z"
+  "updated_at": "2026-09-28T15:08:51.672Z"
 }

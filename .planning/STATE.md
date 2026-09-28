@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 10
 current_phase_name: 単語登録
 status: executing
-stopped_at: Completed 10-01-PLAN.md
-last_updated: "2026-09-28T14:47:12.986Z"
+stopped_at: Completed 10-02-PLAN.md
+last_updated: "2026-09-28T15:09:18.269Z"
 last_activity: 2026-09-28
 last_activity_desc: Phase 10 execution started
-state_head: 9337c5e08b34ea923a76c282924300232f669ef8
+state_head: 82197c8811b07fa8fbbccc823f4b299db7e60942
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 1
-  percent: 17
+  completed_plans: 2
+  percent: 33
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 10 (単語登録) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-09-28 — Phase 10 execution started
 
-Progress: [██░░░░░░░░] 17%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 
@@ -142,6 +142,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 09 P03 | 20min | 2 tasks | 4 files |
 | Phase 09 P04 | continuation session | 3 tasks | 6 files |
 | Phase 10 P01 | single-session | 2 tasks | 8 files |
+| Phase 10 P02 | single-session | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -183,6 +184,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 09]: sekka.cpp:147-150の順序保証コメントをD-155の実機ログの結論に訂正し、修正後アドオンを実HyprlandのAlacritty/geditで目視確認した結果をCOMMIT-04判定PASSとして09-D156-UAT.mdに記録、PROJECT.mdのKey Decisionsに1行追加した（D-166）
 - [Phase 10]: [Phase 10/10-01]: capi.rs の handle_selecting_key/dispatch_input を &mut SekkaContext ベースに一般化しroute_keyへ切り出した。登録中の内側の段（active_mut）にも同じキー分岐を再利用するため
 - [Phase 10]: [Phase 10/10-01]: record_selectionのCAS本体をupdate_entries_atomicallyへ共有化し、record_registration（D-182: 最大＋1）と索引フックを1か所に集約した。どちらの書き込みも必ず索引（roman_index/symspell_index）を通すため
+- [Phase 10]: [Phase 10/10-02]: is_registrable_reading（D-169）は「空でなく ASCII を1文字も含まない」の1条件にした。読みに ASCII が残る入力（Kanj→「かんj」）も送りありの慣例キー「かk」と同じ形として拒否側に含めた
+- [Phase 10]: [Phase 10/10-02]: handle_registration_key の Esc/Ctrl-G は ctx.active().state() が Selecting かどうかで振り分けた。Selecting なら route_key へ委譲してD-09のウインドウを閉じるだけの経路を再利用し、それ以外は cancel_registration() を呼ぶ
+- [Phase 10]: [Phase 10/10-02]: 候補の getter 3つと select_candidate/confirm_candidate をすべて active()/active_mut() 経由に委譲し、confirm_candidate は finalize_staged のあと必ず absorb_registration_output を呼ぶ。C++側のSekkaCandidateList::selectAtは無改修のまま登録中のクリックが「決定だけ」になる（D-116/D-173/D-175）
 
 ### Pending Todos
 
@@ -243,8 +247,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-28T14:46:59.611Z
-Stopped at: Completed 10-01-PLAN.md
+Last session: 2026-09-28T15:09:10.151Z
+Stopped at: Completed 10-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
