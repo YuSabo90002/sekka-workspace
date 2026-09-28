@@ -183,6 +183,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
 - [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — v1.3 Phase 11（ALT-01〜03）で対応中
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
+- [2026-09-28] [general] Switch candidate learning from frequency count to MRU (move-to-front) — [todo file](.planning/todos/pending/2026-09-28-switch-learning-to-mru.md) — Phase 10 の登録プリミティブ（K1）を通常学習に流用する想定
 
 ### Blockers/Concerns
 
