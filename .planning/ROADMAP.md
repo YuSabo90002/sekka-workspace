@@ -120,7 +120,20 @@ Plans:
   4. 単語登録と Alt 素通しの両方の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
   5. 実デスクトップの設定を書き換えずに Wayland（Hyprland）上で、Alacritty の Vim（`Alt+d` `Alt+d` で `dd`）操作と gedit での登録→再変換を目視確認する
 
-**Plans**: TBD
+**Plans:** 3 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 11-01-PLAN.md — トレーサー: 空の `Alt+d` → `d`（fcitx5 の正規化を避けて正規化前の keysym を渡す C++ の変更 → `dispatch_input` の Alt の分岐 → E2E）と、D-185 の表の2〜4行目・学習
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 11-02-PLAN.md — D-186（Shift）・範囲・キーリピート、D-187 / D-188（Alt を外さない側）・キーを離したイベント、登録と Alt 素通しをつなぐ E2E、3層ゲートの全通過（TEST-04）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 11-03-PLAN.md — 実 Hyprland での D-189 の6項目の UAT（Alacritty の Vim と gedit、TEST-05。checkpoint）
 
 ## Progress
 
