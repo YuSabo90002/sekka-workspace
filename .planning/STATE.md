@@ -204,12 +204,13 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 ### Pending Todos
 
-- [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — v1.3 Phase 10（REG-01〜10）で対応中
+- [2026-09-27] [general] Add user word registration (original Sekka key possibly Ctrl-R) — [todo file](.planning/todos/pending/2026-09-27-add-user-word-registration.md) — Needs TBD（新機能なので discuss/plan フェーズ相当の設計が要る）。.
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
-- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — v1.3 Phase 11（ALT-01〜03）で対応中
+- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — Needs TBD（操作モデルの設計が要る）。ユーザー案: Alt を押しながら打ったキーを、.
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
-- [2026-09-28] [general] Switch candidate learning from frequency count to MRU (move-to-front) — [todo file](.planning/todos/pending/2026-09-28-switch-learning-to-mru.md) — Phase 10 の登録プリミティブ（K1）を通常学習に流用する想定
+- [2026-09-28] [general] Switch candidate learning from frequency count to MRU (move-to-front) — [todo file](.planning/todos/pending/2026-09-28-switch-learning-to-mru.md) — Needs TBD。検討事項:.
+- [2026-09-29] [general] Add missing -ye romaji rules such as tye to che — [todo file](.planning/todos/pending/2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che.md) — Needs TBD。進め方の案:.
 
 ### Blockers/Concerns
 
