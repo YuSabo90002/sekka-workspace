@@ -4,18 +4,18 @@ milestone: v1.3
 milestone_name: 単語登録と Alt 素通し
 current_phase: 10
 current_phase_name: 単語登録
-status: executing
-stopped_at: Completed 10-05-PLAN.md
-last_updated: "2026-09-29T12:47:58.301Z"
+status: verifying
+stopped_at: Completed 10-06-PLAN.md
+last_updated: "2026-09-29T13:11:45.179Z"
 last_activity: 2026-09-28
 last_activity_desc: Phase 10 execution started
-state_head: 1e6911cbe6ae4c03d08a33012a3204d9ce9e64de
+state_head: 6a5dfc332e1241379f408a989a89b2d59c1044ad
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 5
-  percent: 83
+  completed_plans: 6
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 
 Phase: 10 (単語登録) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-09-28 — Phase 10 execution started
 
-Progress: [████████░░] 83%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -146,6 +146,7 @@ Progress: [████████░░] 83%
 | Phase 10-word-registration P03 | single-session | 3 tasks | 3 files |
 | Phase 10 P04 | single-session | 2 tasks | 6 files |
 | Phase 10 P05 | single-session | 2 tasks | 1 files |
+| Phase 10 P06 | 18min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -197,6 +198,9 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] 内側の段で候補を確定表示させたあと続けて文字を打つとD-12の単一flush点が発火し通常のD-34学習経路でユーザー辞書に書き込まれる(finalize_for_resetとは無関係)。テストの期待値を実測どおりに訂正した
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] E2EでFocusOutを送るとSekka自身のreset(false)より前にfcitx5コア自身がclient preeditをサーバー側でcommitしてしまう(CapabilityFlag::ClientUnfocusCommitが立っていないため)。実Wayland環境は常にこのビットを立てるため、E2Eのfocus-outテストだけでSetCapabilityを呼び直して再現した
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-05]: 登録直後の明示save（10-01のClaudes Discretion）を根拠に、SIGKILLの登録永続化テストは学習のSIGKILL（記録専用）と違い合否に含めた。dumpの実測ではせき/か読みにも通常学習（record_selection）由来の頻度が副次的に記録されるが、これはrecord_registration（D-182）とは別経路で、REG-06の合否判定（せっか/石火の行数・頻度、せっか/赤化の不在）には影響しない
+- [Phase 10]: D-170/D-171の見た目の実機UATはPASS（gedit・Alacritty双方でU1〜U9全18セルok）。製品の不具合は見つからなかった
+- [Phase 10]: 確認表U9の期待値「日本語」は記載ミスと判定し「幹事」に訂正した。U6でにほんご→幹事を登録した直後はU8のC-j時点で第1候補が幹事に変わるため、Escで戻る確定表示は幹事であって日本語ではない
+- [Phase 10]: gedit実施とAlacritty実施の間で隔離ユーザー辞書だけを削除し隔離fcitx5を再起動して、両アプリを同じ初期状態から確認した
 
 ### Pending Todos
 
@@ -257,8 +261,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-29T12:47:58.281Z
-Stopped at: Completed 10-05-PLAN.md
+Last session: 2026-09-29T13:11:45.159Z
+Stopped at: Completed 10-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
