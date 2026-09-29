@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-27)
+See: .planning/PROJECT.md (updated 2026-09-29)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 10 — 単語登録
+**Current focus:** Phase 11 — Alt 素通しと統合検証（Phase 10 単語登録は完了・検証 passed）
 
 ## Current Position
 
@@ -223,9 +223,8 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
 - [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.3 でも covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
-- [Phase 10] 研究間の相違点3点（研究SUMMARY.md）が discuss-phase/plan-phase での決定待ち: (1) 単語登録の確定を新しいC ABI関数として公開するか、既存関数の内部分岐だけで済ませるか (2) 登録モードのUI表示を`setAuxUp`（aux行）にするか単一preedit文字列への合成にするか (3) `LastCommit`への`reading`フィールド新設の要否（4分岐 CaseBased/HiraganaConvertible・NumberOnly・NumberPrefixed・Symbol それぞれが素のひらがな読みを実際に持つかの再確認込み）
-- [Phase 10] discuss-phase で決めるべき細部（PROJECT.md Key context）: Ctrl-R を `Selecting` 状態限定で受けるか第1候補 preedit 状態でも受けるか、取消キー（Esc 等）と登録モード中の BackSpace・非印字キーの扱い、`cancel_registration` が外側の `last_commit` を復元するか、sled の flush タイミング（登録直後に即 flush するか）
 - [Phase 11] discuss-phase で決めるべき細部（PROJECT.md Key context）: Alt+Shift の扱い、変換中（preedit あり）に Alt+key が来たときに確定してから転送するか変換を中断して転送するか、fcitx5 コアのグローバルホットキー先取りは「到達後保証」として仕様上の対象外にする旨の明文化
+- [検証] Phase 10 の VERIFICATION（passed、2026-09-29）の covered_files に `libsekka/src/context.rs` / `capi.rs` / `fcitx5-sekka/src/sekka.cpp` / `sekka.h` が入っている。Phase 11（Alt 素通し）はこれらを触るので、Phase 10 の指紋は Phase 11 の途中で `stale` になる見込み（covered-digest のモード3）。milestone close では v1.1/v1.2 と同じく override_closeout で扱うか、Phase 11 完了直後に Phase 10 を再検証して restamp するかを先に決めること
 
 ### Roadmap Evolution
 
@@ -262,7 +261,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-29T13:11:45.159Z
+Last session: 2026-09-29T13:31:09.000Z
 Stopped at: Phase 10 complete, ready to plan Phase 11
 Resume file: None
 

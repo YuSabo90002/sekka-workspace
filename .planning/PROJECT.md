@@ -102,10 +102,11 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - ✓ 候補ウインドウ表示中の BackSpace がアプリへ漏れない（元のローマ字に戻して1文字削る） — COMMIT-03、Phase 9 — v1.2
 - ✓ 上記を Wayland（Hyprland）上で実デスクトップの設定を書き換えずに目視確認 — COMMIT-04、Phase 9 — v1.2（Alacritty の `cat` と gedit で確認）
 
+- ✓ 変換中に Ctrl-R で IME 内の登録モードに入り、読みに対する単語を Sekka の変換で組み立てて登録できる（段数に制限の無い再帰登録、取消・空の Enter・フォーカス喪失・明示リセットの後始末を含む） — REG-01〜05・REG-10、Phase 10 — v1.3（gedit と Alacritty で見た目を目視確認、`10-D170-UAT.md`）
+- ✓ 登録した語が以後の変換（完全一致・あいまい一致）で候補に出て、重複を作らず、fcitx5 の再起動後も残る — REG-06〜09、Phase 10 — v1.3
+
 ### Active
 
-- [ ] 変換中に Ctrl-R で IME 内の登録モードに入り、読みに対する単語を Sekka の変換で組み立てて登録できる（v1.3）
-- [ ] 登録した語が以後の変換（完全一致・あいまい一致）で候補に出る（v1.3）
 - [ ] `Alt+キー` が Alt を外した素のキーとしてアプリへ届く（v1.3）
 
 ### Out of Scope
@@ -174,6 +175,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 | USER-02（`XDG_DATA_HOME` 未設定時に v1.0 と同じパスになること）は E2E にせず GTest 2本で担保する（D-137、Phase 7） | E2E で `XDG_DATA_HOME` を外すと、隔離 HOME の外（実ユーザーのホーム）へ書く経路を開くことになり、D-46(2) の隔離不変条件と衝突する。E2E の環境変数上書きは `XDG_DATA_DIRS` / `XDG_DATA_HOME` の許可リストと `assert_isolation_invariants(env)` の1か所の門番に限った | ✓ Phase 7 完了。`SekkaUserDictPathTest` 2本が ctest で緑。E2E 側の門番は `test_launcher_env_overrides.py` の2本で起動前に落ちることを固定 |
 | 候補の比較順を `group_rank` → 段（完全一致 / あいまい一致）→ frequency → tier → score にし、重複マージの頻度は同じ段からだけ畳む（D-144〜D-147、Phase 8。D-96 の「frequency を tier より先に比べる」を置き換えた） | (1) 本家 kiyoka/sekka（`0f73ee9`）は、完全一致とあいまい一致の結果リストを別々に作って `append` で連結するだけ（`emacs/sekka-henkan.el:137`）。学習（`sekka-jisyo-kakutei`、`emacs/sekka-jisyo.el:479-509`）は、確定した語をその読みキー自身の候補リストの先頭へ移すだけ。したがって本家では、学習が完全一致とあいまい一致の境界を跨がない。(2) D-96 は frequency を tier より先に比べていたため、`Moto`→元 を1回学習すると、元（もと ↔ あと の SymSpell、tier 1）が `Ato` の第1候補に跳んだ（RANK-01 の不具合）。段（tier 0 か否か）を frequency の前に挟んで直した。tier 1 と tier 2 は、頻度を比べるときは一つの段として扱う（D-146）。重複マージでも、別の読みの頻度が完全一致の候補を押し上げないようにした（D-147。`Kado`→角 の学習が `Kaku` の完全一致の 角 を押し上げる経路が、full 辞書でも実在した）。(3) 本家より学習を強く効かせ、あいまい一致の段の中でも学習頻度で並べる理由（D-145）: 打ち間違いの綴りに完全一致の候補が無い場合に、前回選んだあいまい候補を第1候補にする現行の挙動を残せるのは、この案だけだった（RANK-F1）。本家どおり読みキーの中だけで動かす案では、`Ato` で 元 は index 348 のまま動かない。(4) 代償: 学習済みの 元 を `Ato` で選ぶ打鍵は 4 → 11 に増える（元 は index 6。辞書由来の完全一致6件の直後、あいまい一致の段の先頭）。ユーザーはこの打鍵列を見たうえで受け入れた | ✓ Phase 8 で実装。`sort_candidates` の単体テスト6本（RANK-01・RANK-02・D-145・D-146を固定）、`merge_candidate` の単体テスト3本と context テスト1本（D-147）、`Moto`→元→`Ato` の context テスト（`a_fuzzy_candidate_learned_under_another_reading_never_outranks_exact_matches`）と E2E（`e2e/test_candidate_ranking.py`）で固定した。3層テストゲート（`cargo test` 330 passed／`ctest` 70 passed／`pytest` 127 collected・126 passed + 1 xfailed）は全て緑で、学習の無い既存テストの期待値は1件も変わっていない（D-150） |
 | 変換後の BackSpace を「元のローマ字に戻して1文字削る」の1通りにし（D-160 が D-13 を、D-161 が D-09 の BackSpace の扱いを置き換えた）、確定と同時に押した印字できるキーは確定文字列に連結して転送しない（D-158、Phase 9） | (1) D-155 の実機ログ（2026-09-27、隔離fcitx5 5.1.16・実Hyprland）で、fcitx5 から Wayland コンポジタへの送出順序（commit_string→forward key）自体は確認した全事例で正しかったが、Alacritty が commit_string の反映を終える前に転送キーを処理してしまう非決定的な競合状態が確定文字列消失の原因と判断した（`09-D155-LOG.md` `## 原因`）。(2) BackSpace の扱いを比較: 本家 kiyoka/sekka に BackSpace の割り当ては無く Emacs のバッファで1文字消えるだけ、ddskk の既定は「1文字削って確定」、現行 D-13 は「確定して転送」。選んだ案（元のローマ字に戻して1文字削る）は読みの打ち間違いを3打鍵で直せる（`K a n j o C-j BS i C-j`）、選び直し中も4→3打鍵に揃う。(3) 印字できるキー（D-158）は原因の如何に関係なく確定直後にキーを送らない形を採る決定（D-159）。`+`/`` ` ``/`=` をバッファに溜める本家の入力中の挙動は、C-j の挙動が未定義のまま残り `(` などの記号を救えないため不採用。(4) D-163 は proceed。消失は Alacritty 上の Claude Code のチャット入力欄（TUI）に限定されると実機再確認で判明し、Enter/Esc/Tab/矢印/Ctrl 系の Sekka 側の挙動（D-162）は変えず Phase 9 の外の todo へ切り出した | ✓ Phase 9。`09-D156-UAT.md` の実機記録（Alacritty・gedit 各14項目）で `COMMIT-04 判定: PASS`。COMMIT-01〜03 の実機での成否の根拠はこの実機記録であり、隔離 DBus E2E（`cargo test` 346・`ctest` 70・`pytest` 134 passed + 1 xfailed）の緑はその補助証拠に留める（D-157） |
+| 単語登録を、変換状態を丸ごと入れ子にする再帰の登録セッション（`RegistrationSession.inner`）として実装し、登録は「その読みの中の最大頻度＋1」を CAS で書く（D-167〜D-183、Phase 10） | (1) 本家 kiyoka/sekka の登録は候補選択中の Ctrl-R からミニバッファで単語を打つ方式（`emacs/sekka.el:150,668-745`）。IME にはミニバッファが無いので、登録モードの中で Sekka 自身の変換（ローマ字入力・C-j・選び直し）をそのまま使い、内側の確定をアプリへ出さず単語欄に足す形にした（REG-02）。内側の段がまた登録できる再帰にしたのは、単語の一部がまた辞書に無いときに登録を中断させないため（D-171）。(2) 読みは打ったローマ字をかなにしたもの（`LastCommit.reading`）で、候補の辞書見出しではない（D-168）。(3) 表示は、読みをアプリの入力位置（client preedit）、単語をポップアップ（auxUp）に分けた（D-170）。(4) 登録は +1 ではなく最大＋1 にして、別の語を学習済みの読みでも登録語が次の変換の第1候補になるようにした（D-182、REG-07）。(5) フォーカス喪失は全段を捨てて何も出さず（D-180）、明示リセットと IM 切替はいちばん外側の段の読みだけを確定する（D-181） | ✓ Phase 10。`cargo test` 395・`ctest` 75・`pytest` 158 passed + 1 xfailed。実 Hyprland 上の gedit と Alacritty で D-170/D-171 の見た目を目視確認して PASS（`10-D170-UAT.md`）。10-VERIFICATION は 5/5・16/16 決定 |
 
 ## Evolution
 
@@ -193,4 +195,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-27 after v1.3 milestone start*
+*Last updated: 2026-09-29 after Phase 10*
