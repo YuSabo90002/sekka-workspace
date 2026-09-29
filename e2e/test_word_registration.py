@@ -12,10 +12,12 @@ classicui（fcitx5本体の描画）の見た目そのものは 10-06 の UAT �
 か、ForwardKey を出したか、preedit/panel がどう変わったか）だけである。
 """
 
+import subprocess
+
 import pytest
 from jeepney import new_method_call
 
-from conftest import convert_skk_dictionary
+from conftest import _terminate_process, convert_skk_dictionary
 from dbus_helpers import (
     CAP_CLIENT_SIDE_INPUT_PANEL,
     CAPS_FOR_E2E,
@@ -118,6 +120,73 @@ def _メソッドを呼ぶ(session, method_name):
     step = drain_all(session.conn, session.queue, settle=0.1)
     session.queue.clear()
     return step
+
+
+def _石火を登録する(session) -> None:
+    """打鍵列: `S e k k a C-j C-r S e k i C-j K a C-j Enter`（10-01の
+    トレーサーと同じ16打鍵）。せき → 石 を経て、せっか → 石火 を登録し、
+    アプリへ「石火」を確定する。
+
+    Enter の前までのどのステップにも CommitString も ForwardKey も出ない
+    （D-167 / REG-02）ことを assert する。最後の Enter で `_コミット列` が
+    `[("石火",)]` になり、ForwardKey は出ない（登録の確定、REG-03）。
+    """
+    step = _文字列を打つ(session, "Sekka")
+    assert _コミット列(step) == []
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == []
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == [], f"C-rでCommitStringが出てはいけない: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "C-rでForwardKeyが出てはいけない"
+
+    step = _文字列を打つ(session, "Seki")
+    assert _コミット列(step) == []
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == []
+    assert "ForwardKey" not in step
+
+    step = _文字列を打つ(session, "Ka")
+    assert (
+        _コミット列(step) == []
+    ), f"内側の確定がアプリへ出てはいけない: {_コミット列(step)}"
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == []
+    assert "ForwardKey" not in step
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("石火",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "登録の確定でForwardKeyが出てはいけない"
+
+
+def _ダンプする(tool_path, user_dict_path) -> list:
+    """`sekka-dict-tool dump <user_dict_path>` を実行し、標準出力の各行を
+    タブ区切り3列（読み・語・頻度）に分解して `list[tuple[str, str, int]]`
+    として返す（`e2e/test_learning_persistence.py::_ダンプする` と同じ形。
+    import はしない）。
+
+    **呼び出し前提:** fcitx5 がこの `user_dict_path` を開いていない
+    （終了済み）こと。sled の単一プロセス排他ロック（非ブロッキング）が
+    常時効いており、fcitx5 が同じファイルを開いている間に呼ぶと必ず
+    ロック競合で失敗する。呼び出し側は `_terminate_process` で fcitx5 を
+    完全終了させたあとに呼ぶこと。
+    """
+    result = subprocess.run(
+        [str(tool_path), "dump", str(user_dict_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    rows = []
+    for line in result.stdout.splitlines():
+        reading, word, frequency = line.split("\t")
+        rows.append((reading, word, int(frequency)))
+    return rows
 
 
 @pytest.mark.e2e
@@ -1155,3 +1224,160 @@ def test_再帰登録中の明示リセットもいちばん外側の読みだ�
     step = _メソッドを呼ぶ(session, "Reset")
     assert _コミット列(step) == [("せっか",)], f"実測: {_コミット列(step)}"
     assert "ForwardKey" not in step, "明示リセットでForwardKeyが出てはいけない"
+
+
+@pytest.mark.e2e
+@pytest.mark.ダンプ
+def test_同じ読みと単語を重ねて登録しても辞書に重複ができない(
+    sekka_restart_session_factory, sekka_dict_tool, registration_dict_db, isolated_home
+):
+    """打鍵列: 石火の登録（16打鍵、`_石火を登録する`）を同じセッションで
+    2回続けて行い、fcitx5を完全終了させたあとダンプする（REG-06 / D-182）。
+
+    1回目は「せっか」の（このユーザー辞書での）最大頻度0に＋1で頻度1、
+    2回目は最大頻度1に＋1で頻度2になる。同じ（読み, 単語）を重ねて登録
+    しても、ユーザー辞書の行はちょうど1行のまま（重複を作らない）。
+    C-r 前に確定表示していた（せっか, 赤化）の行は無い（D-179/D-181と
+    同じく、C-r 前の候補は学習しない）。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-reg06.db"
+    session = sekka_restart_session_factory(
+        dict_path=registration_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-reg06.log",
+    )
+
+    # 1回目の登録。
+    _石火を登録する(session)
+
+    # 2回目の登録: 同じ（せっか, 石火）の組を重ねて登録する。1回目の登録
+    # 直後に石火が第1候補になっている（REG-07）ため、client preedit の
+    # テキストが「石火」であることを確かめてから、同じ16打鍵をもう一度打つ。
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石火", f"実測: {client_preedit}"
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == []
+
+    step = _文字列を打つ(session, "Seki")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Ka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("石火",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "登録の確定でForwardKeyが出てはいけない"
+
+    # fcitx5を完全終了させたあとでなければダンプは必ずロック競合で失敗する。
+    _terminate_process(session.proc, name="fcitx5-reg06", log_path=session.log_path)
+
+    rows = _ダンプする(sekka_dict_tool, user_dict_path)
+    print(f"[REG-06ダンプ] {rows}")
+
+    ishibi_rows = [row for row in rows if row[0] == "せっか" and row[1] == "石火"]
+    assert len(ishibi_rows) == 1, (
+        f"（せっか, 石火）の行がちょうど1行ではない。ダンプ全行:\n{rows}"
+    )
+    assert ishibi_rows[0][2] == 2, (
+        f"頻度が2ではない（1回目0+1、2回目1+1のはず）: {ishibi_rows[0]}。"
+        f"ダンプ全行:\n{rows}"
+    )
+
+    akka_rows = [row for row in rows if row[0] == "せっか" and row[1] == "赤化"]
+    assert akka_rows == [], (
+        f"C-r前の候補（せっか, 赤化）の行があってはいけない: {akka_rows}。"
+        f"ダンプ全行:\n{rows}"
+    )
+
+
+@pytest.mark.e2e
+def test_別の語を学習済みの読みでも登録した語が第1候補になる(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `Sekka C-j Enter` を2回（各回「赤化」を確定してEnterを
+    転送、学習＋1）→ 石火の登録（16打鍵、`_石火を登録する`。赤化は頻度2、
+    石火は頻度3）→ `Sekka C-j`（client preeditのテキストが「石火」、
+    REG-07 / D-182）→ `C-j`（候補列の先頭が「石火」）→ `Esc`（選び直しの
+    取消。確定表示の「石火」へ戻る）→ `sekka`（すべて小文字。先頭の `s`
+    で確定表示の「石火」が確定する。ここではCommitStringをassertしない）
+    → `C-j`（client preeditのテキストが「せっか」。D-07: すべて小文字は
+    ひらがなが先頭）→ `C-j`（候補列の先頭4つが `["せっか", "セッカ",
+    "ｓｅｋｋａ", "sekka"]`、5番目（辞書の語の群の先頭）が「石火」、
+    「赤化」の位置はそれより後ろ、D-183）。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+
+    # 「赤化」を2回学習する（各回、確定表示中のEnterで確定してForwardKeyが
+    # 転送される。D-162）。
+    for _ in range(2):
+        step = _文字列を打つ(session, "Sekka")
+        handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+        assert handled
+        handled, step = _打つ(session, KEYSYM["Return"])
+        assert handled
+        assert _コミット列(step) == [("赤化",)], f"実測: {_コミット列(step)}"
+
+    _石火を登録する(session)
+
+    # Sekka C-j: client preeditのテキストが「石火」（学習済みの読みでも
+    # 登録した語が第1候補、REG-07）。
+    step = _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石火", f"実測: {client_preedit}"
+
+    # C-j: 候補列の先頭が「石火」。
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    panel = _panel(step)
+    assert panel is not None
+    _preedit, _auxup, candidates = panel
+    assert candidates, "候補列が空です"
+    assert candidates[0] == "石火", f"実測: {candidates}"
+
+    # Esc: 選び直しの取消。確定表示の「石火」へ正確に戻る。
+    handled, step = _打つ(session, KEYSYM["Escape"])
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石火", f"実測: {client_preedit}"
+
+    # sekka（すべて小文字）: 先頭のsで確定表示の「石火」が確定する
+    # （D-158と同じ、確定表示中の文字キーは確定に続けて新しい入力になる）。
+    # ここではCommitStringをassertしない。
+    _文字列を打つ(session, "sekka")
+
+    # C-j: client preeditのテキストが「せっか」（D-07: すべて小文字は
+    # ひらがなが先頭）。
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "せっか", f"実測: {client_preedit}"
+
+    # C-j: 候補列の先頭4つがひらがな・カタカナ・全角・半角、5番目
+    # （辞書の語の群の先頭）が「石火」、「赤化」はそれより後ろ（D-183）。
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    panel = _panel(step)
+    assert panel is not None
+    _preedit, _auxup, candidates = panel
+    assert candidates[:4] == [
+        "せっか",
+        "セッカ",
+        "ｓｅｋｋａ",
+        "sekka",
+    ], f"実測: {candidates}"
+    assert candidates[4] == "石火", f"実測: {candidates}"
+    assert "赤化" in candidates[5:], f"実測: {candidates}"
