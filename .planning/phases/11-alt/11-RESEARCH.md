@@ -568,17 +568,17 @@ if (consumed) {
 
 **この表が空でない理由:** A1・A2 とも、コードは直接読んで検証したが、「ビルド元の一致」と「実機での可視の実害の有無」という2点は、このセッションの静的な調査だけでは断定できない領域であるため。
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **孤立した release イベントが実際にアプリへ悪影響を与えないか**
+1. **孤立した release イベントが実際にアプリへ悪影響を与えないか** — RESOLVED（下の Recommendation を採用）
    - What we know: ソースコード上、Sekka は press のみを処理し release を常に未消費で返す設計であり（Phase 1から一貫）、これは記号キー確定（D-158, Phase 9）以降すでに生じている既存の性質である。fcitx5 コアの汎用転送ロジック（`waylandimserverv2.cpp:539-543`）が release を仮想キーボードへ転送する。
    - What's unclear: Alacritty・gedit・Hyprland の組み合わせで、対応する press の無い release が実際に何らかの見た目の異常（例えば、稀に二重入力やカーソル位置のズレ）を引き起こさないかは、静的な読解だけでは判断できない。
-   - Recommendation: 新しい対処コードは書かず、TEST-05（D-189の項目、特に1「dd」と4「Alt+jの押しっぱなし」）の実施中にこの観点を注意深く確認する。異常が見つかった場合のみ `/gsd-plan-phase 11 --gaps` 相当で追加対応を検討する。
+   - RESOLVED: Recommendation — 新しい対処コードは書かず、TEST-05（D-189の項目、特に1「dd」と4「Alt+jの押しっぱなし」）の実施中にこの観点を注意深く確認する。異常が見つかった場合のみ `/gsd-plan-phase 11 --gaps` 相当で追加対応を検討する。（計画での採用先: 11-03 の Task 2 が消費した press の release を未消費のまま E2E で固定し、release を扱う処理を足すことを prohibitions で禁じる。11-05 の実機 UAT の観察メモ（A2）で孤立した release とキーリピートの見た目を確かめる）
 
-2. **`Key::keySymToUnicode` で拾えるが ASCII 範囲外の印字キー（Latin-1 の `¥` など）に Alt が付いた場合の扱い**
+2. **`Key::keySymToUnicode` で拾えるが ASCII 範囲外の印字キー（Latin-1 の `¥` など）に Alt が付いた場合の扱い** — RESOLVED（下の Recommendation を採用）
    - What we know: D-158/D-185 はいずれも ASCII 0x20–0x7E に限定する方針が CONTEXT.md の推奨（Claude's Discretion）。
    - What's unclear: JIS配列キーボードの `¥`（Yen sign, keysym `0x00a5` 相当）等は範囲外になるため、Alt+¥ は D-187（Alt+非印字キーと同列、据え置き）の扱いになる。これが直感に反するかどうかは、ユーザーの実キーボード構成に依存する。
-   - Recommendation: D-158 と統一する（CONTEXT.mdの推奨どおり）。範囲拡張は別フェーズで検討する（Deferred Ideasには明記されていないが、Out of Scopeの精神に合致する）。
+   - RESOLVED: Recommendation — D-158 と統一する（CONTEXT.mdの推奨どおり）。範囲拡張は別フェーズで検討する（Deferred Ideasには明記されていないが、Out of Scopeの精神に合致する）。（計画での採用先: 11-01 と 11-02 の prohibitions が範囲を 0x20〜0x7E より広げることを禁じ、11-03 の must_haves と capi テスト `alt_printable_ascii_boundaries_decide_between_committing_and_forwarding` が 0x20・0x7E は確定、0x1F・0x7F・0xA5（`¥`）は D-187 の側であることを固定する）
 
 ## Environment Availability
 
