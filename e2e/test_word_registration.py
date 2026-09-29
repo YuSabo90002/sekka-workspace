@@ -1381,3 +1381,133 @@ def test_別の語を学習済みの読みでも登録した語が第1候補に�
     ], f"実測: {candidates}"
     assert candidates[4] == "石火", f"実測: {candidates}"
     assert "赤化" in candidates[5:], f"実測: {candidates}"
+
+
+@pytest.mark.e2e
+def test_登録した語がローマ字の揺れでも候補に出る(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `Rinakkusu C-j C-r Linux Enter`、続けて同じセッションのまま
+    `Rinakusu C-j C-j`（REG-08）。
+
+    りなっくす → りなくす は SymSpell の距離1。登録の直後に D-73/D-95 の
+    索引へ入るので、fcitx5 を再起動しなくても打ち間違いの候補に出る。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+
+    step = _文字列を打つ(session, "Rinakkusu")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "りなっくす", f"実測: {client_preedit}"
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Linux")
+    assert (
+        _コミット列(step) == []
+    ), f"内側の確定がアプリへ出てはいけない: {_コミット列(step)}"
+    panel = _panel(step)
+    assert panel is not None
+    panel_preedit, _auxup, _candidates = panel
+    assert panel_preedit == "Linux", f"実測: {panel_preedit}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("Linux",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "登録の確定でForwardKeyが出てはいけない"
+
+    # 同じセッションのまま、打ち間違い（りなくす）で変換する。
+    step = _文字列を打つ(session, "Rinakusu")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    panel = _panel(step)
+    assert panel is not None
+    _preedit, _auxup, candidates = panel
+    assert "Linux" in candidates, f"実測の候補列: {candidates}"
+
+
+@pytest.mark.e2e
+def test_登録した語がSIGTERM再起動後も残る(
+    sekka_restart_session_factory, isolated_home, registration_dict_db
+):
+    """打鍵列: 石火の登録（16打鍵、`_石火を登録する`）→ SIGTERM で fcitx5 を
+    終了 → 同じ `user_dict_path` で再起動 → `Sekka C-j`（client preedit の
+    テキストが「石火」、REG-09）。
+    """
+    user_dict_path = (
+        isolated_home / ".local" / "share" / "sekka" / "user-dict-reg09-term.db"
+    )
+
+    session1 = sekka_restart_session_factory(
+        dict_path=registration_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-reg09-term-1.log",
+    )
+    _石火を登録する(session1)
+
+    _terminate_process(session1.proc, name="fcitx5", log_path=session1.log_path)
+
+    session2 = sekka_restart_session_factory(
+        dict_path=registration_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-reg09-term-2.log",
+        wait_for_exit=session1.proc,
+    )
+    assert session2.proc.poll() is None, "再起動後のfcitx5プロセスが生きているべき"
+
+    step = _文字列を打つ(session2, "Sekka")
+    handled, step = _打つ(session2, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石火", f"実測: {client_preedit}"
+
+
+@pytest.mark.e2e
+def test_登録した語がSIGKILL後も残る(
+    sekka_restart_session_factory, isolated_home, registration_dict_db
+):
+    """打鍵列: 石火の登録（16打鍵、`_石火を登録する`）→ SIGKILL で fcitx5 を
+    強制終了 → 同じ `user_dict_path` で再起動 → `Sekka C-j`（client preedit
+    のテキストが「石火」、REG-09 / Claude's Discretion の登録直後の明示
+    save）。
+
+    学習（`e2e/test_learning_persistence.py::test_SIGKILL後の学習の残存を
+    記録する`）は確定ごとに flush しないため記録専用（record_only）だが、
+    登録は成功直後に `save()`（`db.flush()`）を呼ぶ（10-01の Claude's
+    Discretion）ので、SIGKILL でも決定的に残る。このテストは記録専用では
+    なく合否に含める。
+    """
+    user_dict_path = (
+        isolated_home / ".local" / "share" / "sekka" / "user-dict-reg09-kill.db"
+    )
+
+    session1 = sekka_restart_session_factory(
+        dict_path=registration_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-reg09-kill-1.log",
+    )
+    _石火を登録する(session1)
+
+    session1.proc.kill()
+    session1.proc.wait(timeout=10)
+
+    session2 = sekka_restart_session_factory(
+        dict_path=registration_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-reg09-kill-2.log",
+        wait_for_exit=session1.proc,
+    )
+    assert session2.proc.poll() is None, "再起動後のfcitx5プロセスが生きているべき"
+
+    step = _文字列を打つ(session2, "Sekka")
+    handled, step = _打つ(session2, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石火", f"実測: {client_preedit}"
