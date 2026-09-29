@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 10
 current_phase_name: 単語登録
 status: executing
-stopped_at: Completed 10-04-PLAN.md
-last_updated: "2026-09-28T15:57:17.363Z"
+stopped_at: Completed 10-05-PLAN.md
+last_updated: "2026-09-29T12:47:58.301Z"
 last_activity: 2026-09-28
 last_activity_desc: Phase 10 execution started
-state_head: 6e22203ab2503b30232da91db32df8188ad0ed2b
+state_head: 1e6911cbe6ae4c03d08a33012a3204d9ce9e64de
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
-  percent: 67
+  completed_plans: 5
+  percent: 83
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-27)
 ## Current Position
 
 Phase: 10 (単語登録) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-09-28 — Phase 10 execution started
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -145,6 +145,7 @@ Progress: [███████░░░] 67%
 | Phase 10 P02 | single-session | 3 tasks | 5 files |
 | Phase 10-word-registration P03 | single-session | 3 tasks | 3 files |
 | Phase 10 P04 | single-session | 2 tasks | 6 files |
+| Phase 10 P05 | single-session | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -195,6 +196,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: sekka_context_confirm_candidate(クリック)とsekka_context_finalize_for_reset(リセット)へ入口を分けた。SekkaState::reset(true)だけを新しいC ABIへ付け替え、候補クリックの経路は無改修のまま
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] 内側の段で候補を確定表示させたあと続けて文字を打つとD-12の単一flush点が発火し通常のD-34学習経路でユーザー辞書に書き込まれる(finalize_for_resetとは無関係)。テストの期待値を実測どおりに訂正した
 - [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-04]: [実測・Rule 1] E2EでFocusOutを送るとSekka自身のreset(false)より前にfcitx5コア自身がclient preeditをサーバー側でcommitしてしまう(CapabilityFlag::ClientUnfocusCommitが立っていないため)。実Wayland環境は常にこのビットを立てるため、E2Eのfocus-outテストだけでSetCapabilityを呼び直して再現した
+- [Phase 10]: [Phase 10-word-registration]: [Phase 10]: [Phase 10/10-05]: 登録直後の明示save（10-01のClaudes Discretion）を根拠に、SIGKILLの登録永続化テストは学習のSIGKILL（記録専用）と違い合否に含めた。dumpの実測ではせき/か読みにも通常学習（record_selection）由来の頻度が副次的に記録されるが、これはrecord_registration（D-182）とは別経路で、REG-06の合否判定（せっか/石火の行数・頻度、せっか/赤化の不在）には影響しない
 
 ### Pending Todos
 
@@ -255,8 +257,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-28T15:57:17.349Z
-Stopped at: Completed 10-04-PLAN.md
+Last session: 2026-09-29T12:47:58.281Z
+Stopped at: Completed 10-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

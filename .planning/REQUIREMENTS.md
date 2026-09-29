@@ -14,10 +14,10 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 - [ ] **REG-03**: Enter で（読み, 単語）がユーザー辞書に登録され、単語がアプリへ確定する
 - [x] **REG-04**: 取消キー（Esc 等。キーは discuss-phase で決める）で登録をやめると、何も登録・確定されず Ctrl-R 前の変換状態に戻る
 - [x] **REG-05**: 単語が空のまま Enter しても登録しない
-- [ ] **REG-06**: 同じ（読み, 単語）を再登録しても辞書に重複ができない
-- [ ] **REG-07**: 登録した語が、同じ読みの次の変換で第1候補になる
-- [ ] **REG-08**: 登録した語が、ローマ字の揺れ（あいまい一致）でも候補に出る
-- [ ] **REG-09**: 登録した語が fcitx5 の再起動後も残る
+- [x] **REG-06**: 同じ（読み, 単語）を再登録しても辞書に重複ができない
+- [x] **REG-07**: 登録した語が、同じ読みの次の変換で第1候補になる
+- [x] **REG-08**: 登録した語が、ローマ字の揺れ（あいまい一致）でも候補に出る
+- [x] **REG-09**: 登録した語が fcitx5 の再起動後も残る
 - [x] **REG-10**: 登録中にフォーカスが外れる／リセットされても、組み立て途中の文字列がアプリへ漏れず、状態が壊れない
 
 ### Alt 素通し（ALT）
@@ -59,10 +59,10 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 | REG-03 | Phase 10 | Pending |
 | REG-04 | Phase 10 | Complete |
 | REG-05 | Phase 10 | Complete |
-| REG-06 | Phase 10 | Pending |
-| REG-07 | Phase 10 | Pending |
-| REG-08 | Phase 10 | Pending |
-| REG-09 | Phase 10 | Pending |
+| REG-06 | Phase 10 | Complete |
+| REG-07 | Phase 10 | Complete |
+| REG-08 | Phase 10 | Complete |
+| REG-09 | Phase 10 | Complete |
 | REG-10 | Phase 10 | Complete |
 | ALT-01 | Phase 11 | Pending |
 | ALT-02 | Phase 11 | Pending |
