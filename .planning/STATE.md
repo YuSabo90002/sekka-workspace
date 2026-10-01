@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.3
-milestone_name: 単語登録と Alt 素通し
-status: Awaiting next milestone
-stopped_at: Milestone v1.3 complete and archived
-last_updated: "2026-10-01T14:04:32.747Z"
-last_activity: 2026-10-01
-last_activity_desc: Milestone v1.3 completed and archived
-state_head: 9a480d3ff4de44ef854c6f29f1f272e0aa42fda6
+milestone: v1.4
+milestone_name: MRU 学習とローマ字規則の補完
+status: planning
+last_updated: "2026-10-01T15:18:40.974Z"
+last_activity: 2026-10-02
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 11
-  completed_plans: 11
-  percent: 100
-current_phase: 11
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -28,10 +24,10 @@ See: .planning/PROJECT.md (updated 2026-10-01)
 
 ## Current Position
 
-Phase: Milestone v1.3 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-10-01 — Milestone v1.3 completed and archived
+Status: Defining requirements
+Last activity: 2026-10-02 — Milestone v1.4 started
 
 ## Performance Metrics
 

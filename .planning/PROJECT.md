@@ -49,15 +49,15 @@
 
 </details>
 
-## Next Milestone Goals
+## Current Milestone: v1.4 MRU 学習とローマ字規則の補完
 
-未定（`/gsd-new-milestone` で決める）。候補として残っているもの:
+**Goal:** 候補の学習を頻度から MRU（最後に選んだ語が先頭）へ切り替え、ローマ字→かなの規則表を本家 kiyoka/sekka の非 AZIK 表と揃える。
 
-- **学習を頻度から MRU（最後に選んだ語を先頭へ）に切り替えるか**（todo `2026-09-28-switch-learning-to-mru`）。本家の `sekka-jisyo-kakutei` は MRU。D-182（登録は最大＋1）と D-145 の扱いを合わせて見直すことになる
-- **欠けているローマ字規則（`tye`→ちぇ 等の -ye 系）の追加**（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）
-- **打ち間違いの綴りで前回選んだあいまい候補を先に出すか**（todo `2026-09-27-decide-learning-unit-for-retyped-misspelling`、RANK-F1）
-- **Alacritty 上の Claude Code チャット入力欄で確定直後の転送キーが確定文字列を消す件**（todo `2026-09-27-claude-code-chat-loses-commit-before-forwarded-key`、COMMIT-02 の例外）
-- 下の Backlog の tech debt
+**Target features:**
+- **学習の MRU 化**（todo `2026-09-28-switch-learning-to-mru`）: frequency の代わりに全体で単調増加する「最後に選んだ通し番号」を記録する（A1）。段（完全一致を常にあいまい一致より上、D-144）は残し、各段の中を MRU で並べる（A2、D-145 の段内学習順もこれで表す）。単語登録（D-182 の最大＋1）を通常の確定と同じ「先頭へ移す」に統合する（A3）。重複マージは頻度の合算をやめ大きいほうの通し番号を採る（A4、D-147 の段の制限は維持）。既存ユーザー辞書は読みごとに frequency 降順を保って通し番号へ一度だけ移行する（A5）。D-40（選んだ語だけの疎オーバーレイ）は維持
+- **ローマ字規則の補完（B3）**（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）: -ye 拗音すべて（`che`/`tye` ちぇ、`she`/`sye` しぇ、`je`/`jye`/`zye` じぇ、`dye` ぢぇ、`kye` きぇ、`gye` ぎぇ、`nye` にぇ、`hye` ひぇ、`bye` びぇ、`pye` ぴぇ、`mye` みぇ）、v 行（`va`/`vi`/`vu`/`ve`/`vo`）、`whi`/`whe`/`who`、`dyi`/`thu`/`dhu`、`tyi`、`lya`/`lyu`/`lyo`/`lwa`、`yi`→ゐ。v 行は「う゛」（2文字）で出す（SKK-JISYO.L は EUC-JP で ゔ を持たず見出しが「う゛」、本家表・`kana_romaji.rs` の逆表とも「う゛」）。比較元は本家 `0f73ee9` の `emacs/sekka-roman-lib.el`（AZIK 専用キーを除く）。todo にあった `cye` は本家に無く、我々の書き足しなので対象外
+
+**Key context:** 学習の単位（読み → 語）は変えない（RANK-F1 は持ち越し）。Claude Code チャット欄の件・Backlog の tech debt は今回の対象外。
 
 ## Backlog（v1.0〜v1.3 からの持ち越し）
 
@@ -126,7 +126,10 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 
 ### Active
 
-（次 milestone で定義する。`/gsd-new-milestone`）
+- [ ] 候補の学習を MRU（最後に選んだ語が各段の先頭）にする — v1.4
+- [ ] 単語登録を MRU の「先頭へ移す」に統合する — v1.4
+- [ ] 既存ユーザー辞書の frequency を順位を保って移行する — v1.4
+- [ ] -ye 拗音・v 行など本家の非 AZIK 表にあるローマ字規則を補う — v1.4
 
 ### Out of Scope
 
@@ -217,4 +220,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-01 after v1.3 milestone*
+*Last updated: 2026-10-02 after v1.4 milestone start*
