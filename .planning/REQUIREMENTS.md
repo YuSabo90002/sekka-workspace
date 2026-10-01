@@ -60,12 +60,28 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| LEARN-01 | Phase 12 | Pending |
+| LEARN-02 | Phase 12 | Pending |
+| LEARN-03 | Phase 12 | Pending |
+| LEARN-04 | Phase 12 | Pending |
+| LEARN-05 | Phase 12 | Pending |
+| LEARN-06 | Phase 12 | Pending |
+| LEARN-07 | Phase 12 | Pending |
+| LEARN-08 | Phase 12 | Pending |
+| TEST-05 | Phase 12 | Pending |
+| ROMA-01 | Phase 13 | Pending |
+| ROMA-02 | Phase 13 | Pending |
+| ROMA-03 | Phase 13 | Pending |
+| ROMA-04 | Phase 13 | Pending |
+| ROMA-05 | Phase 13 | Pending |
+| ROMA-06 | Phase 13 | Pending |
+| TEST-06 | Phase 13 | Pending |
 
 **Coverage:**
 - v1.4 requirements: 16 total
-- Mapped to phases: 0
-- Unmapped: 16 ⚠️
+- Mapped to phases: 16（Phase 12: 9 / Phase 13: 7）
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-02*
-*Last updated: 2026-10-02 after initial definition*
+*Last updated: 2026-10-02 after roadmap creation（Phase 12-13 へ 16/16 を割り当て）*
