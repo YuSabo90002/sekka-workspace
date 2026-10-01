@@ -1,0 +1,139 @@
+# 11-01 Task 1 の赤の証拠
+## run 1: 変更前（HEAD c81d68b）
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_alt_passthrough.py::test_空のときのAlt印字キーはAltを外した文字を確定し転送しない FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_空のときのAlt印字キーはAltを外した文字を確定し転送しない _____________________
+
+sekka_session = SekkaSession(conn=<jeepney.io.blocking.DBusConnection object at 0x7acfe3f94050>, addr=DBusAddress('/org/freedesktop/po...sender: 7>: ':1.1'}), ([], -1, [], [], [], 0, 0, False, False))], maxlen=64), proc=None, dict_path=None, log_path=None)
+
+    @pytest.mark.e2e
+    def test_空のときのAlt印字キーはAltを外した文字を確定し転送しない(sekka_session):
+        """D-185 表の1行目: preedit が空のときも Alt+印字キーを消費して確定する。
+    
+        未消費にするとアプリに Alt 付きのままキーが届くため。送るキーは keyval `d`・state Alt。
+        """
+        conn = sekka_session.conn
+        addr = sekka_session.addr
+        queue = sekka_session.queue
+    
+>       assert process_key(conn, addr, KEYSYM["d"], state=ALT) is True, (
+            "空のときも Alt+印字キーを消費するべき（D-185）"
+        )
+E       AssertionError: 空のときも Alt+印字キーを消費するべき（D-185）
+E       assert False is True
+E        +  where False = process_key(<jeepney.io.blocking.DBusConnection object at 0x7acfe3f94050>, DBusAddress('/org/freedesktop/portal/inputcontext/1', bus_name='org.fcitx.Fcitx5', interface='org.fcitx.Fcitx.InputContext1'), 100, state=8)
+
+test_alt_passthrough.py:47: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /home/yuta/Documents/sekka-fcitx5/libsekka/tests/fixtures/mini-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-706/mini-dict0/mini-dict.db
+total lines:          18
+skipped lines:        12
+error lines:          0
+headwords:            6
+total candidates:     10
+dictionary file size: 957 bytes
+romaji index entries: 2
+---------------------------- Captured stderr setup -----------------------------
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.183
+   Compiling rustversion v1.0.22
+   Compiling crossbeam-utils v0.8.21
+   Compiling parking_lot_core v0.8.6
+   Compiling serde_core v1.0.228
+   Compiling zmij v1.0.21
+   Compiling crc32fast v1.5.0
+   Compiling serde_json v1.0.149
+   Compiling serde v1.0.228
+   Compiling multiversion_no_op v1.0.0
+   Compiling encoding_rs v0.8.41
+   Compiling crossbeam-epoch v0.9.18
+   Compiling syn v3.0.6
+   Compiling syn v2.0.117
+   Compiling fs2 v0.4.3
+   Compiling memmap2 v0.9.11
+   Compiling parking_lot v0.11.2
+   Compiling sled v0.34.7
+   Compiling serde_derive v1.0.228
+   Compiling multiversion-macros v0.9.0
+   Compiling multiversion v0.9.0
+   Compiling sekka v0.3.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `release` profile [optimized] target(s) in 3.98s
+=========================== short test summary info ============================
+FAILED test_alt_passthrough.py::test_空のときのAlt印字キーはAltを外した文字を確定し転送しない
+============================== 1 failed in 4.07s ===============================
+
+## run 2: libsekka だけ変えた段階（sekka.cpp は未変更）
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_alt_passthrough.py::test_空のときのAlt印字キーはAltを外した文字を確定し転送しない FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_空のときのAlt印字キーはAltを外した文字を確定し転送しない _____________________
+
+sekka_session = SekkaSession(conn=<jeepney.io.blocking.DBusConnection object at 0x7efece788050>, addr=DBusAddress('/org/freedesktop/po...sender: 7>: ':1.1'}), ([], -1, [], [], [], 0, 0, False, False))], maxlen=64), proc=None, dict_path=None, log_path=None)
+
+    @pytest.mark.e2e
+    def test_空のときのAlt印字キーはAltを外した文字を確定し転送しない(sekka_session):
+        """D-185 表の1行目: preedit が空のときも Alt+印字キーを消費して確定する。
+    
+        未消費にするとアプリに Alt 付きのままキーが届くため。送るキーは keyval `d`・state Alt。
+        """
+        conn = sekka_session.conn
+        addr = sekka_session.addr
+        queue = sekka_session.queue
+    
+        assert process_key(conn, addr, KEYSYM["d"], state=ALT) is True, (
+            "空のときも Alt+印字キーを消費するべき（D-185）"
+        )
+    
+        step = drain_all(conn, queue, settle=0.1)
+>       assert _コミット列(step) == [("d",)], (
+            f"Alt を外した小文字の「d」が1回で確定していない（D-185）: 実測 {_コミット列(step)}"
+            "（「D」なら正規化後の大文字の keysym を確定している）"
+        )
+E       AssertionError: Alt を外した小文字の「d」が1回で確定していない（D-185）: 実測 [('D',)]（「D」なら正規化後の大文字の keysym を確定している）
+E       assert [('D',)] == [('d',)]
+E         
+E         At index 0 diff: ('D',) != ('d',)
+E         
+E         Full diff:
+E           [
+E               (
+E         -         'd',...
+E         
+E         ...Full output truncated (5 lines hidden), use '-vv' to show
+
+test_alt_passthrough.py:52: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /home/yuta/Documents/sekka-fcitx5/libsekka/tests/fixtures/mini-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-707/mini-dict0/mini-dict.db
+total lines:          18
+skipped lines:        12
+error lines:          0
+headwords:            6
+total candidates:     10
+dictionary file size: 957 bytes
+romaji index entries: 2
+---------------------------- Captured stderr setup -----------------------------
+    Finished `release` profile [optimized] target(s) in 3.76s
+=========================== short test summary info ============================
+FAILED test_alt_passthrough.py::test_空のときのAlt印字キーはAltを外した文字を確定し転送しない
+============================== 1 failed in 3.95s ===============================
