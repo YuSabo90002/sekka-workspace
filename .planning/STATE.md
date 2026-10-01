@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 11
 current_phase_name: Alt 素通しと統合検証
 status: executing
-stopped_at: Phase 11 context gathered
-last_updated: "2026-10-01T12:58:37.429Z"
+stopped_at: Completed 11-01-PLAN.md
+last_updated: "2026-10-01T13:05:59.076Z"
 last_activity: 2026-10-01
 last_activity_desc: Phase 11 execution started
-state_head: 80e04c7d3e8d57ca1af1c9134697604fa1b06dd6
+state_head: e2752c9ad3fa038d4384c245e9d61a9f527dcacb
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 6
-  percent: 55
+  completed_plans: 7
+  percent: 64
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 ## Current Position
 
 Phase: 11 (Alt 素通しと統合検証) — EXECUTING
-Plan: 1 of 5
-Status: Executing Phase 11
+Plan: 2 of 5
+Status: Ready to execute
 Last activity: 2026-10-01 — Phase 11 execution started
 
-Progress: [██████░░░░] 55%
+Progress: [██████░░░░] 64%
 
 ## Performance Metrics
 
@@ -148,6 +148,7 @@ Progress: [██████░░░░] 55%
 | Phase 10 P04 | single-session | 2 tasks | 6 files |
 | Phase 10 P05 | single-session | 2 tasks | 1 files |
 | Phase 10 P06 | 18min | 3 tasks | 1 files |
+| Phase 11 P01 | 10 min | 1 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -202,6 +203,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10]: D-170/D-171の見た目の実機UATはPASS（gedit・Alacritty双方でU1〜U9全18セルok）。製品の不具合は見つからなかった
 - [Phase 10]: 確認表U9の期待値「日本語」は記載ミスと判定し「幹事」に訂正した。U6でにほんご→幹事を登録した直後はU8のC-j時点で第1候補が幹事に変わるため、Escで戻る確定表示は幹事であって日本語ではない
 - [Phase 10]: gedit実施とAlacritty実施の間で隔離ユーザー辞書だけを削除し隔離fcitx5を再起動して、両アプリを同じ初期状態から確認した
+- [Phase 11]: 11-01: Alt だけのキーでは event.rawKey().sym()（正規化前）を libsekka へ渡す。KeyEvent::key() が英小文字を大文字に畳むため（研究の「C++ 無改修」を覆した） — run 2 の実測で Alt+d が D になった。判定は libsekka、keysym の選択だけ C++。範囲は D-158 と同じ 0x20-0x7E
 
 ### Pending Todos
 
@@ -261,9 +263,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-09-29T14:11:47.189Z
-Stopped at: Phase 11 context gathered
-Resume file: .planning/phases/11-alt/11-CONTEXT.md
+Last session: 2026-10-01T13:05:59.058Z
+Stopped at: Completed 11-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
