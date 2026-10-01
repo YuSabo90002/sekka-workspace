@@ -21,10 +21,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-09-29)
+See: .planning/PROJECT.md (updated 2026-10-01)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 11 — Alt 素通しと統合検証
+**Current focus:** v1.3 の全フェーズ完了（Phase 10 単語登録・Phase 11 Alt 素通し、いずれも検証 passed）— milestone close 待ち
 
 ## Current Position
 
@@ -231,8 +231,7 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
 - [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.3 でも covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
-- [Phase 11] discuss-phase で決めるべき細部（PROJECT.md Key context）: Alt+Shift の扱い、変換中（preedit あり）に Alt+key が来たときに確定してから転送するか変換を中断して転送するか、fcitx5 コアのグローバルホットキー先取りは「到達後保証」として仕様上の対象外にする旨の明文化
-- [検証] Phase 10 の VERIFICATION（passed、2026-09-29）の covered_files に `libsekka/src/context.rs` / `capi.rs` / `fcitx5-sekka/src/sekka.cpp` / `sekka.h` が入っている。Phase 11（Alt 素通し）はこれらを触るので、Phase 10 の指紋は Phase 11 の途中で `stale` になる見込み（covered-digest のモード3）。milestone close では v1.1/v1.2 と同じく override_closeout で扱うか、Phase 11 完了直後に Phase 10 を再検証して restamp するかを先に決めること
+- [検証] Phase 10 の VERIFICATION（passed、2026-09-29）の covered_files に `libsekka/src/context.rs` / `capi.rs` / `fcitx5-sekka/src/sekka.cpp` / `sekka.h` が入っている。Phase 11（Alt 素通し）がこれらを触ったため、2026-10-01 の Phase 11 完了時点で Phase 10 の `verification.status` は実際に `stale`（covered-digest のモード3）。milestone close では v1.1/v1.2 と同じく override_closeout で扱うか、Phase 11 完了直後に Phase 10 を再検証して restamp するかを先に決めること
 
 ### Roadmap Evolution
 
@@ -275,4 +274,5 @@ Resume file: None
 
 ## Operator Next Steps
 
-- ROADMAP.md 作成済み（Phase 10: 単語登録、Phase 11: Alt 素通しと統合検証）。次は `/gsd-discuss-phase 10` で登録モードの細部（取消キー、Ctrl-R を第1候補 preedit 状態でも受けるか、C ABI新設の要否、UI合成方式など）を決めてから `/gsd-plan-phase 10`
+- v1.3 の2フェーズはどちらも完了（Phase 11 は 2026-10-01、11-VERIFICATION passed 5/5、実機 UAT `11-D189-UAT.md` PASS）。次は `/gsd-secure-phase 11`（SECURITY.md 未作成）のあと `/gsd-audit-milestone` → `/gsd-complete-milestone`。Phase 10 の VERIFICATION が `stale` なので、close 前に override_closeout か Phase 10 の再検証かを決めること
+- 11-REVIEW の WR-01（Hyper/Meta が重なった Alt を Alt+キーと同じに扱う）・WR-02（keysym の選び方に C++ 単体テストが無い）は未対応。直すなら `/gsd-code-review 11 --fix`
