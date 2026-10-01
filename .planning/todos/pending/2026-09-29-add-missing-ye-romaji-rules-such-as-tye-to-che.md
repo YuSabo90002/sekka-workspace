@@ -3,6 +3,7 @@ created: 2026-09-29T13:09:20.324Z
 title: Add missing -ye romaji rules such as tye to che
 area: general
 severity: major
+resolves_phase: 13
 files:
 
   - libsekka/src/romaji.rs:296

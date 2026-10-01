@@ -3,6 +3,7 @@ created: 2026-09-28T13:08:47.754Z
 title: Switch candidate learning from frequency count to MRU (move-to-front)
 area: general
 severity: minor
+resolves_phase: 12
 files:
 
   - libsekka/src/dictionary/user_dict.rs:160-230
