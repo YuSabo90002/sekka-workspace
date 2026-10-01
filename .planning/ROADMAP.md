@@ -59,7 +59,7 @@
 **Milestone Goal:** 候補に出てこない語を、変換中のその場で登録できるようにする。Alt を押しながら打ったキーを素のキーとしてアプリへ送り、IME を切り替えずに Vim などを操作できるようにする。
 
 - [x] **Phase 10: 単語登録** - 変換中に Ctrl-R で登録モードに入り、Sekka 自身の変換で組み立てた語をユーザー辞書へ登録できる (completed 2026-09-29)
-- [ ] **Phase 11: Alt 素通しと統合検証** - Alt+キーが素のキーとしてアプリへ届き、単語登録と合わせて隔離環境・実デスクトップの両方で確認済みになる
+- [x] **Phase 11: Alt 素通しと統合検証** - Alt+キーが素のキーとしてアプリへ届き、単語登録と合わせて隔離環境・実デスクトップの両方で確認済みになる (completed 2026-10-01)
 
 ## Phase Details
 
@@ -120,7 +120,7 @@ Plans:
   4. 単語登録と Alt 素通しの両方の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
   5. 実デスクトップの設定を書き換えずに Wayland（Hyprland）上で、Alacritty の Vim（`Alt+d` `Alt+d` で `dd`）操作と gedit での登録→再変換を目視確認する
 
-**Plans:** 5/5 plans executed
+**Plans:** 5/5 plans complete
 
 Plans:
 **Wave 1**
@@ -151,4 +151,4 @@ Plans:
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
 | 10. 単語登録 | v1.3 | 6/6 | Complete    | 2026-09-29 |
-| 11. Alt 素通しと統合検証 | v1.3 | 5/5 | In Progress|  |
+| 11. Alt 素通しと統合検証 | v1.3 | 5/5 | Complete    | 2026-10-01 |

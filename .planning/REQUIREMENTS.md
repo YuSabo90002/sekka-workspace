@@ -22,8 +22,8 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 
 ### Alt 素通し（ALT）
 
-- [ ] **ALT-01**: Sekka が有効な間、Sekka に届いた `Alt+印字キー` が Alt を外した素のキーとしてアプリへ届く（`Alt+d` → `d`）。設定項目は設けない
-- [ ] **ALT-02**: preedit にローマ字や候補が残っているときに `Alt+キー` を押すと、残っていた文字列を確定してから Alt を外したキーを送る（未確定の入力は失われない）
+- [x] **ALT-01**: Sekka が有効な間、Sekka に届いた `Alt+印字キー` が Alt を外した素のキーとしてアプリへ届く（`Alt+d` → `d`）。設定項目は設けない
+- [x] **ALT-02**: preedit にローマ字や候補が残っているときに `Alt+キー` を押すと、残っていた文字列を確定してから Alt を外したキーを送る（未確定の入力は失われない）
 - [x] **ALT-03**: `Alt+Shift+キー` と `Alt+非印字キー`（`Alt+Enter` 等）の扱いが決まっており、そのとおりに動く
 
 ### 検証（TEST）
@@ -64,8 +64,8 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 | REG-08 | Phase 10 | Complete |
 | REG-09 | Phase 10 | Complete |
 | REG-10 | Phase 10 | Complete |
-| ALT-01 | Phase 11 | Pending |
-| ALT-02 | Phase 11 | Pending |
+| ALT-01 | Phase 11 | Complete |
+| ALT-02 | Phase 11 | Complete |
 | ALT-03 | Phase 11 | Complete |
 | TEST-04 | Phase 11 | Complete |
 | TEST-05 | Phase 11 | Complete |
