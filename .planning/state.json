@@ -26,13 +26,13 @@
     {
       "number": "11",
       "name": "Alt 素通しと統合検証",
-      "status": "pending"
+      "status": "in_progress"
     }
   ],
   "next": {
     "command": "/gsd:progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 11 of 2 · 64% · executing"
+    "reason": "Phase 11 of 2 · 73% · executing"
   },
-  "updated_at": "2026-10-01T13:05:58.646Z"
+  "updated_at": "2026-10-01T13:10:55.644Z"
 }
