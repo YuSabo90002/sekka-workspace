@@ -28,7 +28,7 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 
 ### 検証（TEST）
 
-- [ ] **TEST-04**: 両機能の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
+- [x] **TEST-04**: 両機能の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 - [ ] **TEST-05**: 実デスクトップの設定を書き換えずに Wayland（Hyprland）で目視確認する — Alacritty 上の Vim（`Alt+d` `Alt+d` で `dd`）と、gedit での登録→再変換
 
 ## Future Requirements
@@ -67,7 +67,7 @@ milestone v1.3「単語登録と Alt 素通し」の要件。各要件はロー�
 | ALT-01 | Phase 11 | Pending |
 | ALT-02 | Phase 11 | Pending |
 | ALT-03 | Phase 11 | Complete |
-| TEST-04 | Phase 11 | Pending |
+| TEST-04 | Phase 11 | Complete |
 | TEST-05 | Phase 11 | Pending |
 
 **Coverage:**
