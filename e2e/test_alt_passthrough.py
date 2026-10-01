@@ -28,6 +28,13 @@ from dbus_helpers import (
 #: だけなので共通ヘルパーは変えずにここに置く。
 ALT = 1 << 3
 
+#: fcitx5 の `KeyState::Shift`。Sekka は Shift を libsekka に渡さない（keysym に効いている）が、
+#: 実際のクライアントと同じ state を送る。
+SHIFT = 1 << 0
+
+#: fcitx5 の `KeyState::Repeat`。Wayland のキーリピートの press に付く。
+REPEAT = 1 << 31
+
 
 def _コミット列(step) -> list:
     """drain_all の結果から CommitString のボディ列だけを取り出す。"""
@@ -225,3 +232,66 @@ def test_Alt印字キーで確定した候補は学習される(sekka_session_fa
     assert preedit == "幹事", (
         f"Alt で確定した幹事が学習されて第1候補になるはず（D-12）: 実測 {preedit}"
     )
+
+
+# --- D-186: Alt+Shift と数字・記号、キーリピート（印字キーの側の境界） ---
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize(
+    "keysym, state, expected",
+    [
+        pytest.param(KEYSYM["D"], SHIFT | ALT, "D", id="AltShift_D"),
+        pytest.param(KEYSYM[":"], SHIFT | ALT, ":", id="AltShift_colon"),
+        pytest.param(KEYSYM["3"], ALT, "3", id="Alt_3"),
+    ],
+)
+def test_AltShiftや数字のAlt印字キーはそのままの文字を確定する(
+    sekka_session, keysym, state, expected
+):
+    """D-186: `Alt+Shift+d`（keyval `D`）は「D」、`Alt+Shift+;`（keyval `colon`）は「:」、
+    `Alt+3` は「3」を、空の状態で1回確定し、転送しない。
+
+    数字も `:` もローマ字の文字だが、Alt が付けばローマ字のバッファには入らない。
+    Shift は keysym にすでに効いているので外さない（S1）。Alt 付きのまま転送もしない（S3）。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, keysym, state=state) is True, (
+        f"空のときも Alt+印字キーを消費するべき（D-186）: keysym={keysym:#x} state={state:#x}"
+    )
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [(expected,)], (
+        f"Shift を効かせた文字「{expected}」が1回で確定していない（D-186）: 実測 {_コミット列(step)}"
+    )
+    assert _転送列(step) == [], (
+        f"確定した文字と Alt 付きのキーが二重にアプリへ届いてはいけない（D-186）: {_転送列(step)}"
+    )
+
+
+@pytest.mark.e2e
+def test_Alt印字キーのキーリピートは押すたびに確定する(sekka_session):
+    """D-189 の項目4の自動版: `Alt+j` の press を1回、続けて `Repeat` 付きで2回送る。
+
+    どの press も「j」を1回ずつ確定し、転送しない。Repeat を見るのは fcitx5 の keyboard
+    エンジンだけなので、Sekka にはそのまま届く。実機でのリピートの見え方は 11-05 の UAT。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    for label, state in [("1回目", ALT), ("リピート1", ALT | REPEAT), ("リピート2", ALT | REPEAT)]:
+        assert process_key(conn, addr, KEYSYM["j"], state=state) is True, (
+            f"{label}の Alt+j を消費するべき: state={state:#x}"
+        )
+        step = drain_all(conn, queue, settle=0.1)
+        assert _コミット列(step) == [("j",)], (
+            f"{label}で「j」が1回確定していない（D-189 項目4）: 実測 {_コミット列(step)}"
+        )
+        assert _転送列(step) == [], (
+            f"{label}で ForwardKey が出てはいけない: {_転送列(step)}"
+        )
+        queue.clear()
