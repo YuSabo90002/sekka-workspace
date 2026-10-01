@@ -4,9 +4,14 @@ title: Switch candidate learning from frequency count to MRU (move-to-front)
 area: general
 severity: minor
 files:
+
   - libsekka/src/dictionary/user_dict.rs:160-230
   - libsekka/src/candidate.rs:150-162
   - libsekka/src/context.rs:116-145
+
+audit_acknowledged:
+  milestone: v1.3
+  at: 2026-10-01
 ---
 
 ## Problem

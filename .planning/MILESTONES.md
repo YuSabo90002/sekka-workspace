@@ -1,5 +1,55 @@
 # Milestones
 
+## v1.3 単語登録と Alt 素通し (Shipped: 2026-10-01)
+
+**Phases completed:** 2 phases, 11 plans, 23 tasks
+**Timeline:** 2026-09-27 → 2026-10-01（5日、74 commits）
+**Git range:** `b9a1236`（docs: start milestone v1.3）→ `9a480d3`
+**Closeout type:** `override_closeout`（下記「Known verification overrides」参照）
+
+**Delivered:** 変換中に Ctrl-R で登録モードに入り、Sekka 自身の変換で組み立てた語を（読み, 単語）としてユーザー辞書へ登録できるようにした（段数無制限の再帰登録、取消・フォーカス喪失時の巻き戻し、SIGKILL 後も残る永続化）。あわせて Alt+印字キーを Alt を外した文字として確定し、IME を切り替えずに Vim などを操作できるようにした。両機能は隔離 fcitx5 の E2E と実 Hyprland 上の Alacritty（nvim）・gedit の目視 UAT で確認した。
+
+**Code:** 11 files, +6,225 / −233（`libsekka` の `context.rs` / `capi.rs` / `dictionary/user_dict.rs`、`fcitx5-sekka/src/sekka.cpp` と ctest `registration_test.cpp`、E2E 新規2ファイル `test_word_registration.py` / `test_alt_passthrough.py`）
+
+**Key accomplishments:**
+
+- Ctrl-R で登録モードに入り、入れ子の SekkaContext で内側の変換を隠し、Enter で読みと単語をユーザー辞書へ「その読みの先頭」として登録してアプリへ確定する経路を、libsekka → C ABI → fcitx5 アドオン → 隔離 DBus E2E まで端から端まで通した
+- 候補ウインドウ中の Ctrl-R（D-167）と受け付けない形の拒否（D-169）、取消の正確な巻き戻し（D-174/D-179）、空の Enter の無視（REG-05）、内側の3状態からの Enter 登録（D-172/D-176）、候補問い合わせ・選択・クリックの active() 委譲（REG-02/D-116）を libsekka から C ABI・ctest・隔離 fcitx5 の E2E まで固定した
+- BackSpace（D-175）・アプリへ送るはずのキー（D-177）・記号（D-177/D-158）・C-m（D-173）を `handle_registration_key` の最終形に組み込み、段数に制限の無い再帰登録（D-171）を単体・E2Eで固定した — 再帰の構造自体は10-01の入れ子で既に満たされており、本プランは主に確認とテスト固定の作業になった
+- 新しい C ABI `sekka_context_finalize_for_reset`（D-181）で `SekkaState::reset(true)` を付け替え、登録中のフォーカス喪失（D-180）は全段を捨てて何も出さず、明示リセット（入れ子を含む）はいちばん外側の段の読みだけを確定することを libsekka・ctest・隔離 fcitx5 の E2E 3本まで固定した
+- 隔離fcitx5を実際に終了・起動し直すE2E 5本で、登録した語がユーザー辞書ファイルの中身として重複なく残り、学習済みの読みでも第1候補になり、あいまい一致でも見つかり、SIGTERMでもSIGKILLでも再起動後に生き残ることを固定した
+- 実 Hyprland 上の隔離 fcitx5（classicui）で gedit と Alacritty の両方について D-170/D-171 の見た目を目視確認し、全18セル ok で PASS。確認表 U7/U9 の期待値の記載ミスを実機挙動に合わせて訂正した
+- `Alt+印字キー` を、Alt を外した文字として1回の CommitString で確定する経路（空のときも消費、転送なし）を、fcitx5 アドオンの keysym の選び方・libsekka の `dispatch_input` の新分岐・隔離 DBus E2E まで通した。
+- ローマ字入力中・確定表示中・候補ウインドウ中（D-09 の表のキー Space/n/q/j を含む）の `Alt+印字キー` が、残っていた内容に Alt を外した文字を足して1回で確定し転送しないこと、確定した候補の学習が残ることを、capi・context・隔離 DBus E2E で固定し、コメントを D-185〜D-188 に合わせた。
+- `Alt+Shift+キー`（Shift を効かせた文字）と `Alt+非印字キー`（確定してから Alt 付きで転送）、Ctrl / Super が重なった Alt（Alt を外さない）、キーリピート、消費した Alt+キーの release の扱いを、capi テスト6本と隔離 DBus E2E 21ケースで固定した（本体の変更なし）。
+- 登録中の Alt 印字キーは何もせず、登録した語の確定表示では Alt を外して「幹事d」と連結し、登録後は空の Alt+d も「d」を確定する、という両機能をまたぐ流れを隔離 DBus E2E 1本で固定し、3層ゲートの全通過で TEST-04 を閉じた。
+- Alt 素通し（Alt を外した文字をテキストで確定）が、実 Hyprland 上の Alacritty（nvim）と gedit で D-189 の6項目すべて目視 ok。判定 PASS（TEST-05 クローズ）
+
+**Requirements:** 15/15 充足（REG-01〜10、ALT-01〜03、TEST-04〜05）
+
+**Audit:** `milestones/v1.3-MILESTONE-AUDIT.md` — 判定 `tech_debt`（要件 15/15、フェーズ 2/2、統合 7/7、E2Eフロー 6/6、Nyquist compliant）
+
+### Known verification overrides
+
+`Known verification overrides: 4 newly acknowledged, 5 carried forward from a prior close (see STATE.md Deferred Items)`
+
+- **Phase 10 の `verification_status` が `stale`** — covered-digest のモード3。検証（`9a5ca76` 時点）の後に Phase 11 が covered_files の `libsekka/src/capi.rs` / `context.rs`、`fcitx5-sekka/src/sekka.cpp` を変更したため。frontmatter は `status: passed`。restamp はしていない。現行ツリーに対する判定は v1.3 監査と 11-VERIFICATION（passed）が担う
+- **uat_gaps: `10-D170-UAT.md` / `11-D189-UAT.md`（status: unknown）** — UAT 形式でない実機記録のため audit-open が status を読めない。記録自体はそれぞれ `D-170 表示 UAT 判定: PASS`（18セル ok）・`D-189 実機 UAT 判定: PASS`、open scenario 0
+- **todos 2件** — 次 milestone 候補（学習を頻度から MRU へ切り替え、`tye`→`ちぇ` 等の欠けているローマ字規則の追加）
+- 持ち越し5件は v1.1 の `06-UAT.md`、v1.2 の `09-D156-UAT.md` と todos 3件
+
+### Known Gaps / Technical Debt
+
+v1.3 監査の `tech_debt`（全文は `milestones/v1.3-MILESTONE-AUDIT.md`）:
+
+- 11-REVIEW WR-01: Meta/Hyper 修飾が modifiers に入らず alt_only 判定に見えない（Alt+Hyper+d が Alt+d として消費される）。D-158 と同形の既存の限界
+- 11-REVIEW WR-02: rawKey／正規化後の keysym 選択に C++ 単体テストが無く、E2E が唯一の回帰ガード
+- クロスフェーズ: トリガーキー判定が Alt の keysym 置換より先に走るため、Alt 付きトリガー（例 Alt+j）を設定すると Alt 素通しより優先される。D-111 どおりの意図だが組み合わせは未テスト
+- 10-REVIEW info 3件（`updateRegistrationPanel` の重複、Esc/Ctrl-G 分岐の防御アサート欠如、未使用の cursor-pos 分岐）、11-REVIEW IN-01〜03（コメント重複、`would_forward_outside_registration` の名称/doc、テストコメントの決定 ID 誤記）
+- 10-02-SUMMARY.md の frontmatter に `requirements-completed` が無い（他プランの SUMMARY で全件カバー済み）
+
+---
+
 ## v1.2 確定挙動と候補順位の不具合修正 (Shipped: 2026-09-27)
 
 **Phases completed:** 2 phases, 7 plans, 17 tasks

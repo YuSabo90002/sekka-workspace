@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.3
 milestone_name: 単語登録と Alt 素通し
-current_phase: 11
-status: completed
-stopped_at: Phase 11 complete — all phases complete
-last_updated: "2026-10-01T13:40:40.407Z"
+status: Awaiting next milestone
+stopped_at: Milestone v1.3 complete and archived
+last_updated: "2026-10-01T14:04:32.747Z"
 last_activity: 2026-10-01
-last_activity_desc: Phase 11 complete
-state_head: 20776d09f623d5dd0a1556456f2d504df8dd3f66
+last_activity_desc: Milestone v1.3 completed and archived
+state_head: 9a480d3ff4de44ef854c6f29f1f272e0aa42fda6
 progress:
   total_phases: 2
   completed_phases: 2
   total_plans: 11
   completed_plans: 11
   percent: 100
+current_phase: 11
 ---
 
 # Project State
@@ -24,16 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-01)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.3 の全フェーズ完了（Phase 10 単語登録・Phase 11 Alt 素通し、いずれも検証 passed）— milestone close 待ち
+**Current focus:** v1.3 shipped（2026-10-01）— 次 milestone の計画待ち（`/gsd-new-milestone`）
 
 ## Current Position
 
-Phase: 11
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-10-01 — Phase 11 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.3 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-10-01 — Milestone v1.3 completed and archived
 
 ## Performance Metrics
 
@@ -67,7 +65,7 @@ Progress: [██████████] 100%
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.3 は未着手）
+- Trend: N/A（v1.3 完了、次 milestone 未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -215,7 +213,6 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
-- [2026-09-27] [general] Pass through Alt-modified keys as plain keys for Vim — [todo file](.planning/todos/pending/2026-09-27-pass-through-alt-modified-keys-as-plain-keys-for-vim.md) — Needs TBD（操作モデルの設計が要る）。ユーザー案: Alt を押しながら打ったキーを、.
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
 - [2026-09-28] [general] Switch candidate learning from frequency count to MRU (move-to-front) — [todo file](.planning/todos/pending/2026-09-28-switch-learning-to-mru.md) — Needs TBD。検討事項:.
 - [2026-09-29] [general] Add missing -ye romaji rules such as tye to che — [todo file](.planning/todos/pending/2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che.md) — Needs TBD。進め方の案:.
@@ -231,7 +228,7 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [全フェーズ] `gsd_run query phase.complete <phase>` が二相要件（FR-005 / FR-009 / FR-011 / FR-012 / FR-015）を勝手に `Complete` へ書き戻す。計4回発火（2026-09-22〜09-25）。FR-009 はどのPLANの frontmatter にも宣言されていないのに書き換わるため、宣言を外す対策は効かない。**`phase.complete` を呼ぶ前に要件表を退避し、実行後に diff を取ること**。ただし 2026-09-26 の `phase.complete 05` では誤書き戻しは起きず、変わったのは Phase 5 が正当に所有する5件だけだった（実測）。無条件に差し戻すのではなく、diff が「そのフェーズが所有する要件だけか」を毎回判定すること
 - [検証] verify-work の verify:post で走る validate-phase は `NN-VALIDATION.md` を更新する（draft→validated）。検証エージェントがこのファイルを covered_files に入れると、UAT 完了直後に必ず `stale` になる（2026-09-27 の Phase 7 で発生し、指紋の再計算で解消）。covered_files にフェーズ自身の VALIDATION.md を入れない運用にすること
 - [検証] `#4155` の covered-digest 指紋照合は、逐次実行のマイルストーンでは後続フェーズが同じソースを触るだけで先行フェーズを `stale` にする。`all_phases_verified` は構造的に false になりやすく、`verified_closeout` を素直に取れない。v1.3 でも covered_files に共有プランニング文書（`REQUIREMENTS.md` / `ROADMAP.md` / `PROJECT.md`）を含めない運用にするか、フェーズ完了直後に restamp する運用を決めておくこと
-- [検証] Phase 10 の VERIFICATION（passed、2026-09-29）の covered_files に `libsekka/src/context.rs` / `capi.rs` / `fcitx5-sekka/src/sekka.cpp` / `sekka.h` が入っている。Phase 11（Alt 素通し）がこれらを触ったため、2026-10-01 の Phase 11 完了時点で Phase 10 の `verification.status` は実際に `stale`（covered-digest のモード3）。milestone close では v1.1/v1.2 と同じく override_closeout で扱うか、Phase 11 完了直後に Phase 10 を再検証して restamp するかを先に決めること
+- [検証] Phase 10 の VERIFICATION（passed、2026-09-29）の covered_files に `libsekka/src/context.rs` / `capi.rs` / `fcitx5-sekka/src/sekka.cpp` / `sekka.h` が入っている。Phase 11（Alt 素通し）がこれらを触ったため、2026-10-01 の Phase 11 完了時点で Phase 10 の `verification.status` は実際に `stale`（covered-digest のモード3）。→ 2026-10-01 の v1.3 close で override_closeout として受理した（restamp なし、Deferred Items 参照）
 
 ### Roadmap Evolution
 
@@ -250,6 +247,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | 10/10-D170-UAT.md | unknown（UAT 形式でない実機記録。`D-170 表示 UAT 判定: PASS`、18セル ok、open scenario 0） | 2026-10-01 | v1.3 |
+| uat_gaps | 11/11-D189-UAT.md | unknown（UAT 形式でない実機記録。`D-189 実機 UAT 判定: PASS`、open scenario 0） | 2026-10-01 | v1.3 |
+| todos | 2026-09-28-switch-learning-to-mru.md | (presence-only) | 2026-10-01 | v1.3 |
+| todos | 2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che.md | (presence-only) | 2026-10-01 | v1.3 |
+| verification_override | Phase 10 の `verification_status` が stale（covered-digest モード3。検証の後に Phase 11 が covered_files の `capi.rs` / `context.rs` / `sekka.cpp` を変更） | override_closeout として受理（frontmatter は `status: passed`、restamp はしない。現行ツリーの判定は v1.3 監査 15/15 と 11-VERIFICATION が担保） | 2026-10-01 | v1.3 |
+| tech_debt | v1.3 監査が記録した tech debt（11-REVIEW WR-01 Meta/Hyper、WR-02 keysym 選択の C++ 単体テスト無し、Alt 付きトリガーとの優先順位が未テスト、10/11-REVIEW info 6件、10-02-SUMMARY の requirements-completed 欠落） | 次 milestone へ持ち越し（`milestones/v1.3-MILESTONE-AUDIT.md` が正） | 2026-10-01 | v1.3 |
 | uat_gaps | 09/09-D156-UAT.md | unknown（UAT 形式でない実機記録。`COMMIT-04 判定: PASS`、open scenario 0） | 2026-09-27 | v1.2 |
 | todos | 2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md | (presence-only) | 2026-09-27 | v1.2 |
 | todos | 2026-09-27-decide-learning-unit-for-retyped-misspelling.md | (presence-only) | 2026-09-27 | v1.2 |
@@ -269,10 +272,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-10-01T13:34:09.659Z
-Stopped at: Phase 11 complete — all phases complete
+Stopped at: Milestone v1.3 complete and archived
 Resume file: None
 
 ## Operator Next Steps
 
-- v1.3 の2フェーズはどちらも完了（Phase 11 は 2026-10-01、11-VERIFICATION passed 5/5、実機 UAT `11-D189-UAT.md` PASS）。次は `/gsd-secure-phase 11`（SECURITY.md 未作成）のあと `/gsd-audit-milestone` → `/gsd-complete-milestone`。Phase 10 の VERIFICATION が `stale` なので、close 前に override_closeout か Phase 10 の再検証かを決めること
-- 11-REVIEW の WR-01（Hyper/Meta が重なった Alt を Alt+キーと同じに扱う）・WR-02（keysym の選び方に C++ 単体テストが無い）は未対応。直すなら `/gsd-code-review 11 --fix`
+- Start the next milestone with /gsd-new-milestone

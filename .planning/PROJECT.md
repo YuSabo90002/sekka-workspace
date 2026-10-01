@@ -10,11 +10,22 @@
 
 ## Current State
 
+**Shipped: v1.3 単語登録と Alt 素通し**（2026-10-01） — 2フェーズ・11プラン・23タスク。`.planning/milestones/v1.3-ROADMAP.md` に全文をアーカイブ。
+
+変換中に Ctrl-R で IME 内の登録モードに入り、Sekka 自身の変換で単語を組み立てて（読み, 単語）をユーザー辞書へ登録できる。登録は変換状態を丸ごと入れ子にした再帰のセッション（`RegistrationSession.inner`）で、段数に制限は無い（D-171）。登録語はその読みの最大頻度＋1 で書かれ、次の変換の第1候補になり、あいまい一致でも出て、SIGKILL 後も残る（D-182）。取消は C-r 直前の状態へ戻り、フォーカス喪失は何も出さず、明示リセットはいちばん外側の読みだけを確定する（D-174/D-180/D-181）。Sekka が有効な間、`Alt+印字キー` は Alt を外した文字として `commitString` で確定し、preedit・確定表示・候補が残っていればその末尾に連結する（D-184〜D-188）。両機能は実 Hyprland 上の Alacritty（nvim）と gedit で目視確認した。`libsekka`（Rust `src/` 17,432行）＋`fcitx5-sekka`（C++ `src/` 1,173行 / ヘッダ 750行）＋E2E（Python 9,209行）。3層テストゲートは `cargo test` 408・`ctest` 76・`pytest` 189 passed + 1 xfailed。
+
+**閉じ方**: `override_closeout`。Phase 10 の VERIFICATION は、検証後に Phase 11 が covered_files の `capi.rs` / `context.rs` / `sekka.cpp` を変えたため指紋が stale（frontmatter は passed、restamp はしていない）。`10-D170-UAT.md` / `11-D189-UAT.md`（UAT 形式でない実機記録、どちらも PASS）と pending todo 2件を acknowledge した。現行ツリーの判定は v1.3 監査（要件15/15・統合7/7・フロー6/6、`tech_debt`）と Phase 11 の検証が担う。
+
+<details>
+<summary>v1.2 確定挙動と候補順位の不具合修正（2026-09-27）</summary>
+
 **Shipped: v1.2 確定挙動と候補順位の不具合修正**（2026-09-27） — 2フェーズ・7プラン・17タスク。`.planning/milestones/v1.2-ROADMAP.md` に全文をアーカイブ。
 
 候補の比較順は `group_rank` → 段（完全一致 / あいまい一致）→ frequency → tier → score になり、あいまい一致で学習した候補が完全一致の候補を追い越さなくなった（D-144〜D-147）。確定と同時に押した印字できるキーは確定文字列に連結して転送せず（D-158）、変換後の BackSpace は状態によらず「元のローマ字に戻して1文字削る」（D-160 / D-161）。確定文字列の消失は fcitx5 の送出順序ではなく Alacritty 側の反映競合が原因と実機ログで特定した（D-155）。修正後のアドオンは、実デスクトップの fcitx5 設定を書き換えない手順（隔離 fcitx5 を実 Hyprland にだけ繋ぐ、`milestones/v1.2-phases/09-backspace/uat/`）で Alacritty と gedit の目視確認を通した。`libsekka`（Rust `src/` 13,848行）＋`fcitx5-sekka`（C++ `src/` 1,077行 / ヘッダ 732行）＋E2E（Python 7,091行）。3層テストゲートは `cargo test` 346・`ctest` 70・`pytest` 134 passed + 1 xfailed。
 
 **閉じ方**: `override_closeout`。Phase 8 の VERIFICATION は、検証後にレビュー修正と Phase 9 が `libsekka/src/context.rs` を変えたため指紋が stale（frontmatter は passed）。`09-D156-UAT.md`（UAT 形式でない実機記録）と pending todo 4件を acknowledge した。現行ツリーの判定は v1.2 監査（要件6/6・統合6/6・フロー4/4、`tech_debt`）と Phase 9 の検証が担う。COMMIT-02 は Claude Code チャット入力欄の例外つき、COMMIT-04 は Alacritty（`cat`）と gedit の範囲で受理した。
+
+</details>
 
 <details>
 <summary>v1.1 辞書パスの StandardPaths 探索化（2026-09-27）</summary>
@@ -38,23 +49,27 @@
 
 </details>
 
-## Current Milestone: v1.3 単語登録と Alt 素通し
+## Next Milestone Goals
 
-**Goal:** 候補に出てこない語を、変換中のその場で登録できるようにする。Alt を押しながら打ったキーを素のキーとしてアプリへ送り、IME を切り替えずに Vim などを操作できるようにする。
+未定（`/gsd-new-milestone` で決める）。候補として残っているもの:
 
-**Target features:**
-- **ユーザー単語登録（本家 Ctrl-R 相当、IME 内の登録モード）**: 変換中に Ctrl-R で登録モードに入る。読みは変換対象のひらがな、単語は登録モードの中で Sekka 自身の変換で組み立て、Enter で登録してアプリへ確定する。登録語はユーザー辞書に入り、D-73 のローマ字索引経由であいまい検索にも乗る
-- **Alt 素通し**: Sekka が有効な間、`Alt+キー` は Alt を外した素のキーとしてアプリへ届く（Vim のノーマルモード操作を IME 切り替えなしで行う）。設定項目は設けない
+- **学習を頻度から MRU（最後に選んだ語を先頭へ）に切り替えるか**（todo `2026-09-28-switch-learning-to-mru`）。本家の `sekka-jisyo-kakutei` は MRU。D-182（登録は最大＋1）と D-145 の扱いを合わせて見直すことになる
+- **欠けているローマ字規則（`tye`→ちぇ 等の -ye 系）の追加**（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）
+- **打ち間違いの綴りで前回選んだあいまい候補を先に出すか**（todo `2026-09-27-decide-learning-unit-for-retyped-misspelling`、RANK-F1）
+- **Alacritty 上の Claude Code チャット入力欄で確定直後の転送キーが確定文字列を消す件**（todo `2026-09-27-claude-code-chat-loses-commit-before-forwarded-key`、COMMIT-02 の例外）
+- 下の Backlog の tech debt
 
-**Key context（2026-09-27 の質問で決めたこと）:**
-- 登録 UI は IME 内の登録モード（案A）。「直前の確定をまとめて登録」（案B）は、登録を思い立つのが「候補に出てこない」と気づいた変換中であり、読みがまだ preedit にあるので流れに合わない。外部ツール（案C）も採らない
-- Alt 素通しは常時有効（案X）。Sekka はモードレスを目指した設計であり、設定トグル（案Y）は結局モードを一つ作ることになる。利便性よりコンセプトを優先する。代償として Sekka 有効中は Alt を Meta として使えない（readline の `M-b`/`M-f`、Emacs の `M-x`、tmux 等）ことを承知で採る
-- 本家 kiyoka/sekka は判断材料。本家の登録は候補選択モードの Ctrl-R → 「(自分で入力する)」→ ミニバッファで単語入力（`emacs/sekka.el:150,668-745`）。本家に Alt 素通し相当の機構は無い（ローマ字を平文でバッファに書くので問題自体が起きない）
-- 細部（Ctrl-R を第1候補の preedit 状態でも受けるか、登録モード中の Esc/BackSpace/転送、Alt 素通し時の未確定ローマ字、Alt+Shift）は discuss-phase で打鍵列表を示して決める
+## Backlog（v1.0〜v1.3 からの持ち越し）
 
-## Backlog（v1.0〜v1.2 からの持ち越し）
+milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
 
-milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
+**v1.3 から:**
+
+- **Alt と Meta/Hyper**（11-REVIEW WR-01）: Meta/Hyper 修飾が modifiers に入らず alt_only 判定に見えないため、Alt+Hyper+d が Alt+d として消費される。D-158 と同形の既存の限界
+- **keysym 選択の単体テスト**（11-REVIEW WR-02）: `rawKey`／正規化後の keysym の選び方に C++ 単体テストが無く、E2E が唯一の回帰ガード
+- **Alt 付きトリガー**: トリガーキー判定が Alt の keysym 置換より先に走るので、Alt 付きトリガー（例 Alt+j）を設定すると Alt 素通しより優先される。D-111 どおりの意図だが組み合わせは未テスト
+- **小項目**: 10-REVIEW info 3件（`updateRegistrationPanel` の重複、Esc/Ctrl-G 分岐の防御アサート、未使用の cursor-pos 分岐）、11-REVIEW IN-01〜03（コメント重複、`would_forward_outside_registration` の名称/doc、テストコメントの決定 ID 誤記）
+- **covered_digest の運用（再発）**: Phase 10 の covered_files に後続の Phase 11 が触るソースが入り stale。v1.0〜v1.3 の全 close が override_closeout になった
 
 **v1.2 から:**
 
@@ -111,7 +126,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 
 ### Active
 
-（v1.3 の Active 要件はすべて検証済み）
+（次 milestone で定義する。`/gsd-new-milestone`）
 
 ### Out of Scope
 
@@ -120,12 +135,12 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 で単語登録と Alt 素通しの2機能だけを加える
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 は単語登録と Alt 素通しの2機能だけを加えた。新機能は milestone ごとに明示して入れる
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
 - 登録語の削除（IME 内・外部ツールとも） — 本家にも削除操作は無い。v1.3 は登録のみ（ユーザー指定、2026-09-27）
-- 外部ツールでの単語登録・「直前の確定をまとめて登録」 — v1.3 の登録 UI は IME 内の登録モードに絞った（上の Current Milestone）
+- 外部ツールでの単語登録・「直前の確定をまとめて登録」 — v1.3 の登録 UI は IME 内の登録モードに絞った。登録を思い立つのは変換中で、読みがまだ preedit にあるため（2026-09-27 のユーザー判断）
 - Alt 素通しの設定トグル — モードを一つ増やすことになり、Sekka のモードレス設計に反する（v1.3、ユーザー判断）
 - fcitx5 本体・Hyprland・端末エミュレータ（Alacritty 等）側の修正 — 本プロジェクトの管理外。必要なら upstream 報告に留める（v1.2。確定文字列消失の原因は Alacritty 側の反映競合だった、D-155）
 
@@ -138,6 +153,8 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - **既知の技術的懸念**（詳細は`.planning/codebase/CONCERNS.md`）: ユーザー辞書保存API・トリガーキー設定API・あいまい検索閾値設定APIが未実装スタブ。候補選択がO(N)ループ実装。辞書ロードエラーの詳細（no-entry vs backend-error）が区別されず伝達されない。候補数に上限がない。C ABI統合テストとモジュール間結合テストが欠如。
 - **確定と BackSpace**（v1.2 以降）: 確定と同時に押した印字できるキーは確定文字列に連結して転送しない（D-158）。非印字キー（Enter/Esc/Tab/矢印/Ctrl 系）は commit_string の後に転送する（D-162、アプリ側の反映競合に依存する）。変換後の BackSpace は `LastCommit.raw_romaji` から元のローマ字に戻して1文字削り、確定・転送・学習をしない（D-160 / D-161）。
 - **実機（Wayland）確認の手順**（v1.2）: 隔離 fcitx5 を実 Hyprland にだけ繋ぎ、実 fcitx5 は `systemctl --user stop/start` で一時停止する（`milestones/v1.2-phases/09-backspace/uat/README.md`）。既存の隔離 E2E は Wayland を無効化しているため waylandim 経路は通らない。
+- **単語登録**（v1.3 以降）: 変換中（確定表示・候補ウインドウ中）の Ctrl-R で登録モード。読みは client preedit、組み立て中の単語は panel（auxUp）に出る（D-170）。登録中の内側の確定はアプリへ出ず単語欄に足され、Enter で登録してアプリへ確定する。登録は `Dictionary::record_registration`（CAS、その読みの最大頻度＋1）の直後に明示 `save()` する。
+- **Alt 素通し**（v1.3 以降）: Alt だけが付いた印字キー（0x20〜0x7E）は Alt を外した文字を確定して転送しない。Alt+非印字キーと Ctrl/Super が重なった Alt は従来どおり。代償として Sekka 有効中は Alt を Meta として使えない（readline の `M-b` 等）。
 - **辞書パス**（v1.1 以降）: マスター辞書は `DictionaryPath` 明示指定、空なら `StandardPaths` の PkgData 探索（`$XDG_DATA_HOME` → `$XDG_DATA_DIRS` → fcitx5 のインストール先、各 `fcitx5/sekka/master-dict.db`、書き込み可能なものは拒否）。ユーザー辞書は既定 `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら `~/.local/share/...` で v1.0 と同じ）。設定 `~/.config/fcitx5/conf/sekka.conf`。
 
 ## Constraints
@@ -200,4 +217,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-01 after Phase 11*
+*Last updated: 2026-10-01 after v1.3 milestone*

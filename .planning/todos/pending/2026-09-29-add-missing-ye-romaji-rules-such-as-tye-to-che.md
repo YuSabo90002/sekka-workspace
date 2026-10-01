@@ -4,9 +4,14 @@ title: Add missing -ye romaji rules such as tye to che
 area: general
 severity: major
 files:
+
   - libsekka/src/romaji.rs:296
   - libsekka/src/romaji.rs:395-400
   - libsekka/src/kana_romaji.rs:90-93
+
+audit_acknowledged:
+  milestone: v1.3
+  at: 2026-10-01
 ---
 
 ## Problem
