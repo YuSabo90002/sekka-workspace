@@ -35,6 +35,14 @@ SHIFT = 1 << 0
 #: fcitx5 の `KeyState::Repeat`。Wayland のキーリピートの press に付く。
 REPEAT = 1 << 31
 
+#: fcitx5 の `KeyState::Super`。`sekka.cpp` がこれを libsekka の Super のビットに変える。
+SUPER = 1 << 6
+
+#: 文字でないキーの X11 keysym（`dbus_helpers.KEYSYM` に無いもの）。
+KEY_TAB = 0xFF09
+KEY_RIGHT = 0xFF53
+KEY_F1 = 0xFFBE
+
 
 def _コミット列(step) -> list:
     """drain_all の結果から CommitString のボディ列だけを取り出す。"""
@@ -295,3 +303,156 @@ def test_Alt印字キーのキーリピートは押すたびに確定する(sekk
             f"{label}で ForwardKey が出てはいけない: {_転送列(step)}"
         )
         queue.clear()
+
+
+# --- D-187: Alt＋文字でないキー（確定してから Alt 付きのまま転送、空なら未消費） ---
+
+#: D-187 の6キー。id は ASCII。
+_非文字キー = [
+    pytest.param(KEYSYM["Return"], id="Enter"),
+    pytest.param(KEYSYM["Escape"], id="Esc"),
+    pytest.param(KEYSYM["BackSpace"], id="BackSpace"),
+    pytest.param(KEY_TAB, id="Tab"),
+    pytest.param(KEY_RIGHT, id="Right"),
+    pytest.param(KEY_F1, id="F1"),
+]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("keysym", _非文字キー)
+def test_Altと文字でないキーは確定してからAlt付きのまま転送する(sekka_session, keysym):
+    """D-187（N1）: `Kanj` → `Alt+<文字でないキー>` で「Kanj」を確定し、そのキーを Alt 付きのまま
+    ちょうど1回転送する（ForwardKey の keysym がそのキー、states に Alt、isRelease は False）。
+
+    Alt＋文字でないキーを捨てたり（N2）、制御文字をテキストにしたり（N3）しない。
+    Alt を押したままの Enter は端末では `ESC CR` になるが、この代償は承知済みで E2E の対象外
+    （D-162 から変わらない動き）。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "Kanj")), "Kanj の全キーが handled=True であるべき"
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    assert process_key(conn, addr, keysym, state=ALT) is True, (
+        f"preedit があれば Alt＋文字でないキーを消費して転送するべき（D-187）: keysym={keysym:#x}"
+    )
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("Kanj",)], (
+        f"ローマ字が確定していない（D-187）: 実測 {_コミット列(step)}"
+    )
+    forwards = _転送列(step)
+    assert len(forwards) == 1, f"ForwardKey がちょうど1つのはず（D-187）: 実測 {forwards}"
+    fwd_keysym, fwd_states, fwd_release = forwards[0]
+    assert fwd_keysym == keysym, f"転送された keysym が違う: 実測 {fwd_keysym:#x}"
+    assert fwd_states & ALT, f"Alt のビットが落ちている（D-187）: states={fwd_states:#x}"
+    assert fwd_release is False, "転送するのは press のはず"
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("keysym", _非文字キー)
+def test_空のときのAltと文字でないキーは消費されない(sekka_session, keysym):
+    """D-187: 空の状態の `Alt+<文字でないキー>` は未消費（handled=False）で、
+    CommitString も ForwardKey も出ない。アプリへはそのまま届く。"""
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, keysym, state=ALT) is False, (
+        f"空のときの Alt＋文字でないキーは未消費のはず（D-187）: keysym={keysym:#x}"
+    )
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [], f"確定が出てはいけない: {_コミット列(step)}"
+    assert _転送列(step) == [], f"転送が出てはいけない（未消費でアプリへ届く）: {_転送列(step)}"
+
+
+# --- D-188: Ctrl / Super が重なった Alt＋印字キーは Alt を外さない ---
+
+_重なった修飾 = [
+    pytest.param(CONTROL | ALT, id="CtrlAlt"),
+    pytest.param(SUPER | ALT, id="SuperAlt"),
+]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("state", _重なった修飾)
+def test_CtrlやSuperが重なったAlt印字キーは確定してから修飾キー付きのまま転送する(
+    sekka_session, state
+):
+    """D-188: `k` → `Ctrl+Alt+d` / `Super+Alt+d` で「k」を確定し、`d` を修飾キー付きのまま
+    ちょうど1回転送する（states に Ctrl か Super と Alt の全ビットが残る）。Alt だけを
+    外して確定・転送することはしない（D-184）。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, KEYSYM["k"]) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    assert process_key(conn, addr, KEYSYM["d"], state=state) is True, (
+        f"preedit があれば消費して確定し転送するべき（D-188）: state={state:#x}"
+    )
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("k",)], (
+        f"ローマ字だけが確定するはず（d を足してはいけない、D-188）: 実測 {_コミット列(step)}"
+    )
+    forwards = _転送列(step)
+    assert len(forwards) == 1, f"ForwardKey がちょうど1つのはず（D-188）: 実測 {forwards}"
+    fwd_keysym, fwd_states, _release = forwards[0]
+    assert fwd_keysym == KEYSYM["d"], f"転送された keysym が違う: 実測 {fwd_keysym:#x}"
+    assert fwd_states & state == state, (
+        f"修飾キーのビットが落ちている（D-188）: 期待 {state:#x} 実測 {fwd_states:#x}"
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("state", _重なった修飾)
+def test_空のときのCtrlやSuperが重なったAlt印字キーは消費されない(sekka_session, state):
+    """D-188: 空の状態の `Ctrl+Alt+d` / `Super+Alt+d` は未消費で、CommitString も ForwardKey も無い。"""
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, KEYSYM["d"], state=state) is False, (
+        f"空のときの Ctrl/Super が重なった Alt＋キーは未消費のはず（D-188）: state={state:#x}"
+    )
+
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [], f"確定が出てはいけない: {_コミット列(step)}"
+    assert _転送列(step) == [], f"転送が出てはいけない: {_転送列(step)}"
+
+
+# --- キーを離したイベント（Claude's Discretion） ---
+
+
+@pytest.mark.e2e
+def test_消費したAlt印字キーを離したイベントは消費しない(sekka_session):
+    """Claude's Discretion: 消費した `Alt+d` の press のあとの release は今までどおり未消費で、
+    CommitString も ForwardKey も出さない。
+
+    Sekka は Phase 1 から release を見ない。D-158 の記号の確定以来、消費した press の release
+    は fcitx5 コアが仮想キーボードへ送っており、release 専用の処理は足さない（研究の結論）。
+    Wayland で孤立した release がアプリの見た目に影響しないかは 11-05 の実機 UAT で確かめる。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert process_key(conn, addr, KEYSYM["d"], state=ALT) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("d",)], f"press で「d」が確定するはず: 実測 {_コミット列(step)}"
+    queue.clear()
+
+    assert process_key(conn, addr, KEYSYM["d"], state=ALT, is_release=True) is False, (
+        "消費した press の release は未消費のはず"
+    )
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [], f"release で確定が出てはいけない: {_コミット列(step)}"
+    assert _転送列(step) == [], f"release で転送が出てはいけない: {_転送列(step)}"
