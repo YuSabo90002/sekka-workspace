@@ -59,6 +59,28 @@ def _テキスト(segments) -> str:
     return "".join(text for text, _flag in segments)
 
 
+def _client_preedit(step):
+    """UpdateFormattedPreedit があれば最後の body[0]（`a(si)` のセグメント列）、
+    無ければ None を返す。"""
+    signals = step.get("UpdateFormattedPreedit")
+    if not signals:
+        return None
+    return signals[-1].body[0]
+
+
+def _panel(step):
+    """UpdateClientSideUI があれば最後の署名から
+    `(_テキスト(body[0]), _テキスト(body[2]), candidates_from_client_side_ui(sig)[0])`
+    を返し、無ければ None を返す。"""
+    signals = step.get("UpdateClientSideUI")
+    if not signals:
+        return None
+    sig = signals[-1]
+    body = sig.body
+    candidates, _selected = candidates_from_client_side_ui(sig)
+    return (_テキスト(body[0]), _テキスト(body[2]), candidates)
+
+
 # --- トレーサー: 空のときの `Alt+d` → 「d」を確定し転送しない（D-185 表の1行目） ---
 
 
@@ -456,3 +478,128 @@ def test_消費したAlt印字キーを離したイベントは消費しない(s
     step = drain_all(conn, queue, settle=0.1)
     assert _コミット列(step) == [], f"release で確定が出てはいけない: {_コミット列(step)}"
     assert _転送列(step) == [], f"release で転送が出てはいけない: {_転送列(step)}"
+
+
+# --- TEST-04: 単語登録との組み合わせ（登録中の Alt は何もしない、D-185 表の5行目 / D-177） ---
+
+
+@pytest.mark.e2e
+def test_登録中のAlt印字キーは何もせず登録した語の確定表示ではAltを外して連結する(
+    sekka_session_factory, learning_dict_db
+):
+    """打鍵列: `N i h o n g o C-j C-r K a n j i C-j`、`Alt+d`・`Alt+Shift+d`・`Alt+Shift+;`・
+    `Alt+3`、`C-j C-n Enter`、`N i h o n g o C-j`、`Alt+d`、`Alt+d`。
+
+    D-185 表の5行目 / D-177: 登録中の Alt＋キーは単語欄にもアプリにも何も出さず、内側の確定表示
+    も確定しない（続く C-j の候補列の先頭が「漢字」のまま）。続けて `C-n Enter` で「幹事」だけが
+    確定して登録され（REG-03）、`Nihongo C-j` の preedit が幹事になる（REG-07）。そこで
+    `Alt+d` → 「幹事d」（D-185 表の3行目）、登録が終わったあとの空の `Alt+d` → 「d」。
+    TEST-04: 単語登録と Alt 素通しの両方の流れを1本でつなぐ。
+    """
+    session = sekka_session_factory(dict_path=learning_dict_db)
+    conn = session.conn
+    addr = session.addr
+    queue = session.queue
+
+    def 打つ(keysym, state=0):
+        handled = process_key(conn, addr, keysym, state=state)
+        step = drain_all(conn, queue, settle=0.1)
+        queue.clear()
+        return handled, step
+
+    def 文字列を打つ(text):
+        results = send_text(conn, addr, text)
+        assert all(results), f"{text} の打鍵がすべて処理されませんでした: {results}"
+        step = drain_all(conn, queue, settle=0.1)
+        queue.clear()
+        return step
+
+    # (1) 登録に入る。
+    文字列を打つ("Nihongo")
+    handled, _step = 打つ(KEYSYM["j"], CONTROL)
+    assert handled is True
+    handled, step = 打つ(KEYSYM["r"], CONTROL)
+    assert handled is True, "Ctrl-R で登録に入るはず"
+    assert _コミット列(step) == [] and _転送列(step) == [], (
+        f"登録に入っただけでは何も出ないはず: {_コミット列(step)} {_転送列(step)}"
+    )
+
+    # (2) 単語欄に「漢字」を確定表示で入れる。
+    文字列を打つ("Kanji")
+    handled, step = 打つ(KEYSYM["j"], CONTROL)
+    assert handled is True
+    panel = _panel(step)
+    if panel is not None:
+        assert panel[0] == "漢字", f"単語欄の確定表示が漢字のはず: 実測 {panel}"
+
+    # (3) 登録中の Alt の4キーは何もしない（D-177 / D-185 表の5行目）。
+    for keysym, state in [
+        (KEYSYM["d"], ALT),
+        (KEYSYM["D"], SHIFT | ALT),
+        (KEYSYM[":"], SHIFT | ALT),
+        (KEYSYM["3"], ALT),
+    ]:
+        handled, step = 打つ(keysym, state)
+        label = f"keysym={keysym:#x} state={state:#x}"
+        assert handled is True, f"登録中の Alt＋キーは消費するべき（D-177）: {label}"
+        assert _コミット列(step) == [], (
+            f"{label}: CommitString が出てはいけない（D-177）: {_コミット列(step)}"
+        )
+        assert _転送列(step) == [], (
+            f"{label}: ForwardKey が出てはいけない（D-177）: {_転送列(step)}"
+        )
+        panel = _panel(step)
+        if panel is not None:
+            assert panel[0] == "漢字", f"{label}: 単語欄が漢字のままのはず: 実測 {panel}"
+
+    # (4) 内側の確定表示が確定されずに残っている: C-j の候補列の先頭は漢字。C-n で幹事。
+    handled, step = 打つ(KEYSYM["j"], CONTROL)
+    assert handled is True
+    panel = _panel(step)
+    assert panel is not None, "C-j で候補ウインドウが開くはず"
+    assert panel[2] and panel[2][0] == "漢字", (
+        f"内側の確定表示が確定されず残っていれば候補列の先頭は漢字: 実測 {panel[2]}"
+    )
+
+    assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
+    sig = drain_until(conn, queue, "UpdateClientSideUI")
+    candidates, cursor = candidates_from_client_side_ui(sig)
+    assert candidates[cursor] == "幹事", (
+        f"C-n で選んでいる候補が幹事のはず: 実測 {candidates[cursor]}（候補列 {candidates}）"
+    )
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+
+    # (5) Enter で「幹事」だけが確定して登録される（REG-03）。
+    handled, step = 打つ(KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [("幹事",)], (
+        f"登録の確定で「幹事」だけが CommitString に出るはず（REG-03）: 実測 {_コミット列(step)}"
+    )
+    assert _転送列(step) == [], f"ForwardKey が出てはいけない: {_転送列(step)}"
+
+    # (6) 登録した語が次の変換の第1候補になる（REG-07）。
+    文字列を打つ("Nihongo")
+    handled, step = 打つ(KEYSYM["j"], CONTROL)
+    assert handled is True
+    preedit = _client_preedit(step)
+    assert preedit is not None, "Ctrl-J で preedit が更新されるはず"
+    assert _テキスト(preedit) == "幹事", (
+        f"登録した幹事が第1候補になるはず（REG-07）: 実測 {_テキスト(preedit)}"
+    )
+
+    # (7) 登録した語の確定表示で Alt+d → 「幹事d」（D-185 表の3行目）。
+    handled, step = 打つ(KEYSYM["d"], ALT)
+    assert handled is True
+    assert _コミット列(step) == [("幹事d",)], (
+        f"確定した語と Alt を外した文字が1回で確定していない（D-185）: 実測 {_コミット列(step)}"
+    )
+    assert _転送列(step) == [], f"ForwardKey が出てはいけない: {_転送列(step)}"
+
+    # (8) 登録が終わったあと、空の Alt+d も素通しで「d」。
+    handled, step = 打つ(KEYSYM["d"], ALT)
+    assert handled is True
+    assert _コミット列(step) == [("d",)], (
+        f"登録後の空の Alt+d は「d」を確定するはず（D-185）: 実測 {_コミット列(step)}"
+    )
+    assert _転送列(step) == [], f"ForwardKey が出てはいけない: {_転送列(step)}"
