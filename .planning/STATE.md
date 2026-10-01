@@ -5,17 +5,17 @@ milestone_name: 単語登録と Alt 素通し
 current_phase: 11
 current_phase_name: Alt 素通しと統合検証
 status: executing
-stopped_at: Completed 11-02-PLAN.md
-last_updated: "2026-10-01T13:10:56.064Z"
+stopped_at: Completed 11-03-PLAN.md
+last_updated: "2026-10-01T13:16:36.563Z"
 last_activity: 2026-10-01
 last_activity_desc: Phase 11 execution started
-state_head: 34b6a24d486e8631267287a0534bb1805a450135
+state_head: b29b6dfba38393c40919c439970c995b3716435b
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 11
-  completed_plans: 8
-  percent: 73
+  completed_plans: 9
+  percent: 82
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 ## Current Position
 
 Phase: 11 (Alt 素通しと統合検証) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-10-01 — Phase 11 execution started
 
-Progress: [███████░░░] 73%
+Progress: [████████░░] 82%
 
 ## Performance Metrics
 
@@ -150,6 +150,7 @@ Progress: [███████░░░] 73%
 | Phase 10 P06 | 18min | 3 tasks | 1 files |
 | Phase 11 P01 | 10 min | 1 tasks | 6 files |
 | Phase 11 P02 | 8 min | 1 tasks | 3 files |
+| Phase 11 P03 | 12 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -206,6 +207,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 10]: gedit実施とAlacritty実施の間で隔離ユーザー辞書だけを削除し隔離fcitx5を再起動して、両アプリを同じ初期状態から確認した
 - [Phase 11]: 11-01: Alt だけのキーでは event.rawKey().sym()（正規化前）を libsekka へ渡す。KeyEvent::key() が英小文字を大文字に畳むため（研究の「C++ 無改修」を覆した） — run 2 の実測で Alt+d が D になった。判定は libsekka、keysym の選択だけ C++。範囲は D-158 と同じ 0x20-0x7E
 - [Phase 11]: 11-02: Alt+印字キーの候補ウインドウ中の経路は handle_selecting_key を変えず route_key の confirm() 経由で D-185 の分岐に届く。D-12 の学習は flush_last_commit だけを通り Alt 分岐は文字を足すだけ
+- [Phase 11]: 11-03: Alt 印字キーの範囲は D-158 と同じ 0x20〜0x7E、release は未消費のまま（release 専用処理を足さない） — 挙動は 11-01 の分岐と D-162 のまま、テストで固定
 
 ### Pending Todos
 
@@ -265,8 +267,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-01T13:10:56.046Z
-Stopped at: Completed 11-02-PLAN.md
+Last session: 2026-10-01T13:16:36.545Z
+Stopped at: Completed 11-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
