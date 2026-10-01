@@ -120,7 +120,7 @@ Plans:
   4. 単語登録と Alt 素通しの両方の主要な流れが隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
   5. 実デスクトップの設定を書き換えずに Wayland（Hyprland）上で、Alacritty の Vim（`Alt+d` `Alt+d` で `dd`）操作と gedit での登録→再変換を目視確認する
 
-**Plans:** 4/5 plans executed
+**Plans:** 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -141,7 +141,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 11-05-PLAN.md — 実 Hyprland での D-189 の6項目の UAT（Alacritty の Vim と gedit、TEST-05。checkpoint）
+- [x] 11-05-PLAN.md — 実 Hyprland での D-189 の6項目の UAT（Alacritty の Vim と gedit、TEST-05。checkpoint）
 
 ## Progress
 
@@ -151,4 +151,4 @@ Plans:
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
 | 10. 単語登録 | v1.3 | 6/6 | Complete    | 2026-09-29 |
-| 11. Alt 素通しと統合検証 | v1.3 | 4/5 | In Progress|  |
+| 11. Alt 素通しと統合検証 | v1.3 | 5/5 | In Progress|  |
