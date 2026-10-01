@@ -2,6 +2,54 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: v1.3 — 単語登録と Alt 素通し
+
+**Shipped:** 2026-10-01
+**Phases:** 2 | **Plans:** 11 | **Tasks:** 23 | **Commits:** 74 | **Sessions:** 記録なし
+
+### What Was Built
+
+- **IME 内の単語登録モード** — 変換中の Ctrl-R で登録モードに入り、Sekka 自身の変換（ローマ字・C-j・選び直し）で単語を組み立て、Enter で（読み, 単語）を登録してアプリへ確定する。変換状態を丸ごと入れ子にした `RegistrationSession.inner` で、段数無制限の再帰登録が構造からそのまま出た（D-171）
+- **登録の辞書操作** — `Dictionary::record_registration` が CAS でその読みの最大頻度＋1 を書き、重複を作らない。登録直後の明示 `save()` で SIGTERM・SIGKILL 後も残る（D-182、REG-06〜09）
+- **後始末の3分岐** — 取消は C-r 直前へ段ごとに戻す（D-174/D-179）、フォーカス喪失は全段を捨てて何も出さない（D-180）、明示リセット・IM 切替はいちばん外側の読みだけを確定（新 C ABI `sekka_context_finalize_for_reset`、D-181）
+- **Alt 素通し** — Alt だけが付いた印字キーを、Alt を外した文字として `commitString` で確定し、preedit・確定表示・候補が残っていれば末尾に連結する（D-184〜D-188）。fcitx5 の正規化（英小文字→大文字）を避けて `rawKey().sym()` を渡す C++ の変更を加えた
+- **E2E と実機 UAT** — `test_word_registration.py`（1,513行）・`test_alt_passthrough.py`（605行）。実 Hyprland 上の gedit / Alacritty で表示（D-170 UAT、18セル）、Alacritty の nvim と gedit で Alt 素通しと両機能の連携（D-189 UAT、V1〜V6）を目視確認
+
+### What Worked
+
+- **トレーサー（10-01）で端から端まで先に通したこと** — `Sekka C-j C-r Seki C-j Ka C-j Enter` 1本を libsekka → C ABI → preedit/panel の振り分け → E2E まで最初に通したので、後続5プランは表の行を埋める作業になった。10-03 は「再帰の構造は 10-01 の入れ子で既に満たされていた」と分かり、テスト固定だけで済んだ
+- **赤を先に実測したこと** — 研究段階の「C++ 無改修」を、11-01 の run 2 で `Alt+d` が `D` になる赤を見て覆した。机上の推論のまま進めていれば実機 UAT まで気づかなかった
+- **打鍵列で操作モデルを決めたこと** — Ctrl-R の受け付け・Esc/BackSpace・Alt+Shift などの細部を discuss で打鍵列表にしてから決めたので、実装中に操作モデルの議論が戻らなかった
+- **モードレスを先に決めたこと** — Alt 素通しを設定トグルにしない判断（2026-09-27）を milestone 開始時に固定したので、Meta が使えなくなる代償も含めて議論が1回で終わった
+
+### What Was Inefficient
+
+- **covered_files の stale を4回目も踏んだ** — Phase 10 の covered_files に `capi.rs` / `context.rs` / `sekka.cpp` が入り、同じファイルを触る Phase 11 で stale。STATE.md に「close 前にどちらで扱うか決めること」と書いたまま、決めずに close まで来た
+- **UAT の確認表に期待値の誤りがあった** — 10-D170 の U7/U9 は「登録した語が第1候補になる」仕様を反映しておらず、実機で ok なのに表の方を直した。確認表は仕様から機械的に導くか、作った時点でトレーサーの E2E と突き合わせる
+- **実機 UAT の記録形式がまた audit-open に読めなかった** — 10-D170・11-D189 とも frontmatter の status が無く unknown 扱いで acknowledge が要った（v1.2 の 09-D156 と同じ）
+- **小さな記録漏れ** — 10-02-SUMMARY の `requirements-completed` 欠落、解決済みの Alt todo が STATE.md の Pending Todos に close まで残った
+
+### Patterns Established
+
+- **入れ子の状態機械で再帰を表す** — 登録モードの内側を新しい状態ではなく `SekkaContext` そのものにすると、内側で使える操作が自動的に外側と同じになる
+- **入口を用途で分ける C ABI** — クリック確定（`confirm_candidate`）とリセット（`finalize_for_reset`）を別関数にし、既存の経路を無改修のまま残した
+- **Wayland で修飾キーを外すのはテキスト確定だけ** — `forwardKey` は物理的な修飾状態を引き継ぐ。修飾を外したい場合は `commitString` を使う（D-184）
+
+### Key Lessons
+
+1. **covered_files の扱いはフェーズ完了直後に決めて実行する。** STATE.md に「決めること」と書くだけでは close まで持ち越される。後続フェーズが同じソースを触るなら、完了直後に restamp するか covered から外す
+2. **実機 UAT の記録は audit-open が読める形（frontmatter の status）で作る。** 3 milestone 続けて acknowledge で済ませている
+3. **研究の「無改修で済む」は赤の実測で確かめるまで仮説として扱う。**
+4. **UAT の期待値表は、前の項目の副作用（登録・学習）を反映して作る。**
+
+### Cost Observations
+
+- Model mix: 記録なし
+- Sessions: 記録なし。git の期間は5日（2026-09-27 → 2026-10-01）、74 commits
+- Notable: 製品コードの変更は11ファイル +6,225 / −233 のうち E2E 2ファイルが 2,118行、`capi.rs` / `context.rs` の大半もテスト。11-03 は本体の変更なしで capi テスト6本と E2E 21ケースの固定だけだった
+
+---
+
 ## Milestone: v1.2 — 確定挙動と候補順位の不具合修正
 
 **Shipped:** 2026-09-27
@@ -159,6 +207,7 @@
 | v1.0 | 記録なし | 11（挿入5） | 「検証の前に仕様を固める」挿入フェーズの型が確立。3層テストが `workflow.test_command` の単一ゲートに集約（D-80） |
 | v1.1 | 記録なし | 2（挿入0） | 実装／検証・文書の2フェーズ構成。参照実装（fcitx5-anthy / hangul / skk）を先に固定。レビューの Critical を UAT 判断経由で gap closure プランに載せた |
 | v1.2 | 記録なし | 2（挿入0） | 本家 Sekka を準拠先から判断材料へ。修正前に実機ログで原因を確定し、実 Wayland の目視確認を隔離手順で自動ゲートの外に置いた |
+| v1.3 | 記録なし | 2（挿入0） | 新機能2つを milestone 冒頭で明示して入れた。トレーサープランで端から端まで先に通し、後続プランを表の行埋めにした。操作モデルの細部は打鍵列表で discuss 時に確定 |
 
 ### Cumulative Quality
 
@@ -167,9 +216,11 @@
 | v1.0 | cargo 319 / ctest 26 / pytest e2e 94+1 xfail（05の各SUMMARY記録値。close時に再実行していない） | 計測なし（カバレッジツール未導入） | jeepney + pytest（E2E用、Package Legitimacy Gate をユーザー承認で通過）、sled / strsim / memmap 系は初期実装から |
 | v1.1 | cargo 338 / ctest 70 / pytest e2e 125+1 xfail（07-02 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし（fcitx5 の下限を 5.1.13 に引き上げただけ） |
 | v1.2 | cargo 346 / ctest 70 / pytest e2e 134+1 xfail（09-03 SUMMARY 記録値。v1.2 監査時の cargo test は 365。close時に再実行していない） | 計測なし | なし |
+| v1.3 | cargo 408 / ctest 76 / pytest e2e 189+1 xfail（11-04 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし |
 
 ### Top Lessons (Verified Across Milestones)
 
-1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決め、逐次フェーズでは restamp の運用も決める。** v1.0・v1.1・v1.2 の3回とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
-2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1・v1.2 は先に固定して挿入0本
-3. **状態を持つ成果物（UAT の status、todo の置き場所）は、解決したコミットで一緒に閉じる。** v1.1（06-UAT）と v1.2（Phase 8 の todo）で close 時に拾い直した
+1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決め、逐次フェーズでは restamp の運用も決める。** v1.0〜v1.3 の4回とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
+2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1〜v1.3 は先に固定して挿入0本
+3. **状態を持つ成果物（UAT の status、todo の置き場所）は、解決したコミットで一緒に閉じる。** v1.1（06-UAT）と v1.2（Phase 8 の todo）で close 時に拾い直した。v1.3 でも解決済みの Alt todo が STATE.md に残っていた
+4. **実機 UAT の記録は audit-open が読める形で作る。** v1.2・v1.3 とも status を読めず acknowledge で閉じた
