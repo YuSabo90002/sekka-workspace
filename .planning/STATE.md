@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: MRU 学習とローマ字規則の補完
+current_phase: 12
+current_phase_name: MRU 学習
 status: planning
-last_updated: "2026-10-01T15:44:10.000Z"
+stopped_at: Phase 12 context gathered
+last_updated: "2026-10-02T11:40:16.642Z"
 last_activity: 2026-10-02
+last_activity_desc: v1.4 ロードマップ作成（Phase 12-13、要件16/16）
+state_head: 9bdd32f77fe1638a7236b4b75267e7dd93dbc7e3
 progress:
   total_phases: 2
   completed_phases: 0
@@ -274,9 +279,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-01T15:44:10.000Z
-Stopped at: v1.4 ROADMAP.md / STATE.md / REQUIREMENTS.md traceability 作成済み（Phase 12-13）
-Resume file: None
+Last session: 2026-10-02T11:40:16.630Z
+Stopped at: Phase 12 context gathered
+Resume file: .planning/phases/12-mru/12-CONTEXT.md
 
 ## Operator Next Steps
 
