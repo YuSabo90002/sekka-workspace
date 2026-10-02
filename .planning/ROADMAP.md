@@ -92,11 +92,11 @@
 **Plans:** 6 plans
 
 Plans:
-- [ ] 12-01-PLAN.md — トレーサー: 最後に選んだ語が第1候補（LEARN-01）を DictEntry / UserDict の通し番号 / 並べ替え / E2E まで通し、既存 E2E を相対比較化、D-204 のマスター辞書互換を記録
+- [ ] 12-01-PLAN.md — トレーサー: 最後に選んだ語が第1候補（LEARN-01）を DictEntry / UserDict の通し番号 / 並べ替え / E2E まで通し、値の鍵の変更と同じコミットで open の一度きりの移行（LEARN-05 の核）と移行しない dump の入口を入れる（D-195 の順序の不変条件）、既存 E2E を相対比較化
 - [ ] 12-02-PLAN.md — 単語登録を record_selection に統合し record_registration を削除（LEARN-04 / D-194）、登録のテストを相対比較化
-- [ ] 12-03-PLAN.md — 第1候補のままの確定の記録（LEARN-03）と読みをまたぐあいまい段の MRU（LEARN-02）、merge_candidate の doc とテスト名（D-193）
-- [ ] 12-04-PLAN.md — v1.3 以前の辞書の一度きりの移行（LEARN-05）、移行しない dump（LEARN-06）、旧形式 fixture ビルダーと E2E、open の走査時間の記録
-- [ ] 12-05-PLAN.md — spec.md / data-model.md / README（日英）を MRU に更新し、v1.4 への更新の注意を新設（LEARN-07 / LEARN-08）
+- [ ] 12-03-PLAN.md — 第1候補のままの確定の記録（LEARN-03）と読みをまたぐあいまい段の MRU（LEARN-02）、LEARN-01 の context テスト、merge_candidate と candidate.rs の doc とテスト名（D-191 / D-193）
+- [ ] 12-04-PLAN.md — 12-01 の移行の境界の統合テスト（LEARN-05。実装は変えない）と open の走査時間の記録、dump_lines と dump のテスト（LEARN-06）、旧形式 fixture ビルダーと E2E
+- [ ] 12-05-PLAN.md — D-204 のマスター辞書互換を実バイナリで記録し、spec.md / data-model.md / README（日英）を MRU に更新、v1.4 への更新の注意を新設（LEARN-07 / LEARN-08）
 - [ ] 12-06-PLAN.md — 隔離 fcitx5 での UAT（必須にしない。TEST-05 の見え方の確認）
 
 **研究からの引き継ぎ**（`research/SUMMARY.md`。plan-phase が確定する前提で、拘束ではない）:
