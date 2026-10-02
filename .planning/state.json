@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.4",
+  "milestone": "v1.4 — MRU 学習とローマ字規則の補完",
   "phases": [
     {
       "number": "1",
@@ -22,12 +22,22 @@
       "number": "10",
       "name": "11",
       "status": "complete"
+    },
+    {
+      "number": "12",
+      "name": "MRU 学習",
+      "status": "pending"
+    },
+    {
+      "number": "13",
+      "name": "ローマ字規則の補完",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd:discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 12 of 2 · 0% · executing"
   },
-  "updated_at": "2026-10-01T15:18:40.976Z"
+  "updated_at": "2026-10-02T13:13:27.028Z"
 }
