@@ -1,0 +1,120 @@
+# 12-01 Task 1 の赤の証拠
+
+## run 1: 変更前（HEAD c7cc87f）
+
+$ (cd e2e && pytest -v "test_mru_learning.py::test_回数ではなく最後に選んだ語が第1候補になる")
+
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_mru_learning.py::test_回数ではなく最後に選んだ語が第1候補になる FAILED [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_回数ではなく最後に選んだ語が第1候補になる __________________________
+
+sekka_restart_session_factory = <function sekka_restart_session_factory.<locals>._factory at 0x777e28d74d60>
+sekka_dict_tool = PosixPath('/home/yuta/Documents/sekka-fcitx5/libsekka/target/release/sekka-dict-tool')
+mru_dict_db = PosixPath('/tmp/pytest-of-yuta/pytest-1111/mru-dict0/mru-dict.db')
+isolated_home = PosixPath('/tmp/pytest-of-yuta/pytest-1111/home0')
+
+    @pytest.mark.e2e
+    @pytest.mark.ダンプ
+    def test_回数ではなく最後に選んだ語が第1候補になる(
+        sekka_restart_session_factory, sekka_dict_tool, mru_dict_db, isolated_home
+    ):
+        """LEARN-01 / D-190 / D-191: 回数ではなく最後に選んだ語が第1候補になる。
+    
+        打鍵列:
+        - `Sekka C-j C-j Return Escape` で 赤化 を5回（第1候補のまま確定する）
+        - `Sekka C-j C-j C-j Return Escape` で 石火 を1回
+        - `Sekka C-j` で第1候補を読む
+    
+        回数（5 対 1）で並べていると 赤化 が第1候補のままになる。MRU なら 石火 が
+        第1候補になり、fcitx5 終了後の dump で 石火 の通し番号が 赤化 より大きい。
+        """
+        user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-mru-learn01.db"
+    
+        session = sekka_restart_session_factory(
+            dict_path=mru_dict_db,
+            user_dict_path=user_dict_path,
+            log_name="fcitx5-mru-learn01.log",
+        )
+    
+        for _ in range(5):
+            _学習を1回記録する(session.conn, session.addr, session.queue, "Sekka", "赤化")
+        _学習を1回記録する(session.conn, session.addr, session.queue, "Sekka", "石火")
+    
+        first_candidate, candidates = _第1候補を読む(
+            session.conn, session.addr, session.queue, "Sekka"
+        )
+>       assert first_candidate == "石火", (
+            f"最後に選んだ 石火 が第1候補になるはず（回数 5 対 1 で並べていると 赤化 に"
+            f"なる）: first_candidate={first_candidate!r} 候補列={candidates}"
+        )
+E       AssertionError: 最後に選んだ 石火 が第1候補になるはず（回数 5 対 1 で並べていると 赤化 になる）: first_candidate='赤化' 候補列=['赤化', '石火', 'せっか', 'セッカ', 'Ｓｅｋｋａ', 'Sekka']
+E       assert '赤化' == '石火'
+E         
+E         - 石火
+E         + 赤化
+
+test_mru_learning.py:68: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+=== conversion complete ===
+input file:           /tmp/pytest-of-yuta/pytest-1111/mru-dict0/mru-dict.skk
+output path:          /tmp/pytest-of-yuta/pytest-1111/mru-dict0/mru-dict.db
+total lines:          2
+skipped lines:        1
+error lines:          0
+headwords:            1
+total candidates:     2
+dictionary file size: 251 bytes
+romaji index entries: 1
+---------------------------- Captured stderr setup -----------------------------
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.183
+   Compiling rustversion v1.0.22
+   Compiling serde_core v1.0.228
+   Compiling parking_lot_core v0.8.6
+   Compiling crossbeam-utils v0.8.21
+   Compiling zmij v1.0.21
+   Compiling crc32fast v1.5.0
+   Compiling serde_json v1.0.149
+   Compiling serde v1.0.228
+   Compiling multiversion_no_op v1.0.0
+   Compiling encoding_rs v0.8.41
+   Compiling crossbeam-epoch v0.9.18
+   Compiling syn v3.0.6
+   Compiling syn v2.0.117
+   Compiling fs2 v0.4.3
+   Compiling memmap2 v0.9.11
+   Compiling parking_lot v0.11.2
+   Compiling sled v0.34.7
+   Compiling serde_derive v1.0.228
+   Compiling multiversion-macros v0.9.0
+   Compiling multiversion v0.9.0
+   Compiling sekka v0.4.0 (/home/yuta/Documents/sekka-fcitx5/libsekka)
+    Finished `release` profile [optimized] target(s) in 4.06s
+=========================== short test summary info ============================
+FAILED test_mru_learning.py::test_回数ではなく最後に選んだ語が第1候補になる
+============================== 1 failed in 6.08s ===============================
+
+## run 2: 変更後
+
+$ (cd e2e && pytest -v "test_mru_learning.py::test_回数ではなく最後に選んだ語が第1候補になる")
+
+============================= test session starts ==============================
+platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0 -- /nix/store/x9pcpc6w4spyx8ng13hd6bm32rgrj5ff-python3-3.13.12-env/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /home/yuta/Documents/sekka-fcitx5/e2e
+configfile: pytest.ini
+collecting ... collected 1 item
+
+test_mru_learning.py::test_回数ではなく最後に選んだ語が第1候補になる PASSED [100%]
+
+============================== 1 passed in 5.99s ===============================
