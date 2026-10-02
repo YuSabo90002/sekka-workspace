@@ -1,7 +1,7 @@
 """学習したあいまい一致の候補が、読みの完全一致の候補を追い越さないことを
 検証するE2E（RANK-01 / RANK-02、D-149、D-145）。
 
-**D-144 の比較順（`group_rank` → 段 → `frequency` → `tier` → `score`）を、
+**D-144 の比較順（`group_rank` → 段 → `last_selected`（最後に選んだ通し番号。D-191、Phase 12）→ `tier` → `score`）を、
 隔離 fcitx5 の全層（`libsekka` → C ABI → fcitx5 アドオン → DBus）を通して
 固定する。** `Moto`→元 を学習したあとも、`Ato` の第1候補は完全一致の 後
 のままであること（RANK-01）と、`Moto` の第1候補は学習どおり元になること
