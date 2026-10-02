@@ -89,13 +89,13 @@
   4. v1.3 以前のユーザー辞書を持ったまま更新しても各読みの候補の順位が更新前と同じで、移行は1回だけ行われる（何度起動しても結果が変わらず、途中で落ちても次の起動で完了する）。`sekka-dict-tool dump` は辞書を書き換えず、新旧どちらの形式でも3列のタブ区切りで出力する。新形式が v1.3 以前のバイナリで読めない（ダウングレード非対応）ことは README に書かれている
   5. `spec.md` FR-012・`data-model.md`・README の学習の説明が「頻度」から MRU に更新され、MRU 学習の主要な流れ（LEARN-01〜06）が隔離 fcitx5 の E2E とユニットテストで固定されて、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 
-**Plans:** 2/6 plans executed
+**Plans:** 3/6 plans executed
 
 Plans:
 
 - [x] 12-01-PLAN.md — トレーサー: 最後に選んだ語が第1候補（LEARN-01）を DictEntry / UserDict の通し番号 / 並べ替え / E2E まで通し、値の鍵の変更と同じコミットで open の一度きりの移行（LEARN-05 の核）と移行しない dump の入口を入れる（D-195 の順序の不変条件）、既存 E2E を相対比較化
 - [x] 12-02-PLAN.md — 単語登録を record_selection に統合し record_registration を削除（LEARN-04 / D-194）、登録のテストを相対比較化
-- [ ] 12-03-PLAN.md — 第1候補のままの確定の記録（LEARN-03）と読みをまたぐあいまい段の MRU（LEARN-02）、LEARN-01 の context テスト、merge_candidate と candidate.rs の doc とテスト名（D-191 / D-193）
+- [x] 12-03-PLAN.md — 第1候補のままの確定の記録（LEARN-03）と読みをまたぐあいまい段の MRU（LEARN-02）、LEARN-01 の context テスト、merge_candidate と candidate.rs の doc とテスト名（D-191 / D-193）
 - [ ] 12-04-PLAN.md — 12-01 の移行の境界の統合テスト（LEARN-05。実装は変えない）と open の走査時間の記録、dump_lines と dump のテスト（LEARN-06）、旧形式 fixture ビルダーと E2E
 - [ ] 12-05-PLAN.md — D-204 のマスター辞書互換を実バイナリで記録し、spec.md / data-model.md / README（日英）を MRU に更新、v1.4 への更新の注意を新設（LEARN-07 / LEARN-08）
 - [ ] 12-06-PLAN.md — 隔離 fcitx5 での UAT（必須にしない。TEST-05 の見え方の確認）
@@ -151,5 +151,5 @@ Plans:
 | 6-7 | v1.1 | 9/9 | Complete | 2026-09-27 |
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
 | 10-11 | v1.3 | 11/11 | Complete | 2026-10-01 |
-| 12. MRU 学習 | v1.4 | 2/6 | In Progress|  |
+| 12. MRU 学習 | v1.4 | 3/6 | In Progress|  |
 | 13. ローマ字規則の補完 | v1.4 | 0/TBD | Not started | - |
