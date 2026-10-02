@@ -166,8 +166,8 @@ def _石火を登録する(session) -> None:
 
 def _ダンプする(tool_path, user_dict_path) -> list:
     """`sekka-dict-tool dump <user_dict_path>` を実行し、標準出力の各行を
-    タブ区切り3列（読み・語・頻度）に分解して `list[tuple[str, str, int]]`
-    として返す（`e2e/test_learning_persistence.py::_ダンプする` と同じ形。
+    タブ区切り3列（読み・語・最後に選んだ通し番号。D-190。v1.3 までは選んだ
+    回数）に分解して `list[tuple[str, str, int]]` として返す（`e2e/test_learning_persistence.py::_ダンプする` と同じ形。
     import はしない）。
 
     **呼び出し前提:** fcitx5 がこの `user_dict_path` を開いていない
@@ -184,8 +184,8 @@ def _ダンプする(tool_path, user_dict_path) -> list:
     )
     rows = []
     for line in result.stdout.splitlines():
-        reading, word, frequency = line.split("\t")
-        rows.append((reading, word, int(frequency)))
+        reading, word, last_selected = line.split("\t")
+        rows.append((reading, word, int(last_selected)))
     return rows
 
 
@@ -1232,11 +1232,12 @@ def test_同じ読みと単語を重ねて登録しても辞書に重複がで�
     sekka_restart_session_factory, sekka_dict_tool, registration_dict_db, isolated_home
 ):
     """打鍵列: 石火の登録（16打鍵、`_石火を登録する`）を同じセッションで
-    2回続けて行い、fcitx5を完全終了させたあとダンプする（REG-06 / D-182）。
+    2回続けて行い、fcitx5を完全終了させたあとダンプする（REG-06 / D-194）。
 
-    1回目は「せっか」の（このユーザー辞書での）最大頻度0に＋1で頻度1、
-    2回目は最大頻度1に＋1で頻度2になる。同じ（読み, 単語）を重ねて登録
-    しても、ユーザー辞書の行はちょうど1行のまま（重複を作らない）。
+    登録は通常の確定と同じ記録（D-194）で、1回目も2回目も 石火 がその時点で
+    最後に選んだ語として新しい番号を取る（内側の確定の 石・火 も先に番号を
+    取る）。同じ（読み, 単語）を重ねて登録しても、ユーザー辞書の行はちょうど
+    1行のまま（重複を作らない）。
     C-r 前に確定表示していた（せっか, 赤化）の行は無い（D-179/D-181と
     同じく、C-r 前の候補は学習しない）。
     """
@@ -1287,9 +1288,12 @@ def test_同じ読みと単語を重ねて登録しても辞書に重複がで�
     assert len(ishibi_rows) == 1, (
         f"（せっか, 石火）の行がちょうど1行ではない。ダンプ全行:\n{rows}"
     )
-    assert ishibi_rows[0][2] == 2, (
-        f"頻度が2ではない（1回目0+1、2回目1+1のはず）: {ishibi_rows[0]}。"
-        f"ダンプ全行:\n{rows}"
+    # 通し番号は辞書全体で共有されるので、値の絶対値ではなく大小で比べる
+    # （D-201）。登録が最後の記録なので、石火 の値はダンプ全行の最大になる。
+    ishibi_value = ishibi_rows[0][2]
+    assert ishibi_value == max(row[2] for row in rows) and ishibi_value >= 2, (
+        f"石火 の値がダンプ全行の最大かつ2以上ではない（登録が最後の記録のはず）: "
+        f"{ishibi_rows[0]}。ダンプ全行:\n{rows}"
     )
 
     akka_rows = [row for row in rows if row[0] == "せっか" and row[1] == "赤化"]
@@ -1304,9 +1308,10 @@ def test_別の語を学習済みの読みでも登録した語が第1候補に�
     sekka_session_factory, registration_dict_db
 ):
     """打鍵列: `Sekka C-j Enter` を2回（各回「赤化」を確定してEnterを
-    転送、学習＋1）→ 石火の登録（16打鍵、`_石火を登録する`。赤化は頻度2、
-    石火は頻度3）→ `Sekka C-j`（client preeditのテキストが「石火」、
-    REG-07 / D-182）→ `C-j`（候補列の先頭が「石火」）→ `Esc`（選び直しの
+    転送し、最後に選んだ語として記録される）→ 石火の登録（16打鍵、
+    `_石火を登録する`。石火 の登録は 赤化 の確定より後の記録なので 石火 が
+    先頭、D-194）→ `Sekka C-j`（client preeditのテキストが「石火」、
+    REG-07 / D-194）→ `C-j`（候補列の先頭が「石火」）→ `Esc`（選び直しの
     取消。確定表示の「石火」へ戻る）→ `sekka`（すべて小文字。先頭の `s`
     で確定表示の「石火」が確定する。ここではCommitStringをassertしない）
     → `C-j`（client preeditのテキストが「せっか」。D-07: すべて小文字は
