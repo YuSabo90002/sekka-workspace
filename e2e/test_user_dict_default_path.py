@@ -55,7 +55,7 @@ def test_XDG_DATA_HOMEの既定パスにユーザー辞書が作られ学習がS
     従来のフォールバック `<isolated_home>/.local/share/sekka/user-dict.db` にも
     作られない）。`Kanji` → `幹事` を3回学習して SIGTERM で終了させ、同じ設定で
     再起動すると `Kanji` の第1候補が `幹事` のまま。ダンプにも
-    `("かんじ", "幹事", 3)` が残る。
+    （かんじ, 幹事）の行が1行残る（値は最後に選んだ通し番号で1以上）。
     """
     alt = isolated_home / "xdg-data-home-alt"
     alt.mkdir()
@@ -107,7 +107,10 @@ def test_XDG_DATA_HOMEの既定パスにユーザー辞書が作られ学習がS
     )
 
     rows = _ダンプする(sekka_dict_tool, expected)
-    assert ("かんじ", "幹事", 3) in rows, f"かんじ/幹事/3 の行がダンプに現れない。ダンプ全行:\n{rows}"
+    kanji_rows = [row for row in rows if row[:2] == ("かんじ", "幹事")]
+    assert len(kanji_rows) == 1 and kanji_rows[0][2] >= 1, (
+        f"（かんじ, 幹事）の行がちょうど1行で値が1以上のはず。ダンプ全行:\n{rows}"
+    )
 
     session2 = sekka_restart_session_factory(
         dict_path=learning_dict_db,

@@ -1,4 +1,4 @@
-"""再起動をまたいで学習（選択頻度）が保持されるかを検証するE2E（FR-012/FR-013、
+"""再起動をまたいで学習（最後に選んだ語。v1.3 までは選んだ回数）が保持されるかを検証するE2E（FR-012/FR-013、
 D-98/D-99/D-100/D-101）。
 
 **D-98（保存タイミングは実測を見てから決める）:** 本ファイルのベースライン
@@ -17,7 +17,7 @@ D-98/D-99/D-100/D-101）。
 graceful shutdown である。SIGKILL は別テスト（本フェーズの後続プラン）で
 記録するだけで合否に含めない。
 
-**SC2とSC3は別の主張である:** SC2（`user-dict.db`の中身に頻度が実際に
+**SC2とSC3は別の主張である:** SC2（`user-dict.db`の中身に最後に選んだ通し番号が実際に
 書かれているか）はファイルレベルの主張で、`sekka-dict-tool dump`（D-101。
 04-03で追加）による検証を要する。SC3（再起動後も候補順に反映されるか）は
 本ファイルが見る順序レベルの主張であり、両者は別の観測点である。片方だけで
@@ -29,10 +29,10 @@ graceful shutdown である。SIGKILL は別テスト（本フェーズの後続
 取得できたこと）だけで判定し、`[D-98ベースライン]` の1行を実測結果として
 print する。
 
-**04-03（SC2をファイルの中身で検証する）:** `test_学習した頻度がユーザー辞書
+**04-03（SC2をファイルの中身で検証する）:** `test_学習がユーザー辞書
 ファイルの中身として残る` は上記ベースラインテストとは違い、`@pytest.mark.e2e`
 のみで**合否に含まれる**。fcitx5を`_terminate_process`で完全終了させた**あとに**
-`sekka-dict-tool dump`（D-101）で`user-dict.db`を直接開き、「読み→語→頻度」を
+`sekka-dict-tool dump`（D-101）で`user-dict.db`を直接開き、「読み→語→最後に選んだ通し番号」を
 ファイルの中身として確認する。候補順による間接論法ではない。あわせて
 D-33（送りあり`kanJi`の正しい記録形〈"かんj" → "感"〉）もダンプで直接確認する。
 `test_fcitx5起動中のダンプはロック競合で失敗する`は`@pytest.mark.record_only`
@@ -147,7 +147,8 @@ def _第1候補を読む(conn, addr, queue, romaji: str) -> tuple[str, list[str]
 
 def _ダンプする(tool_path: Path, user_dict_path: Path) -> list[tuple[str, str, int]]:
     """`sekka-dict-tool dump <user_dict_path>` を実行し、標準出力の各行を
-    タブ区切り3列（読み・語・頻度）に分解して返す（D-101）。
+    タブ区切り3列（読み・語・最後に選んだ通し番号。D-190。v1.3 までは選んだ回数）に
+    分解して返す（D-101）。
 
     **呼び出し前提:** fcitx5がこの`user_dict_path`を開いていないこと。sledの
     単一プロセス排他ロック（非ブロッキング）が常時効いており、fcitx5が
@@ -167,19 +168,19 @@ def _ダンプする(tool_path: Path, user_dict_path: Path) -> list[tuple[str, s
     )
     rows: list[tuple[str, str, int]] = []
     for line in result.stdout.splitlines():
-        reading, word, frequency = line.split("\t")
-        rows.append((reading, word, int(frequency)))
+        reading, word, last_selected = line.split("\t")
+        rows.append((reading, word, int(last_selected)))
     return rows
 
 
 @pytest.mark.e2e
 @pytest.mark.ダンプ
-def test_学習した頻度がユーザー辞書ファイルの中身として残る(
+def test_学習がユーザー辞書ファイルの中身として残る(
     sekka_restart_session_factory, sekka_dict_tool, learning_dict_db, isolated_home: Path
 ):
     """SC2をファイルの中身で検証する（D-101）。候補順による間接論法ではなく、
     fcitx5を完全終了させたあとの`user-dict.db`を`sekka-dict-tool dump`で直接
-    開き、「読み→語→頻度」を確認する。あわせてD-33（送りあり`kanJi`の
+    開き、「読み→語→最後に選んだ通し番号」を確認する。あわせてD-33（送りあり`kanJi`の
     正しい記録形〈"かんj" → "感"〉）もダンプで直接確認する。
 
     fcitx5終了 → ダンプの順序を守らないと、sledの排他ロック（非ブロッキング）
@@ -206,12 +207,22 @@ def test_学習した頻度がユーザー辞書ファイルの中身として�
     rows = _ダンプする(sekka_dict_tool, user_dict_path)
     print(f"[D-101ダンプ] {rows}")
 
-    assert ("かんじ", "幹事", 3) in rows, (
-        f"かんじ/幹事/3 の行がダンプに現れない。ダンプ全行:\n{rows}"
+    # 通し番号は辞書全体で共有されるので、値の絶対値ではなく行の有無と大小で
+    # 比べる（D-201）。
+    kanji_rows = [row for row in rows if row[:2] == ("かんじ", "幹事")]
+    okuri_rows = [row for row in rows if row[:2] == ("かんj", "感")]
+    assert len(kanji_rows) == 1 and kanji_rows[0][2] >= 1, (
+        f"（かんじ, 幹事）の行がちょうど1行で値が1以上のはず。ダンプ全行:\n{rows}"
     )
-    assert ("かんj", "感", 1) in rows, f"かんj/感/1 の行がダンプに現れない。ダンプ全行:\n{rows}"
+    assert len(okuri_rows) == 1 and okuri_rows[0][2] >= 1, (
+        f"（かんj, 感）の行がちょうど1行で値が1以上のはず。ダンプ全行:\n{rows}"
+    )
+    assert okuri_rows[0][2] > kanji_rows[0][2], (
+        f"感 は 幹事 の3回のあとに確定したので、感 の通し番号のほうが大きいはず（D-190）。"
+        f"ダンプ全行:\n{rows}"
+    )
 
-    readings = {reading for reading, _word, _frequency in rows}
+    readings = {reading for reading, _word, _last_selected in rows}
     assert readings == {"かんじ", "かんj"}, (
         f"学習していない読みがダンプに混ざっている（D-40の疎オーバーレイ違反の疑い）。"
         f"ダンプ全行:\n{rows}"
