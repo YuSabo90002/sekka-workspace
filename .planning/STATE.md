@@ -5,16 +5,16 @@ milestone_name: MRU 学習とローマ字規則の補完
 current_phase: 12
 current_phase_name: MRU 学習
 status: executing
-stopped_at: Completed 12-04-PLAN.md
-last_updated: "2026-10-02T15:07:52.135Z"
+stopped_at: Completed 12-05-PLAN.md
+last_updated: "2026-10-02T15:15:13.686Z"
 last_activity: 2026-10-02
 last_activity_desc: Phase 12 execution started
-state_head: 278319b11e60586b746a2eeedb140f4ce5d4474a
+state_head: dbeee5c7878c76bd5b445e207f925cedc061d42b
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-10-02)
 ## Current Position
 
 Phase: 12 (MRU 学習) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-10-02 — Phase 12 execution started
 
@@ -158,6 +158,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P02 | 8 min | 2 tasks | 4 files |
 | Phase 12 P03 | 11 min | 2 tasks | 4 files |
 | Phase 12 P04 | 6 min | 2 tasks | 4 files |
+| Phase 12 P05 | 7 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -219,6 +220,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 12]: 12-02: word registration records via record_selection (D-194); record_registration removed with no alias; learning exits stay at two
 - [Phase 12]: 12-03: merge_candidate/sort_candidates の本体は不変のまま doc・テスト名を last_selected の言葉にそろえ、candidate.rs の Phase 12 での変更を終了 (D-193/D-191/D-203)
 - [Phase 12]: 12-04: v1.3 migration pinned by boundary integration tests with no change to the implementation; dump split into open_for_dump + dump_lines and never rewrites or migrates (v1.3 entries show 0)
+- [Phase 12]: 12-05: README の更新の注意（v1.4）は移行の一度きり・ダウングレード非対応・手動の退避と戻し方・マスター辞書の逆向きの非互換を日英で並べて書き、根拠は実バイナリの記録（red-evidence/12-05-d204-master-compat.txt）
 
 ### Pending Todos
 
@@ -287,8 +289,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-02T15:07:52.120Z
-Stopped at: Completed 12-04-PLAN.md
+Last session: 2026-10-02T15:15:13.667Z
+Stopped at: Completed 12-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
