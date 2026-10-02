@@ -14,9 +14,12 @@ fcitx5 は `sekka_restart_session_factory` 経由でだけ起動し、ユーザ�
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
-from conftest import _terminate_process, convert_skk_dictionary
+from conftest import REPO_ROOT, _terminate_process, convert_skk_dictionary
 from test_learning_persistence import _ダンプする, _学習を1回記録する, _第1候補を読む
 
 # Phase 12 の MRU E2E 専用。LEARN-01 の例（赤化・石火）に合わせた。
@@ -152,4 +155,104 @@ def test_第1候補の語をそのまま確定しても記録される(
     )
     assert せっか2["赤化"] == a, (
         f"選んでいない 赤化 の番号は変わらないはず（{a} → {せっか2['赤化']}）。ダンプ全行:\n{rows2}"
+    )
+
+
+def _旧形式の辞書を作る(path: Path) -> None:
+    """v1.3 形式のユーザー辞書を `path` に作る（`make-legacy-user-dict` 製）。
+
+    かんじ [漢字 f=1, 幹事 f=5]、かんj [感 f=2]。`path` が既に存在すると
+    ビルダーは書かずに終了コード 2 で終わる（実ユーザー辞書を壊さないため）ので、
+    呼び出し側は隔離 HOME の下の新しいパスだけを渡す。`conftest.py` は変えない。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--example", "make-legacy-user-dict"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    builder = REPO_ROOT / "libsekka" / "target" / "release" / "examples" / "make-legacy-user-dict"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(builder), str(path)], check=True)
+
+
+@pytest.mark.e2e
+@pytest.mark.ダンプ
+def test_旧形式の辞書は順位を保って一度だけ移行されdumpは書き換えない(
+    sekka_restart_session_factory, sekka_dict_tool, learning_dict_db, isolated_home
+):
+    """LEARN-05 / LEARN-06 / D-195 / D-197 / D-199: v1.3 形式のユーザー辞書は、
+    起動時に順位を保ったまま一度だけ移行され、何も知らせず、`dump` は書き換えない。
+
+    手順:
+    1. `make-legacy-user-dict` で v1.3 形式の辞書（かんじ [漢字 f=1, 幹事 f=5]、
+       かんj [感 f=2]）を作り、起動前に `dump` を2回取る。同一で、全行の3列目は 0
+       （`dump` は移行しない。D-197）。
+    2. セッション1を起動して `Kanji` の第1候補を読む。v1.3 の順が残り 幹事。
+       終了後の `dump` は全行 1 以上で 漢字 < 感 < 幹事（読みをまたいだ回数の順
+       1 < 2 < 5 が残る）、（読み, 語）の組は3つのまま。fcitx5 のログに移行の語は無い
+       （D-199）。
+    3. セッション2を起動して何も打たずに終了する。`dump` は直前と同一（一度きり）。
+
+    fcitx5 の起動中に `dump` しない（sled の排他ロック）。
+    """
+    user_dict_path = isolated_home / ".local" / "share" / "sekka" / "user-dict-legacy.db"
+    _旧形式の辞書を作る(user_dict_path)
+
+    組 = {("かんじ", "漢字"), ("かんじ", "幹事"), ("かんj", "感")}
+
+    # 1. 起動前の dump 2回は同一で、全行 0（移行も書き換えもしない）
+    before1 = _ダンプする(sekka_dict_tool, user_dict_path)
+    before2 = _ダンプする(sekka_dict_tool, user_dict_path)
+    print(f"[LEARN-05起動前ダンプ] {before1}")
+    assert before1 == before2, f"dump は辞書を書き換えない: {before1} / {before2}"
+    assert {(r, w) for r, w, _v in before1} == 組, f"v1.3 の辞書の3行のはず:\n{before1}"
+    assert all(v == 0 for _r, _w, v in before1), (
+        f"v1.3 形式の要素は dump の3列目が 0 のはず（dump は移行しない）:\n{before1}"
+    )
+
+    # 2. 起動すると v1.3 の順（幹事）が第1候補に残る
+    session1 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-legacy-1.log",
+    )
+    first_candidate, candidates = _第1候補を読む(
+        session1.conn, session1.addr, session1.queue, "Kanji"
+    )
+    assert first_candidate == "幹事", (
+        f"v1.3 の順（幹事 f=5 が 漢字 f=1 より上）が移行後も残るはず: "
+        f"first_candidate={first_candidate!r} 候補列={candidates}"
+    )
+    _terminate_process(session1.proc, name="fcitx5-legacy-1", log_path=session1.log_path)
+
+    after_migration = _ダンプする(sekka_dict_tool, user_dict_path)
+    print(f"[LEARN-05移行後ダンプ] {after_migration}")
+    assert {(r, w) for r, w, _v in after_migration} == 組, (
+        f"移行で（読み, 語）の組は増減しないはず:\n{after_migration}"
+    )
+    値 = {(r, w): v for r, w, v in after_migration}
+    assert all(v >= 1 for v in 値.values()), f"移行後は全行 1 以上のはず:\n{after_migration}"
+    assert 値[("かんじ", "漢字")] < 値[("かんj", "感")] < 値[("かんじ", "幹事")], (
+        f"読みをまたいだ回数の順（1 < 2 < 5）が 漢字 < 感 < 幹事 として残るはず:\n{after_migration}"
+    )
+
+    ログ = session1.log_path.read_text(encoding="utf-8", errors="replace")
+    assert "migrat" not in ログ.lower(), (
+        f"移行を知らせる語が fcitx5 のログに出てはならない（D-199）: {session1.log_path}"
+    )
+
+    # 3. もう一度起動して何も打たずに終了しても、dump は変わらない（一度きり）
+    session2 = sekka_restart_session_factory(
+        dict_path=learning_dict_db,
+        user_dict_path=user_dict_path,
+        log_name="fcitx5-legacy-2.log",
+    )
+    assert session2.proc.poll() is None, "再起動後のfcitx5プロセスが生きているべき"
+    _terminate_process(session2.proc, name="fcitx5-legacy-2", log_path=session2.log_path)
+
+    after_restart = _ダンプする(sekka_dict_tool, user_dict_path)
+    print(f"[LEARN-05再起動後ダンプ] {after_restart}")
+    assert after_restart == after_migration, (
+        f"移行は一度きりで、何も打たない再起動で辞書は変わらないはず:\n"
+        f"{after_migration}\n→\n{after_restart}"
     )
