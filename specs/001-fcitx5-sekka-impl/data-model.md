@@ -82,9 +82,9 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | reading | String | 読み仮名（例: "かんじ"） |
 | kind | CandidateKind | 候補の種類 |
 | score | f64 | tier0/tier2ではJaro-Winkler類似度そのもの（0.0〜1.0）。tier1（SymSpell）では層内のタイブレークにしか使われない定数（`SYMSPELL_TIER_SCORE = 1.0`）であり、類似度としての意味は持たない（D-96、A4） |
-| frequency | u32 | ユーザー辞書における選択頻度 |
+| last_selected | u64 | ユーザー辞書で最後に選ばれた通し番号（辞書全体で単調増加。0 = 未学習・生成候補。D-190） |
 | tier | u8 | 候補の層（D-96）。0 = 完全一致 と Jaro-Winkler類似度1.0、1 = SymSpell（かなキー編集距離1）、2 = Jaro-Winkler類似度1.0未満。値が小さいほど優先 |
-| learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None`。同じ表記の候補を複数の辞書引きから拾ったとき、`merge_candidate`での重複除去では先勝ち（`frequency`/`score`が最大値を採るのとは非対称）。最初に当たった辞書引きの読みが記録対象として正しいため |
+| learn_pair | Option\<(String, String)\> | 辞書由来の候補のみ`Some`。(辞書キー, 辞書上の生の語)を保持し、`display`/`reading`が変形しても元の値が残る。生成候補は`None`。同じ表記の候補を複数の辞書引きから拾ったとき、`merge_candidate`での重複除去では先勝ち（`last_selected`/`score`が最大値を採るのとは非対称）。最初に当たった辞書引きの読みが記録対象として正しいため |
 
 `learn_pair`は候補の**来歴**そのものである。`kind`（`CandidateKind`）では
 辞書由来かどうかを判定できない——辞書を引かない数字のみの入力形の候補
@@ -105,7 +105,7 @@ D-12: 確定表示状態では「Ctrl-J以外のすべてのキー = 表示中�
 | 大文字あり（KanjiConvert / KanjiWithOkuri / OkuriMarker） | 辞書由来（Kanji, KanjiWithOkuri）→ Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku |
 | 全小文字（HiraganaOnly） | Hiragana → Katakana → AlphabetZenkaku → AlphabetHankaku → 辞書由来（Kanji, KanjiWithOkuri） |
 
-同じグループ内はfrequency降順→tier昇順→score降順→辞書の登録順の優先度で並ぶ（D-96。tierはSymSpell第2層の導入により追加された段で、tierが異なればscoreは比較されない）。
+同じグループ内は段（完全一致→あいまい一致、D-144）→ last_selected 降順（D-191）→ tier 昇順 → score 降順 → 辞書の登録順の優先度で並ぶ（tier は SymSpell 第2層の導入により追加された段で、tier が異なれば score は比較されない。D-96 の頃は v1.3 までの回数を tier より先に比べていた）。
 
 ### Dictionary（辞書）
 
@@ -173,7 +173,9 @@ SKK-JISYO.Lのokuri-ari慣習キー（例: `かんj`）はこの条件で索引�
 |-----------|-----|------|
 | word | String | 変換結果の文字列 |
 | annotation | Option\<String\> | 注釈（あれば） |
-| frequency | u32 | 選択頻度（ユーザー辞書のみ） |
+| last_selected | u64 | 最後に選んだ通し番号（ユーザー辞書のみ意味を持ち、マスター辞書では常に 0。JSON で省略されたときは 0 として読む。D-190 / D-204） |
+
+ユーザー辞書の値は`Vec<DictEntry>`のJSONで、v1.3以前の値（選んだ回数の鍵だけを持つ）は`open`で一度だけ新形式へ移行される（D-195 / D-196）。
 
 ### RomajiRule（ローマ字変換規則）
 
@@ -236,5 +238,5 @@ SekkaContext 1──1 ConversionRequest（変換時のみ）
   `.` `,` `@` `:` `!` `[` `]` `?` `;` `'` `-`（D-20の集合）のみ許容
 - candidate_index: -1 ≤ index < candidates.len()
 - score: 0.0 ≤ score ≤ 1.0
-- frequency: 0以上の整数
+- last_selected: 0 以上の整数（0 は未学習。確定のたびに辞書全体で 1 ずつ増える。D-190）
 - ユーザー辞書は排他ロックで同時書き込みを防止
