@@ -26,7 +26,7 @@
     {
       "number": "12",
       "name": "MRU 学習",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "13",
@@ -39,5 +39,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 12 of 2 · 0% · executing"
   },
-  "updated_at": "2026-10-02T14:38:01.020Z"
+  "updated_at": "2026-10-02T14:46:11.454Z"
 }
