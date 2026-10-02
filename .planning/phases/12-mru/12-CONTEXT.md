@@ -29,6 +29,7 @@ milestone 開始時の決定 A1〜A5（`PROJECT.md` Current Milestone）と R6�
 ### 移行と新形式（LEARN-05〜07）
 - **D-195（一度きりの移行。A5 / R7 / LEARN-05）:** `UserDict::open` の中で、`Self` を返す前に1回の `sled::Batch` で移行する。新旧は値の形で判別する（`frequency` を持ち `last_selected` を持たない要素がある → 旧形式）。外部マーカーや version キーは使わない。採番は全キーの旧エントリをまとめて frequency 昇順に並べて 1 から振る（読みをまたぐ順も保つ）。同じ読みで同じ頻度のときは保存位置の降順を守る（旧 `lookup` の並びと逆転させない）。frequency 0 のエントリにも 1 以上を振る（オーバーレイにある以上は学習済み）。JSON として読めない値は飛ばし、消さない。旧形式のエントリが1件も無ければ何も書かない（起動のたびの書き込み・読み取り専用 FS での新しい失敗を作らない）。何度起動しても結果は同じで、Batch の途中で落ちても次の `open` で完了する。 — **Reversibility:** one-way — 移行後の辞書から旧 frequency は復元できず、v1.3 以前のバイナリは新形式を読めない（D-196）。
 - **D-196（新形式は旧 `frequency` を残さない。R6 (a) / LEARN-07）:** 移行後のエントリは `last_selected` だけを持ち、`frequency` を素通しでも二重書きでも残さない。ダウングレード（NixOS の世代ロールバックで v1.3 以前に戻す）は非対応で、旧バイナリでは学習と並べ替えが効かなくなる。このことを README（日英）に書く。 — **Reversibility:** one-way — ユーザー辞書は Nix store の外にあり、ロールバックしても新形式のまま残る。
+- **D-204（マスター辞書の逆互換も非対応。plan-phase で決定、2026-10-02）:** `DictEntry` はマスター辞書の値ブロブとも共有されている（`dict_format.rs:295`、12-RESEARCH Pitfall 1）。改名後の `last_selected` に `#[serde(default)]` を付け、既存の master-dict.db を再生成なし・`FORMAT_VERSION` 据え置きで読めるようにする。v1.4 の `sekka-dict-tool` で作り直した master-dict.db を v1.3 以前が読めないこと（案 B の「書き出しを v1.3 とバイト同一に保つ」は不採用）は、D-196 の注意と並べて README（日英）に書く。 — **Reversibility:** one-way — 作り直したマスター辞書は旧バイナリで読めない。
 - **D-197（`dump` は移行しない。LEARN-06）:** `sekka-dict-tool dump` は移行しない入口（研究案の `open_with(migrate: false)` 相当）で開き、辞書を書き換えない。新形式・旧形式のどちらでも3列のタブ区切り（読み, 語, 3列目）を出す（D-101 の3列契約）。
 
 ### 退避と知らせ方（今回の discuss）
