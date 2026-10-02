@@ -5,16 +5,16 @@ milestone_name: MRU 学習とローマ字規則の補完
 current_phase: 12
 current_phase_name: MRU 学習
 status: executing
-stopped_at: Phase 12 context gathered
-last_updated: "2026-10-02T14:25:49.315Z"
+stopped_at: Completed 12-01-PLAN.md
+last_updated: "2026-10-02T14:38:01.432Z"
 last_activity: 2026-10-02
 last_activity_desc: Phase 12 execution started
-state_head: dc5d53a07bd3b954a55222cc89cc949dddc94ba3
+state_head: c4a2c6e95bc7453c934afffdf11742295b09fcdd
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-10-02)
 ## Current Position
 
 Phase: 12 (MRU 学習) — EXECUTING
-Plan: 1 of 6
-Status: Executing Phase 12
+Plan: 2 of 6
+Status: Ready to execute
 Last activity: 2026-10-02 — Phase 12 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -154,6 +154,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 11 P03 | 12 min | 2 tasks | 2 files |
 | Phase 11 P04 | 10 min | 1 tasks | 2 files |
 | Phase 11 P05 | 20 min | 3 tasks | 1 files |
+| Phase 12 P01 | 12min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -211,6 +212,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 11]: 11-01: Alt だけのキーでは event.rawKey().sym()（正規化前）を libsekka へ渡す。KeyEvent::key() が英小文字を大文字に畳むため（研究の「C++ 無改修」を覆した） — run 2 の実測で Alt+d が D になった。判定は libsekka、keysym の選択だけ C++。範囲は D-158 と同じ 0x20-0x7E
 - [Phase 11]: 11-02: Alt+印字キーの候補ウインドウ中の経路は handle_selecting_key を変えず route_key の confirm() 経由で D-185 の分岐に届く。D-12 の学習は flush_last_commit だけを通り Alt 分岐は文字を足すだけ
 - [Phase 11]: 11-03: Alt 印字キーの範囲は D-158 と同じ 0x20〜0x7E、release は未消費のまま（release 専用処理を足さない） — 挙動は 11-01 の分岐と D-162 のまま、テストで固定
+- [Phase 12]: 12-01: DictEntry.last_selected replaces frequency; v1.3 migration and non-migrating dump entry land in the same commit as the key change (D-195 ordering invariant) — Avoids any build that writes the new shape without a migration; record_registration stays max+1 until 12-02
 
 ### Pending Todos
 
@@ -279,9 +281,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-02T11:40:16.630Z
-Stopped at: Phase 12 context gathered
-Resume file: .planning/phases/12-mru/12-CONTEXT.md
+Last session: 2026-10-02T14:38:01.418Z
+Stopped at: Completed 12-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
