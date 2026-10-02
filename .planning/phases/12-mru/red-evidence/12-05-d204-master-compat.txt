@@ -1,0 +1,33 @@
+# 12-05 Task 2: D-204 のマスター辞書の互換
+
+v1.3 = git archive c11cf76 から /tmp 下に作ったツール、v1.4 = 作業ツリー(12-04 完了時点)のツール。入力は e2e/fixtures/learning-dict.skk。
+
+## v1.4 が v1.3 のマスター辞書を引く
+$ libsekka/target/release/examples/inspect-candidates master-v13.dict Kanji
+=== input: Kanji ===
+commit display: 漢字
+candidates: 7
+0	0	1	0	漢字
+1	0	1	0	幹事
+2	1	1	0	感
+3	0	1	0	かんじ
+4	0	1	0	カンジ
+5	0	1	0	Ｋａｎｊｉ
+6	0	1	0	Kanji
+exit code: 0
+
+## v1.3 が v1.4 のマスター辞書を引く
+$ (v1.3) inspect-candidates master-v14.dict Kanji
+=== input: Kanji ===
+commit display: かんじ
+candidates: 4
+0	0	1	0	かんじ
+1	0	1	0	カンジ
+2	0	1	0	Ｋａｎｊｉ
+3	0	1	0	Kanji
+exit code: 0
+
+## 値ブロブの鍵
+grep -ac '"frequency"' master-v13.dict: 1
+grep -ac '"last_selected"' master-v14.dict: 1
+grep -ac '"frequency"' master-v14.dict: 0
