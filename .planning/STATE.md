@@ -5,16 +5,16 @@ milestone_name: MRU 学習とローマ字規則の補完
 current_phase: 12
 current_phase_name: MRU 学習
 status: executing
-stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-10-02T14:58:01.248Z"
+stopped_at: Completed 12-04-PLAN.md
+last_updated: "2026-10-02T15:07:52.135Z"
 last_activity: 2026-10-02
 last_activity_desc: Phase 12 execution started
-state_head: 8b1f8640d2f8834515d74cc07f7b5849c2c81048
+state_head: 278319b11e60586b746a2eeedb140f4ce5d4474a
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-10-02)
 ## Current Position
 
 Phase: 12 (MRU 学習) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-10-02 — Phase 12 execution started
 
@@ -157,6 +157,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P01 | 12min | 2 tasks | 10 files |
 | Phase 12 P02 | 8 min | 2 tasks | 4 files |
 | Phase 12 P03 | 11 min | 2 tasks | 4 files |
+| Phase 12 P04 | 6 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -217,6 +218,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 12]: 12-01: DictEntry.last_selected replaces frequency; v1.3 migration and non-migrating dump entry land in the same commit as the key change (D-195 ordering invariant) — Avoids any build that writes the new shape without a migration; record_registration stays max+1 until 12-02
 - [Phase 12]: 12-02: word registration records via record_selection (D-194); record_registration removed with no alias; learning exits stay at two
 - [Phase 12]: 12-03: merge_candidate/sort_candidates の本体は不変のまま doc・テスト名を last_selected の言葉にそろえ、candidate.rs の Phase 12 での変更を終了 (D-193/D-191/D-203)
+- [Phase 12]: 12-04: v1.3 migration pinned by boundary integration tests with no change to the implementation; dump split into open_for_dump + dump_lines and never rewrites or migrates (v1.3 entries show 0)
 
 ### Pending Todos
 
@@ -285,8 +287,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-02T14:58:01.234Z
-Stopped at: Completed 12-03-PLAN.md
+Last session: 2026-10-02T15:07:52.120Z
+Stopped at: Completed 12-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
