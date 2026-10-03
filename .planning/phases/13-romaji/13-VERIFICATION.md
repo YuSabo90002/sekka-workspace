@@ -14,7 +14,7 @@ covered_files:
   - "e2e/test_romaji_rules.py"
   - "fcitx5-sekka/README.md"
   - "fcitx5-sekka/README.en.md"
-covered_digest: "v1:sha256:b111323ee327f2128825b6d46695085b86654991db59cb8c13a78bdf4cb8140a"
+covered_digest: "v1:sha256:60df8068706f7281dc230ede5bb4ee9296f88ee2a77e3d61493413ca189ceba9"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification: false
@@ -51,7 +51,7 @@ SUMMARY の主張は採用せず、コードとテストを直接確認した。
 | `libsekka/src/candidate.rs` | `hiragana_to_katakana` の「ヴ」合成とテスト | ✓ VERIFIED | 変更は `hiragana_to_katakana` の1行の `.replace` と doc、テスト2本のみ |
 | `libsekka/src/conversion.rs` | D-212 の入力形の移動と語中大文字の3形目のテスト | ✓ VERIFIED | `newly_spellable_lowercase_words_move_from_symbol_to_hiragana_convertible` と `okurigana_boundary_splits_a_new_rule_into_stem_and_okuri` が存在し通過 |
 | `e2e/test_romaji_rules.py` | 隔離 E2E 煙テスト4本 | ✓ VERIFIED | 4本 PASSED。字形定数は `\u` エスケープ（WR-01 修正済み） |
-| `fcitx5-sekka/README.md` / `README.en.md` | `wi`/`we` の変更とゐ・ゑの打ち方 | ✓ VERIFIED | 各3行の追加のみ（削除0行）。`yi`/`wyi`/`wye` の案内あり |
+| `fcitx5-sekka/README.md` / `README.en.md` | `wi`/`we` の変更とゐ・ゑの打ち方 | ✓ VERIFIED | 各3行の追加のみ（削除0行）。`yi`/`wyi`/`wye` の案内あり。検証後、milestone 監査の指摘で `0cb00af` が各1行を2行にし、v1.3 の学習語もこの打ち方で引けると追記した（restamp 2026-10-03。判定は不変） |
 
 ### Key Link Verification
 

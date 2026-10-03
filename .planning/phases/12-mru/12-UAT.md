@@ -1,3 +1,11 @@
+---
+status: complete
+phase: 12-mru
+source: [12-VERIFICATION.md, 12-06-PLAN.md]
+started: 2026-10-03T00:21:56+09:00
+updated: 2026-10-03T16:52:45+09:00
+---
+
 # Phase 12 実機 UAT（MRU 学習、TEST-05）
 
 ## 目的
