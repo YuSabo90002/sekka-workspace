@@ -231,6 +231,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
+- [2026-10-03] [general] Typing "we" yields ゑ instead of うぇ — [todo file](.planning/todos/pending/2026-10-03-we-converts-to-wye-kana-instead-of-u-small-e.md) — Needs TBD。まず再現場面を特定する（未変換バッファの表示か、変換後の候補か）。.
 
 ### Blockers/Concerns
 
