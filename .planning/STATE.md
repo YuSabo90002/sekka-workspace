@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: スラッシュ区切りとリアルタイムガイド
 status: planning
-last_updated: "2026-10-03T14:14:58.939Z"
+last_updated: "2026-10-03T14:26:00.000Z"
 last_activity: 2026-10-03
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.4 shipped（2026-10-03、verified_closeout）— 次 milestone の計画待ち（/gsd-new-milestone）
+**Current focus:** v1.5 スラッシュ区切りとリアルタイムガイド — Phase 14（ローマ字の負債整理）の計画待ち（Phase 14-16 の3フェーズ、要件15/15を割り当て済み）
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-10-03 — Milestone v1.5 started
+Phase: 14 of 16 (ローマ字の負債整理)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-10-03 — v1.5 ロードマップ作成（Phase 14-16、要件15/15）
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -63,7 +65,7 @@ Last activity: 2026-10-03 — Milestone v1.5 started
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.4 shipped、次 milestone 未着手）
+- Trend: N/A（v1.5 のロードマップ作成済み、Phase 14 未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -167,7 +169,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 あいまい検索のローマ字化、不変辞書フォーマット、トリガーキー判定のC++移管など）は
 `PROJECT.md` の「Key Decisions」表が正。
 
-（次 milestone の決定はここに積む。以下は v1.4 までに積まれた決定。v1.4 の成果物は `milestones/v1.4-phases/`）
+（v1.5 の決定はここに積む。以下は v1.4 までに積まれた決定。v1.4 の成果物は `milestones/v1.4-phases/`）
 
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
@@ -249,9 +251,14 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [Phase 13] 13-REVIEW の INFO 3件は持ち越し: IN-01 逆表 `kana_romaji.rs` が `ゐ→wi`・`ゑ→we` のまま（入力側は D-206 で逆向き）、IN-02 `conversion.rs` のテストの `kana_of` が本番の `romaji_to_kana` の写し、IN-03 `yi` 追加で規則の無い `xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用がテストで未固定（ROMA-F 系の候補）。WR-01 は修正済み（891a955）
 - [Phase 13] Phase 13 の VERIFICATION（passed、2026-10-03）の covered_files は10件（PLAN/SUMMARY 4件＋`romaji.rs`・`candidate.rs`・`conversion.rs`・`e2e/test_romaji_rules.py`・`fcitx5-sekka/README*.md`）。完了時点で Phase 12・13 とも `verification.status` は passed。→ 2026-10-03 の v1.4 close で、監査後の README 追記（0cb00af）が covered_files の README を変えて stale になったが、原因が README だけであることを旧版での再計算で確かめ、ユーザー承認で restamp して verified_closeout で閉じた（d282613）
 - [Phase 13/解消] Phase 12・13 とも SECURITY.md 作成済み（9b84ce6 ほか）
+- [v1.5/検証] covered_files の境界: `libsekka/src/context.rs`・`capi.rs`・`fcitx5-sekka/src/sekka.cpp`・`sekka.h` を Phase 14（ROMA-08 の `context.rs` の最小変更）・Phase 15（`/` の保留状態、`context.rs`・`capi.rs`）・Phase 16（ガイド、4ファイルすべて）が順に変える。最後に触る Phase 16 だけが4ファイルを covered_files に入れ、Phase 14・15 は触っても入れない（検証は単体テスト・E2E の挙動で取り、VERIFICATION 本文に入れていない理由を書く。v1.4 の Phase 12 が `candidate.rs` を入れなかった前例）。Phase 14 の covered_files は `romaji.rs`・`kana_romaji.rs`・`conversion.rs`＋新規テストで、Phase 15・16 はこれらを変更しない（ガイドの第1候補の計算は `context.rs` 側に置く）。各フェーズ固有のテストは新規ファイル（`e2e/test_slash_separator.py`・`e2e/test_realtime_guide.py`、置くなら `libsekka/tests/` の新規テスト）に置き、`e2e/conftest.py` を触らない。共有プランニング文書とフェーズ自身の `NN-VALIDATION.md` は入れず、VERIFICATION は `code-review --fix` の後に回す。境界を破って stale になったら、原因を旧版での再計算で確かめてユーザー承認で restamp
+- [v1.5/自動化] 要件は Phase 14（ROMA-07〜09）・Phase 15（SLASH-01〜05・TEST-07）・Phase 16（GUIDE-01〜05・TEST-08）に閉じている。`phase.complete` の前後で REQUIREMENTS.md の diff を取り、そのフェーズが所有する要件だけが Complete になっているか判定すること（誤書き戻しは計4回、5度目は正常だった。無条件の差し戻しはしない）
+- [v1.5/自動化] `record-session` / `begin-phase` / `advance-plan` が実行中のフェーズを `completed_phases+1` にする事象（v1.4 から継続）。executor のプロンプトで、フェーズ完了前は `completed_phases` が 0 のままであることを確認させる
+- [v1.5/UAT] UAT の記録ファイルは先頭に `status:` を持つ形式で書く（`09-D156-UAT.md`・`10-D170-UAT.md`・`11-D189-UAT.md`・`12-UAT.md` が `status:` 無しで audit-open に `unknown` と読まれた）。Phase 16 の目視 UAT は隔離 fcitx5 を実 Hyprland にだけ繋ぐ手順で、実デスクトップの fcitx5 設定を書き換えない
 
 ### Roadmap Evolution
 
+- v1.5 ROADMAP.md 作成（2026-10-03）: 要件15件（SLASH-01〜05・GUIDE-01〜05・ROMA-07〜09・TEST-07/08）を3フェーズに分割。提案された順序（スラッシュ区切り → ガイド → ローマ字）から、ローマ字の負債整理を先頭の Phase 14 に入れ替えた。理由は ROMA-08（`conversion.rs` のテストが本番の `romaji_to_kana` を使う）が `context.rs` の private メソッドに触れる見込みで、最後に回すと最も論理の厚い Phase 16 が `context.rs` を covered_files に入れられなくなるため。Phase 15（SLASH-01〜05・TEST-07）→ Phase 16（GUIDE-01〜05・TEST-08）の順は、GUIDE-04 が `/` の保留状態を前提にするため固定。ROMA は内部品質寄りの小さなフェーズだが、触るファイル（`romaji.rs`・`kana_romaji.rs`・`conversion.rs`）が他の二つと重ならず、検証の単位も別なので独立させた。要件15/15を100%マッピング、孤立要件なし、1要件が2フェーズにまたがらない。granularity は config.json に未設定。残るのは各フェーズの discuss での確認（Phase 14: ROMA-09 の固定か修正か・ROMA-08 の方法、Phase 15: SLASH-03 の遷移と SLASH-05 の各キーの打鍵列、Phase 16: 30秒の打ち切りのテスト方法と30秒後の auxUp の消え方）
 - v1.4 ROADMAP.md 作成（2026-10-02）: research/SUMMARY.md の推奨どおり、Phase 12「MRU 学習」（LEARN-01〜08・TEST-05）と Phase 13「ローマ字規則の補完」（ROMA-01〜06・TEST-06）の2フェーズに分割。2つの変更は触るファイルがほぼ重ならず（MRU は `dictionary/`・`context.rs`・`sekka-dict-tool`・E2E・文書、ローマ字は `romaji.rs`）、MRU は不可逆な移行と挙動変更を含み実機で長く試したいので先に置いた。ヴ合成（ROMA-02）は `candidate.rs` を触るので Phase 13 に置き（研究の (ii) 案）、Phase 12 の covered_files から `candidate.rs` を外す。文書（README・`spec.md`・`data-model.md`）は Phase 12 だけが書く。要件16/16を100%マッピング、孤立要件なし、1要件が2フェーズにまたがらない。granularity は config.json に未設定で、要件が2つの独立した配送境界に分かれるため2フェーズとした。研究の未決事項はユーザー回答 R1〜R7 で決着済み（REQUIREMENTS.md）。残るのは各フェーズの discuss での打鍵列の確認と規則の出力表の確定
 - v1.3 ROADMAP.md 作成（2026-09-27）: research/SUMMARY.md はビルド順の依存関係から5フェーズ（基盤/キー処理/耐性/Alt素通し/実機UAT）を提案したが、小規模マイルストーン方針（v1.1・v1.2 の前例）に合わせて意図的に圧縮した。単語登録は状態機械・C ABI接続・フォーカス耐性・E2Eまでを1本の Phase 10 にまとめ（`libsekka` の変更が直列依存のため分割しても並行化できない）、Alt 素通し（ファイルレベルで独立、C++側1箇所の変更）と両機能のE2E固定（TEST-04）・実デスクトップUAT（TEST-05、両機能にまたがる）を Phase 11 にまとめた。TEST-04/TEST-05 は両機能に依存するため最後に両方が揃う Phase 11 に置いた。要件15/15を100%マッピング、孤立要件なし。研究で未決着の3つの相違点（C ABI新設の要否・UI合成方式・reading フィールド新設）と Key context の打鍵列判断は discuss-phase/plan-phase へ持ち越し
 - v1.2 ROADMAP.md 作成（2026-09-27）: research/SUMMARY.md の推奨順に従い、Phase 8「候補順位の再設計」（RANK-01/02、`candidate.rs` 一関数に閉じた低リスクな不具合Bを先に倒す）と Phase 9「確定直後のキー転送と候補選択中BackSpaceの修正」（COMMIT-01〜04、`sekka.cpp` のcommit/forward経路再構成＋実機Wayland確認）の2フェーズに分割。v1.1 の小規模スコープの前例に倣い意図的に少数フェーズとした。COMMIT-04（実機確認）は独立フェーズにせずPhase 9に含めた。要件6/6を100%マッピング、孤立要件なし
@@ -293,10 +300,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-03T10:45:00.000Z
-Stopped at: Milestone v1.4 shipped and archived（2026-10-03）
+Last session: 2026-10-03T14:26:00.000Z
+Stopped at: v1.5 ROADMAP.md / STATE.md / REQUIREMENTS.md traceability 作成済み（Phase 14-16）
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Phase 14 の ROMA-09（`xyi`/`lyi`/`vyi` を固定するか直すか）と ROMA-08 の方法を詰める: /gsd-discuss-phase 14
+- その後に計画: /gsd-plan-phase 14

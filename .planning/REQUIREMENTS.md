@@ -13,7 +13,7 @@ milestone v1.5「スラッシュ区切りとリアルタイムガイド」の要
 
 - [ ] **SLASH-01**: `Linux` `/` `nihongo` Ctrl-J と打つと「Linux日本語」になる（14打、本家と同じ）。`/` を押した時点で「Linux」が変換されずに確定し、preedit には `/` と後ろのローマ字（[/nihongo]）が出る
 - [ ] **SLASH-02**: 保留した `/` の後を Ctrl-J 以外のキー（空白・Enter・記号・Esc 等）で確定すると、`/` が文字として出る（`and/or` 空白 → 「and/or 」、`usr/bin` → 「usr/bin」、`and/or/Z/c/` は11打）
-- [ ] **SLASH-03**: `/` を保留していて後ろにまだ何も打っていないときの `/` は、`/` を1つだけ文字として確定する（`Z` `//` `nihongo` Ctrl-J → 「Z/日本語」、`https:` `//` → 「https://」）
+- [ ] **SLASH-03**: `/` を保留していて後ろにまだ何も打っていないときの `/` は、保留していた `/` を文字として確定し、新しく押した `/` を保留する（`Z` `//` `nihongo` Ctrl-J → 「Z/日本語」、`https:` `//` → 「https://」）
 - [ ] **SLASH-04**: ローマ字バッファが空のときの `/` は従来どおりそのまま出る（行頭の `/`、`nihongo` Ctrl-J `/` → 「日本語/」）
 - [ ] **SLASH-05**: `/` の保留中または保留から変換した後の BackSpace（D-160）・Ctrl-R（単語登録の読みに `/` を含めない）・フォーカス喪失で、`/` が二重に出たり黙って消えたりしない（各キーの扱いは discuss-phase で決め、テストで固定する）
 
@@ -70,13 +70,28 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| SLASH-01 | Phase 15 | Pending |
+| SLASH-02 | Phase 15 | Pending |
+| SLASH-03 | Phase 15 | Pending |
+| SLASH-04 | Phase 15 | Pending |
+| SLASH-05 | Phase 15 | Pending |
+| GUIDE-01 | Phase 16 | Pending |
+| GUIDE-02 | Phase 16 | Pending |
+| GUIDE-03 | Phase 16 | Pending |
+| GUIDE-04 | Phase 16 | Pending |
+| GUIDE-05 | Phase 16 | Pending |
+| ROMA-07 | Phase 14 | Pending |
+| ROMA-08 | Phase 14 | Pending |
+| ROMA-09 | Phase 14 | Pending |
+| TEST-07 | Phase 15 | Pending |
+| TEST-08 | Phase 16 | Pending |
 
 **Coverage:**
 
 - v1.5 requirements: 15 total
-- Mapped to phases: 0
-- Unmapped: 15 ⚠️
+- Mapped to phases: 15（Phase 14: 3 / Phase 15: 6 / Phase 16: 6）
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-03*
-*Last updated: 2026-10-03 after initial definition*
+*Last updated: 2026-10-03 after roadmap creation（Phase 14-16 へ 15/15 を割り当て）*
