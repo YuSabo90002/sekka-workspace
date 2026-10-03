@@ -2,6 +2,52 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: v1.4 — MRU 学習とローマ字規則の補完
+
+**Shipped:** 2026-10-03
+**Phases:** 2 | **Plans:** 8 | **Tasks:** 18 | **Commits:** 75 | **Sessions:** 記録なし
+
+### What Was Built
+
+- **MRU 学習** — ユーザー辞書の値を回数から辞書全体で単調増加する通し番号 `last_selected` に替え、段（完全一致 > あいまい一致）の中を最後に選んだ順で並べる。第1候補のままの確定も記録する（D-190〜D-193）
+- **単語登録の統合** — Ctrl-R の登録も通常の確定と同じ `record_selection` で記録し、v1.3 の `record_registration`（最大頻度＋1）を消した（D-194）
+- **一度きりの移行** — v1.3 以前の `frequency` 形式を `open` の中の1回の `sled::Batch` で順位を保って移行し、何も通知しない（D-195〜D-199）。`sekka-dict-tool dump` は新旧どちらも書き換えずに3列で出す。ダウングレード非対応と退避・戻し方を README（日英）に書いた
+- **ローマ字規則の補完** — 本家の非 AZIK 表の46規則を足して197本にし、割れる規則は ddskk・libskk・Mozc に寄せた（`wi`/`we` → うぃ/うぇ）。v 行は「う゛」2文字、カタカナ候補だけ「ヴ」に合成（D-205〜D-212）
+- **E2E と実機 UAT** — `test_mru_learning.py`・`test_romaji_rules.py`、v1.3 形式の fixture ビルダー `make-legacy-user-dict`。隔離 fcitx5 の gedit で MRU の M1〜M6 を目視確認
+
+### What Worked
+
+- **covered_files の境界を ROADMAP で先に決めたこと** — Phase 12 と 13 が交差するのは `candidate.rs` だけと見て、どちらの covered_files に何を入れないかを ROADMAP に書いた。v1.0〜v1.3 で毎回起きた「後続フェーズによる stale」が初めて起きず、v1.0 以来はじめて `verified_closeout` で閉じた
+- **規則を足す前にガードを緑にしたこと** — 既存151規則のスナップショットと一意性のガードを先に固めてから46本を足したので、「`wi`/`we` 以外は不変」が機械的に示せた
+- **移行の互換を実バイナリで記録したこと** — README の更新の注意を、v1.3 と v1.4 のバイナリで実際に開いた記録（red-evidence）から書いたので、推測の記述が入らなかった
+- **割れる規則の判断を他 IME の多数派という基準で決めたこと** — R1〜R7 を milestone 開始時にユーザー回答で決着させたので、Phase 13 は2プランで済んだ
+
+### What Was Inefficient
+
+- **監査の後の文書修正で Phase 13 の指紋が外れた** — 監査が指摘した README の追記（`0cb00af`）が Phase 13 の covered_files に入っていた README を変えた。ROADMAP は「文書は Phase 12 だけが書く」としていたが、13-02 が `wi`/`we` の告知を README に書き、それが covered に入っていた。原因の切り分け（旧版での再計算）と restamp が close 時に要った
+- **実機 UAT の記録がまた audit-open に読めなかった** — `12-UAT.md` は判定 PASS なのに frontmatter の `status:` が無く unknown 扱い。4 milestone 連続
+- **STATE.md の古い記述** — `completed_phases: 6`（実際は2）、「SECURITY.md 未作成」（実際は作成済み）が close まで残った
+
+### Patterns Established
+
+- **covered_files の境界を ROADMAP の制約として書く** — フェーズ間で触るファイルが交差する箇所を列挙し、どちらの covered に入れないかを先に決める
+- **ガード先行の表追加** — 表を足す変更は、既存の出力のスナップショットと一意性の検査を先に緑にしてから足す
+- **一度きりの移行は open の中の1バッチ** — 外部マーカーや version キーを持たず、値の形だけで旧形式を判別する
+
+### Key Lessons
+
+1. **covered_files の境界は ROADMAP で決めれば守れる。** ただし監査後の修正も covered を触りうる。close 前の修正は「どのフェーズの covered に入っているか」を先に確かめ、触るなら restamp までを同じ作業にする
+2. **実機 UAT の記録は作る時点で frontmatter（`status:`）を付ける。** UAT のテンプレートを使わない手順書型の記録でも同じ
+3. **フェーズの「触らない」約束は covered_files と同じく検査できる形にする。** 「文書は Phase 12 だけ」は守られなかったが、それに気づいたのは close の時だった
+
+### Cost Observations
+
+- Model mix: 記録なし
+- Sessions: 記録なし。git の期間は2日（2026-10-02 → 2026-10-03）、75 commits
+- Notable: 製品コードは23ファイル +2,759 / −496。うち `user_dict.rs` が +1,073 行（移行とテスト）。Phase 13 は2プランで、規則の追加より先にガードとテストを固める作業が大半だった
+
+---
+
 ## Milestone: v1.3 — 単語登録と Alt 素通し
 
 **Shipped:** 2026-10-01
@@ -208,6 +254,7 @@
 | v1.1 | 記録なし | 2（挿入0） | 実装／検証・文書の2フェーズ構成。参照実装（fcitx5-anthy / hangul / skk）を先に固定。レビューの Critical を UAT 判断経由で gap closure プランに載せた |
 | v1.2 | 記録なし | 2（挿入0） | 本家 Sekka を準拠先から判断材料へ。修正前に実機ログで原因を確定し、実 Wayland の目視確認を隔離手順で自動ゲートの外に置いた |
 | v1.3 | 記録なし | 2（挿入0） | 新機能2つを milestone 冒頭で明示して入れた。トレーサープランで端から端まで先に通し、後続プランを表の行埋めにした。操作モデルの細部は打鍵列表で discuss 時に確定 |
+| v1.4 | 記録なし | 2（挿入0） | covered_files の境界を ROADMAP の制約として先に書き、v1.0 以来はじめて verified_closeout。不可逆な移行を含む変更を先のフェーズに置いた |
 
 ### Cumulative Quality
 
@@ -217,10 +264,11 @@
 | v1.1 | cargo 338 / ctest 70 / pytest e2e 125+1 xfail（07-02 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし（fcitx5 の下限を 5.1.13 に引き上げただけ） |
 | v1.2 | cargo 346 / ctest 70 / pytest e2e 134+1 xfail（09-03 SUMMARY 記録値。v1.2 監査時の cargo test は 365。close時に再実行していない） | 計測なし | なし |
 | v1.3 | cargo 408 / ctest 76 / pytest e2e 189+1 xfail（11-04 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし |
+| v1.4 | cargo lib 438 + bin 21 / ctest 76 / pytest e2e 196+1 xfail（13-02 SUMMARY 記録値。close時に再実行していない） | 計測なし | なし |
 
 ### Top Lessons (Verified Across Milestones)
 
-1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決め、逐次フェーズでは restamp の運用も決める。** v1.0〜v1.3 の4回とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった
+1. **自動ゲート（covered_digest）は「何を covered に含めるか」を先に決め、逐次フェーズでは restamp の運用も決める。** v1.0〜v1.3 の4回とも、後続フェーズが触るファイルを含めたせいで `override_closeout` になった。v1.4 は ROADMAP で境界を決めて `verified_closeout` を取れた（監査後の README 修正による restamp は1回要った）
 2. **仕様の基準（本家 Sekka／参照実装）を最初に固定すると、議論と挿入フェーズが減る。** v1.0 は後から判明して挿入5本、v1.1〜v1.3 は先に固定して挿入0本
 3. **状態を持つ成果物（UAT の status、todo の置き場所）は、解決したコミットで一緒に閉じる。** v1.1（06-UAT）と v1.2（Phase 8 の todo）で close 時に拾い直した。v1.3 でも解決済みの Alt todo が STATE.md に残っていた
-4. **実機 UAT の記録は audit-open が読める形で作る。** v1.2・v1.3 とも status を読めず acknowledge で閉じた
+4. **実機 UAT の記録は audit-open が読める形で作る。** v1.2・v1.3 とも status を読めず acknowledge で閉じた。v1.4 も `12-UAT.md` に status が無く、close 時に frontmatter を足した
