@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.4
-milestone_name: MRU 学習とローマ字規則の補完
-status: Awaiting next milestone
-stopped_at: Phase 13 complete — all phases complete
-last_updated: "2026-10-03T10:28:29.655Z"
+milestone: v1.5
+milestone_name: スラッシュ区切りとリアルタイムガイド
+status: planning
+last_updated: "2026-10-03T14:14:58.939Z"
 last_activity: 2026-10-03
-last_activity_desc: Milestone v1.4 completed and archived
-state_head: d28261372d281e7c0ed78a427735762fde96fff1
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 8
-  completed_plans: 8
-  percent: 100
-current_phase: 13
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -28,10 +24,10 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 ## Current Position
 
-Phase: Milestone v1.4 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-10-03 — Milestone v1.4 completed and archived
+Status: Defining requirements
+Last activity: 2026-10-03 — Milestone v1.5 started
 
 ## Performance Metrics
 
