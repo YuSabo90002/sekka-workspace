@@ -128,12 +128,12 @@ Plans:
   4. `wi`/`we` 以外の既存規則の出力が変わらず（`dyu`→ぢゅ のまま、`c` 行は追加しないので `ca` 等は従来どおり）、同じ綴りの規則が2本あって片方が黙って消えることがない
   5. 追加した規則が `convert()` の単体テストと E2E の煙テスト（`tye` の変換、`Vaiorin` のカタカナ候補）で固定され、3層テストゲートが全通過する
 
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans executed
 
 Plans:
 
 - [x] 13-01-PLAN.md — トレーサー: 規則表のガード（151件のスナップショットと一意性）を現行表で緑にしてから、v 行 → ヴ合成 → 隔離 fcitx5 の `Vaiorin` → Ctrl-K を通し、残りの41規則と `wi`/`we` の変更、規則グループ別の単体テスト、D-212 の分類と語中大文字の3形目のテスト、3層ゲート（ROMA-01〜06・TEST-06）
-- [ ] 13-02-PLAN.md — E2E 煙テスト（`tye`、小文字の `java` の Ctrl-J / Ctrl-L、`vim` は Symbol のまま）、`fcitx5-sekka` の README（日英）に `wi`/`we` の変更を記載（D-211）、フェーズの境界の確認と3層ゲート（ROMA-01・ROMA-03・TEST-06）
+- [x] 13-02-PLAN.md — E2E 煙テスト（`tye`、小文字の `java` の Ctrl-J / Ctrl-L、`vim` は Symbol のまま）、`fcitx5-sekka` の README（日英）に `wi`/`we` の変更を記載（D-211）、フェーズの境界の確認と3層ゲート（ROMA-01・ROMA-03・TEST-06）
 
 **研究からの引き継ぎ**（`research/SUMMARY.md`。plan-phase が確定する前提で、拘束ではない）:
 
@@ -157,4 +157,4 @@ Plans:
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
 | 10-11 | v1.3 | 11/11 | Complete | 2026-10-01 |
 | 12. MRU 学習 | v1.4 | 6/6 | Complete    | 2026-10-03 |
-| 13. ローマ字規則の補完 | v1.4 | 1/2 | In Progress|  |
+| 13. ローマ字規則の補完 | v1.4 | 2/2 | In Progress|  |

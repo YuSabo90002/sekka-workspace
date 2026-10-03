@@ -4,18 +4,18 @@ milestone: v1.4
 milestone_name: MRU 学習とローマ字規則の補完
 current_phase: 13
 current_phase_name: ローマ字規則の補完
-status: executing
-stopped_at: Completed 13-01-PLAN.md
-last_updated: "2026-10-03T09:35:46.839Z"
+status: verifying
+stopped_at: Completed 13-02-PLAN.md
+last_updated: "2026-10-03T09:41:52.783Z"
 last_activity: 2026-10-03
 last_activity_desc: Phase 13 execution started
-state_head: 88b78e3ec284776c05a6d16a853edb3dd92215c5
+state_head: a3119697ba9413cf36786df5e0649a053117c8bc
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 8
-  completed_plans: 7
-  percent: 88
+  completed_plans: 8
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 Phase: 13 (ローマ字規則の補完) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-03 — Phase 13 execution started
 
-Progress: [█████████░] 88%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -162,6 +162,7 @@ Progress: [█████████░] 88%
 | Phase 12 P05 | 7 min | 2 tasks | 5 files |
 | Phase 12 P06 | 25min | 3 tasks | 1 files |
 | Phase 13 P01 | 9min | 3 tasks | 4 files |
+| Phase 13 P02 | 6min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -225,6 +226,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 12]: 12-04: v1.3 migration pinned by boundary integration tests with no change to the implementation; dump split into open_for_dump + dump_lines and never rewrites or migrates (v1.3 entries show 0)
 - [Phase 12]: 12-05: README の更新の注意（v1.4）は移行の一度きり・ダウングレード非対応・手動の退避と戻し方・マスター辞書の逆向きの非互換を日英で並べて書き、根拠は実バイナリの記録（red-evidence/12-05-d204-master-compat.txt）
 - [Phase 13]: 13-01: ローマ字の46規則と wi/we の変更（D-205/D-206）を build_romaji_rules に足し、v 行は U+3046 U+309B のエスケープで書いてヴ合成はカタカナ候補だけにした（D-207）。xyi/lyi の副作用（xゐ/lゐ）は固定せず ROMA-F 系へ持ち越し
+- [Phase 13]: 13-02: E2E の期待値は実測に合わせて書き換えず計画時の導出値で等値 assert（tye/java/vim の3本が初回で PASSED）。README（日英）には wi/we の変更とゐ/ゑの打ち方だけを1段落書き、ほかの新規則は列挙しない（D-211） — 止まる条件は発火せず、変更ファイルは6つに閉じ3層ゲートが緑
 
 ### Pending Todos
 
@@ -294,8 +296,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-03T09:35:46.819Z
-Stopped at: Completed 13-01-PLAN.md
+Last session: 2026-10-03T09:41:52.763Z
+Stopped at: Completed 13-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
