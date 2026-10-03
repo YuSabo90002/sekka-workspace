@@ -31,11 +31,11 @@ from dbus_helpers import (
 )
 
 # 「う゛ぁいおりん」: う(U+3046) + 間隔つき濁点(U+309B) + ぁ(U+3041) + いおりん
-_VAIORIN_HIRAGANA = "う゛ぁいおりん"
+_VAIORIN_HIRAGANA = "\u3046\u309b\u3041いおりん"  # う゛ぁいおりん
 # 「ヴァイオリン」: 先頭は1文字の ヴ(U+30F4)
-_VAIORIN_KATAKANA = "ヴァイオリン"
+_VAIORIN_KATAKANA = "\u30f4ァイオリン"  # ヴァイオリン
 # 「ウ」(U+30A6) + 間隔つき濁点(U+309B): 合成されなかったカタカナ候補の形
-_UNCOMPOSED_KATAKANA_VU = "ウ゛"
+_UNCOMPOSED_KATAKANA_VU = "\u30a6\u309b"  # ウ゛
 
 # ひらがなブロック（U+3041-U+309F）。「ひらがな候補が1件も無い」ことを機械的に
 # 判定するために使う（test_symbol_number.py の同名の補助の書き写し）。
