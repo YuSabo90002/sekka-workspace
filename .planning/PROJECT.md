@@ -128,10 +128,11 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - ✓ 単語登録（Ctrl-R）を通常の確定と同じ `record_selection` に統合（`record_registration` は削除） — LEARN-04、Phase 12 — v1.4
 - ✓ v1.3 以前のユーザー辞書を各読みの順位を保って `open` の中で一度だけ移行し、`sekka-dict-tool dump` は辞書を書き換えない。ダウングレード非対応と更新の注意を README と仕様文書に書く — LEARN-05〜08、Phase 12 — v1.4
 - ✓ MRU 学習の主要な流れを隔離 fcitx5 の E2E とユニットテストで固定し、隔離 fcitx5 の gedit で目視確認 — TEST-05、Phase 12 — v1.4（`12-UAT.md` M1〜M6 PASS）
+- ✓ 本家 kiyoka/sekka の非 AZIK 表にある -ye 拗音・v 行（「う゛」2文字、カタカナ候補は「ヴ」に合成）・w 系・-yi 系・`thu`/`dhu`・`l` 小書きの46規則を補い、本家と他 IME で割れる規則は他3 IME に寄せた（`wi`/`we`→うぃ/うぇ、ゐ/ゑ は `yi`/`wyi`/`wye`）。既存151規則の出力は `wi`/`we` 以外不変 — ROMA-01〜06・TEST-06、Phase 13 — v1.4
 
 ### Active
 
-- [ ] -ye 拗音・v 行など本家の非 AZIK 表にあるローマ字規則を補う — v1.4
+（v1.4 の要件はすべて Validated。次 milestone で追加する）
 
 ### Out of Scope
 
@@ -204,6 +205,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 | 単語登録を、変換状態を丸ごと入れ子にする再帰の登録セッション（`RegistrationSession.inner`）として実装し、登録は「その読みの中の最大頻度＋1」を CAS で書く（D-167〜D-183、Phase 10） | (1) 本家 kiyoka/sekka の登録は候補選択中の Ctrl-R からミニバッファで単語を打つ方式（`emacs/sekka.el:150,668-745`）。IME にはミニバッファが無いので、登録モードの中で Sekka 自身の変換（ローマ字入力・C-j・選び直し）をそのまま使い、内側の確定をアプリへ出さず単語欄に足す形にした（REG-02）。内側の段がまた登録できる再帰にしたのは、単語の一部がまた辞書に無いときに登録を中断させないため（D-171）。(2) 読みは打ったローマ字をかなにしたもの（`LastCommit.reading`）で、候補の辞書見出しではない（D-168）。(3) 表示は、読みをアプリの入力位置（client preedit）、単語をポップアップ（auxUp）に分けた（D-170）。(4) 登録は +1 ではなく最大＋1 にして、別の語を学習済みの読みでも登録語が次の変換の第1候補になるようにした（D-182、REG-07）。(5) フォーカス喪失は全段を捨てて何も出さず（D-180）、明示リセットと IM 切替はいちばん外側の段の読みだけを確定する（D-181） | ✓ Phase 10。`cargo test` 395・`ctest` 75・`pytest` 158 passed + 1 xfailed。実 Hyprland 上の gedit と Alacritty で D-170/D-171 の見た目を目視確認して PASS（`10-D170-UAT.md`）。10-VERIFICATION は 5/5・16/16 決定 |
 | Alt＋印字キーは Alt を外した文字を `commitString` で確定する（転送ではなく）。fcitx5 の正規化を避けるため Alt だけが付いたキーは `event.rawKey().sym()` を libsekka に渡す（D-184〜D-188、Phase 11） | (1) Wayland の input-method-v2 では `forwardKey` が仮想キーボード経由で物理的な修飾キーの状態を引き継ぐので（fcitx5 既定の `PreferKeyEvent=true`）、Alt を外す手段はテキストとしての確定しか無い（D-184）。文字にできない Enter・Esc・BS・Tab・矢印などは今までどおり（D-187）。(2) Ctrl/Super が重なった Alt も今までどおり（D-188）。Alt だけを外して Ctrl+d として届けることはできないため。(3) 研究段階では C++ 側は無改修としていたが、libsekka だけを変えた段階で `Alt+d` が `D` になる赤を実測し（fcitx5 の `KeyEvent::key()` が英小文字を大文字に正規化する）、C++ 側で正規化前の keysym を選ぶ変更を加えた | ✓ Phase 11。`cargo test` 408・`ctest` 76・`pytest` 189 passed + 1 xfailed。実 Hyprland 上の Alacritty（nvim の `dd`・`3dd`・`:w`・キーリピート・確定表示中の `Alt+d`）と gedit（登録→再変換）で D-189 の6項目を目視確認して PASS（`11-D189-UAT.md`）。11-VERIFICATION は 5/5。11-REVIEW の WR-01（Hyper/Meta が重なった Alt を Alt+キーと同じに扱う）・WR-02（keysym の選び方に C++ 単体テストが無い）は参考として残す |
 | 学習を頻度から MRU（全体で単調増加する通し番号 `last_selected`）へ切り替え、v1.3 以前のユーザー辞書は `open` の中の1回の `sled::Batch` で順位を保って一度だけ移行する。単語登録も同じ記録に統合（D-190〜D-204、Phase 12） | (1) 本家 kiyoka/sekka の学習は確定した語を読みキーの候補リストの先頭へ移すだけ（MRU）で、回数は数えない。頻度では一度多く選んだ語が居座り、最後に選んだ語へ切り替えるのに何度も選び直す必要があった（todo `2026-09-28-switch-learning-to-mru`）。(2) 段（D-144、完全一致を常にあいまい一致より上）は残し、各段の中を MRU で並べる（D-191）。(3) 通し番号は永続カウンタを持たず `open` 時に全エントリの最大値から再構成する（D-190）。(4) 新旧の判別は値の形で行い、移行は旧要素を frequency 昇順でまとめて採番するので各読みの v1.3 の並びが保たれる（R7）。古い `frequency` は残さずダウングレードは非対応（R6 (a)）。`dump` は移行しない読み取り専用の入口で開く（D-197、レビュー WR-02 で書き込みも拒否） | ✓ Phase 12。`cargo test` 423・`ctest` 76・`pytest` 192 passed + 1 xfailed。隔離 fcitx5 の gedit で M1〜M6 を目視確認して PASS（`12-UAT.md`）。12-VERIFICATION は 5/5。レビュー WR-01（走査の読み取りエラーを捨てない）・WR-02 は修正済み、INFO 5件は参考として残す |
+| ローマ字規則を本家の非 AZIK 表に合わせて46本補い、割れる規則は他3 IME（ddskk・libskk・Mozc）に寄せる。v 行は「う゛」（U+3046 U+309B）で出し、カタカナ候補だけ「ヴ」に合成する（D-205〜D-212、Phase 13） | (1) 本家 `0f73ee9` の `sekka-roman-lib.el` の非 AZIK 表にあって我々に無い -ye 拗音・v 行・w 系・-yi 系・t/d 系・`l` 小書きを足した（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）。(2) 本家と他 IME で割れる `tyi`/`dyi`/`thu`/`dhu` と `wi`/`we` は他3表に寄せ、ゐ/ゑ は `yi`/`wyi`/`wye` で打つ（R1/R2）。既存の打ち方が変わるのは `wi`/`we` だけなので fcitx5-sekka の README に書いた（D-211）。(3) SKK-JISYO.L の見出しが「う゛」なので v 行のひらがなは2文字のまま、カタカナ候補だけ U+30F4 に合成（D-207）。(4) 既存151規則は変更前の表から機械生成したスナップショットと全件比較し、入力綴りの一意性もテストで固定した（D-209/D-210）。(5) 小文字の英単語の一部（`java` など）が Ctrl-J でひらがな優先に移ることは受け入れた（D-212） | ✓ Phase 13。`cargo test` 438・`ctest` 76・`pytest` 196 passed + 1 xfailed。13-VERIFICATION は 5/5。レビュー WR-01（E2E の字形定数）を修正、INFO 3件（逆表の `ゐ→wi`/`ゑ→we`、テストの `kana_of` の写し、`xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用の未固定）は持ち越し |
 
 ## Evolution
 
@@ -223,4 +225,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-03 after Phase 12*
+*Last updated: 2026-10-03 after Phase 13*

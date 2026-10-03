@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 13 — ローマ字規則の補完
+**Current focus:** v1.4 の全フェーズ完了（Phase 12 MRU 学習・Phase 13 ローマ字規則の補完、2026-10-03）— milestone 監査と close 待ち
 
 ## Current Position
 
@@ -233,7 +233,6 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
-- [2026-09-29] [general] Add missing -ye romaji rules such as tye to che — [todo file](.planning/todos/pending/2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che.md) — Needs TBD。進め方の案:. — v1.4 Phase 13 で対応
 
 ### Blockers/Concerns
 
@@ -253,6 +252,9 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [Phase 12/解消] ダウングレード非対応は `libsekka/README.md` / `README.en.md` の「更新の注意（v1.4）」に明記済み（LEARN-07、12-05）。`open` の走査時間は 12-04 で記録済み（移行あり 1k=6ms・10k=49ms・100k=668ms、warm cache 1回、記録専用）。利用者向けの `fcitx5-sekka/README*.md` からの参照はユーザー判断で足さない（2026-10-03）
 - [Phase 12] 12-REVIEW の INFO 5件（移行で読めない形の行が残る IN-01、import の不統一 IN-02、古いコメント IN-03、LEARN-03 の E2E が「そのまま確定」の経路を通らない IN-04、D-199 のログ確認が弱い IN-05）は参考として持ち越し。WR-01/WR-02 は修正済み（d67c82b・a4f0bb6）
 - [Phase 12] Phase 12 の VERIFICATION（passed）の covered_files は27件で、`candidate.rs`・`romaji.rs` を含まない。Phase 13 は `user_dict.rs`・`context.rs`・`dictionary/mod.rs`・`sekka-dict-tool.rs`・README・`spec.md`・`data-model.md`・MRU の E2E・`e2e/conftest.py` を触らないこと（触ると Phase 12 が stale になる）
+- [Phase 13] 13-REVIEW の INFO 3件は持ち越し: IN-01 逆表 `kana_romaji.rs` が `ゐ→wi`・`ゑ→we` のまま（入力側は D-206 で逆向き）、IN-02 `conversion.rs` のテストの `kana_of` が本番の `romaji_to_kana` の写し、IN-03 `yi` 追加で規則の無い `xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用がテストで未固定（ROMA-F 系の候補）。WR-01 は修正済み（891a955）
+- [Phase 13] Phase 13 の VERIFICATION（passed、2026-10-03）の covered_files は10件（PLAN/SUMMARY 4件＋`romaji.rs`・`candidate.rs`・`conversion.rs`・`e2e/test_romaji_rules.py`・`fcitx5-sekka/README*.md`）。完了時点で Phase 12・13 とも `verification.status` は passed。v1.4 close は verified_closeout を取れる見込み
+- [Phase 13] security_enforcement 有効で Phase 12・13 とも SECURITY.md 未作成。milestone close 前に /gsd-secure-phase 12 と 13 を回すか決める
 
 ### Roadmap Evolution
 
@@ -296,12 +298,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-03T09:41:52.763Z
-Stopped at: Phase 13 complete — all phases complete
+Last session: 2026-10-03T10:00:00.000Z
+Stopped at: Phase 13 complete — v1.4 の全フェーズ完了、milestone 監査待ち
 Resume file: None
 
 ## Operator Next Steps
 
-- Phase 13（ローマ字規則の補完）の規則の出力表を詰める: /gsd-discuss-phase 13
-- その後に計画: /gsd-plan-phase 13
-- 進む前に Phase 12 のセキュリティ確認: /gsd-secure-phase 12（security_enforcement 有効、SECURITY.md 未作成）
+- v1.4 の milestone 監査: /gsd-audit-milestone
+- その前に必要ならセキュリティ確認: /gsd-secure-phase 12・/gsd-secure-phase 13（security_enforcement 有効、SECURITY.md 未作成）
+- 監査後に close: /gsd-complete-milestone
