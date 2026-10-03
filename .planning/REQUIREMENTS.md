@@ -9,14 +9,14 @@ milestone v1.4「MRU 学習とローマ字規則の補完」の要件。決定 A
 
 ### MRU 学習（LEARN）
 
-- [ ] **LEARN-01**: 候補を確定すると、確定した回数に関係なく、その語が同じ読みの次の変換で第1候補になる（例: 赤化を5回選んだあと石火を1回選ぶと、次の `Sekka` で石火が先頭）
-- [ ] **LEARN-02**: 学習の有無にかかわらず、完全一致の候補は常にあいまい一致の候補より上に並ぶ（D-144 を維持）。各段の中では、最後に選んだ語ほど上に並ぶ。あいまい一致の段では、読みの違う語どうしも最後に選んだ順に並ぶ（D-145 を MRU で表す）
-- [ ] **LEARN-03**: すでに第1候補の語をそのまま確定した場合も「最後に選んだ」として記録される（あとで別の語を選んでも、段の中の順が選んだ順のまま保たれる）
-- [ ] **LEARN-04**: 単語登録（Ctrl-R）は通常の確定と同じ記録で行われ、REG-06〜REG-09（重複なし・次の変換で第1候補・あいまい一致でも出る・再起動後も残る）がそのまま成り立つ
-- [ ] **LEARN-05**: v1.3 以前のユーザー辞書を持ったまま v1.4 に更新しても、各読みの候補の順位が更新前と同じになる（R7: 全キーを frequency の昇順でまとめて採番し、同じ頻度では保存位置の降順を守る）。移行は1回だけ行われ、何度起動しても結果が変わらず、途中で落ちても次の起動で完了する
-- [ ] **LEARN-06**: `sekka-dict-tool dump` は辞書を書き換えず（移行もしない）、新形式・旧形式のどちらの辞書でも3列のタブ区切りで出力する
-- [ ] **LEARN-07**: 新形式のユーザー辞書は v1.3 以前のバイナリでは読めない（R6 (a): 古い `frequency` は残さず、ダウングレードは非対応）。このことが README に書かれている
-- [ ] **LEARN-08**: 仕様文書（`spec.md` FR-012、`data-model.md`）と README の学習の説明が「頻度」から MRU に更新されている
+- [x] **LEARN-01**: 候補を確定すると、確定した回数に関係なく、その語が同じ読みの次の変換で第1候補になる（例: 赤化を5回選んだあと石火を1回選ぶと、次の `Sekka` で石火が先頭）
+- [x] **LEARN-02**: 学習の有無にかかわらず、完全一致の候補は常にあいまい一致の候補より上に並ぶ（D-144 を維持）。各段の中では、最後に選んだ語ほど上に並ぶ。あいまい一致の段では、読みの違う語どうしも最後に選んだ順に並ぶ（D-145 を MRU で表す）
+- [x] **LEARN-03**: すでに第1候補の語をそのまま確定した場合も「最後に選んだ」として記録される（あとで別の語を選んでも、段の中の順が選んだ順のまま保たれる）
+- [x] **LEARN-04**: 単語登録（Ctrl-R）は通常の確定と同じ記録で行われ、REG-06〜REG-09（重複なし・次の変換で第1候補・あいまい一致でも出る・再起動後も残る）がそのまま成り立つ
+- [x] **LEARN-05**: v1.3 以前のユーザー辞書を持ったまま v1.4 に更新しても、各読みの候補の順位が更新前と同じになる（R7: 全キーを frequency の昇順でまとめて採番し、同じ頻度では保存位置の降順を守る）。移行は1回だけ行われ、何度起動しても結果が変わらず、途中で落ちても次の起動で完了する
+- [x] **LEARN-06**: `sekka-dict-tool dump` は辞書を書き換えず（移行もしない）、新形式・旧形式のどちらの辞書でも3列のタブ区切りで出力する
+- [x] **LEARN-07**: 新形式のユーザー辞書は v1.3 以前のバイナリでは読めない（R6 (a): 古い `frequency` は残さず、ダウングレードは非対応）。このことが README に書かれている
+- [x] **LEARN-08**: 仕様文書（`spec.md` FR-012、`data-model.md`）と README の学習の説明が「頻度」から MRU に更新されている
 
 ### ローマ字規則（ROMA）
 
@@ -31,7 +31,7 @@ milestone v1.4「MRU 学習とローマ字規則の補完」の要件。決定 A
 
 ### 検証（TEST）
 
-- [ ] **TEST-05**: MRU 学習の主要な流れ（LEARN-01〜LEARN-06）が隔離 fcitx5 の E2E とユニットテストで固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
+- [x] **TEST-05**: MRU 学習の主要な流れ（LEARN-01〜LEARN-06）が隔離 fcitx5 の E2E とユニットテストで固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 - [ ] **TEST-06**: 追加したローマ字規則が `convert()` の単体テストと E2E の煙テスト（`tye` の変換、`Vaiorin` のカタカナ候補）で固定され、3層テストゲートが全通過する
 
 ## Future Requirements
@@ -60,15 +60,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LEARN-01 | Phase 12 | Pending |
-| LEARN-02 | Phase 12 | Pending |
-| LEARN-03 | Phase 12 | Pending |
-| LEARN-04 | Phase 12 | Pending |
-| LEARN-05 | Phase 12 | Pending |
-| LEARN-06 | Phase 12 | Pending |
-| LEARN-07 | Phase 12 | Pending |
-| LEARN-08 | Phase 12 | Pending |
-| TEST-05 | Phase 12 | Pending |
+| LEARN-01 | Phase 12 | Complete |
+| LEARN-02 | Phase 12 | Complete |
+| LEARN-03 | Phase 12 | Complete |
+| LEARN-04 | Phase 12 | Complete |
+| LEARN-05 | Phase 12 | Complete |
+| LEARN-06 | Phase 12 | Complete |
+| LEARN-07 | Phase 12 | Complete |
+| LEARN-08 | Phase 12 | Complete |
+| TEST-05 | Phase 12 | Complete |
 | ROMA-01 | Phase 13 | Pending |
 | ROMA-02 | Phase 13 | Pending |
 | ROMA-03 | Phase 13 | Pending |
@@ -78,6 +78,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TEST-06 | Phase 13 | Pending |
 
 **Coverage:**
+
 - v1.4 requirements: 16 total
 - Mapped to phases: 16（Phase 12: 9 / Phase 13: 7）
 - Unmapped: 0 ✓
