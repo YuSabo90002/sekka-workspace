@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-02)
+See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 12 — MRU 学習
+**Current focus:** Phase 13 — ローマ字規則の補完（Phase 12 MRU 学習は完了、2026-10-03）
 
 ## Current Position
 
@@ -229,7 +229,6 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [2026-09-27] [general] Claude Code chat input loses committed text when a non-printable key is forwarded right after the commit — [todo file](.planning/todos/pending/2026-09-27-claude-code-chat-loses-commit-before-forwarded-key.md)
 - [2026-09-27] [general] Decide whether a retyped misspelling should surface the previously chosen fuzzy candidate first — [todo file](.planning/todos/pending/2026-09-27-decide-learning-unit-for-retyped-misspelling.md)
 - [2026-09-27] [tooling] Decide phase branch model and restore worktree isolation without origin — [todo file](.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md)
-- [2026-09-28] [general] Switch candidate learning from frequency count to MRU (move-to-front) — [todo file](.planning/todos/pending/2026-09-28-switch-learning-to-mru.md) — Needs TBD。検討事項:. — v1.4 Phase 12 で対応
 - [2026-09-29] [general] Add missing -ye romaji rules such as tye to che — [todo file](.planning/todos/pending/2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che.md) — Needs TBD。進め方の案:. — v1.4 Phase 13 で対応
 
 ### Blockers/Concerns
@@ -247,7 +246,9 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [v1.4/検証] covered_files の境界: Phase 12（MRU）と Phase 13（ローマ字）は `libsekka/src/candidate.rs` だけが交差する（Phase 12 は `frequency` 改名と `sort_candidates`、Phase 13 は `hiragana_to_katakana` のヴ合成）。Phase 12 の VERIFICATION の covered_files に `candidate.rs` / `romaji.rs` / Phase 13 の E2E を入れず、Phase 13 は Phase 12 の covered_files のファイル（`user_dict.rs`・`context.rs`・README・`spec.md`・`data-model.md`・MRU の E2E・`e2e/conftest.py`）を触らない。文書は Phase 12 だけが書く。共有プランニング文書は covered_files に入れない。VERIFICATION は `code-review --fix` の後に回す
 - [v1.4/自動化] 要件は Phase 12（LEARN-01〜08・TEST-05）と Phase 13（ROMA-01〜06・TEST-06）に閉じている。`phase.complete` の前後で REQUIREMENTS.md の diff を取り、そのフェーズが所有する要件だけが Complete になっているか判定すること（誤書き戻しは計4回、5度目は正常だった。無条件の差し戻しはしない）
 - [v1.4/自動化] `record-session` / `begin-phase` / `advance-plan` が実行中のフェーズを `completed_phases+1` にする事象がある。executor のプロンプトで、フェーズ完了前は `completed_phases` が 0 のままであることを確認させる
-- [v1.4/Phase 12] 新形式のユーザー辞書は v1.3 以前のバイナリで読めない（R6 (a)、ダウングレード非対応）。NixOS のロールバックで旧バイナリへ戻すと学習が使えなくなる。README に明記する（LEARN-07）。`open` の走査時間（SC-006）は未計測で、記録専用に 1k/10k/100k キーで測る
+- [Phase 12/解消] ダウングレード非対応は `libsekka/README.md` / `README.en.md` の「更新の注意（v1.4）」に明記済み（LEARN-07、12-05）。`open` の走査時間は 12-04 で記録済み（移行あり 1k=6ms・10k=49ms・100k=668ms、warm cache 1回、記録専用）。利用者向けの `fcitx5-sekka/README*.md` からの参照はユーザー判断で足さない（2026-10-03）
+- [Phase 12] 12-REVIEW の INFO 5件（移行で読めない形の行が残る IN-01、import の不統一 IN-02、古いコメント IN-03、LEARN-03 の E2E が「そのまま確定」の経路を通らない IN-04、D-199 のログ確認が弱い IN-05）は参考として持ち越し。WR-01/WR-02 は修正済み（d67c82b・a4f0bb6）
+- [Phase 12] Phase 12 の VERIFICATION（passed）の covered_files は27件で、`candidate.rs`・`romaji.rs` を含まない。Phase 13 は `user_dict.rs`・`context.rs`・`dictionary/mod.rs`・`sekka-dict-tool.rs`・README・`spec.md`・`data-model.md`・MRU の E2E・`e2e/conftest.py` を触らないこと（触ると Phase 12 が stale になる）
 
 ### Roadmap Evolution
 
@@ -297,5 +298,6 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Phase 12 の打鍵列・挙動を詰める: /gsd-discuss-phase 12
-- その後に計画: /gsd-plan-phase 12
+- Phase 13（ローマ字規則の補完）の規則の出力表を詰める: /gsd-discuss-phase 13
+- その後に計画: /gsd-plan-phase 13
+- 進む前に Phase 12 のセキュリティ確認: /gsd-secure-phase 12（security_enforcement 有効、SECURITY.md 未作成）
