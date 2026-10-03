@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: MRU 学習とローマ字規則の補完
-current_phase: 13
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 13 complete — all phases complete
-last_updated: "2026-10-03T09:54:24.948Z"
+last_updated: "2026-10-03T10:28:29.655Z"
 last_activity: 2026-10-03
-last_activity_desc: Phase 13 complete
-state_head: c2880914781f09ba6a4fc71253e360765872df4e
+last_activity_desc: Milestone v1.4 completed and archived
+state_head: d28261372d281e7c0ed78a427735762fde96fff1
 progress:
   total_phases: 2
   completed_phases: 2
   total_plans: 8
   completed_plans: 8
   percent: 100
+current_phase: 13
 ---
 
 # Project State
@@ -24,16 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** v1.4 の全フェーズ完了（Phase 12 MRU 学習・Phase 13 ローマ字規則の補完、2026-10-03）— milestone 監査と close 待ち
+**Current focus:** v1.4 shipped（2026-10-03、verified_closeout）— 次 milestone の計画待ち（/gsd-new-milestone）
 
 ## Current Position
 
-Phase: 13
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-10-03 — Phase 13 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.4 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-10-03 — Milestone v1.4 completed and archived
 
 ## Performance Metrics
 
@@ -69,7 +67,7 @@ Progress: [██████████] 100%
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.4 のロードマップ作成済み、Phase 12 未着手）
+- Trend: N/A（v1.4 shipped、次 milestone 未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -173,7 +171,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 あいまい検索のローマ字化、不変辞書フォーマット、トリガーキー判定のC++移管など）は
 `PROJECT.md` の「Key Decisions」表が正。
 
-（v1.4 の決定はここに積む。以下は v1.3 までに積まれた決定）
+（次 milestone の決定はここに積む。以下は v1.4 までに積まれた決定。v1.4 の成果物は `milestones/v1.4-phases/`）
 
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
@@ -253,8 +251,8 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [Phase 12] 12-REVIEW の INFO 5件（移行で読めない形の行が残る IN-01、import の不統一 IN-02、古いコメント IN-03、LEARN-03 の E2E が「そのまま確定」の経路を通らない IN-04、D-199 のログ確認が弱い IN-05）は参考として持ち越し。WR-01/WR-02 は修正済み（d67c82b・a4f0bb6）
 - [Phase 12] Phase 12 の VERIFICATION（passed）の covered_files は27件で、`candidate.rs`・`romaji.rs` を含まない。Phase 13 は `user_dict.rs`・`context.rs`・`dictionary/mod.rs`・`sekka-dict-tool.rs`・README・`spec.md`・`data-model.md`・MRU の E2E・`e2e/conftest.py` を触らないこと（触ると Phase 12 が stale になる）
 - [Phase 13] 13-REVIEW の INFO 3件は持ち越し: IN-01 逆表 `kana_romaji.rs` が `ゐ→wi`・`ゑ→we` のまま（入力側は D-206 で逆向き）、IN-02 `conversion.rs` のテストの `kana_of` が本番の `romaji_to_kana` の写し、IN-03 `yi` 追加で規則の無い `xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用がテストで未固定（ROMA-F 系の候補）。WR-01 は修正済み（891a955）
-- [Phase 13] Phase 13 の VERIFICATION（passed、2026-10-03）の covered_files は10件（PLAN/SUMMARY 4件＋`romaji.rs`・`candidate.rs`・`conversion.rs`・`e2e/test_romaji_rules.py`・`fcitx5-sekka/README*.md`）。完了時点で Phase 12・13 とも `verification.status` は passed。v1.4 close は verified_closeout を取れる見込み
-- [Phase 13] security_enforcement 有効で Phase 12・13 とも SECURITY.md 未作成。milestone close 前に /gsd-secure-phase 12 と 13 を回すか決める
+- [Phase 13] Phase 13 の VERIFICATION（passed、2026-10-03）の covered_files は10件（PLAN/SUMMARY 4件＋`romaji.rs`・`candidate.rs`・`conversion.rs`・`e2e/test_romaji_rules.py`・`fcitx5-sekka/README*.md`）。完了時点で Phase 12・13 とも `verification.status` は passed。→ 2026-10-03 の v1.4 close で、監査後の README 追記（0cb00af）が covered_files の README を変えて stale になったが、原因が README だけであることを旧版での再計算で確かめ、ユーザー承認で restamp して verified_closeout で閉じた（d282613）
+- [Phase 13/解消] Phase 12・13 とも SECURITY.md 作成済み（9b84ce6 ほか）
 
 ### Roadmap Evolution
 
@@ -274,6 +272,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| tech_debt | v1.4 監査が記録した tech debt（12-REVIEW IN-01〜05、13-REVIEW IN-01 逆表 ゐ/ゑ→wi/we・IN-02 kana_of の写し・IN-03 xyi/lyi/vyi 未固定、v1.3 以前に ゐ/ゑ の読みで学習した語は yi/wyi/wye でしか完全一致で届かない（README 日英に記載済み）） | 次 milestone へ持ち越し（`milestones/v1.4-MILESTONE-AUDIT.md` が正） | 2026-10-03 | v1.4 |
 | uat_gaps | 10/10-D170-UAT.md | unknown（UAT 形式でない実機記録。`D-170 表示 UAT 判定: PASS`、18セル ok、open scenario 0） | 2026-10-01 | v1.3 |
 | uat_gaps | 11/11-D189-UAT.md | unknown（UAT 形式でない実機記録。`D-189 実機 UAT 判定: PASS`、open scenario 0） | 2026-10-01 | v1.3 |
 | todos | 2026-09-28-switch-learning-to-mru.md | (presence-only) | 2026-10-01 | v1.3 |
@@ -298,12 +297,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-03T10:00:00.000Z
-Stopped at: Phase 13 complete — v1.4 の全フェーズ完了、milestone 監査待ち
+Last session: 2026-10-03T10:45:00.000Z
+Stopped at: Milestone v1.4 shipped and archived（2026-10-03）
 Resume file: None
 
 ## Operator Next Steps
 
-- v1.4 の milestone 監査: /gsd-audit-milestone
-- その前に必要ならセキュリティ確認: /gsd-secure-phase 12・/gsd-secure-phase 13（security_enforcement 有効、SECURITY.md 未作成）
-- 監査後に close: /gsd-complete-milestone
+- Start the next milestone with /gsd-new-milestone

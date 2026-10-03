@@ -10,11 +10,22 @@
 
 ## Current State
 
+**Shipped: v1.4 MRU 学習とローマ字規則の補完**（2026-10-03） — 2フェーズ・8プラン・18タスク。`.planning/milestones/v1.4-ROADMAP.md` に全文をアーカイブ。
+
+候補の学習は回数ではなく「最後に選んだ」で決まる。ユーザー辞書の値は辞書全体で単調増加する通し番号 `last_selected` になり、完全一致の段は常にあいまい一致の段より上、各段の中は最後に選んだ語が先頭（第1候補のままの確定も記録する）。単語登録（Ctrl-R）も同じ `record_selection` で記録する。v1.3 以前のユーザー辞書は `open` の中の1回の `sled::Batch` で順位を保って一度だけ移行し、何も通知しない。ダウングレードは非対応で、手順は `libsekka` の README（日英）の「更新の注意（v1.4）」にある。ローマ字は本家 kiyoka/sekka の非 AZIK 表の46規則（-ye 拗音・v 行・w 系・-yi 系・`thu`/`dhu`・`l` 小書き）を足し、`wi`/`we` は他3 IME に合わせて うぃ/うぇ にした（ゐ/ゑ は `yi`/`wyi`/`wye`。v1.3 までに ゐ/ゑ の読みで学習した語もこの打ち方で引く）。v 行は「う゛」2文字で出し、カタカナ候補だけ「ヴ」に合成する。MRU は隔離 fcitx5 の gedit で目視確認した（`12-UAT.md` M1〜M6 PASS）。`libsekka`（Rust `src/` 18,984行）＋`fcitx5-sekka`（C++ `src/` 1,173行 / ヘッダ 750行）＋E2E（Python 9,656行）。3層テストゲートは `cargo test` lib 438＋bin 21・`ctest` 76・`pytest` 196 passed + 1 xfailed。
+
+**閉じ方**: `verified_closeout`（v1.0 以来はじめて）。Phase 12 と 13 の covered_files が交差しないよう ROADMAP の段階で境界を決めておいたため、後続フェーズによる stale は起きなかった。監査後の README 追記（`0cb00af`）が Phase 13 の指紋を変えたが、原因がその README だけであることを旧版での再計算で確かめて restamp した（`d282613`）。`12-UAT.md` は先頭に `status:` が無く未完了扱いだったので、判定（PASS）は変えずに frontmatter を足した。過去の close で acknowledge した7件は引き続き抑止中（新たな acknowledge は0件）。監査は `tech_debt`（要件16/16・統合6/6・フロー3/3）。
+
+<details>
+<summary>v1.3 単語登録と Alt 素通し（2026-10-01）</summary>
+
 **Shipped: v1.3 単語登録と Alt 素通し**（2026-10-01） — 2フェーズ・11プラン・23タスク。`.planning/milestones/v1.3-ROADMAP.md` に全文をアーカイブ。
 
 変換中に Ctrl-R で IME 内の登録モードに入り、Sekka 自身の変換で単語を組み立てて（読み, 単語）をユーザー辞書へ登録できる。登録は変換状態を丸ごと入れ子にした再帰のセッション（`RegistrationSession.inner`）で、段数に制限は無い（D-171）。登録語はその読みの最大頻度＋1 で書かれ、次の変換の第1候補になり、あいまい一致でも出て、SIGKILL 後も残る（D-182）。取消は C-r 直前の状態へ戻り、フォーカス喪失は何も出さず、明示リセットはいちばん外側の読みだけを確定する（D-174/D-180/D-181）。Sekka が有効な間、`Alt+印字キー` は Alt を外した文字として `commitString` で確定し、preedit・確定表示・候補が残っていればその末尾に連結する（D-184〜D-188）。両機能は実 Hyprland 上の Alacritty（nvim）と gedit で目視確認した。`libsekka`（Rust `src/` 17,432行）＋`fcitx5-sekka`（C++ `src/` 1,173行 / ヘッダ 750行）＋E2E（Python 9,209行）。3層テストゲートは `cargo test` 408・`ctest` 76・`pytest` 189 passed + 1 xfailed。
 
 **閉じ方**: `override_closeout`。Phase 10 の VERIFICATION は、検証後に Phase 11 が covered_files の `capi.rs` / `context.rs` / `sekka.cpp` を変えたため指紋が stale（frontmatter は passed、restamp はしていない）。`10-D170-UAT.md` / `11-D189-UAT.md`（UAT 形式でない実機記録、どちらも PASS）と pending todo 2件を acknowledge した。現行ツリーの判定は v1.3 監査（要件15/15・統合7/7・フロー6/6、`tech_debt`）と Phase 11 の検証が担う。
+
+</details>
 
 <details>
 <summary>v1.2 確定挙動と候補順位の不具合修正（2026-09-27）</summary>
@@ -49,19 +60,21 @@
 
 </details>
 
-## Current Milestone: v1.4 MRU 学習とローマ字規則の補完
+## Next Milestone Goals
 
-**Goal:** 候補の学習を頻度から MRU（最後に選んだ語が先頭）へ切り替え、ローマ字→かなの規則表を本家 kiyoka/sekka の非 AZIK 表と揃える。
+未定（`/gsd-new-milestone` で決める）。候補は pending todo 3件（Claude Code チャット欄で確定直後の非印字キー転送により確定文字列が消える件、打ち直したミスタイプで前に選んだあいまい候補を先に出すかの判断、phase ブランチと worktree 分離の運用）、ROMA-F2（逆表 `kana_romaji.rs` の ゐ/ゑ→wi/we の向き）、RANK-F1（学習の単位）と下記 Backlog。
 
-**Target features:**
-- **学習の MRU 化**（todo `2026-09-28-switch-learning-to-mru`）: frequency の代わりに全体で単調増加する「最後に選んだ通し番号」を記録する（A1）。段（完全一致を常にあいまい一致より上、D-144）は残し、各段の中を MRU で並べる（A2、D-145 の段内学習順もこれで表す）。単語登録（D-182 の最大＋1）を通常の確定と同じ「先頭へ移す」に統合する（A3）。重複マージは大きいほうの通し番号を採る（A4。現行の `merge_candidate` はすでに同段の最大値を採っており、合算は `record_selection` の +1 だけだった。実体は改名と doc。D-147 の段の制限は維持）。既存ユーザー辞書は読みごとに frequency 降順を保って通し番号へ一度だけ移行する（A5。R7: 全キーを frequency 昇順でまとめて採番し、読みをまたぐ順も保つ）。新形式は古い `frequency` を残さず、ダウングレードは非対応（R6 (a)）。D-40（選んだ語だけの疎オーバーレイ）は維持
-- **ローマ字規則の補完（B3）**（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）: -ye 拗音すべて（`che`/`tye` ちぇ、`she`/`sye` しぇ、`je`/`jye`/`zye` じぇ、`dye` ぢぇ、`kye` きぇ、`gye` ぎぇ、`nye` にぇ、`hye` ひぇ、`bye` びぇ、`pye` ぴぇ、`mye` みぇ）、v 行（`va`/`vi`/`vu`/`ve`/`vo`）、`whi`/`whe`/`who`、`dyi`/`thu`/`dhu`、`tyi`、`lya`/`lyu`/`lyo`/`lwa`、`yi`→ゐ。v 行は「う゛」（2文字）で出す（SKK-JISYO.L は EUC-JP で ゔ を持たず見出しが「う゛」、本家表・`kana_romaji.rs` の逆表とも「う゛」）。本家と他 IME（ddskk・libskk・Mozc）で割れる出力は他3表に寄せる: `tyi`/`dyi`/`thu`/`dhu`→ちぃ/ぢぃ/てゅ/でゅ と -yi 系（R1）、`wi`/`we`→うぃ/うぇ に変更し ゐ/ゑ は `yi`/`wyi`/`wye` へ（R2）。`rye`→りぇ を足す（R3）、`c` 行は入れない（R4）、カタカナ候補は「ヴ」に合成する（R5）。比較元は本家 `0f73ee9` の `emacs/sekka-roman-lib.el`（AZIK 専用キーを除く）。todo にあった `cye` は本家に無く、我々の書き足しなので対象外
+## Backlog（v1.0〜v1.4 からの持ち越し）
 
-**Key context:** 学習の単位（読み → 語）は変えない（RANK-F1 は持ち越し）。Claude Code チャット欄の件・Backlog の tech debt は今回の対象外。
+milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` / `v1.4-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
 
-## Backlog（v1.0〜v1.3 からの持ち越し）
+**v1.4 から:**
 
-milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
+- **ゐ/ゑ の読みで学習した語**: v1.3 までに ゐ/ゑ を含む読みで学習・登録した語は `wi`/`we` では完全一致で届かない（`yi`/`wyi`/`wye` で届く）。移行は読みキーを書き換えない。README（日英）に記載済み
+- **逆表の向き**（13-REVIEW IN-01、ROMA-F2）: `kana_romaji.rs` が ゐ→wi・ゑ→we のままで、入力側（D-206）と逆向き
+- **ローマ字テストの穴**（13-REVIEW IN-02/IN-03）: `conversion.rs` のテストの `kana_of` が本番 `romaji_to_kana` の写し。`xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用が未固定
+- **MRU 移行**（12-REVIEW IN-01/IN-05）: `StoredEntry` が厳格すぎる行は移行されず、あとで1回選ぶと静かに順位を失う。D-199（移行は何も出さない）のログ確認が弱い
+- **小項目**（12-REVIEW IN-02〜04）: `sekka-dict-tool.rs` の import と型表記の不統一、古いコメント、LEARN-03 の E2E が「そのまま確定」の経路を踏んでいない（単体テストで固定済み）
 
 **v1.3 から:**
 
@@ -141,7 +154,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 は単語登録と Alt 素通しの2機能だけを加えた。新機能は milestone ごとに明示して入れる
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 は単語登録と Alt 素通しの2機能だけを加えた。v1.4 は学習の MRU 化とローマ字規則の補完に限った。新機能は milestone ごとに明示して入れる
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
@@ -159,7 +172,9 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - **既知の技術的懸念**（詳細は`.planning/codebase/CONCERNS.md`）: ユーザー辞書保存API・トリガーキー設定API・あいまい検索閾値設定APIが未実装スタブ。候補選択がO(N)ループ実装。辞書ロードエラーの詳細（no-entry vs backend-error）が区別されず伝達されない。候補数に上限がない。C ABI統合テストとモジュール間結合テストが欠如。
 - **確定と BackSpace**（v1.2 以降）: 確定と同時に押した印字できるキーは確定文字列に連結して転送しない（D-158）。非印字キー（Enter/Esc/Tab/矢印/Ctrl 系）は commit_string の後に転送する（D-162、アプリ側の反映競合に依存する）。変換後の BackSpace は `LastCommit.raw_romaji` から元のローマ字に戻して1文字削り、確定・転送・学習をしない（D-160 / D-161）。
 - **実機（Wayland）確認の手順**（v1.2）: 隔離 fcitx5 を実 Hyprland にだけ繋ぎ、実 fcitx5 は `systemctl --user stop/start` で一時停止する（`milestones/v1.2-phases/09-backspace/uat/README.md`）。既存の隔離 E2E は Wayland を無効化しているため waylandim 経路は通らない。
-- **単語登録**（v1.3 以降）: 変換中（確定表示・候補ウインドウ中）の Ctrl-R で登録モード。読みは client preedit、組み立て中の単語は panel（auxUp）に出る（D-170）。登録中の内側の確定はアプリへ出ず単語欄に足され、Enter で登録してアプリへ確定する。登録は `Dictionary::record_registration`（CAS、その読みの最大頻度＋1）の直後に明示 `save()` する。
+- **単語登録**（v1.3 以降）: 変換中（確定表示・候補ウインドウ中）の Ctrl-R で登録モード。読みは client preedit、組み立て中の単語は panel（auxUp）に出る（D-170）。登録中の内側の確定はアプリへ出ず単語欄に足され、Enter で登録してアプリへ確定する。登録は v1.4 から通常の確定と同じ `Dictionary::record_selection`（D-194、通し番号を進めてその読みの先頭にする）の直後に明示 `save()` する（v1.3 の `record_registration`「最大頻度＋1」は削除）。
+- **学習**（v1.4 以降）: ユーザー辞書の値は `last_selected`（辞書全体で単調増加する通し番号）。並びは段（完全一致 > あいまい一致）→ 各段の中で `last_selected` の大きい順。v1.3 以前の `frequency` 形式は `open` の中で一度だけ移行する（D-190〜D-204）。`sekka-dict-tool dump` は辞書を書き換えずに3列で出す。
+- **ローマ字規則**（v1.4 以降）: `build_romaji_rules` は197本。本家の非 AZIK 表に合わせ、割れる規則は ddskk・libskk・Mozc の多数派に寄せる（D-205〜D-212）。逆表 `kana_romaji.rs` は未更新（ROMA-F2）。
 - **Alt 素通し**（v1.3 以降）: Alt だけが付いた印字キー（0x20〜0x7E）は Alt を外した文字を確定して転送しない。Alt+非印字キーと Ctrl/Super が重なった Alt は従来どおり。代償として Sekka 有効中は Alt を Meta として使えない（readline の `M-b` 等）。
 - **辞書パス**（v1.1 以降）: マスター辞書は `DictionaryPath` 明示指定、空なら `StandardPaths` の PkgData 探索（`$XDG_DATA_HOME` → `$XDG_DATA_DIRS` → fcitx5 のインストール先、各 `fcitx5/sekka/master-dict.db`、書き込み可能なものは拒否）。ユーザー辞書は既定 `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら `~/.local/share/...` で v1.0 と同じ）。設定 `~/.config/fcitx5/conf/sekka.conf`。
 
@@ -225,4 +240,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-03 after Phase 13*
+*Last updated: 2026-10-03 after v1.4 milestone*

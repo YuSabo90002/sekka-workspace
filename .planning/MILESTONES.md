@@ -1,5 +1,47 @@
 # Milestones
 
+## v1.4 MRU 学習とローマ字規則の補完 (Shipped: 2026-10-03)
+
+**Phases completed:** 2 phases, 8 plans, 18 tasks
+**Timeline:** 2026-10-02 → 2026-10-03（2日、75 commits）
+**Git range:** `e9c7824`（docs: start milestone v1.4）→ `d282613`
+**Closeout type:** `verified_closeout`（v1.0 以来はじめて。下記「Known verification overrides」参照）
+
+**Delivered:** 候補の学習を回数から MRU（最後に選んだ語が各段の先頭）へ切り替え、単語登録も同じ記録に統合し、v1.3 以前のユーザー辞書を順位を保ったまま起動時に一度だけ黙って移行するようにした。あわせて本家 kiyoka/sekka の非 AZIK 表にある46規則（-ye 拗音・v 行・w 系・-yi 系・`thu`/`dhu`・`l` 小書き）を足し、本家と他 IME で割れる規則は ddskk・libskk・Mozc に寄せた（`wi`/`we` → うぃ/うぇ）。MRU は隔離 fcitx5 の gedit で目視確認した。
+
+**Code:** 23 files, +2,759 / −496（`libsekka` の `dictionary/user_dict.rs` / `context.rs` / `romaji.rs` / `candidate.rs` / `conversion.rs` / `bin/sekka-dict-tool.rs`、fixture ビルダー `examples/make-legacy-user-dict.rs`、E2E 新規2ファイル `test_mru_learning.py` / `test_romaji_rules.py`、README 日英）
+
+**Key accomplishments:**
+
+- ユーザー辞書の値を「選んだ回数」から辞書全体で単調増加する通し番号 `last_selected` に替え、同じコミットで v1.3 以前の値を `open` の中の1回の `sled::Batch` で順位を保って一度だけ移行した。隔離 fcitx5 の E2E で「赤化×5 → 石火×1 で石火が第1候補」まで通した（12-01）
+- 単語登録（Ctrl-R）の記録を通常の確定と同じ `record_selection` に統合し、v1.3 の「読みの最大＋1」の `record_registration` を削除した（12-02）
+- 移行を5本の統合テストと隔離 E2E で固め、`sekka-dict-tool dump` を新旧どちらの辞書でも書き換えずに3列で出すようにし、v1.3 形式の fixture ビルダーを足した。`spec.md`・`data-model.md`・README（日英）を MRU に直し、ダウングレード非対応と手動の退避・戻し方を実バイナリの互換記録に基づいて書いた（12-03〜12-05）
+- v1.3 形式の fixture で隔離 fcitx5 を2回起動する実機 UAT で M1〜M6 が全て ok（移行後も順位が残る、1回の選択で先頭が替わる、登録語が第1候補、再起動で不変、通知もログも無い）（12-06）
+- 本家の46規則を `build_romaji_rules` に足して `wi`/`we` を うぃ/うぇ に変え、カタカナ候補だけ「う゛」を1文字の「ヴ」に合成した。既存151規則のスナップショットと一意性のガードを規則追加の前に緑にして固めた。`Vaiorin` → Ctrl-K が「ヴァイオリン」になる（13-01）
+- 隔離 fcitx5 の E2E 4本（`Vaiorin`・`tye`→ちぇ・小文字 `java` がひらがな優先・`vim` は Symbol のまま）と README（日英）の `wi`/`we` の告知で締めた（13-02）
+
+**Requirements:** 16/16 充足（LEARN-01〜08、ROMA-01〜06、TEST-05〜06）
+
+**Audit:** `milestones/v1.4-MILESTONE-AUDIT.md` — 判定 `tech_debt`（要件 16/16、フェーズ 2/2、統合 6/6、E2Eフロー 3/3）
+
+### Known verification overrides
+
+`Known verification overrides: 0 newly acknowledged, 7 carried forward from a prior close (see STATE.md Deferred Items)`
+
+- **Phase 13 の VERIFICATION を restamp した** — 監査後の README 追記（`0cb00af`、各1行を2行に）が covered_files の `fcitx5-sekka/README*.md` を変え stale になった。`0cb00af` の直前のツリーで再計算すると記録値 `b111323e…` と一致し、原因がこの README だけであることを確かめたうえで、ユーザー承認で指紋を再計算した（判定・証拠は不変、README 行に注記、`d282613`）
+- **`12-UAT.md` に frontmatter を足した** — 先頭に `status:` が無く audit-open が `unknown` と読んでいた。本文の判定は PASS（M1〜M6 ok、`99d8c9c`）で、`status: complete` を足しただけ
+- **covered_files の境界は機能した** — ROADMAP の段階で Phase 12 と 13 の covered_files が交差しないよう決めておいたため、v1.0〜v1.3 で毎回起きた「後続フェーズによる先行フェーズの stale」（covered-digest モード3）は起きなかった
+
+### Known Gaps / Technical Debt
+
+v1.4 監査の `tech_debt`（全文は `milestones/v1.4-MILESTONE-AUDIT.md`）:
+
+- クロスフェーズ: v1.3 までに ゐ/ゑ を含む読みで学習・登録した語は `wi`/`we` では完全一致で届かない（`yi`/`wyi`/`wye` で届く）。移行は読みキーを書き換えない。README（日英）に記載済み（`0cb00af`）
+- 13-REVIEW IN-01: 逆表 `kana_romaji.rs` の ゐ→wi / ゑ→we が入力側と逆向き（ROMA-F2）。IN-02 テストの `kana_of` が本番の写し。IN-03 `xyi`/`lyi`/`vyi` の副作用が未固定
+- 12-REVIEW IN-01: `StoredEntry` が厳格すぎる行は移行されず、あとで1回選ぶと静かに順位を失う（修正対象外と決定）。IN-02〜05（import と型表記の不統一、古いコメント、LEARN-03 の E2E の打鍵と docstring の不一致、D-199 のログ確認が弱い）
+
+---
+
 ## v1.3 単語登録と Alt 素通し (Shipped: 2026-10-01)
 
 **Phases completed:** 2 phases, 11 plans, 23 tasks
