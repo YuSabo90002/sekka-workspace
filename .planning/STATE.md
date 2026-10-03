@@ -5,17 +5,17 @@ milestone_name: MRU 学習とローマ字規則の補完
 current_phase: 13
 current_phase_name: ローマ字規則の補完
 status: executing
-stopped_at: Phase 13 context gathered
-last_updated: "2026-10-03T09:22:07.484Z"
+stopped_at: Completed 13-01-PLAN.md
+last_updated: "2026-10-03T09:35:46.839Z"
 last_activity: 2026-10-03
 last_activity_desc: Phase 13 execution started
-state_head: ffed874e8046c3a5ea0837a43081d3c655c339ea
+state_head: 88b78e3ec284776c05a6d16a853edb3dd92215c5
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 8
-  completed_plans: 6
-  percent: 75
+  completed_plans: 7
+  percent: 88
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 ## Current Position
 
 Phase: 13 (ローマ字規則の補完) — EXECUTING
-Plan: 1 of 2
-Status: Executing Phase 13
+Plan: 2 of 2
+Status: Ready to execute
 Last activity: 2026-10-03 — Phase 13 execution started
 
-Progress: [████████░░] 75%
+Progress: [█████████░] 88%
 
 ## Performance Metrics
 
@@ -161,6 +161,7 @@ Progress: [████████░░] 75%
 | Phase 12 P04 | 6 min | 2 tasks | 4 files |
 | Phase 12 P05 | 7 min | 2 tasks | 5 files |
 | Phase 12 P06 | 25min | 3 tasks | 1 files |
+| Phase 13 P01 | 9min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -223,6 +224,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 12]: 12-03: merge_candidate/sort_candidates の本体は不変のまま doc・テスト名を last_selected の言葉にそろえ、candidate.rs の Phase 12 での変更を終了 (D-193/D-191/D-203)
 - [Phase 12]: 12-04: v1.3 migration pinned by boundary integration tests with no change to the implementation; dump split into open_for_dump + dump_lines and never rewrites or migrates (v1.3 entries show 0)
 - [Phase 12]: 12-05: README の更新の注意（v1.4）は移行の一度きり・ダウングレード非対応・手動の退避と戻し方・マスター辞書の逆向きの非互換を日英で並べて書き、根拠は実バイナリの記録（red-evidence/12-05-d204-master-compat.txt）
+- [Phase 13]: 13-01: ローマ字の46規則と wi/we の変更（D-205/D-206）を build_romaji_rules に足し、v 行は U+3046 U+309B のエスケープで書いてヴ合成はカタカナ候補だけにした（D-207）。xyi/lyi の副作用（xゐ/lゐ）は固定せず ROMA-F 系へ持ち越し
 
 ### Pending Todos
 
@@ -292,9 +294,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-03T08:27:51.783Z
-Stopped at: Phase 13 context gathered
-Resume file: .planning/phases/13-romaji/13-CONTEXT.md
+Last session: 2026-10-03T09:35:46.819Z
+Stopped at: Completed 13-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

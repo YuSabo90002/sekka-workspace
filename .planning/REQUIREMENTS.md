@@ -23,11 +23,11 @@ milestone v1.4「MRU 学習とローマ字規則の補完」の要件。決定 A
 比較の基準は本家 kiyoka/sekka `0f73ee9` の `emacs/sekka-roman-lib.el`（AZIK 専用キーを除く）と ddskk・libskk・Mozc の規則表。
 
 - [ ] **ROMA-01**: -ye 拗音を打てる: `che`/`tye`→ちぇ、`she`/`sye`→しぇ、`je`/`jye`/`zye`→じぇ、`dye`→ぢぇ、`kye`→きぇ、`gye`→ぎぇ、`nye`→にぇ、`hye`→ひぇ、`bye`→びぇ、`pye`→ぴぇ、`mye`→みぇ、`rye`→りぇ（R3）
-- [ ] **ROMA-02**: v 行を打てる: `vu`/`va`/`vi`/`ve`/`vo`→う゛／う゛ぁ／う゛ぃ／う゛ぇ／う゛ぉ（ひらがなは「う゛」の2文字）。カタカナ候補では「ヴ」「ヴァ」等の1文字の ヴ になる（R5 (b)）
+- [x] **ROMA-02**: v 行を打てる: `vu`/`va`/`vi`/`ve`/`vo`→う゛／う゛ぁ／う゛ぃ／う゛ぇ／う゛ぉ（ひらがなは「う゛」の2文字）。カタカナ候補では「ヴ」「ヴァ」等の1文字の ヴ になる（R5 (b)）
 - [ ] **ROMA-03**: w 系を打てる: `whi`/`wi`→うぃ、`whe`/`we`→うぇ、`who`→うぉ（R2 (b): `wi`/`we` は ゐ／ゑ から変わる）。ゐ／ゑ は `yi`/`wyi`→ゐ、`wye`→ゑ で打てる
-- [ ] **ROMA-04**: -yi 系と t/d 系を打てる: `kyi`/`gyi`/`syi`/`zyi`/`jyi`/`tyi`/`dyi`/`nyi`/`hyi`/`byi`/`pyi`/`myi`/`ryi`→きぃ／ぎぃ／しぃ／じぃ／じぃ／ちぃ／ぢぃ／にぃ／ひぃ／びぃ／ぴぃ／みぃ／りぃ、`thu`→てゅ、`dhu`→でゅ（R1 (b)）
-- [ ] **ROMA-05**: 小書きを `l` でも打てる: `lya`/`lyu`/`lyo`/`lwa`→ゃ／ゅ／ょ／ゎ
-- [ ] **ROMA-06**: ROMA-03 の `wi`/`we` 以外の既存規則の出力は変わらない（`dyu`→ぢゅ のまま。`c` 行（`ca` 等）は追加しない（R4））。同じ綴りの規則が2本あって片方が黙って消えることがない
+- [x] **ROMA-04**: -yi 系と t/d 系を打てる: `kyi`/`gyi`/`syi`/`zyi`/`jyi`/`tyi`/`dyi`/`nyi`/`hyi`/`byi`/`pyi`/`myi`/`ryi`→きぃ／ぎぃ／しぃ／じぃ／じぃ／ちぃ／ぢぃ／にぃ／ひぃ／びぃ／ぴぃ／みぃ／りぃ、`thu`→てゅ、`dhu`→でゅ（R1 (b)）
+- [x] **ROMA-05**: 小書きを `l` でも打てる: `lya`/`lyu`/`lyo`/`lwa`→ゃ／ゅ／ょ／ゎ
+- [x] **ROMA-06**: ROMA-03 の `wi`/`we` 以外の既存規則の出力は変わらない（`dyu`→ぢゅ のまま。`c` 行（`ca` 等）は追加しない（R4））。同じ綴りの規則が2本あって片方が黙って消えることがない
 
 ### 検証（TEST）
 
@@ -70,11 +70,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LEARN-08 | Phase 12 | Complete |
 | TEST-05 | Phase 12 | Complete |
 | ROMA-01 | Phase 13 | Pending |
-| ROMA-02 | Phase 13 | Pending |
+| ROMA-02 | Phase 13 | Complete |
 | ROMA-03 | Phase 13 | Pending |
-| ROMA-04 | Phase 13 | Pending |
-| ROMA-05 | Phase 13 | Pending |
-| ROMA-06 | Phase 13 | Pending |
+| ROMA-04 | Phase 13 | Complete |
+| ROMA-05 | Phase 13 | Complete |
+| ROMA-06 | Phase 13 | Complete |
 | TEST-06 | Phase 13 | Pending |
 
 **Coverage:**
