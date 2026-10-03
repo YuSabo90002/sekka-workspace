@@ -130,6 +130,7 @@ status: complete
 - **VERIFICATION は `code-review --fix` の後に回す。**
 - **`phase.complete` の前後で REQUIREMENTS.md の diff を取り、LEARN-01〜08・TEST-05 だけが Complete になっているかを確かめる**（STATE の Blockers/Concerns）。このプランでは `requirements.mark-complete` を実行していない
 - STATE の `completed_phases` はフェーズ完了前なので 0 のまま（state 系コマンドが加算した分は 0 に戻した）
+- **利用者向け README からの参照は足さない（ユーザー判断、2026-10-03）:** 12-05 の executor が `fcitx5-sekka/README*.md` から `libsekka` の「更新の注意（v1.4）」への参照を足すか確認を求めたが、ユーザーは「足さない」と回答した。D-200 の範囲（`libsekka` の README のみ）のまま
 
 ## Deviations from Plan
 
