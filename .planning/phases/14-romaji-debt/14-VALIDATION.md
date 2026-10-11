@@ -1,0 +1,84 @@
+---
+phase: "14"
+slug: "romaji-debt"
+# status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-10-11"
+---
+
+# Phase 14 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+> 出典: `14-RESEARCH.md` の `## Validation Architecture`。タスク ID はプラン確定後に planner／validate-phase が埋める。
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | 3 層: `cargo test`（Rust 単体＋統合）／ `ctest`（GTest）／ `pytest`（隔離 DBus E2E） |
+| **Config file** | `libsekka/Cargo.toml`、`fcitx5-sekka/CMakeLists.txt`（`-DENABLE_TEST=ON`）、`e2e/pytest.ini` |
+| **Quick run command** | `cd "$(git rev-parse --show-toplevel)" && (cd libsekka && cargo test)` |
+| **Full suite command** | `cd "$(git rev-parse --show-toplevel)" && (cd libsekka && cargo test) && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest)`（`workflow.test_command` と同一。先に `workflow.build_command`） |
+| **Estimated runtime** | quick 約 10〜30 秒、full 約 72 秒＋ビルド |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** Run `cd "$(git rev-parse --show-toplevel)" && (cd libsekka && cargo test)`
+- **After every plan wave:** Run `workflow.build_command` → full suite command（D-165 相当）
+- **Before `/gsd-verify-work`:** Full suite must be green
+- **Max feedback latency:** 30 seconds（quick）
+
+---
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| TBD | 01 | 1 | ROMA-09 | — | N/A | unit | `(cd libsekka && cargo test xyi_lyi_vyi_have_their_own_rules)` | ❌ W0 | ⬜ pending |
+| TBD | 01 | 1 | ROMA-09（D-215） | — | N/A | unit | `(cd libsekka && cargo test vy_becoming_a_prefix)` | ❌ W0 | ⬜ pending |
+| TBD | 01 | 1 | ROMA-09（D-214） | — | N/A | unit | `(cd libsekka && cargo test rules_left_out_keep_their_current_output)` | ✅（期待値を足す） | ⬜ pending |
+| TBD | 01 | 1 | ROMA-09（`Vyi`→ヴィ） | — | N/A | integration | `(cd libsekka && cargo test --test romaji_debt vyi_reaches_the_katakana)` | ❌ W0 | ⬜ pending |
+| TBD | 01 | 1 | 回帰（D-209 一意性・規則数 200） | — | N/A | unit | `(cd libsekka && cargo test every_rule_input_is_unique_so_rule_map_never_drops_a_rule)` | ✅（197→200） | ⬜ pending |
+| TBD | 01 | 1 | 回帰（D-210 スナップショット） | — | N/A | unit | `(cd libsekka && cargo test legacy_rules_keep_their_outputs_except_wi_and_we)` | ✅ | ⬜ pending |
+| TBD | 01 | 1 | ROMA-08 | — | N/A | unit＋grep | `(cd libsekka && cargo test okurigana_boundary_splits_a_new_rule_into_stem_and_okuri)` と `! grep -n "fn kana_of" libsekka/src/conversion.rs` | ✅ | ⬜ pending |
+| TBD | 01 | 1 | ROMA-07（補助） | — | N/A | unit | `(cd libsekka && cargo test yuwe_romanizes_the_old_we_kana_as_we)` | ❌ W0 | ⬜ pending |
+| TBD | 01 | 1 | ROMA-07 | — | N/A | integration | `(cd libsekka && cargo test --test romaji_debt yuwe_reaches)` | ❌ W0 | ⬜ pending |
+| TBD | 01 | 1 | 全体 | — | N/A | gate | full suite command | ✅ | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+テスト名・ファイル名（`romaji_debt`）は研究の提案で、planner の裁量で変わりうる。
+
+---
+
+## Wave 0 Requirements
+
+- [ ] `libsekka/tests/romaji_debt.rs`（名前は裁量）— ROMA-07・ROMA-09 の統合テスト。`libsekka/tests/` の最初の `.rs`。`Cargo.toml` の変更は不要（`tempfile` は既存の dev-dependency）
+- [ ] `romaji.rs` に ROMA-09 の単体テスト、`kana_romaji.rs` に補助の単体テスト
+- Framework install: 不要
+
+---
+
+## Manual-Only Verifications
+
+All phase behaviors have automated verification.
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 30s
+- [ ] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** pending
