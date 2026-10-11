@@ -5,16 +5,16 @@ milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 16
 current_phase_name: リアルタイムガイド
 status: executing
-stopped_at: Completed 16-02-PLAN.md
-last_updated: "2026-10-11T15:23:46.653Z"
+stopped_at: Completed 16-03-PLAN.md
+last_updated: "2026-10-11T15:38:22.876Z"
 last_activity: 2026-10-11
 last_activity_desc: Phase 16 execution started
-state_head: 10cccde6380890ce680f6aa1e405929b2073b3f9
+state_head: 57e32762a1534202d1afcaebc5433d551bd4c3b3
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 7
-  completed_plans: 5
+  completed_plans: 6
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-10-11)
 ## Current Position
 
 Phase: 16 (リアルタイムガイド) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-10-11 — Phase 16 execution started
 
@@ -171,6 +171,7 @@ Progress: [███████░░░] 67%
 | Phase 15 P02 | 6min | 2 tasks | 1 files |
 | Phase 16 P01 | 8 min | 2 tasks | 5 files |
 | Phase 16 P02 | 7 min | 2 tasks | 7 files |
+| Phase 16 P03 | 9min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -241,6 +242,8 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 15]: 15-REVIEW の WR-01（E2E の打鍵数が定数の足し算）と WR-02（候補が空の枝で保留の `/` が消える）を検証の前に修正（3ad66a1・ac0d4a6）。IN-01〜04（doc の追記・未テスト経路・緩い assert）は持ち越し。検証 5/5 passed、covered_files はテスト2本と PLAN/SUMMARY 4件で `context.rs`・`capi.rs` は Phase 16 が引き継ぐ
 - [Phase 16]: [16-01] ガイドの期限と第1候補の計算は libsekka の top-level SekkaContext に置き、時計は *_at(now: Instant) の引数だけで差し替える（C ABI・設定には出さない）。auxUp は Preedit の capability で分けない — D-229/D-233 の Claude's Discretion。Preedit 無しクライアントでも auxUp に出ることを E2E で実測固定
 - [Phase 16]: 16-02: Ctrl-G は Ctrl あり・Alt/Super なしで窓を閉じる（研究 A2、ユーザー未確認）。閉じる経路は Ctrl-G と reset() のみ、Esc・q・finalize_for_reset は閉じない — 既存の取消と同じ修飾キー条件にそろえた。Ctrl+Alt+G・Ctrl+Super+G は VERIFICATION で確認
+- [Phase 16]: ガイドの30秒の打ち切りは SekkaState の1回きりのタイマーで行い、待ち時間は sekka_context_guide_remaining_ms と guideTimerDelayUsec だけから決める。組み直しは setTime+setOneShot（研究 A1・A5）、残り0の枝で描き直して期限直前の競合を閉じる（A3、再現テストなし） — 期限の真実を libsekka の1か所に保つ。C++ に30秒の定数・独自の換算を置かない
+- [Phase 16]: README（日英）に / 区切りとリアルタイムガイドを Phase 16 で1回だけ書いた。v1.4 の Phase 13（アーカイブ済み）の covered_files の README の指紋が stale になることを受け入れた — 新しい操作が2つあり、ガイドはトリガー無しに画面に出るので利用者が知る手段が要る
 
 ### Pending Todos
 
@@ -321,8 +324,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T15:23:46.634Z
-Stopped at: Completed 16-02-PLAN.md
+Last session: 2026-10-11T15:38:10.205Z
+Stopped at: Completed 16-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

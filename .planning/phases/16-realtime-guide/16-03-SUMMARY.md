@@ -241,7 +241,9 @@ None - no external service configuration required.
 
 ## STATE 閉じ作業
 
-（STATE の更新の後に追記する）
+- ツールが書いた値: `state.advance-plan` が `completed_phases: 7`・`percent: 86`（`state.update-progress` も 86 を返した。`completed_plans` は 6/7 で正しい）。`state.add-decision` がもう一度 `completed_phases: 7`・`percent: 86` に書き戻した。`state.record-metric`・`state.record-session`・`roadmap.update-plan-progress`・`requirements.mark-complete` は変えなかった。
+- 直した値: `completed_phases: 2`・`percent: 67`（= min(round(100*6/7)=86, round(100*2/3)=67)）。本文の `Progress:` 行も `67%`、`.planning/state.json` の `reason` も 67%。Phase 16 はオーケストレーターが閉じるまで完了ではない。
+- `requirements.ready-ids` は GUIDE-02・TEST-08 を 16-04 も宣言しているため未準備、GUIDE-05 だけ準備済みと返した。`requirements.mark-complete` は GUIDE-05 だけ実行した（REQUIREMENTS.md のチェックボックスと追跡表）。GUIDE-02・TEST-08 は 16-04 が閉じる。
 
 ## Self-Check: PASSED
 

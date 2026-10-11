@@ -25,7 +25,7 @@ milestone v1.5「スラッシュ区切りとリアルタイムガイド」の要
 - [ ] **GUIDE-02**: 起動後まだ一度も Ctrl-J を押していないとき、および最後の Ctrl-J から30秒たった後はガイドが出ない。Ctrl-J を押すたびに30秒に戻る
 - [ ] **GUIDE-03**: Ctrl-G またはフォーカス喪失でガイドが消え、次に Ctrl-J を押すまで出ない（Ctrl-G の既存の挙動は変えない）
 - [ ] **GUIDE-04**: 第1候補の表示中・選び直し中はガイドを出さない。単語登録中は登録のプロンプトを優先する。`/` の保留中は `/` の後ろのローマ字だけについて出す
-- [ ] **GUIDE-05**: ガイドの計算を足しても、フル辞書での Ctrl-J の E2E 遅延が予算（中央値・最大値とも 100ms 未満、SC-001）に収まり、打鍵ごとの応答の遅れが計測で記録されている
+- [x] **GUIDE-05**: ガイドの計算を足しても、フル辞書での Ctrl-J の E2E 遅延が予算（中央値・最大値とも 100ms 未満、SC-001）に収まり、打鍵ごとの応答の遅れが計測で記録されている
 
 ### ローマ字の負債整理（ROMA）
 
@@ -79,7 +79,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GUIDE-02 | Phase 16 | Pending |
 | GUIDE-03 | Phase 16 | Pending |
 | GUIDE-04 | Phase 16 | Pending |
-| GUIDE-05 | Phase 16 | Pending |
+| GUIDE-05 | Phase 16 | Complete |
 | ROMA-07 | Phase 14 | Complete |
 | ROMA-08 | Phase 14 | Complete |
 | ROMA-09 | Phase 14 | Complete |

@@ -190,13 +190,13 @@ Plans:
   4. ガイドの計算を足しても、フル辞書での Ctrl-J の E2E 遅延が予算（中央値・最大値とも 100ms 未満、SC-001）に収まり、打鍵ごとの応答の遅れが計測で記録されている（GUIDE-05）
   5. リアルタイムガイド（GUIDE-01〜04）が libsekka・ctest・隔離 fcitx5 の E2E（auxUp の内容と30秒の打ち切りを含む）で固定され、実デスクトップでの見え方を目視 UAT で確認し、3層テストゲートが全通過する（TEST-08）
 
-**Plans:** 2/4 plans executed
+**Plans:** 3/4 plans executed
 
 Plans:
 
 - [x] 16-01-PLAN.md — Wave 1。トレーサー: Ctrl-J の後に `Nihongo` と打つと auxUp に `[日本語]` を、`context.rs`（期限 `guide_deadline`・`guide_text_at`・Ctrl-J と同じ `build_candidate_list_for`）→ `capi.rs`（`sekka_context_get_guide` とトリガーの `extend_guide`）→ `sekka.h` → `sekka.cpp`（`updatePreedit` の auxUp）→ 新規 `e2e/test_realtime_guide.py` まで通し、出さない条件（第1候補の表示中・選び直し中・単語登録中・保留の `/`）・30秒の境目（注入時計）・14種の等価性を単体テストと E2E で固定
 - [x] 16-02-PLAN.md — Wave 2。止める: Ctrl-G（全状態、既存の挙動は不変）とリセット（フォーカス喪失・IM 切替）で窓を閉じ、Esc・`q` では閉じない。`sekka_context_guide_remaining_ms`、新規 `libsekka/tests/realtime_guide.rs`（D-230 の5行・D-231 の各行）、新規 ctest `guide_test.cpp`、E2E 7本
-- [ ] 16-03-PLAN.md — Wave 3。30秒の時点で打鍵なしに消す C++ の1回きりのタイマー（`syncGuideTimer`）を実時間31秒の E2E 1本の赤→緑で入れ、README（日英）に `/` 区切りとガイドを1回だけ書き、GUIDE-05 の計測（ガイド無し／有りの対）とフェーズの3層ゲート
+- [x] 16-03-PLAN.md — Wave 3。30秒の時点で打鍵なしに消す C++ の1回きりのタイマー（`syncGuideTimer`）を実時間31秒の E2E 1本の赤→緑で入れ、README（日英）に `/` 区切りとガイドを1回だけ書き、GUIDE-05 の計測（ガイド無し／有りの対）とフェーズの3層ゲート
 - [ ] 16-04-PLAN.md — Wave 4（checkpoint）。実 Hyprland に繋いだ隔離 fcitx5 の gedit で確認表 M1〜M8 を目視で確かめ、先頭に `status:` を持つ `16-UAT.md` に記録して、VERIFICATION への申し送りを書く
 
 **discuss-phase で決める点**:
@@ -224,4 +224,4 @@ Plans:
 | 12-13 | v1.4 | 8/8 | Complete | 2026-10-03 |
 | 14. ローマ字の負債整理 | v1.5 | 1/1 | Complete    | 2026-10-11 |
 | 15. スラッシュ区切り | v1.5 | 2/2 | Complete    | 2026-10-11 |
-| 16. リアルタイムガイド | v1.5 | 2/4 | In Progress|  |
+| 16. リアルタイムガイド | v1.5 | 3/4 | In Progress|  |
