@@ -236,6 +236,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 14]: 14-01: xyi/lyi/vyi に専用規則を足して「字＋ゐ」を直し（D-213、規則は200本）、romaji_to_kana を romaji.rs の自由関数へ移して context.rs とテストが同じ関数を通す（D-216）。逆表の ゐ→wi／ゑ→we は意図どおりと記録し yuwe の到達を統合テストで固定（D-217/D-218）。fyi/cyi/qyi は現状固定で ROMA-F 系へ持ち越し — 差分走査は convert 差171・strict 差48（false→true）で xyi/lyi/vyi を含まない差は0。3層ゲート緑
 - [Phase 15]: Phase 15-01: 保留の / はローマ字バッファ先頭の1文字で表し、D-222 は LastCommit.raw_romaji にだけ / を戻す（候補・読み・学習に / は入らない） — 別のフラグ・設定・C ABI 関数を足さずに D-222〜D-227 が既存の経路のまま成り立つ
 - [Phase 15]: Phase 15-02: スラッシュ区切りの E2E は期待値を実測に合わせず15-01の統合テストと同じ導出値で書き、18本とも初回で PASSED。3層ゲート（cargo 441+21+3+18、ctest 76、pytest 214 passed・1 xfailed）全緑、ソース無変更 — 止まる条件が発火せず、変更は e2e/test_slash_separator.py だけに閉じた
+- [Phase 15]: 15-REVIEW の WR-01（E2E の打鍵数が定数の足し算）と WR-02（候補が空の枝で保留の `/` が消える）を検証の前に修正（3ad66a1・ac0d4a6）。IN-01〜04（doc の追記・未テスト経路・緩い assert）は持ち越し。検証 5/5 passed、covered_files はテスト2本と PLAN/SUMMARY 4件で `context.rs`・`capi.rs` は Phase 16 が引き継ぐ
 
 ### Pending Todos
 
@@ -270,6 +271,7 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [v1.5/UAT] UAT の記録ファイルは先頭に `status:` を持つ形式で書く（`09-D156-UAT.md`・`10-D170-UAT.md`・`11-D189-UAT.md`・`12-UAT.md` が `status:` 無しで audit-open に `unknown` と読まれた）。Phase 16 の目視 UAT は隔離 fcitx5 を実 Hyprland にだけ繋ぐ手順で、実デスクトップの fcitx5 設定を書き換えない
 - [Phase 14] VERIFICATION（passed、2026-10-11）の covered_files は6件（`romaji.rs`・`kana_romaji.rs`・`conversion.rs`・`libsekka/tests/romaji_debt.rs`・14-01 の PLAN/SUMMARY）。`context.rs` は ROADMAP の境界どおり入れていない。Phase 15・16 はこの6件を変更しないこと。14-REVIEW の Info 2件（IN-01 `fuzzy.rs` テストの `convert` が変換手順の写し、IN-02 `romaji_to_kana` が `pub`）は持ち越し（PROJECT.md Backlog）
 - [Phase 14] `phase.complete 14` で REQUIREMENTS.md は無変更（ROMA-07〜09 は executor が完了時に Complete 化済み）。`state.begin-phase` は 0→5、`phase.complete` は `completed_phases: 6`・`percent: 75` を書き、手で 1・33 に直した
+- [Phase 15] `phase.complete 15` で REQUIREMENTS.md は無変更（SLASH-01〜05・TEST-07 は 15-02 の executor が Complete 化済み）。`state.begin-phase` は 1→6、executor の state 系は 6・percent 67/100、`phase.complete` は `completed_phases: 7`・`percent: 88` を書き、手で 2・67 に直した
 
 ### Roadmap Evolution
 
@@ -321,5 +323,5 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Phase 15（スラッシュ区切り）の操作モデルを詰める: /gsd-discuss-phase 15
-- その後に計画: /gsd-plan-phase 15
+- Phase 16（リアルタイムガイド）の操作モデルを詰める: /gsd-discuss-phase 16
+- その後に計画: /gsd-plan-phase 16
