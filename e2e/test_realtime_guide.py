@@ -20,6 +20,7 @@ from jeepney import new_method_call
 from conftest import convert_skk_dictionary
 from dbus_helpers import (
     CAP_CLIENT_SIDE_INPUT_PANEL,
+    CAPS_FOR_E2E,
     CONTROL,
     KEYSYM,
     candidates_from_client_side_ui,
@@ -31,6 +32,14 @@ from dbus_helpers import (
 # dbus_helpers.KEYSYM に無いキーシンボル。X11 keysym は印字可能ASCII域で
 # code point と一致する（`test_slash_separator.py` と同じ前提）。
 KEY_SLASH = 0x2F
+
+#: `CapabilityFlag::ClientUnfocusCommit`（capabilityflags.h、bit 5）。実 Wayland 環境
+#: ではこのビットが必須 capability として常に立ち、fcitx5 コア自身の「フォーカスアウト
+#: 時に clientPreedit をサーバー側で CommitString する」既定動作を無効化する。立てずに
+#: FocusOut を送ると、実環境では起こらない確定を E2E が再現してしまう。
+#: `test_word_registration.py` の同名の定数と同じ値で、FocusOut を送るテストだけが
+#: `CAPS_FOR_E2E` に足して使う（他のテストモジュールからは import しない）。
+_CAP_CLIENT_UNFOCUS_COMMIT = 1 << 5
 
 # Phase 16 のリアルタイムガイド E2E 専用。既存の E2E 用辞書は使わず、中身も変えない。
 _DICT_SKK = """;; Phase 16 のリアルタイムガイド E2E 専用。
@@ -108,6 +117,15 @@ def _文字列を打つ(session, text):
     drain_all した結果を返してキューをクリアする。"""
     results = send_text(session.conn, session.addr, text)
     assert all(results), f"{text} の打鍵がすべて処理されませんでした: {results}"
+    step = drain_all(session.conn, session.queue, settle=0.1)
+    session.queue.clear()
+    return step
+
+
+def _メソッドを呼ぶ(session, method_name):
+    """`InputContext1` の引数無しメソッド（`FocusOut` / `FocusIn` / `Reset`）を呼び、
+    drain_all した結果を返してキューをクリアする（`test_word_registration.py` と同じ形）。"""
+    session.conn.send_and_get_reply(new_method_call(session.addr, method_name, "", ()))
     step = drain_all(session.conn, session.queue, settle=0.1)
     session.queue.clear()
     return step
@@ -323,3 +341,228 @@ def test_Preeditを持たないクライアントでもauxUpにガイドが出�
     assert _panel_preedit(step) == "Nihongo", f"実測 {_panel_preedit(step)!r}"
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
     assert _preedit(step) is None, f"UpdateFormattedPreedit が来ている: {_preedit(step)}"
+
+
+# --- 止める（GUIDE-03、D-231）と D-230 の延長 --------------------------------
+
+
+@pytest.mark.e2e
+def test_バッファがあるときのCtrlGは確定と転送を変えずにガイドを止める(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-G` `E i g o` `Ctrl-J` `N i h o n g o`
+    （D-231 / D-03 / GUIDE-03）。
+
+    バッファがあるときの Ctrl-G は従来どおり「Nihongo」を確定してキーを転送し
+    （D-03）、そのうえでガイドを止める。続けて打っても auxUp は空のまま、次の
+    Ctrl-J の後は再び出る。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is False
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
+    assert handled is True
+    assert _コミット列(step) == [("Nihongo",)], f"実測 {_コミット列(step)}"
+    assert step.get("ForwardKey"), "Ctrl-G の転送（D-03）が出ていない"
+    assert _aux(step) == "", f"Ctrl-G の後も auxUp が残っている: 実測 {_aux(step)!r}"
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"次の Ctrl-J の後に戻っていない: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_選び直し中のCtrlGは取り消してガイドを止める(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `E i g o`
+    （D-231 / D-09）。
+
+    選び直し中の Ctrl-G は従来どおり取り消すだけ（確定も転送もしない）で、ガイドを
+    止める。続けて `Eigo` を打つと「日本語」が確定して、auxUp は空。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    _文字列を打つ(session, "Nihongo")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    assert _候補(step), f"選び直しの候補が出ていない: 実測 {_候補(step)}"
+
+    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
+    assert handled is True
+    assert _コミット列(step) == [], f"取消なのに確定が出ている: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "取消なのに転送が出ている"
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
+    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_単語登録中のCtrlGは段を取り消してガイドを止める(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-R` `Ctrl-G` `E i g o`
+    （D-231 / D-174）。
+
+    登録中の Ctrl-G は従来どおり段を取り消して登録から抜け（確定も転送もしない）、
+    ガイドを止める。続けて `Eigo` を打つと「日本語」が確定して、auxUp は空。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    _文字列を打つ(session, "Nihongo")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled is True
+    assert _aux(step) == "登録 ", f"実測 {_aux(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
+    assert handled is True
+    assert _コミット列(step) == [], f"取消なのに確定が出ている: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "取消なのに転送が出ている"
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
+    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_何も無いときのCtrlJとCtrlGは素通しのまま窓を開けて閉じる(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Enter` `Ctrl-G` `N i h o n g o`
+    （D-230 の3行目 / D-231）。
+
+    何も無いときの Ctrl-J は素通し（handled=False）のまま窓を開ける。`Nihongo` を
+    Enter で確定して転送した（D-03）後、何も無いときの Ctrl-G も素通し
+    （handled=False、確定も転送も無い）のまま窓を閉じる。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is False
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"素通しの Ctrl-J で窓が開いていない: {_aux(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [("Nihongo",)], f"実測 {_コミット列(step)}"
+    assert step.get("ForwardKey"), "Enter の転送（D-03）が出ていない"
+
+    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
+    assert handled is False
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "", f"Ctrl-G の後に出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_フォーカス喪失でガイドが止まる(sekka_session_factory, guide_dict_db):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `FocusOut` `FocusIn` `E i g o`
+    （D-231 / D-14 / G-01.1-4）。
+
+    実 Wayland と同じく `ClientUnfocusCommit` を立てる。FocusOut は何も確定せず
+    （CommitString が出ない）、窓を閉じる。FocusIn の後に打っても auxUp は空。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+    session.conn.send_and_get_reply(
+        new_method_call(
+            session.addr,
+            "SetCapability",
+            "t",
+            (CAPS_FOR_E2E | _CAP_CLIENT_UNFOCUS_COMMIT,),
+        )
+    )
+    session.queue.clear()
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
+
+    step = _メソッドを呼ぶ(session, "FocusOut")
+    assert _コミット列(step) == [], f"FocusOut で確定が出ている: {_コミット列(step)}"
+
+    _メソッドを呼ぶ(session, "FocusIn")
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _aux(step) == "", f"FocusOut の後に出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_明示リセットでガイドが止まる(sekka_session_factory, guide_dict_db):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Reset` `E i g o`（D-231 / D-15）。
+
+    明示の Reset（IM 切替と同じ経路）の後に打っても auxUp は空。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
+
+    _メソッドを呼ぶ(session, "Reset")
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _aux(step) == "", f"Reset の後に出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+def test_選び直しのCtrlJで窓が開きEscとqでは止まらない(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `Ctrl-J` `Esc`
+    `E i g o` `Ctrl-J` `Ctrl-J` `q` `N i h o n g o`（D-230 の2行目 / D-231 の止めない行）。
+
+    Ctrl-G で窓を閉じた後、選び直しに入る Ctrl-J（handled=True、候補が出る）で窓が
+    開く。選び直しを Esc で取り消しても、`q` で取り消しても窓は閉じず、続けて打つと
+    ガイドが出る。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    _文字列を打つ(session, "Nihongo")
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
+    assert handled is True
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    assert _候補(step), f"選び直しの候補が出ていない: 実測 {_候補(step)}"
+
+    handled, step = _打つ(session, KEYSYM["Escape"])
+    assert handled is True
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
+    assert _aux(step) == "[英語]", f"Esc で窓が閉じている: 実測 {_aux(step)!r}"
+
+    _打つ(session, KEYSYM["j"], state=CONTROL)
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled, step = _打つ(session, KEYSYM["q"])
+    assert handled is True
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"q で窓が閉じている: 実測 {_aux(step)!r}"
