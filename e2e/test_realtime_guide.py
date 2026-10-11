@@ -14,8 +14,10 @@ UpdateFormattedPreedit（アプリの入力位置の preedit）、CommitString �
 ひらがなが第1候補になる v1.0 からの仕様）。
 """
 
+import time
+
 import pytest
-from jeepney import new_method_call
+from jeepney import HeaderFields, new_method_call
 
 from conftest import convert_skk_dictionary
 from dbus_helpers import (
@@ -129,6 +131,31 @@ def _メソッドを呼ぶ(session, method_name):
     step = drain_all(session.conn, session.queue, settle=0.1)
     session.queue.clear()
     return step
+
+
+def _消えるまで待つ(session, 基準時刻, 上限):
+    """打鍵なしで `UpdateClientSideUI`（auxUp が空）が届くまでの、基準時刻からの秒数
+    を返す。`上限` 秒（基準時刻から）までに届かなければ None。
+
+    `drain_all` の `hard_timeout`（5秒）では31秒を待てないので、`recv_messages` を
+    締切まで自前で回す（研究 Pitfall 7）。auxUp が空でない信号（ガイドが残っている）
+    は読み捨てて待ち続ける。
+    """
+    end = 基準時刻 + 上限
+    while time.monotonic() < end:
+        try:
+            session.conn.recv_messages(timeout=0.2)
+        except TimeoutError:
+            continue
+        for sig in list(session.queue):
+            if (
+                sig.header.fields.get(HeaderFields.member) == "UpdateClientSideUI"
+                and _テキスト(sig.body[2]) == ""
+            ):
+                session.queue.clear()
+                return time.monotonic() - 基準時刻
+        session.queue.clear()
+    return None
 
 
 # --- トレーサー: `Nihongo Ctrl-J Nihongo` → auxUp に `[日本語]`（GUIDE-01） ------
@@ -566,3 +593,40 @@ def test_選び直しのCtrlJで窓が開きEscとqでは止まらない(
 
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"q で窓が閉じている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_最後のCtrlJから30秒の時点で打鍵なしにガイドが消える(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` （25秒待つ）`N i h o n g o` （打鍵なしで待つ）`o`
+    （D-229 / D-230 の3行目 / D-233）。
+
+    バッファが空のときの Ctrl-J は素通し（handled=False）のまま窓を開ける。その
+    25秒後に `Nihongo` と打つと auxUp は `[日本語]`。そのまま打たずに待つと、
+    最後の Ctrl-J から30秒の時点で auxUp が空の UpdateClientSideUI が届く（C++ の
+    1回きりのタイマー）。その後に `o` を打っても auxUp は空のまま。
+
+    実時間で待つ唯一の1本（D-233）。ほかの E2E は30秒に届かない。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    t0 = time.monotonic()
+    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is False
+
+    time.sleep(max(0.0, t0 + 25.0 - time.monotonic()))
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
+
+    elapsed = _消えるまで待つ(session, t0, 31.5)
+    if elapsed is not None:
+        print(f"[D-229] 打鍵なしの消去: Ctrl-J から {elapsed:.3f} 秒")
+    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
+        f"最後の Ctrl-J から30秒の時点で打鍵なしに消えていない（D-229）: 実測 {elapsed}"
+    )
+
+    handled, step = _打つ(session, KEYSYM["o"])
+    assert handled is True
+    assert _aux(step) == "", f"30秒の後に打ったら出ている: 実測 {_aux(step)!r}"
