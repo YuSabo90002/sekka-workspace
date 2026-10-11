@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.4 — MRU 学習とローマ字規則の補完",
+  "milestone": "v1.5 — スラッシュ区切りとリアルタイムガイド",
   "phases": [
     {
       "number": "1",
@@ -25,19 +25,29 @@
     },
     {
       "number": "12",
-      "name": "MRU 学習",
+      "name": "13",
       "status": "complete"
     },
     {
-      "number": "13",
-      "name": "ローマ字規則の補完",
-      "status": "complete"
+      "number": "14",
+      "name": "ローマ字の負債整理",
+      "status": "pending"
+    },
+    {
+      "number": "15",
+      "name": "スラッシュ区切り",
+      "status": "pending"
+    },
+    {
+      "number": "16",
+      "name": "リアルタイムガイド",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd:progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 14 of 3 · 0% · executing"
   },
-  "updated_at": "2026-10-03T10:28:29.666Z"
+  "updated_at": "2026-10-11T04:48:39.297Z"
 }
