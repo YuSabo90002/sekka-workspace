@@ -14,6 +14,7 @@ UpdateFormattedPreedit（アプリの入力位置の preedit）、CommitString �
 ひらがなが第1候補になる v1.0 からの仕様）。
 """
 
+import statistics
 import time
 
 import pytest
@@ -27,6 +28,7 @@ from dbus_helpers import (
     KEYSYM,
     candidates_from_client_side_ui,
     drain_all,
+    drain_until,
     process_key,
     send_text,
 )
@@ -48,6 +50,13 @@ _DICT_SKK = """;; Phase 16 のリアルタイムガイド E2E 専用。
 にほんご /日本語/
 えいご /英語/
 """
+
+
+#: GUIDE-05 の計測: 1語あたりの回数と、捨てる先頭の回数。予算は
+#: `test_full_dict_latency.py` の SC-001 と同じ値で、語ごとに変えない（D-86）。
+GUIDE05_ROUNDS = 12
+GUIDE05_WARMUP = 2
+LATENCY_BUDGET_MS = 100.0
 
 
 @pytest.fixture(scope="module")
@@ -156,6 +165,22 @@ def _消えるまで待つ(session, 基準時刻, 上限):
                 return time.monotonic() - 基準時刻
         session.queue.clear()
     return None
+
+
+def _往復ミリ秒(session, keysym, state=0):
+    """1キーの往復の `(handled, ミリ秒, auxUp のテキスト)` を返す。
+
+    区間は ProcessKeyEvent の送信から、auxUp を載せる `UpdateClientSideUI` の受信
+    まで（研究の実測と同じ区間。Ctrl-J の区間は `test_full_dict_latency.py` の
+    `measure_ctrl_j_latency` が受け持つ）。計測の前にキューを空にして、前の信号を
+    拾って 0ms に張り付く事故を避ける。
+    """
+    session.queue.clear()
+    t0 = time.perf_counter()
+    handled = process_key(session.conn, session.addr, keysym, state=state)
+    sig = drain_until(session.conn, session.queue, "UpdateClientSideUI", timeout=2.0)
+    ms = (time.perf_counter() - t0) * 1000.0
+    return handled, ms, _テキスト(sig.body[2])
 
 
 # --- トレーサー: `Nihongo Ctrl-J Nihongo` → auxUp に `[日本語]`（GUIDE-01） ------
@@ -630,3 +655,84 @@ def test_最後のCtrlJから30秒の時点で打鍵なしにガイドが消え�
     handled, step = _打つ(session, KEYSYM["o"])
     assert handled is True
     assert _aux(step) == "", f"30秒の後に打ったら出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+@pytest.mark.fulldict
+def test_フル辞書で打鍵ごとの応答の遅れをガイド無しと有りの対で記録する(
+    sekka_session_factory, fulldict_db
+):
+    """GUIDE-05 / D-232 / D-230: フル辞書で、1打鍵の往復をガイド無し（窓が閉じている）
+    と有り（素通しの Ctrl-J で窓を開けた）の対で測って記録する。
+
+    `Nihongo`・`Kanji`・`kyouhaiitenkidesune` のそれぞれで、1語を `GUIDE05_ROUNDS` 回
+    打ち、各文字の往復（`_往復ミリ秒`）のうち先頭 `GUIDE05_WARMUP` 回を捨てた分の
+    中央値と最大値を `[GUIDE-05]` の行に出し、どれも `LATENCY_BUDGET_MS` 未満であること
+    を確かめる。測ったことを auxUp で確かめる（無しは最後が空、有りは最後が `[` で
+    始まる）。ガイド有りは窓を開いたままの計測が30秒を超えないよう、各回の頭で素通し
+    の Ctrl-J（バッファが空なので handled=False）を打って窓を30秒に戻す（D-230）。
+    SKK-JISYO.L が無い環境では `fulldict_db` が skip し、GUIDE-05 は満たされない。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+
+    def 往復を測る(word):
+        samples = []
+        last_aux = None
+        for ch in word:
+            handled, ms, last_aux = _往復ミリ秒(session, KEYSYM[ch])
+            assert handled is True, f"{word} の {ch!r} が処理されなかった"
+            samples.append(ms)
+        return samples, last_aux
+
+    def バッファを空にする(word):
+        for _ in word:
+            handled, _ms, _aux_text = _往復ミリ秒(session, KEYSYM["BackSpace"])
+            assert handled is True
+
+    for word in ("Nihongo", "Kanji", "kyouhaiitenkidesune"):
+        without_guide = []
+        with_guide = []
+
+        for round_index in range(GUIDE05_ROUNDS):
+            samples, last_aux = 往復を測る(word)
+            assert last_aux == "", (
+                f"ガイド無しのはずが auxUp が出ている（{word}）: 実測 {last_aux!r}"
+            )
+            if round_index >= GUIDE05_WARMUP:
+                without_guide.extend(samples)
+            バッファを空にする(word)
+
+        for round_index in range(GUIDE05_ROUNDS):
+            handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
+            assert handled is False, "バッファが空の Ctrl-J は素通しのはず"
+            samples, last_aux = 往復を測る(word)
+            assert last_aux.startswith("["), (
+                f"ガイド有りのはずが auxUp に出ていない（{word}）: 実測 {last_aux!r}"
+            )
+            if round_index >= GUIDE05_WARMUP:
+                with_guide.extend(samples)
+            バッファを空にする(word)
+
+        # 次の語のガイド無しの計測のため、窓を閉じる（バッファが空の Ctrl-G は素通し）。
+        handled, _step = _打つ(session, KEYSYM["g"], state=CONTROL)
+        assert handled is False
+
+        without_median = statistics.median(without_guide)
+        without_max = max(without_guide)
+        with_median = statistics.median(with_guide)
+        with_max = max(with_guide)
+        print(
+            f"[GUIDE-05] フル辞書 {word} 1打鍵の往復: "
+            f"ガイド無し 中央値={without_median:.3f}ms 最大値={without_max:.3f}ms / "
+            f"ガイド有り 中央値={with_median:.3f}ms 最大値={with_max:.3f}ms "
+            f"n={len(without_guide)}+{len(with_guide)}"
+        )
+        for label, median_ms, max_ms in (
+            ("ガイド無し", without_median, without_max),
+            ("ガイド有り", with_median, with_max),
+        ):
+            assert median_ms < LATENCY_BUDGET_MS and max_ms < LATENCY_BUDGET_MS, (
+                f"GUIDE-05 違反（{word}、{label}）: 中央値={median_ms:.3f}ms "
+                f"最大値={max_ms:.3f}ms（両方とも{LATENCY_BUDGET_MS}ms未満であるべき）"
+            )
