@@ -5,17 +5,17 @@ milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 16
 current_phase_name: リアルタイムガイド
 status: executing
-stopped_at: Completed 16-01-PLAN.md
-last_updated: "2026-10-11T15:11:34.297Z"
+stopped_at: Completed 16-02-PLAN.md
+last_updated: "2026-10-11T15:23:46.653Z"
 last_activity: 2026-10-11
 last_activity_desc: Phase 16 execution started
-state_head: ea74e9ad53166f82c31e5998cd7aae119693b7be
+state_head: 10cccde6380890ce680f6aa1e405929b2073b3f9
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 7
-  completed_plans: 4
-  percent: 57
+  completed_plans: 5
+  percent: 67
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-11)
 ## Current Position
 
 Phase: 16 (リアルタイムガイド) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-10-11 — Phase 16 execution started
 
-Progress: [██████░░░░] 57%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 
@@ -170,6 +170,7 @@ Progress: [██████░░░░] 57%
 | Phase 15 P01 | 4 min | 2 tasks | 4 files |
 | Phase 15 P02 | 6min | 2 tasks | 1 files |
 | Phase 16 P01 | 8 min | 2 tasks | 5 files |
+| Phase 16 P02 | 7 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -239,6 +240,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 15]: Phase 15-02: スラッシュ区切りの E2E は期待値を実測に合わせず15-01の統合テストと同じ導出値で書き、18本とも初回で PASSED。3層ゲート（cargo 441+21+3+18、ctest 76、pytest 214 passed・1 xfailed）全緑、ソース無変更 — 止まる条件が発火せず、変更は e2e/test_slash_separator.py だけに閉じた
 - [Phase 15]: 15-REVIEW の WR-01（E2E の打鍵数が定数の足し算）と WR-02（候補が空の枝で保留の `/` が消える）を検証の前に修正（3ad66a1・ac0d4a6）。IN-01〜04（doc の追記・未テスト経路・緩い assert）は持ち越し。検証 5/5 passed、covered_files はテスト2本と PLAN/SUMMARY 4件で `context.rs`・`capi.rs` は Phase 16 が引き継ぐ
 - [Phase 16]: [16-01] ガイドの期限と第1候補の計算は libsekka の top-level SekkaContext に置き、時計は *_at(now: Instant) の引数だけで差し替える（C ABI・設定には出さない）。auxUp は Preedit の capability で分けない — D-229/D-233 の Claude's Discretion。Preedit 無しクライアントでも auxUp に出ることを E2E で実測固定
+- [Phase 16]: 16-02: Ctrl-G は Ctrl あり・Alt/Super なしで窓を閉じる（研究 A2、ユーザー未確認）。閉じる経路は Ctrl-G と reset() のみ、Esc・q・finalize_for_reset は閉じない — 既存の取消と同じ修飾キー条件にそろえた。Ctrl+Alt+G・Ctrl+Super+G は VERIFICATION で確認
 
 ### Pending Todos
 
@@ -319,8 +321,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T15:11:29.199Z
-Stopped at: Completed 16-01-PLAN.md
+Last session: 2026-10-11T15:23:46.634Z
+Stopped at: Completed 16-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

@@ -41,13 +41,13 @@
     {
       "number": "16",
       "name": "リアルタイムガイド",
-      "status": "pending"
+      "status": "in_progress"
     }
   ],
   "next": {
     "command": "/gsd:progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 16 of 3 · 57% · executing"
+    "reason": "Phase 16 of 3 · 67% · executing"
   },
-  "updated_at": "2026-10-11T15:11:28.886Z"
+  "updated_at": "2026-10-11T15:23:46.216Z"
 }

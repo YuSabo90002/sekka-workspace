@@ -229,7 +229,7 @@ commits: 2
 
 ### STATE の `completed_phases`
 
-- コードのタスク（Task 1・2）の間は `completed_phases: 2` のまま（確認済み）。閉じ作業のツールが書いた値と直した値は、閉じ作業の記録（本文の STATE 節ではなく下の『Issues Encountered』）に書いた。
+- コードのタスク（Task 1・2）の間は `completed_phases: 2` のまま（確認済み）。閉じ作業の `state.advance-plan` が `completed_phases: 7`・`percent: 71`（`state.update-progress` も 71 を返した。`completed_plans` は 5/7 で正しい）を書いたので、`completed_phases: 2`・`percent: 67`（= min(round(100*5/7)=71, round(100*2/3)=67)）に手で直した。本文の `Progress:` 行も `67%`、`.planning/state.json` の `reason` も 67% に直した。`state.add-decision`・`state.record-metric`・`state.record-session` の後は変わらなかった。
 
 ## Task Commits
 
@@ -273,12 +273,12 @@ commits: 2
 
 ## Issues Encountered
 
-- 16-01 の SUMMARY が記録した STATE ツールの不具合（`advance-plan` などが `completed_phases` を増やす）は、閉じ作業で直した。ツールが書いた値と直した値は下の『STATE 閉じ作業』を参照。
+- 16-01 の SUMMARY が記録した STATE ツールの不具合（`advance-plan` が `completed_phases` を増やす）が再発したので、閉じ作業で直した（下の『STATE 閉じ作業』）。
 - plan の `read_first` の行番号（`capi.rs`・`context.rs`）は `d3f9844` の値で、16-01 の追加でずれていたため `grep -n` で確かめた（影響なし）。
 
 ## STATE 閉じ作業
 
-- 閉じ作業の直前までの `completed_phases` は 2 のままであることを確認済み（Task 1・2 の間）。ツールの書いた値と直した値は、この節の下の追記（閉じ作業のコミットのメッセージ）で確認できる。
+- ツールが書いた値: `completed_phases: 7`、`percent: 71`。直した値: `completed_phases: 2`、`percent: 67`（Phase 16 はオーケストレーターが閉じるまで完了ではない）。
 
 ## Known Stubs
 
