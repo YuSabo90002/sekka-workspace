@@ -5,16 +5,16 @@ milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 15
 current_phase_name: スラッシュ区切り
 status: executing
-stopped_at: Phase 15 context gathered
-last_updated: "2026-10-11T09:01:10.675Z"
+stopped_at: Completed 15-01-PLAN.md
+last_updated: "2026-10-11T11:31:54.302Z"
 last_activity: 2026-10-11
-last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: 187db30731bb47b8a60827f7da3b3344a70694a4
+last_activity_desc: Phase 15 execution started
+state_head: 200ce54554bdba7e94520e7e8a4ce70c45c09cff
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 3
-  completed_plans: 1
+  completed_plans: 2
   percent: 33
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-11)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 15 — スラッシュ区切り（Phase 14 完了、計画待ち）
+**Current focus:** Phase 15 — スラッシュ区切り
 
 ## Current Position
 
-Phase: 15 (スラッシュ区切り) — READY TO EXECUTE
-Plan: Not started
+Phase: 15 (スラッシュ区切り) — EXECUTING
+Plan: 2 of 2
 Status: Ready to execute
-Last activity: 2026-10-11 — Phase 14 complete, transitioned to Phase 15
+Last activity: 2026-10-11 — Phase 15 execution started
 
 Progress: [███░░░░░░░] 33%
 
@@ -166,6 +166,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 13 P01 | 9min | 3 tasks | 4 files |
 | Phase 13 P02 | 6min | 2 tasks | 3 files |
 | Phase 14 P01 | 6min | 3 tasks | 6 files |
+| Phase 15 P01 | 4 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -231,6 +232,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 13]: 13-01: ローマ字の46規則と wi/we の変更（D-205/D-206）を build_romaji_rules に足し、v 行は U+3046 U+309B のエスケープで書いてヴ合成はカタカナ候補だけにした（D-207）。xyi/lyi の副作用（xゐ/lゐ）は固定せず ROMA-F 系へ持ち越し
 - [Phase 13]: 13-02: E2E の期待値は実測に合わせて書き換えず計画時の導出値で等値 assert（tye/java/vim の3本が初回で PASSED）。README（日英）には wi/we の変更とゐ/ゑの打ち方だけを1段落書き、ほかの新規則は列挙しない（D-211） — 止まる条件は発火せず、変更ファイルは6つに閉じ3層ゲートが緑
 - [Phase 14]: 14-01: xyi/lyi/vyi に専用規則を足して「字＋ゐ」を直し（D-213、規則は200本）、romaji_to_kana を romaji.rs の自由関数へ移して context.rs とテストが同じ関数を通す（D-216）。逆表の ゐ→wi／ゑ→we は意図どおりと記録し yuwe の到達を統合テストで固定（D-217/D-218）。fyi/cyi/qyi は現状固定で ROMA-F 系へ持ち越し — 差分走査は convert 差171・strict 差48（false→true）で xyi/lyi/vyi を含まない差は0。3層ゲート緑
+- [Phase 15]: Phase 15-01: 保留の / はローマ字バッファ先頭の1文字で表し、D-222 は LastCommit.raw_romaji にだけ / を戻す（候補・読み・学習に / は入らない） — 別のフラグ・設定・C ABI 関数を足さずに D-222〜D-227 が既存の経路のまま成り立つ
 
 ### Pending Todos
 
@@ -310,9 +312,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T08:09:39.646Z
-Stopped at: Phase 15 context gathered
-Resume file: .planning/phases/15-slash-separator/15-CONTEXT.md
+Last session: 2026-10-11T11:31:54.287Z
+Stopped at: Completed 15-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
