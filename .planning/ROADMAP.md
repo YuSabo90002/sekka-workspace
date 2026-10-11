@@ -157,7 +157,12 @@ Plans:
   4. `/` の保留中、または保留から変換した後に BackSpace・Ctrl-R（単語登録の読みに `/` を含めない）・フォーカス喪失を押しても、`/` が二重に出たり黙って消えたりしない。各キーの扱いは discuss-phase で決まり、その通りにテストで固定されている（SLASH-05）
   5. スラッシュ区切り（SLASH-01〜05）が libsekka の単体テストと隔離 fcitx5 の E2E で固定され、3層テストゲートが全通過する（TEST-07）
 
-**Plans**: TBD
+**Plans:** 2 plans
+
+Plans:
+
+- [ ] 15-01-PLAN.md — Wave 1。トレーサー: `Linux` `/` `Nihongo` Ctrl-J → 「Linux日本語」を `capi.rs` の D-220 の分岐 → `context.rs` の `commit_and_hold_slash` と `convert_and_stage` の D-221a・D-221 → 新規統合テスト `libsekka/tests/slash_separator.rs` → 隔離 fcitx5 の E2E `e2e/test_slash_separator.py` まで通し、`raw_romaji` に `/` を戻す D-222 を赤→緑で入れ、D-224 の9行と D-220〜D-227 の各場面を統合テスト18本で固定（変異で空振りしないことを確認）
+- [ ] 15-02-PLAN.md — Wave 2（15-01 の後）。ソースを変えずに、D-224 の2〜9行・D-221a・SLASH-02・SLASH-04・再選択中の `/` の E2E 9本と、SLASH-05（D-222・D-161・D-222a・D-225・D-226・D-227）の E2E 8本を `e2e/test_slash_separator.py` に足し、3層ゲートを全て緑にして VERIFICATION への申し送り（`Nihongo` 表記、covered_files）を書く
 
 **discuss-phase で決める点**（打鍵列の表で詰める。打鍵数が本家と変わらないことを先に示す）:
 

@@ -12,7 +12,7 @@ created: "2026-10-11"
 # Phase 15 — Validation Strategy
 
 > Per-phase validation contract for feedback sampling during execution.
-> 出典: `15-RESEARCH.md` の `## Validation Architecture`。タスク ID とテスト名は planner が PLAN.md を書いたときに確定させる（それまでは研究の提案）。
+> 出典: `15-RESEARCH.md` の `## Validation Architecture`。タスク ID は各プランのタスク番号（15-01-01 = `15-01-PLAN.md` の Task 1 トレーサー、15-01-02 = 同 Task 2、15-02-01 = `15-02-PLAN.md` の Task 1、15-02-02 = 同 Task 2）。15-01 は Wave 1（実装・統合テスト18本・E2E のトレーサー）、15-02 は Wave 2（E2E 17本と3層ゲート）。Threat Ref は各プランの STRIDE 表（T-15-01-xx／T-15-02-xx）。テスト名は各プランの「Artifacts this phase produces」が正。
 
 ---
 
@@ -44,15 +44,17 @@ created: "2026-10-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | 1 | SLASH-01 | — | N/A | 統合 RED ＋ E2E RED | `(cd libsekka && cargo test --test slash_separator)` ／ `(cd e2e && pytest test_slash_separator.py)` | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-01（D-221a） | — | N/A | 統合 RED ＋ E2E RED | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-02 | — | N/A | 統合 RED ＋ E2E RED | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-03 | — | N/A | 統合 RED ＋ E2E RED | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-04 | — | N/A | 統合 PIN ＋ E2E PIN | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-05（BS: D-222/D-222a） | — | N/A | 統合 RED ＋ E2E RED | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-05（Ctrl-R・登録: D-226/D-227） | — | N/A | 統合 PIN ＋ E2E PIN | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | SLASH-05（フォーカス喪失・IM 切替: D-225） | — | N/A | 統合 PIN ＋ E2E PIN | 同上 | ❌ W0 | ⬜ pending |
-| TBD | TBD | 1 | TEST-07 | — | N/A | gate | full suite command | ✅ | ⬜ pending |
+| 15-01-01 | 01 | 1 | SLASH-01（D-220/D-221/D-224 1行目） | T-15-01-01, T-15-01-03 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator linux_slash_nihongo_ctrl_j_gives_linux_nihongo_in_14_keystrokes)` | ❌ W0 | ⬜ pending |
+| 15-01-01 | 01 | 1 | SLASH-01（E2E トレーサー） | T-15-01-07 | N/A | E2E RED | `(cd e2e && pytest test_slash_separator.py -v -k Linuxの後のスラッシュ)`（先に `build_command`） | ❌ W0 | ⬜ pending |
+| 15-01-01 | 01 | 1 | SLASH-01（D-221a） | T-15-01-02 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator ctrl_j_on_a_lone_held_slash)` | ❌ W0 | ⬜ pending |
+| 15-01-02 | 01 | 1 | SLASH-05（D-222/D-161） | T-15-01-01 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator backspace_after_converting_from_a_held_slash)` | ❌ W0 | ⬜ pending |
+| 15-01-02 | 01 | 1 | SLASH-02／SLASH-03（D-224 2・4・7・8・9行目） | T-15-01-01 | N/A | 統合（Task 1 の後は緑） | `(cd libsekka && cargo test --test slash_separator)`（`second_slash_…`・`https_double_slash_…`・`space_symbol_enter_and_esc_…`・`and_or_z_c_slash_…`） | ❌ W0 | ⬜ pending |
+| 15-01-02 | 01 | 1 | SLASH-04（D-224 3・5行目、再選択中） | T-15-01-03 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`slash_right_after_a_conversion_…`・`slashes_at_the_start_of_a_line_…`・`slash_while_reselecting_…`） | ❌ W0 | ⬜ pending |
+| 15-01-02 | 01 | 1 | SLASH-05（D-222a・D-225・D-226・D-227） | T-15-01-04, T-15-01-05 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`backspace_on_a_lone_held_slash_…`・`focus_out_and_im_switch_…`・`ctrl_r_…` 2本・`slash_inside_word_registration_…`） | ❌ W0 | ⬜ pending |
+| 15-01-02 | 01 | 1 | 変異（M2 `/` 外しを消す・M3 `is_romaji_char` に 0x2F） | T-15-01-05 | N/A | 統合（一時的な変異で FAILED） | `(cd libsekka && cargo test --test slash_separator)` | ❌ W0 | ⬜ pending |
+| 15-02-01 | 02 | 2 | SLASH-01〜04（D-221a・D-224 2〜9行目・再選択中の `/`、E2E 9本） | T-15-02-01, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。トレーサーと合わせて10本） | ❌ W0 | ⬜ pending |
+| 15-02-02 | 02 | 2 | SLASH-05（D-222・D-161・D-222a・D-225・D-226・D-227、E2E 8本） | T-15-02-01, T-15-02-02, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。18本） | ❌ W0 | ⬜ pending |
+| 15-02-02 | 02 | 2 | TEST-07 | — | N/A | gate | full suite command（pytest は `-v`） | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
