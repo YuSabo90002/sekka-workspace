@@ -5,17 +5,17 @@ milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 16
 current_phase_name: リアルタイムガイド
 status: executing
-stopped_at: Phase 16 context gathered
-last_updated: "2026-10-11T14:54:08.312Z"
+stopped_at: Completed 16-01-PLAN.md
+last_updated: "2026-10-11T15:11:34.297Z"
 last_activity: 2026-10-11
-last_activity_desc: Phase 15 complete, transitioned to Phase 16
-state_head: d3f98441992d76a7ad6ddf516e86c144a92b4855
+last_activity_desc: Phase 16 execution started
+state_head: ea74e9ad53166f82c31e5998cd7aae119693b7be
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 7
-  completed_plans: 3
-  percent: 43
+  completed_plans: 4
+  percent: 57
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-11)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 16 — リアルタイムガイド（Phase 15 完了、計画待ち）
+**Current focus:** Phase 16 — リアルタイムガイド
 
 ## Current Position
 
-Phase: 16 — リアルタイムガイド（READY TO EXECUTE）
-Plan: Not started
+Phase: 16 (リアルタイムガイド) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-10-11 — Phase 15 complete, transitioned to Phase 16
+Last activity: 2026-10-11 — Phase 16 execution started
 
-Progress: [████░░░░░░] 43%
+Progress: [██████░░░░] 57%
 
 ## Performance Metrics
 
@@ -169,6 +169,7 @@ Progress: [████░░░░░░] 43%
 | Phase 14 P01 | 6min | 3 tasks | 6 files |
 | Phase 15 P01 | 4 min | 2 tasks | 4 files |
 | Phase 15 P02 | 6min | 2 tasks | 1 files |
+| Phase 16 P01 | 8 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -237,6 +238,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 15]: Phase 15-01: 保留の / はローマ字バッファ先頭の1文字で表し、D-222 は LastCommit.raw_romaji にだけ / を戻す（候補・読み・学習に / は入らない） — 別のフラグ・設定・C ABI 関数を足さずに D-222〜D-227 が既存の経路のまま成り立つ
 - [Phase 15]: Phase 15-02: スラッシュ区切りの E2E は期待値を実測に合わせず15-01の統合テストと同じ導出値で書き、18本とも初回で PASSED。3層ゲート（cargo 441+21+3+18、ctest 76、pytest 214 passed・1 xfailed）全緑、ソース無変更 — 止まる条件が発火せず、変更は e2e/test_slash_separator.py だけに閉じた
 - [Phase 15]: 15-REVIEW の WR-01（E2E の打鍵数が定数の足し算）と WR-02（候補が空の枝で保留の `/` が消える）を検証の前に修正（3ad66a1・ac0d4a6）。IN-01〜04（doc の追記・未テスト経路・緩い assert）は持ち越し。検証 5/5 passed、covered_files はテスト2本と PLAN/SUMMARY 4件で `context.rs`・`capi.rs` は Phase 16 が引き継ぐ
+- [Phase 16]: [16-01] ガイドの期限と第1候補の計算は libsekka の top-level SekkaContext に置き、時計は *_at(now: Instant) の引数だけで差し替える（C ABI・設定には出さない）。auxUp は Preedit の capability で分けない — D-229/D-233 の Claude's Discretion。Preedit 無しクライアントでも auxUp に出ることを E2E で実測固定
 
 ### Pending Todos
 
@@ -317,9 +319,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T13:20:53.578Z
-Stopped at: Phase 16 context gathered
-Resume file: .planning/phases/16-realtime-guide/16-CONTEXT.md
+Last session: 2026-10-11T15:11:29.199Z
+Stopped at: Completed 16-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

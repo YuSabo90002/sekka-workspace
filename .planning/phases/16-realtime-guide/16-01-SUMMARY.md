@@ -183,7 +183,9 @@ commits: 2
 
 ### STATE の `completed_phases`
 
-- executor 開始時点で `completed_phases: 2`・`percent: 43` だった。このプラン内で state 系コマンドを実行する前後の値は「STATE の更新」節に書く。
+- コードのタスク（Task 1・2）の間は `completed_phases: 2`・`percent: 43` のままだった（確認済み）。
+- 閉じ作業の `state.advance-plan` が `completed_phases: 7` を書き（既知の不具合。`percent`・`completed_plans` は `state.update-progress` が 57・4/7 を出した）。手で `completed_phases: 2` に直し、`percent: 57` はそのまま（`min(round(100*4/7), round(100*2/3))` = 57）。本文の `Progress:` 行も `57%`。`state.add-decision`・`state.record-metric`・`state.record-session` の後も 2 のまま。
+- `requirements.ready-ids` は GUIDE-01・02・04・TEST-08 を `0/4 ready`（16-02 以降も同じ ID を宣言しているため）と返したので、`requirements.mark-complete` は実行していない。
 
 ## Task Commits
 
