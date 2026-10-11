@@ -84,7 +84,7 @@
 
 **Milestone Goal:** 英字と日本語を `/` で区切って1文節ずつ変換でき、変換を使っている間は打っているローマ字の第1候補が見える。あわせて v1.4 監査が持ち越したローマ字の負債（13-REVIEW IN-01〜03）を閉じる。三つの変更は触るファイルの重なり方が違う。ローマ字の負債は `romaji.rs`・`kana_romaji.rs`・`conversion.rs` に閉じ、`/` 区切りは `context.rs`・`capi.rs` の状態機械を、リアルタイムガイドは同じ二つに加えて C++ の auxUp 表示（`sekka.cpp`・`sekka.h`）を変える。そこで3フェーズに分け、順序は VERIFICATION の covered_files が後続フェーズで stale にならないように決める。
 
-- [ ] **Phase 14: ローマ字の負債整理** - 逆表の ゐ→wi／ゑ→we を意図どおりとして閉じて到達をテストで固定し、`conversion.rs` のテストを本番の `romaji_to_kana` に載せ替え、`xyi`／`lyi`／`vyi` の出力を固定する
+- [x] **Phase 14: ローマ字の負債整理** - 逆表の ゐ→wi／ゑ→we を意図どおりとして閉じて到達をテストで固定し、`conversion.rs` のテストを本番の `romaji_to_kana` に載せ替え、`xyi`／`lyi`／`vyi` の出力を固定する (completed 2026-10-11)
 - [ ] **Phase 15: スラッシュ区切り** - `/` で左を変換せず確定して `/` を保留し、次が Ctrl-J なら `/` を捨てて後ろだけを変換、それ以外なら `/` を文字として確定する（`Linux/nihongo` Ctrl-J → 「Linux日本語」、14打）
 - [ ] **Phase 16: リアルタイムガイド** - 最後の Ctrl-J から30秒の間、ローマ字バッファがあれば入力パネルの auxUp に第1候補を `[日本語]` の形で出す（Ctrl-G・フォーカス喪失・30秒で止まる）
 
@@ -124,7 +124,7 @@ v1.0〜v1.3 は毎回 covered_files の stale で `override_closeout` になり�
   3. `xyi`／`lyi`／`vyi` と打ったときの出力が、discuss-phase で決めた形（現在の「字＋ゐ」を固定するか、直して別の出力にするか）で単体テストにより固定されている（ROMA-09）
   4. v1.4 で固めた規則表のスナップショットと一意性のガード（D-209／D-210）が緑のままで、ROMA-09 で直す `xyi`／`lyi`／`vyi` を除いて既存の入力の出力が変わらず、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 
-**Plans:** 1/1 plans executed
+**Plans:** 1/1 plans complete
 
 Plans:
 
@@ -210,6 +210,6 @@ Plans:
 | 8-9 | v1.2 | 7/7 | Complete | 2026-09-27 |
 | 10-11 | v1.3 | 11/11 | Complete | 2026-10-01 |
 | 12-13 | v1.4 | 8/8 | Complete | 2026-10-03 |
-| 14. ローマ字の負債整理 | v1.5 | 1/1 | In Progress|  |
+| 14. ローマ字の負債整理 | v1.5 | 1/1 | Complete    | 2026-10-11 |
 | 15. スラッシュ区切り | v1.5 | 0/TBD | Not started | - |
 | 16. リアルタイムガイド | v1.5 | 0/TBD | Not started | - |
