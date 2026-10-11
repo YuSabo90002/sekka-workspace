@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 15
 current_phase_name: スラッシュ区切り
-status: executing
-stopped_at: Completed 15-01-PLAN.md
-last_updated: "2026-10-11T11:31:54.302Z"
+status: verifying
+stopped_at: Completed 15-02-PLAN.md
+last_updated: "2026-10-11T11:38:55.034Z"
 last_activity: 2026-10-11
 last_activity_desc: Phase 15 execution started
-state_head: 200ce54554bdba7e94520e7e8a4ce70c45c09cff
+state_head: a180bbd79707c412fe0fd553cc975ada4d3b938c
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 33
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-11)
 
 Phase: 15 (スラッシュ区切り) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-11 — Phase 15 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -167,6 +167,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 13 P02 | 6min | 2 tasks | 3 files |
 | Phase 14 P01 | 6min | 3 tasks | 6 files |
 | Phase 15 P01 | 4 min | 2 tasks | 4 files |
+| Phase 15 P02 | 6min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -233,6 +234,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 13]: 13-02: E2E の期待値は実測に合わせて書き換えず計画時の導出値で等値 assert（tye/java/vim の3本が初回で PASSED）。README（日英）には wi/we の変更とゐ/ゑの打ち方だけを1段落書き、ほかの新規則は列挙しない（D-211） — 止まる条件は発火せず、変更ファイルは6つに閉じ3層ゲートが緑
 - [Phase 14]: 14-01: xyi/lyi/vyi に専用規則を足して「字＋ゐ」を直し（D-213、規則は200本）、romaji_to_kana を romaji.rs の自由関数へ移して context.rs とテストが同じ関数を通す（D-216）。逆表の ゐ→wi／ゑ→we は意図どおりと記録し yuwe の到達を統合テストで固定（D-217/D-218）。fyi/cyi/qyi は現状固定で ROMA-F 系へ持ち越し — 差分走査は convert 差171・strict 差48（false→true）で xyi/lyi/vyi を含まない差は0。3層ゲート緑
 - [Phase 15]: Phase 15-01: 保留の / はローマ字バッファ先頭の1文字で表し、D-222 は LastCommit.raw_romaji にだけ / を戻す（候補・読み・学習に / は入らない） — 別のフラグ・設定・C ABI 関数を足さずに D-222〜D-227 が既存の経路のまま成り立つ
+- [Phase 15]: Phase 15-02: スラッシュ区切りの E2E は期待値を実測に合わせず15-01の統合テストと同じ導出値で書き、18本とも初回で PASSED。3層ゲート（cargo 441+21+3+18、ctest 76、pytest 214 passed・1 xfailed）全緑、ソース無変更 — 止まる条件が発火せず、変更は e2e/test_slash_separator.py だけに閉じた
 
 ### Pending Todos
 
@@ -312,8 +314,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T11:31:54.287Z
-Stopped at: Completed 15-01-PLAN.md
+Last session: 2026-10-11T11:38:55.016Z
+Stopped at: Completed 15-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

@@ -11,11 +11,11 @@ milestone v1.5「スラッシュ区切りとリアルタイムガイド」の要
 
 案 B: ローマ字バッファがあるときの `/` は、左を変換せずに確定して `/` を preedit に保留する。次が Ctrl-J なら `/` を捨て、それ以外なら `/` を文字として確定する。
 
-- [ ] **SLASH-01**: `Linux` `/` `nihongo` Ctrl-J と打つと「Linux日本語」になる（14打、本家と同じ）。`/` を押した時点で「Linux」が変換されずに確定し、preedit には `/` と後ろのローマ字（[/nihongo]）が出る
-- [ ] **SLASH-02**: 保留した `/` の後を Ctrl-J 以外のキー（空白・Enter・記号・Esc 等）で確定すると、`/` が文字として出る（`and/or` 空白 → 「and/or 」、`usr/bin` → 「usr/bin」、`and/or/Z/c/` は11打）
-- [ ] **SLASH-03**: `/` を保留していて後ろにまだ何も打っていないときの `/` は、保留していた `/` を文字として確定し、新しく押した `/` を保留する（`Z` `//` `nihongo` Ctrl-J → 「Z/日本語」、`https:` `//` → 「https://」）
-- [ ] **SLASH-04**: ローマ字バッファが空のときの `/` は従来どおりそのまま出る（行頭の `/`、`nihongo` Ctrl-J `/` → 「日本語/」）
-- [ ] **SLASH-05**: `/` の保留中または保留から変換した後の BackSpace（D-160）・Ctrl-R（単語登録の読みに `/` を含めない）・フォーカス喪失で、`/` が二重に出たり黙って消えたりしない（各キーの扱いは discuss-phase で決め、テストで固定する）
+- [x] **SLASH-01**: `Linux` `/` `nihongo` Ctrl-J と打つと「Linux日本語」になる（14打、本家と同じ）。`/` を押した時点で「Linux」が変換されずに確定し、preedit には `/` と後ろのローマ字（[/nihongo]）が出る
+- [x] **SLASH-02**: 保留した `/` の後を Ctrl-J 以外のキー（空白・Enter・記号・Esc 等）で確定すると、`/` が文字として出る（`and/or` 空白 → 「and/or 」、`usr/bin` → 「usr/bin」、`and/or/Z/c/` は11打）
+- [x] **SLASH-03**: `/` を保留していて後ろにまだ何も打っていないときの `/` は、保留していた `/` を文字として確定し、新しく押した `/` を保留する（`Z` `//` `nihongo` Ctrl-J → 「Z/日本語」、`https:` `//` → 「https://」）
+- [x] **SLASH-04**: ローマ字バッファが空のときの `/` は従来どおりそのまま出る（行頭の `/`、`nihongo` Ctrl-J `/` → 「日本語/」）
+- [x] **SLASH-05**: `/` の保留中または保留から変換した後の BackSpace（D-160）・Ctrl-R（単語登録の読みに `/` を含めない）・フォーカス喪失で、`/` が二重に出たり黙って消えたりしない（各キーの扱いは discuss-phase で決め、テストで固定する）
 
 ### リアルタイムガイド（GUIDE）
 
@@ -37,7 +37,7 @@ v1.4 監査の `tech_debt`（13-REVIEW IN-01〜IN-03）を閉じる。
 
 ### 検証（TEST）
 
-- [ ] **TEST-07**: スラッシュ区切り（SLASH-01〜05）が libsekka の単体テストと隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
+- [x] **TEST-07**: スラッシュ区切り（SLASH-01〜05）が libsekka の単体テストと隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 - [ ] **TEST-08**: リアルタイムガイド（GUIDE-01〜04）が libsekka・ctest・隔離 fcitx5 の E2E（auxUp の内容と30秒の打ち切りを含む）で固定され、実デスクトップでの見え方を目視 UAT で確認し、3層テストゲートが全通過する
 
 ## Future Requirements
@@ -70,11 +70,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SLASH-01 | Phase 15 | Pending |
-| SLASH-02 | Phase 15 | Pending |
-| SLASH-03 | Phase 15 | Pending |
-| SLASH-04 | Phase 15 | Pending |
-| SLASH-05 | Phase 15 | Pending |
+| SLASH-01 | Phase 15 | Complete |
+| SLASH-02 | Phase 15 | Complete |
+| SLASH-03 | Phase 15 | Complete |
+| SLASH-04 | Phase 15 | Complete |
+| SLASH-05 | Phase 15 | Complete |
 | GUIDE-01 | Phase 16 | Pending |
 | GUIDE-02 | Phase 16 | Pending |
 | GUIDE-03 | Phase 16 | Pending |
@@ -83,7 +83,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ROMA-07 | Phase 14 | Complete |
 | ROMA-08 | Phase 14 | Complete |
 | ROMA-09 | Phase 14 | Complete |
-| TEST-07 | Phase 15 | Pending |
+| TEST-07 | Phase 15 | Complete |
 | TEST-08 | Phase 16 | Pending |
 
 **Coverage:**
