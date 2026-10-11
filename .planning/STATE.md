@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 14
 current_phase_name: ローマ字の負債整理
-status: executing
-stopped_at: Phase 14 context gathered
-last_updated: "2026-10-11T04:48:39.285Z"
+status: verifying
+stopped_at: Completed 14-01-PLAN.md
+last_updated: "2026-10-11T04:58:48.389Z"
 last_activity: 2026-10-11
 last_activity_desc: Phase 14 execution started
-state_head: eaa22f36c22c1bcbb1e1d87769d2eafc8c5bb6a5
+state_head: 971e3960f0c277a8d3db13c7b1e5847aee3b78fe
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 1
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 Phase: 14 (ローマ字の負債整理) — EXECUTING
 Plan: 1 of 1
-Status: Executing Phase 14
+Status: Phase complete — ready for verification
 Last activity: 2026-10-11 — Phase 14 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -164,6 +164,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P06 | 25min | 3 tasks | 1 files |
 | Phase 13 P01 | 9min | 3 tasks | 4 files |
 | Phase 13 P02 | 6min | 2 tasks | 3 files |
+| Phase 14 P01 | 6min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -228,6 +229,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 12]: 12-05: README の更新の注意（v1.4）は移行の一度きり・ダウングレード非対応・手動の退避と戻し方・マスター辞書の逆向きの非互換を日英で並べて書き、根拠は実バイナリの記録（red-evidence/12-05-d204-master-compat.txt）
 - [Phase 13]: 13-01: ローマ字の46規則と wi/we の変更（D-205/D-206）を build_romaji_rules に足し、v 行は U+3046 U+309B のエスケープで書いてヴ合成はカタカナ候補だけにした（D-207）。xyi/lyi の副作用（xゐ/lゐ）は固定せず ROMA-F 系へ持ち越し
 - [Phase 13]: 13-02: E2E の期待値は実測に合わせて書き換えず計画時の導出値で等値 assert（tye/java/vim の3本が初回で PASSED）。README（日英）には wi/we の変更とゐ/ゑの打ち方だけを1段落書き、ほかの新規則は列挙しない（D-211） — 止まる条件は発火せず、変更ファイルは6つに閉じ3層ゲートが緑
+- [Phase 14]: 14-01: xyi/lyi/vyi に専用規則を足して「字＋ゐ」を直し（D-213、規則は200本）、romaji_to_kana を romaji.rs の自由関数へ移して context.rs とテストが同じ関数を通す（D-216）。逆表の ゐ→wi／ゑ→we は意図どおりと記録し yuwe の到達を統合テストで固定（D-217/D-218）。fyi/cyi/qyi は現状固定で ROMA-F 系へ持ち越し — 差分走査は convert 差171・strict 差48（false→true）で xyi/lyi/vyi を含まない差は0。3層ゲート緑
 
 ### Pending Todos
 
@@ -305,9 +307,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T02:03:26.865Z
-Stopped at: Phase 14 context gathered
-Resume file: .planning/phases/14-romaji-debt/14-CONTEXT.md
+Last session: 2026-10-11T04:58:32.757Z
+Stopped at: Completed 14-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

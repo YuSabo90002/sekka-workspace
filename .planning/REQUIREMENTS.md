@@ -31,9 +31,9 @@ milestone v1.5「スラッシュ区切りとリアルタイムガイド」の要
 
 v1.4 監査の `tech_debt`（13-REVIEW IN-01〜IN-03）を閉じる。
 
-- [ ] **ROMA-07**: 逆表 `kana_romaji.rs` の ゐ→wi／ゑ→we を「意図どおり（あいまい層で v1.3 以前の ゐ/ゑ 読みの語を `wi`/`we` の綴りで拾う受け皿）」と決定として記録し、その到達（例: `yuwe` で「ゆゑ」の語があいまい候補に出る）がテストで固定されている
-- [ ] **ROMA-08**: `conversion.rs` のテストが本番の `romaji_to_kana` を使い、写しの `kana_of` が無くなっている
-- [ ] **ROMA-09**: `xyi`／`lyi`／`vyi` の出力がテストで固定されている（現在の「字＋ゐ」を固定するか直すかは discuss-phase で決める）
+- [x] **ROMA-07**: 逆表 `kana_romaji.rs` の ゐ→wi／ゑ→we を「意図どおり（あいまい層で v1.3 以前の ゐ/ゑ 読みの語を `wi`/`we` の綴りで拾う受け皿）」と決定として記録し、その到達（例: `yuwe` で「ゆゑ」の語があいまい候補に出る）がテストで固定されている
+- [x] **ROMA-08**: `conversion.rs` のテストが本番の `romaji_to_kana` を使い、写しの `kana_of` が無くなっている
+- [x] **ROMA-09**: `xyi`／`lyi`／`vyi` の出力がテストで固定されている（現在の「字＋ゐ」を固定するか直すかは discuss-phase で決める）
 
 ### 検証（TEST）
 
@@ -80,9 +80,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GUIDE-03 | Phase 16 | Pending |
 | GUIDE-04 | Phase 16 | Pending |
 | GUIDE-05 | Phase 16 | Pending |
-| ROMA-07 | Phase 14 | Pending |
-| ROMA-08 | Phase 14 | Pending |
-| ROMA-09 | Phase 14 | Pending |
+| ROMA-07 | Phase 14 | Complete |
+| ROMA-08 | Phase 14 | Complete |
+| ROMA-09 | Phase 14 | Complete |
 | TEST-07 | Phase 15 | Pending |
 | TEST-08 | Phase 16 | Pending |
 
