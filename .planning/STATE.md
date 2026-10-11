@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-03)
+See: .planning/PROJECT.md (updated 2026-10-11)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 14 — ローマ字の負債整理
+**Current focus:** Phase 15 — スラッシュ区切り（Phase 14 完了、計画待ち）
 
 ## Current Position
 
@@ -263,6 +263,8 @@ CAS原子化、`reloadDictionaries()` の未コミット語ロスト、辞書 FO
 - [v1.5/自動化] 要件は Phase 14（ROMA-07〜09）・Phase 15（SLASH-01〜05・TEST-07）・Phase 16（GUIDE-01〜05・TEST-08）に閉じている。`phase.complete` の前後で REQUIREMENTS.md の diff を取り、そのフェーズが所有する要件だけが Complete になっているか判定すること（誤書き戻しは計4回、5度目は正常だった。無条件の差し戻しはしない）
 - [v1.5/自動化] `record-session` / `begin-phase` / `advance-plan` が実行中のフェーズを `completed_phases+1` にする事象（v1.4 から継続）。executor のプロンプトで、フェーズ完了前は `completed_phases` が 0 のままであることを確認させる
 - [v1.5/UAT] UAT の記録ファイルは先頭に `status:` を持つ形式で書く（`09-D156-UAT.md`・`10-D170-UAT.md`・`11-D189-UAT.md`・`12-UAT.md` が `status:` 無しで audit-open に `unknown` と読まれた）。Phase 16 の目視 UAT は隔離 fcitx5 を実 Hyprland にだけ繋ぐ手順で、実デスクトップの fcitx5 設定を書き換えない
+- [Phase 14] VERIFICATION（passed、2026-10-11）の covered_files は6件（`romaji.rs`・`kana_romaji.rs`・`conversion.rs`・`libsekka/tests/romaji_debt.rs`・14-01 の PLAN/SUMMARY）。`context.rs` は ROADMAP の境界どおり入れていない。Phase 15・16 はこの6件を変更しないこと。14-REVIEW の Info 2件（IN-01 `fuzzy.rs` テストの `convert` が変換手順の写し、IN-02 `romaji_to_kana` が `pub`）は持ち越し（PROJECT.md Backlog）
+- [Phase 14] `phase.complete 14` で REQUIREMENTS.md は無変更（ROMA-07〜09 は executor が完了時に Complete 化済み）。`state.begin-phase` は 0→5、`phase.complete` は `completed_phases: 6`・`percent: 75` を書き、手で 1・33 に直した
 
 ### Roadmap Evolution
 
@@ -314,5 +316,5 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Phase 14 の ROMA-09（`xyi`/`lyi`/`vyi` を固定するか直すか）と ROMA-08 の方法を詰める: /gsd-discuss-phase 14
-- その後に計画: /gsd-plan-phase 14
+- Phase 15（スラッシュ区切り）の操作モデルを詰める: /gsd-discuss-phase 15
+- その後に計画: /gsd-plan-phase 15

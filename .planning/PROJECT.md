@@ -78,8 +78,8 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 **v1.4 から:**
 
 - **ゐ/ゑ の読みで学習した語**: v1.3 までに ゐ/ゑ を含む読みで学習・登録した語は `wi`/`we` では完全一致で届かない（`yi`/`wyi`/`wye` で届く）。移行は読みキーを書き換えない。README（日英）に記載済み
-- **逆表の向き**（13-REVIEW IN-01、ROMA-F2）: `kana_romaji.rs` が ゐ→wi・ゑ→we のままで、入力側（D-206）と逆向き
-- **ローマ字テストの穴**（13-REVIEW IN-02/IN-03）: `conversion.rs` のテストの `kana_of` が本番 `romaji_to_kana` の写し。`xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用が未固定
+- **逆表の向き**（13-REVIEW IN-01）: Phase 14 で「意図どおり」として閉じた（D-217）。非対称の残り（`ぢぇ/うぃ/うぇ/うぉ/てぅ/でぅ` が無い等）はマスター辞書の再生成と同時の ROMA-F2 として持ち越し
+- **ローマ字テストの写し**（14-REVIEW IN-01/IN-02）: `kana_of` と `xyi`/`lyi`/`vyi` は Phase 14 で解消。`fuzzy.rs` のテストのローカル `convert` が `RomajiConverter` の手順をまだ写している。`romaji_to_kana` は `pub`（クレート内だけなら `pub(crate)` で足りる）
 - **MRU 移行**（12-REVIEW IN-01/IN-05）: `StoredEntry` が厳格すぎる行は移行されず、あとで1回選ぶと静かに順位を失う。D-199（移行は何も出さない）のログ確認が弱い
 - **小項目**（12-REVIEW IN-02〜04）: `sekka-dict-tool.rs` の import と型表記の不統一、古いコメント、LEARN-03 の E2E が「そのまま確定」の経路を踏んでいない（単体テストで固定済み）
 
@@ -149,12 +149,12 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - ✓ v1.3 以前のユーザー辞書を各読みの順位を保って `open` の中で一度だけ移行し、`sekka-dict-tool dump` は辞書を書き換えない。ダウングレード非対応と更新の注意を README と仕様文書に書く — LEARN-05〜08、Phase 12 — v1.4
 - ✓ MRU 学習の主要な流れを隔離 fcitx5 の E2E とユニットテストで固定し、隔離 fcitx5 の gedit で目視確認 — TEST-05、Phase 12 — v1.4（`12-UAT.md` M1〜M6 PASS）
 - ✓ 本家 kiyoka/sekka の非 AZIK 表にある -ye 拗音・v 行（「う゛」2文字、カタカナ候補は「ヴ」に合成）・w 系・-yi 系・`thu`/`dhu`・`l` 小書きの46規則を補い、本家と他 IME で割れる規則は他3 IME に寄せた（`wi`/`we`→うぃ/うぇ、ゐ/ゑ は `yi`/`wyi`/`wye`）。既存151規則の出力は `wi`/`we` 以外不変 — ROMA-01〜06・TEST-06、Phase 13 — v1.4
+- ✓ 逆表の ゐ→wi／ゑ→we を意図どおり（あいまい層で v1.3 以前の ゐ/ゑ 読みの語を拾う受け皿）として閉じ、`yuwe`／`awi`／`wido` の到達を公開 API の統合テストで固定。本番の `romaji_to_kana` を `romaji.rs` の自由関数にして `conversion.rs` のテストの写し `kana_of` を削除。`xyi`/`lyi`→ぃ、`vyi`→う゛ぃ の3規則を足し（200本）、`fyi`/`cyi`/`qyi` は現状を固定 — ROMA-07〜09、Phase 14 — v1.5
 
 ### Active
 
 - [ ] `/` で変換範囲の左端を指定し、英字の直後の日本語を1文節として変換できる（案 B、保留した `/` は Ctrl-J で消え、それ以外で文字になる）
 - [ ] 変換を使った後30秒の間、打っているローマ字の第1候補を auxUp で見られる（Ctrl-G・フォーカス喪失で止まる）
-- [ ] ROMA-F2 を意図どおりとして閉じ、ローマ字テストの穴（`kana_of` の写し、`xyi`/`lyi`/`vyi`）を埋める
 
 ### Out of Scope
 
@@ -256,4 +256,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-03 after v1.5 milestone start*
+*Last updated: 2026-10-11 after Phase 14*
