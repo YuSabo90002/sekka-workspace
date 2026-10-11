@@ -15,9 +15,11 @@ D-228: このファイルは Phase 15 が新しく作る E2E で、`e2e/conftest
 """
 
 import pytest
+from jeepney import new_method_call
 
 from conftest import convert_skk_dictionary
 from dbus_helpers import (
+    CAPS_FOR_E2E,
     CONTROL,
     KEYSYM,
     drain_all,
@@ -28,6 +30,15 @@ from dbus_helpers import (
 # dbus_helpers.KEYSYM に無いキーシンボル。X11 keysym は印字可能ASCII域で
 # code point と一致する（dbus_helpers.py の KEYSYM 定義と同じ前提）。
 KEY_SLASH = 0x2F
+
+#: `CapabilityFlag::ClientUnfocusCommit`（capabilityflags.h、bit 5）。実 Wayland
+#: 環境ではこのビットが常に立ち、fcitx5 本体の「フォーカスアウト時に client
+#: preedit をサーバー側で CommitString する」既定動作（`SekkaState::reset` より前
+#: に走る）が無効になる。立てずに FocusOut を送ると、Sekka 自身の判断（保留の
+#: `/`・後ろのローマ字・変換結果を確定しない、D-14 / D-225）が fcitx5 本体の
+#: 確定に隠れて検査できない。FocusOut を送るテストだけでこのビットを追加で立てる
+#: （`e2e/test_word_registration.py` と同じ。`dbus_helpers.CAPS_FOR_E2E` は変えない）。
+_CAP_CLIENT_UNFOCUS_COMMIT = 1 << 5
 
 # Phase 15 のスラッシュ区切り E2E 専用。既存の E2E 用辞書は使わず、中身も変えない。
 _DICT_SKK = """;; Phase 15 のスラッシュ区切り E2E 専用。
@@ -62,6 +73,25 @@ def _preedit(step):
     if not signals:
         return None
     return signals[-1].body[0]
+
+
+def _panel_preedit(step):
+    """UpdateClientSideUI があれば最後の署名の preedit（body[0]）のテキストを連結して
+    返し、無ければ None を返す（単語登録中の「登録する語」の欄）。"""
+    signals = step.get("UpdateClientSideUI")
+    if not signals:
+        return None
+    return _テキスト(signals[-1].body[0])
+
+
+def _メソッドを呼ぶ(session, method_name):
+    """`InputContext1` の引数無しメソッド（`FocusOut` / `FocusIn` / `Reset`）を呼び、
+    drain_all した結果を返してキューをクリアする（`e2e/test_word_registration.py`
+    と同じ形。D-225）。"""
+    session.conn.send_and_get_reply(new_method_call(session.addr, method_name, "", ()))
+    step = drain_all(session.conn, session.queue, settle=0.1)
+    session.queue.clear()
+    return step
 
 
 def _打つ(session, keysym, state=0):
@@ -405,3 +435,246 @@ def test_選び直し中のスラッシュは候補を確定して文字とし�
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
     assert _preedit(step) == [("英語", 0)], f"実測 {_preedit(step)}"
+
+
+# --- Task 2: SLASH-05（D-222・D-161・D-222a・D-225・D-226・D-227） ------------
+
+
+@pytest.mark.e2e
+def test_保留から変換した後のBackSpaceはスラッシュごと戻る(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / N i h o n g i Ctrl-J BackSpace o Ctrl-J Space`
+    （D-222 / D-161。BackSpace までと `o` Ctrl-J で17打）。
+
+    保留から変換した後の BackSpace は消費され、CommitString も ForwardKey も
+    出さず、変換前のローマ字に `/` ごと戻って1字削る（preedit `/Nihong`）。
+    続く `o` Ctrl-J で preedit は「日本語」になり、空白で「日本語 」が確定する。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+    handled_count = 0
+
+    _文字列を打つ(session, "Linux/Nihongi")
+    handled_count += 13
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled_count += 1
+
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is True, "BackSpace が消費されなかった（D-222）"
+    handled_count += 1
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step, f"実測 {step.get('ForwardKey')}"
+    assert _preedit(step) == [("/Nihong", 0)], f"`/` ごと戻っていない: 実測 {_preedit(step)}"
+
+    _文字列を打つ(session, "o")
+    handled_count += 1
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled_count += 1
+    assert handled_count == 17, f"消費した打鍵数が17でない（D-224）: {handled_count}"
+    assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
+
+    handled, step = _打つ(session, KEYSYM["space"])
+    assert handled is True
+    assert _コミット列(step) == [("日本語 ",)], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+
+@pytest.mark.e2e
+def test_選び直し中のBackSpaceもスラッシュごと戻る(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / N i h o n g i Ctrl-J Ctrl-J BackSpace`（D-161 / D-222）。
+
+    Ctrl-J を2回（候補を選び直す状態）打った後の BackSpace も、CommitString・
+    ForwardKey なしで消費され、`/` ごと元のローマ字に戻って1字削る（preedit
+    `/Nihong`）。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    _文字列を打つ(session, "Linux/Nihongi")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is True, "選び直し中の BackSpace が消費されなかった（D-161）"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step, f"実測 {step.get('ForwardKey')}"
+    assert _preedit(step) == [("/Nihong", 0)], f"`/` ごと戻っていない: 実測 {_preedit(step)}"
+
+
+@pytest.mark.e2e
+def test_保留のスラッシュだけが残るときのBackSpaceは消費してプリエディットを空にする(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / BackSpace BackSpace`（D-222a）。
+
+    `/` だけが保留されているときの BackSpace は消費され、preedit を空にする
+    （CommitString・ForwardKey なし）。確定済みの「Linux」をアプリから取り返す
+    ことはしない。次の BackSpace は消費されず、アプリへ届く。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    _文字列を打つ(session, "Linux")
+    handled, step = _打つ(session, KEY_SLASH)
+    assert handled is True
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+    assert _preedit(step) == [("/", 0)], f"実測 {_preedit(step)}"
+
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is True, "保留の `/` への BackSpace が消費されなかった（D-222a）"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step, f"実測 {step.get('ForwardKey')}"
+    assert _preedit_は空(step), f"preedit が空になっていない: 実測 {_preedit(step)}"
+
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is False, "次の BackSpace はアプリへ届くはず（D-222a）"
+
+
+@pytest.mark.e2e
+def test_フォーカス喪失では確定済みの左だけが残る(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / n i h` → FocusOut → FocusIn → Space、
+    `L i n u x / N i h o n g o Ctrl-J` → FocusOut（D-225、研究 Pitfall 2）。
+
+    実 Wayland が立てる `ClientUnfocusCommit` を立てたセッションで、フォーカス
+    喪失は保留の `/`・後ろのローマ字・変換結果のどれも確定せず（CommitString も
+    ForwardKey も無い）、確定済みの左「Linux」だけが残る。FocusIn の後の空白は
+    消費されない（`/nih` が残っていない）。G-01.1-4 の回避（D-14）。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+    session.conn.send_and_get_reply(
+        new_method_call(
+            session.addr,
+            "SetCapability",
+            "t",
+            (CAPS_FOR_E2E | _CAP_CLIENT_UNFOCUS_COMMIT,),
+        )
+    )
+
+    step = _文字列を打つ(session, "Linux/nih")
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+
+    step = _メソッドを呼ぶ(session, "FocusOut")
+    assert _コミット列(step) == [], f"FocusOut で CommitString が出てはいけない: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "FocusOut で ForwardKey が出てはいけない"
+
+    _メソッドを呼ぶ(session, "FocusIn")
+    handled, step = _打つ(session, KEYSYM["space"])
+    assert handled is False, "FocusIn の後の空白は消費されない（`/nih` が残っていない）"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+
+    step = _文字列を打つ(session, "Linux/Nihongo")
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
+
+    step = _メソッドを呼ぶ(session, "FocusOut")
+    assert _コミット列(step) == [], f"FocusOut で変換結果を確定してはいけない: {_コミット列(step)}"
+    assert "ForwardKey" not in step, "FocusOut で ForwardKey が出てはいけない"
+
+
+@pytest.mark.e2e
+def test_明示リセットでは保留のローマ字を出さず変換結果は確定する(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / n i h` → Reset、`L i n u x / N i h o n g o Ctrl-J`
+    → Reset（D-225、研究 Pitfall 3）。
+
+    明示リセット（IM 切替と同じ `finalize_for_reset` の経路）は、変換前の
+    `/nih` を捨てて何も出さず、変換した後は表示中の「日本語」を1回だけ確定する。
+    ForwardKey は出ない。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    step = _文字列を打つ(session, "Linux/nih")
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+
+    step = _メソッドを呼ぶ(session, "Reset")
+    assert _コミット列(step) == [], f"保留のローマ字を確定してはいけない: {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+    step = _文字列を打つ(session, "Linux/Nihongo")
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    step = _メソッドを呼ぶ(session, "Reset")
+    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+
+@pytest.mark.e2e
+def test_保留から変換した後のCtrlRは読みにスラッシュを含めない(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / N i h o n g o Ctrl-J Ctrl-R`（D-226）。
+
+    単語登録の読みに `/` は入らない。Ctrl-R は消費され、client preedit
+    のテキストは「にほんご」、CommitString は出ない。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    step = _文字列を打つ(session, "Linux/Nihongo")
+    assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled is True, "Ctrl-R が消費されなかった（D-226）"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+    preedit = _preedit(step)
+    assert preedit is not None, "client preedit が出ていない"
+    assert _テキスト(preedit) == "にほんご", f"読みに `/` が混ざった: 実測 {preedit}"
+
+
+@pytest.mark.e2e
+def test_変換前の保留中のCtrlRはそのまま確定してCtrlRを転送する(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `L i n u x / n i h Ctrl-R`（D-226）。
+
+    変換前の Ctrl-R は従来の経路（D-03 / D-162）のまま、保留の `/` と後ろの
+    ローマ字を文字として確定し（「/nih」）、Ctrl-R を ForwardKey で転送する。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    _文字列を打つ(session, "Linux/nih")
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled is True
+    assert _コミット列(step) == [("/nih",)], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" in step, "Ctrl-R が転送されていない"
+
+
+@pytest.mark.e2e
+def test_登録中もスラッシュで区切ってTCPIPを登録できる(
+    sekka_session_factory, slash_dict_db
+):
+    """打鍵列: `N i h o n g o Ctrl-J Ctrl-R T C P / I P Enter`（D-227、
+    研究 Pitfall 7）。
+
+    単語登録の語の欄では `/` は区切りでなく語の一部になる。`TCP/IP`（6打）が
+    すべて消費され、語の欄が「TCP/IP」になり、Enter で CommitString「TCP/IP」の
+    1回だけが出る（ForwardKey なし）。
+    """
+    session = sekka_session_factory(dict_path=slash_dict_db)
+
+    _文字列を打つ(session, "Nihongo")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled is True
+
+    step = _文字列を打つ(session, "TCP/IP")
+    assert _panel_preedit(step) == "TCP/IP", f"実測 {_panel_preedit(step)}"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [("TCP/IP",)], f"実測 {_コミット列(step)}"
+    assert "ForwardKey" not in step, f"実測 {step.get('ForwardKey')}"
