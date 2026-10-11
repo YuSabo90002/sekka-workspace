@@ -102,13 +102,22 @@ def _打つ(session, keysym, state=0):
     return handled, step
 
 
-def _文字列を打つ(session, text):
+def _文字列を打って数える(session, text):
     """文字列を1文字ずつ打つ。すべて handled=True であることを確認し、
-    drain_all した結果を返してキューをクリアする。"""
+    drain_all した結果と、実際に消費された（handled=True だった）打鍵数を返す。
+    キューはクリアする。打鍵数は send_text が返した結果を数えた実測値で、
+    文字列の長さからの推定ではない（D-224 の打鍵数の検証に使う）。"""
     results = send_text(session.conn, session.addr, text)
     assert all(results), f"{text} の打鍵がすべて処理されませんでした: {results}"
     step = drain_all(session.conn, session.queue, settle=0.1)
     session.queue.clear()
+    return step, sum(1 for r in results if r)
+
+
+def _文字列を打つ(session, text):
+    """文字列を1文字ずつ打つ。すべて handled=True であることを確認し、
+    drain_all した結果を返してキューをクリアする。"""
+    step, _consumed = _文字列を打って数える(session, text)
     return step
 
 
@@ -128,13 +137,13 @@ def test_Linuxの後のスラッシュで左を確定し後ろのNihongoだけ�
     session = sekka_session_factory(dict_path=slash_dict_db)
     handled_count = 0
 
-    step = _文字列を打つ(session, "Linux")
-    handled_count += 5
+    step, consumed = _文字列を打って数える(session, "Linux")
+    handled_count += consumed
     assert _コミット列(step) == []
 
     handled, step = _打つ(session, KEY_SLASH)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert _コミット列(step) == [("Linux",)], (
         f"`/` の時点で「Linux」が1回で確定していない（D-220）: 実測 {_コミット列(step)}"
     )
@@ -143,14 +152,14 @@ def test_Linuxの後のスラッシュで左を確定し後ろのNihongoだけ�
     )
     assert _preedit(step) == [("/", 0)], f"保留の `/` が preedit に出ていない: 実測 {_preedit(step)}"
 
-    step = _文字列を打つ(session, "Nihongo")
-    handled_count += 7
+    step, consumed = _文字列を打って数える(session, "Nihongo")
+    handled_count += consumed
     assert _コミット列(step) == []
     assert _preedit(step) == [("/Nihongo", 0)], f"実測 {_preedit(step)}"
 
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert _コミット列(step) == [], f"Ctrl-J で確定してはいけない: {_コミット列(step)}"
     assert _preedit(step) == [("日本語", 0)], (
         f"先頭の `/` を外した残りだけが変換されていない（D-221）: 実測 {_preedit(step)}"
@@ -218,14 +227,14 @@ def test_二つ目のスラッシュは保留を文字として確定し新し�
     session = sekka_session_factory(dict_path=slash_dict_db)
     handled_count = 0
 
-    step = _文字列を打つ(session, "Z//Nihongo")
-    handled_count += 10
+    step, consumed = _文字列を打って数える(session, "Z//Nihongo")
+    handled_count += consumed
     assert _コミット列(step) == [("Z",), ("/",)], f"実測 {_コミット列(step)}"
     assert "ForwardKey" not in step
 
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
     assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
     assert handled_count == 11, f"消費した打鍵数が11でない（D-224）: {handled_count}"
@@ -243,11 +252,10 @@ def test_httpsの後のスラッシュ二つは20打で文字として出る(
     """
     session = sekka_session_factory(dict_path=slash_dict_db)
 
-    step = _文字列を打つ(session, "https://example.com")
-    handled_count = 19
+    step, handled_count = _文字列を打って数える(session, "https://example.com")
     handled, step_last = _打つ(session, KEYSYM["space"])
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert handled_count == 20, f"消費した打鍵数が20でない（D-224）: {handled_count}"
     commits = _コミット列(step) + _コミット列(step_last)
     assert commits == [("https:",), ("/",), ("/example.com ",)], f"実測 {commits}"
@@ -268,24 +276,24 @@ def test_変換直後のスラッシュは確定に連結され保留になら�
     session = sekka_session_factory(dict_path=slash_dict_db)
     handled_count = 0
 
-    _文字列を打つ(session, "Nihongo")
-    handled_count += 7
+    step, consumed = _文字列を打って数える(session, "Nihongo")
+    handled_count += consumed
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
 
     handled, step = _打つ(session, KEY_SLASH)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert _コミット列(step) == [("日本語/",)], f"実測 {_コミット列(step)}"
     assert "ForwardKey" not in step
     assert _preedit_は空(step), f"保留になっている: 実測 {_preedit(step)}"
 
-    _文字列を打つ(session, "Eigo")
-    handled_count += 4
+    step, consumed = _文字列を打って数える(session, "Eigo")
+    handled_count += consumed
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert _preedit(step) == [("英語", 0)], f"実測 {_preedit(step)}"
     assert handled_count == 14, f"消費した打鍵数が14でない（D-224）: {handled_count}"
 
@@ -321,13 +329,13 @@ def test_CtrlJは直前のスラッシュ一つだけを捨てる(
     session = sekka_session_factory(dict_path=slash_dict_db)
     handled_count = 0
 
-    step = _文字列を打つ(session, "a/b/c")
-    handled_count += 5
+    step, consumed = _文字列を打って数える(session, "a/b/c")
+    handled_count += consumed
     assert _コミット列(step) == [("a",), ("/b",)], f"実測 {_コミット列(step)}"
 
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert handled_count == 6, f"消費した打鍵数が6でない（D-224）: {handled_count}"
     assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
     p1 = _preedit(step)
@@ -454,24 +462,24 @@ def test_保留から変換した後のBackSpaceはスラッシュごと戻る(
     session = sekka_session_factory(dict_path=slash_dict_db)
     handled_count = 0
 
-    _文字列を打つ(session, "Linux/Nihongi")
-    handled_count += 13
+    step, consumed = _文字列を打って数える(session, "Linux/Nihongi")
+    handled_count += consumed
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
 
     handled, step = _打つ(session, KEYSYM["BackSpace"])
     assert handled is True, "BackSpace が消費されなかった（D-222）"
-    handled_count += 1
+    handled_count += int(handled)
     assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
     assert "ForwardKey" not in step, f"実測 {step.get('ForwardKey')}"
     assert _preedit(step) == [("/Nihong", 0)], f"`/` ごと戻っていない: 実測 {_preedit(step)}"
 
-    _文字列を打つ(session, "o")
-    handled_count += 1
+    step, consumed = _文字列を打って数える(session, "o")
+    handled_count += consumed
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-    handled_count += 1
+    handled_count += int(handled)
     assert handled_count == 17, f"消費した打鍵数が17でない（D-224）: {handled_count}"
     assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
 
