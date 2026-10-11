@@ -124,7 +124,11 @@ v1.0〜v1.3 は毎回 covered_files の stale で `override_closeout` になり�
   3. `xyi`／`lyi`／`vyi` と打ったときの出力が、discuss-phase で決めた形（現在の「字＋ゐ」を固定するか、直して別の出力にするか）で単体テストにより固定されている（ROMA-09）
   4. v1.4 で固めた規則表のスナップショットと一意性のガード（D-209／D-210）が緑のままで、ROMA-09 で直す `xyi`／`lyi`／`vyi` を除いて既存の入力の出力が変わらず、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
 
-**Plans**: TBD
+**Plans:** 1 plan
+
+Plans:
+
+- [ ] 14-01-PLAN.md — トレーサー: D-215 のガードを現行表で緑にしてから、`Vyi` → Ctrl-J → Ctrl-J のカタカナ候補「ヴィ」を `context.rs` → 自由関数 `romaji_to_kana`（D-216）→ 規則 `vyi`（D-213）→ 新規統合テスト `libsekka/tests/romaji_debt.rs` まで通し、`xyi`/`lyi` と ROMA-09 の単体テスト・D-214 の現状固定・実装後の表での D-215 差分走査・`conversion.rs` の `kana_of` 削除（ROMA-08）、逆表 ゐ/ゑ の決定の記録と `yuwe` のあいまい到達の統合テスト（D-217/D-218、ROMA-07）、3層ゲートと PROJECT.md
 
 **discuss-phase で決める点**:
 

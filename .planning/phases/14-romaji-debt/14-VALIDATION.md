@@ -12,7 +12,7 @@ created: "2026-10-11"
 # Phase 14 — Validation Strategy
 
 > Per-phase validation contract for feedback sampling during execution.
-> 出典: `14-RESEARCH.md` の `## Validation Architecture`。タスク ID はプラン確定後に planner／validate-phase が埋める。
+> 出典: `14-RESEARCH.md` の `## Validation Architecture`。タスク ID は `14-01-PLAN.md` のタスク番号（14-01-01 = Task 1 トレーサー、14-01-02 = Task 2、14-01-03 = Task 3）。Threat Ref は同プランの STRIDE 表。
 
 ---
 
@@ -41,16 +41,16 @@ created: "2026-10-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | 01 | 1 | ROMA-09 | — | N/A | unit | `(cd libsekka && cargo test xyi_lyi_vyi_have_their_own_rules)` | ❌ W0 | ⬜ pending |
-| TBD | 01 | 1 | ROMA-09（D-215） | — | N/A | unit | `(cd libsekka && cargo test vy_becoming_a_prefix)` | ❌ W0 | ⬜ pending |
-| TBD | 01 | 1 | ROMA-09（D-214） | — | N/A | unit | `(cd libsekka && cargo test rules_left_out_keep_their_current_output)` | ✅（期待値を足す） | ⬜ pending |
-| TBD | 01 | 1 | ROMA-09（`Vyi`→ヴィ） | — | N/A | integration | `(cd libsekka && cargo test --test romaji_debt vyi_reaches_the_katakana)` | ❌ W0 | ⬜ pending |
-| TBD | 01 | 1 | 回帰（D-209 一意性・規則数 200） | — | N/A | unit | `(cd libsekka && cargo test every_rule_input_is_unique_so_rule_map_never_drops_a_rule)` | ✅（197→200） | ⬜ pending |
-| TBD | 01 | 1 | 回帰（D-210 スナップショット） | — | N/A | unit | `(cd libsekka && cargo test legacy_rules_keep_their_outputs_except_wi_and_we)` | ✅ | ⬜ pending |
-| TBD | 01 | 1 | ROMA-08 | — | N/A | unit＋grep | `(cd libsekka && cargo test okurigana_boundary_splits_a_new_rule_into_stem_and_okuri)` と `! grep -n "fn kana_of" libsekka/src/conversion.rs` | ✅ | ⬜ pending |
-| TBD | 01 | 1 | ROMA-07（補助） | — | N/A | unit | `(cd libsekka && cargo test yuwe_romanizes_the_old_we_kana_as_we)` | ❌ W0 | ⬜ pending |
-| TBD | 01 | 1 | ROMA-07 | — | N/A | integration | `(cd libsekka && cargo test --test romaji_debt yuwe_reaches)` | ❌ W0 | ⬜ pending |
-| TBD | 01 | 1 | 全体 | — | N/A | gate | full suite command | ✅ | ⬜ pending |
+| 14-01-02 | 01 | 1 | ROMA-09 | T-14-01-03 | N/A | unit | `(cd libsekka && cargo test xyi_lyi_vyi_have_their_own_rules)` | ❌ W0 | ⬜ pending |
+| 14-01-01 | 01 | 1 | ROMA-09（D-215） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test vy_becoming_a_prefix)` | ❌ W0 | ⬜ pending |
+| 14-01-02 | 01 | 1 | ROMA-09（D-214） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test rules_left_out_keep_their_current_output)` | ✅（期待値を足す） | ⬜ pending |
+| 14-01-01 | 01 | 1 | ROMA-09（`Vyi`→ヴィ） | T-14-01-03 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt vyi_reaches_the_katakana)` | ❌ W0 | ⬜ pending |
+| 14-01-02 | 01 | 1 | 回帰（D-209 一意性・規則数 200） | T-14-01-02 | N/A | unit | `(cd libsekka && cargo test every_rule_input_is_unique_so_rule_map_never_drops_a_rule)` | ✅（197→200） | ⬜ pending |
+| 14-01-01 | 01 | 1 | 回帰（D-210 スナップショット） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test legacy_rules_keep_their_outputs_except_wi_and_we)` | ✅ | ⬜ pending |
+| 14-01-02 | 01 | 1 | ROMA-08 | T-14-01-04 | N/A | unit＋grep | `(cd libsekka && cargo test okurigana_boundary_splits_a_new_rule_into_stem_and_okuri)` と `! grep -n "fn kana_of" libsekka/src/conversion.rs` | ✅ | ⬜ pending |
+| 14-01-03 | 01 | 1 | ROMA-07（補助） | — | N/A | unit | `(cd libsekka && cargo test yuwe_romanizes_the_old_we_kana_as_we)` | ❌ W0 | ⬜ pending |
+| 14-01-03 | 01 | 1 | ROMA-07 | T-14-01-05 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt yuwe_reaches)` | ❌ W0 | ⬜ pending |
+| 14-01-03 | 01 | 1 | 全体 | — | N/A | gate | full suite command | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
