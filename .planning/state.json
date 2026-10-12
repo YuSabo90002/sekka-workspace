@@ -41,13 +41,13 @@
     {
       "number": "16",
       "name": "リアルタイムガイド",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 16 of 3 · 67% · ready to verify"
+    "command": "/gsd:new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-10-12T01:41:50.745Z"
+  "updated_at": "2026-10-12T04:43:53.032Z"
 }
