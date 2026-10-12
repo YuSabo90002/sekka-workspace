@@ -638,7 +638,9 @@ def test_最後のCtrlJから30秒の時点で打鍵なしにガイドが消え�
     最後の Ctrl-J から30秒の時点で auxUp が空の UpdateClientSideUI が届く（C++ の
     1回きりのタイマー）。その後に `o` を打っても auxUp は空のまま。
 
-    実時間で待つ唯一の1本（D-233）。ほかの E2E は30秒に届かない。
+    実時間で待つ1本（D-233）。もう1本は C++ のタイマーの組み直しを通す
+    `test_Ctrl_Jのたびにタイマーが最後のCtrlJの30秒後へ組み直される`。ほかの E2E は
+    30秒に届かない。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
@@ -660,6 +662,69 @@ def test_最後のCtrlJから30秒の時点で打鍵なしにガイドが消え�
     handled, step = _打つ(session, KEYSYM["o"])
     assert handled is True
     assert _aux(step) == "", f"30秒の後に打ったら出ている: 実測 {_aux(step)!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_Ctrl_Jのたびにタイマーが最後のCtrlJの30秒後へ組み直される(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `Ctrl-J` （10秒待つ）`Ctrl-J` `N i h o n g o` （打鍵なしで待つ）
+    `Ctrl-J` `E i g o` （打鍵なしで待つ）（D-229 / D-230、`syncGuideTimer` の組み直し）。
+
+    1本目の31秒のテストは、タイマーを新しく作って鳴らす経路だけを通る。ここでは
+    組み直しの2経路を通す。窓が開いている間の2回目の Ctrl-J で、既存のタイマーが
+    最初の Ctrl-J ではなく2回目の Ctrl-J の30秒後へ動くこと（動かないと最初の Ctrl-J
+    から30秒の時点で鳴って、ガイドが描き直されるだけで1回きりのタイマーが使い切られ、
+    本当の期限を過ぎてもガイドが残る）。そして、鳴って消えた後の次の Ctrl-J（バッファ
+    に `Nihongo` が残っているので変換になる）でタイマーが再武装され、もう一度30秒後に
+    鳴ること。消えたことは「auxUp が空の UpdateClientSideUI が、基準の Ctrl-J から
+    29.5〜31.0 秒で届く」で見る。
+
+    実時間で約70秒かかる。窓の長さを変える手段は D-233 のとおり持たない。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    # 経路1: 窓が開いている間の2回目の Ctrl-J でタイマーが動く。
+    t0 = time.monotonic()
+    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is False
+
+    time.sleep(max(0.0, t0 + 10.0 - time.monotonic()))
+    t1 = time.monotonic()
+    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is False, "バッファが空の2回目の Ctrl-J は素通しのはず"
+
+    step = _文字列を打つ(session, "Nihongo")
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
+
+    elapsed = _消えるまで待つ(session, t1, 31.5)
+    if elapsed is not None:
+        print(f"[D-229] 2回目の Ctrl-J からの消去: {elapsed:.3f} 秒")
+    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
+        "最後の Ctrl-J から30秒の時点で消えていない（タイマーが2回目の Ctrl-J の"
+        f"30秒後へ動いていない）: 実測 {elapsed}"
+    )
+
+    # 経路2: 鳴って消えた（使い切った）タイマーが、次の Ctrl-J で再武装される。
+    t2 = time.monotonic()
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled is True, "バッファに Nihongo が残っているので Ctrl-J は変換になる"
+    assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
+
+    step = _文字列を打つ(session, "Eigo")
+    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
+    assert _aux(step) == "[英語]", (
+        f"消えた後の Ctrl-J で窓が開き直していない: 実測 {_aux(step)!r}"
+    )
+
+    elapsed = _消えるまで待つ(session, t2, 31.5)
+    if elapsed is not None:
+        print(f"[D-229] 消えた後の Ctrl-J からの消去: {elapsed:.3f} 秒")
+    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
+        "鳴って消えた後の Ctrl-J でタイマーが再武装されていない（D-229）: "
+        f"実測 {elapsed}"
+    )
 
 
 @pytest.mark.e2e
