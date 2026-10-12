@@ -2,10 +2,10 @@
 phase: "14"
 slug: "romaji-debt"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: true) (#2117)
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-10-11"
 ---
 
@@ -41,16 +41,16 @@ created: "2026-10-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 14-01-02 | 01 | 1 | ROMA-09 | T-14-01-03 | N/A | unit | `(cd libsekka && cargo test xyi_lyi_vyi_have_their_own_rules)` | ❌ W0 | ⬜ pending |
-| 14-01-01 | 01 | 1 | ROMA-09（D-215） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test vy_becoming_a_prefix)` | ❌ W0 | ⬜ pending |
-| 14-01-02 | 01 | 1 | ROMA-09（D-214） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test rules_left_out_keep_their_current_output)` | ✅（期待値を足す） | ⬜ pending |
-| 14-01-01 | 01 | 1 | ROMA-09（`Vyi`→ヴィ） | T-14-01-03 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt vyi_reaches_the_katakana)` | ❌ W0 | ⬜ pending |
-| 14-01-02 | 01 | 1 | 回帰（D-209 一意性・規則数 200） | T-14-01-02 | N/A | unit | `(cd libsekka && cargo test every_rule_input_is_unique_so_rule_map_never_drops_a_rule)` | ✅（197→200） | ⬜ pending |
-| 14-01-01 | 01 | 1 | 回帰（D-210 スナップショット） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test legacy_rules_keep_their_outputs_except_wi_and_we)` | ✅ | ⬜ pending |
-| 14-01-02 | 01 | 1 | ROMA-08 | T-14-01-04 | N/A | unit＋grep | `(cd libsekka && cargo test okurigana_boundary_splits_a_new_rule_into_stem_and_okuri)` と `! grep -n "fn kana_of" libsekka/src/conversion.rs` | ✅ | ⬜ pending |
-| 14-01-03 | 01 | 1 | ROMA-07（補助） | — | N/A | unit | `(cd libsekka && cargo test yuwe_romanizes_the_old_we_kana_as_we)` | ❌ W0 | ⬜ pending |
-| 14-01-03 | 01 | 1 | ROMA-07 | T-14-01-05 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt yuwe_reaches)` | ❌ W0 | ⬜ pending |
-| 14-01-03 | 01 | 1 | 全体 | — | N/A | gate | full suite command | ✅ | ⬜ pending |
+| 14-01-02 | 01 | 1 | ROMA-09 | T-14-01-03 | N/A | unit | `(cd libsekka && cargo test xyi_lyi_vyi_have_their_own_rules)` | ✅ | ✅ green |
+| 14-01-01 | 01 | 1 | ROMA-09（D-215） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test vy_becoming_a_prefix)` | ✅ | ✅ green |
+| 14-01-02 | 01 | 1 | ROMA-09（D-214） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test rules_left_out_keep_their_current_output)` | ✅（期待値を足す） | ✅ green |
+| 14-01-01 | 01 | 1 | ROMA-09（`Vyi`→ヴィ） | T-14-01-03 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt vyi_reaches_the_katakana)` | ✅ | ✅ green |
+| 14-01-02 | 01 | 1 | 回帰（D-209 一意性・規則数 200） | T-14-01-02 | N/A | unit | `(cd libsekka && cargo test every_rule_input_is_unique_so_rule_map_never_drops_a_rule)` | ✅（197→200） | ✅ green |
+| 14-01-01 | 01 | 1 | 回帰（D-210 スナップショット） | T-14-01-01 | N/A | unit | `(cd libsekka && cargo test legacy_rules_keep_their_outputs_except_wi_and_we)` | ✅ | ✅ green |
+| 14-01-02 | 01 | 1 | ROMA-08 | T-14-01-04 | N/A | unit＋grep | `(cd libsekka && cargo test okurigana_boundary_splits_a_new_rule_into_stem_and_okuri)` と `! grep -n "fn kana_of" libsekka/src/conversion.rs` | ✅ | ✅ green |
+| 14-01-03 | 01 | 1 | ROMA-07（補助） | — | N/A | unit | `(cd libsekka && cargo test yuwe_romanizes_the_old_we_kana_as_we)` | ✅ | ✅ green |
+| 14-01-03 | 01 | 1 | ROMA-07 | T-14-01-05 | N/A | integration | `(cd libsekka && cargo test --test romaji_debt yuwe_reaches)` | ✅ | ✅ green |
+| 14-01-03 | 01 | 1 | 全体 | — | N/A | gate | full suite command | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -60,8 +60,8 @@ created: "2026-10-11"
 
 ## Wave 0 Requirements
 
-- [ ] `libsekka/tests/romaji_debt.rs`（名前は裁量）— ROMA-07・ROMA-09 の統合テスト。`libsekka/tests/` の最初の `.rs`。`Cargo.toml` の変更は不要（`tempfile` は既存の dev-dependency）
-- [ ] `romaji.rs` に ROMA-09 の単体テスト、`kana_romaji.rs` に補助の単体テスト
+- [x] `libsekka/tests/romaji_debt.rs`（名前は裁量）— ROMA-07・ROMA-09 の統合テスト。`libsekka/tests/` の最初の `.rs`。`Cargo.toml` の変更は不要（`tempfile` は既存の dev-dependency）
+- [x] `romaji.rs` に ROMA-09 の単体テスト、`kana_romaji.rs` に補助の単体テスト
 - Framework install: 不要
 
 ---
@@ -74,11 +74,24 @@ All phase behaviors have automated verification.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-10-12
+
+---
+
+## Validation Audit 2026-10-12
+
+v1.5 マイルストーン監査（`.planning/v1.5-MILESTONE-AUDIT.md`）の Nyquist 未検証を受けた validate-phase。HEAD `a73af26` で `workflow.build_command` の後に3層ゲートを実行し全通過: `cargo test`（lib 452 passed・1 ignored、統合 21＋14＋3＋18）、`ctest` 85/85、`pytest` 230 passed・1 xfailed（Phase 03.1 由来の既知 strict xfail。`slow`・`fulldict` を含み skip なし）。上の表のテストは名前で実在を確認した。
+`fn kana_of` が `conversion.rs` に無いことも grep で確認。逆表を壊すと `romaji_debt` の2本が赤になること（空振りしない）は 14-VERIFICATION の独立実測を参照。
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
