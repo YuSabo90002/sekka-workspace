@@ -21,10 +21,10 @@ milestone v1.5「スラッシュ区切りとリアルタイムガイド」の要
 
 本家 `sekka-realtime-guide`（`sekka.el:1085-1142`）に準じる。表示場所は入力パネルの auxUp。設定トグルは作らない。
 
-- [ ] **GUIDE-01**: Ctrl-J で変換してから30秒の間にローマ字を打つと、auxUp に第1候補が `[日本語]` の形で出て、打つたびに更新される（`Nihongo` → [日本語]、`nihongo` → [にほんご]）
-- [ ] **GUIDE-02**: 起動後まだ一度も Ctrl-J を押していないとき、および最後の Ctrl-J から30秒たった後はガイドが出ない。Ctrl-J を押すたびに30秒に戻る
-- [ ] **GUIDE-03**: Ctrl-G またはフォーカス喪失でガイドが消え、次に Ctrl-J を押すまで出ない（Ctrl-G の既存の挙動は変えない）
-- [ ] **GUIDE-04**: 第1候補の表示中・選び直し中はガイドを出さない。単語登録中は登録のプロンプトを優先する。`/` の保留中は `/` の後ろのローマ字だけについて出す
+- [x] **GUIDE-01**: Ctrl-J で変換してから30秒の間にローマ字を打つと、auxUp に第1候補が `[日本語]` の形で出て、打つたびに更新される（`Nihongo` → [日本語]、`nihongo` → [にほんご]）
+- [x] **GUIDE-02**: 起動後まだ一度も Ctrl-J を押していないとき、および最後の Ctrl-J から30秒たった後はガイドが出ない。Ctrl-J を押すたびに30秒に戻る
+- [x] **GUIDE-03**: Ctrl-G またはフォーカス喪失でガイドが消え、次に Ctrl-J を押すまで出ない（Ctrl-G の既存の挙動は変えない）
+- [x] **GUIDE-04**: 第1候補の表示中・選び直し中はガイドを出さない。単語登録中は登録のプロンプトを優先する。`/` の保留中は `/` の後ろのローマ字だけについて出す
 - [x] **GUIDE-05**: ガイドの計算を足しても、フル辞書での Ctrl-J の E2E 遅延が予算（中央値・最大値とも 100ms 未満、SC-001）に収まり、打鍵ごとの応答の遅れが計測で記録されている
 
 ### ローマ字の負債整理（ROMA）
@@ -38,7 +38,7 @@ v1.4 監査の `tech_debt`（13-REVIEW IN-01〜IN-03）を閉じる。
 ### 検証（TEST）
 
 - [x] **TEST-07**: スラッシュ区切り（SLASH-01〜05）が libsekka の単体テストと隔離 fcitx5 の E2E で固定され、3層テストゲート（`cargo test` / `ctest` / `pytest`）が全通過する
-- [ ] **TEST-08**: リアルタイムガイド（GUIDE-01〜04）が libsekka・ctest・隔離 fcitx5 の E2E（auxUp の内容と30秒の打ち切りを含む）で固定され、実デスクトップでの見え方を目視 UAT で確認し、3層テストゲートが全通過する
+- [x] **TEST-08**: リアルタイムガイド（GUIDE-01〜04）が libsekka・ctest・隔離 fcitx5 の E2E（auxUp の内容と30秒の打ち切りを含む）で固定され、実デスクトップでの見え方を目視 UAT で確認し、3層テストゲートが全通過する
 
 ## Future Requirements
 
@@ -75,16 +75,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SLASH-03 | Phase 15 | Complete |
 | SLASH-04 | Phase 15 | Complete |
 | SLASH-05 | Phase 15 | Complete |
-| GUIDE-01 | Phase 16 | Pending |
-| GUIDE-02 | Phase 16 | Pending |
-| GUIDE-03 | Phase 16 | Pending |
-| GUIDE-04 | Phase 16 | Pending |
+| GUIDE-01 | Phase 16 | Complete |
+| GUIDE-02 | Phase 16 | Complete |
+| GUIDE-03 | Phase 16 | Complete |
+| GUIDE-04 | Phase 16 | Complete |
 | GUIDE-05 | Phase 16 | Complete |
 | ROMA-07 | Phase 14 | Complete |
 | ROMA-08 | Phase 14 | Complete |
 | ROMA-09 | Phase 14 | Complete |
 | TEST-07 | Phase 15 | Complete |
-| TEST-08 | Phase 16 | Pending |
+| TEST-08 | Phase 16 | Complete |
 
 **Coverage:**
 

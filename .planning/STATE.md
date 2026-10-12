@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: スラッシュ区切りとリアルタイムガイド
 current_phase: 16
 current_phase_name: リアルタイムガイド
-status: executing
-stopped_at: Completed 16-03-PLAN.md
-last_updated: "2026-10-11T15:38:22.876Z"
+status: verifying
+stopped_at: Completed 16-04-PLAN.md
+last_updated: "2026-10-12T01:42:08.914Z"
 last_activity: 2026-10-11
 last_activity_desc: Phase 16 execution started
-state_head: 57e32762a1534202d1afcaebc5433d551bd4c3b3
+state_head: 99dff70843b0e12f61300ed3451bf7ecffcbe35f
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
   percent: 67
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-11)
 
 Phase: 16 (リアルタイムガイド) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-11 — Phase 16 execution started
 
 Progress: [███████░░░] 67%
@@ -172,6 +172,7 @@ Progress: [███████░░░] 67%
 | Phase 16 P01 | 8 min | 2 tasks | 5 files |
 | Phase 16 P02 | 7 min | 2 tasks | 7 files |
 | Phase 16 P03 | 9min | 3 tasks | 5 files |
+| Phase 16 P04 | continuation | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -244,6 +245,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 - [Phase 16]: 16-02: Ctrl-G は Ctrl あり・Alt/Super なしで窓を閉じる（研究 A2、ユーザー未確認）。閉じる経路は Ctrl-G と reset() のみ、Esc・q・finalize_for_reset は閉じない — 既存の取消と同じ修飾キー条件にそろえた。Ctrl+Alt+G・Ctrl+Super+G は VERIFICATION で確認
 - [Phase 16]: ガイドの30秒の打ち切りは SekkaState の1回きりのタイマーで行い、待ち時間は sekka_context_guide_remaining_ms と guideTimerDelayUsec だけから決める。組み直しは setTime+setOneShot（研究 A1・A5）、残り0の枝で描き直して期限直前の競合を閉じる（A3、再現テストなし） — 期限の真実を libsekka の1か所に保つ。C++ に30秒の定数・独自の換算を置かない
 - [Phase 16]: README（日英）に / 区切りとリアルタイムガイドを Phase 16 で1回だけ書いた。v1.4 の Phase 13（アーカイブ済み）の covered_files の README の指紋が stale になることを受け入れた — 新しい操作が2つあり、ガイドはトリガー無しに画面に出るので利用者が知る手段が要る
+- [Phase 16]: 16-04: リアルタイムガイドの目視 UAT は PASS（M1〜M8 全て ok、2026-10-12、隔離 fcitx5 5.1.16 の gedit）。auxUp だけのポップアップが実際に描かれる（研究 A7 解消）。研究 A2（Ctrl+Alt+G・Ctrl+Super+G）は未確認のまま VERIFICATION に申し送り — 確認表 M2・M4・M8 は E2E で見えない実機の描画・実時間の消え方・登録中の期限切れの目視で、ユーザーが ok と返した
 
 ### Pending Todos
 
@@ -324,11 +326,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-11T15:38:10.205Z
-Stopped at: Completed 16-03-PLAN.md
+Last session: 2026-10-12T01:41:51.062Z
+Stopped at: Completed 16-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
-- Phase 16（リアルタイムガイド）の操作モデルを詰める: /gsd-discuss-phase 16
-- その後に計画: /gsd-plan-phase 16
+- Phase 16（リアルタイムガイド）の4プランが完了（目視 UAT は PASS）。次はコードレビュー（`/gsd-code-review 16 --fix`）、その後に検証（`/gsd-verify-work 16`）。申し送りは `.planning/phases/16-realtime-guide/16-04-SUMMARY.md`
+- `phase.complete 16` の前に REQUIREMENTS.md を退避し、前後の diff を取ること。`completed_phases` はフェーズ完了までは 2 のままであること
