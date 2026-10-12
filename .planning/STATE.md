@@ -2,38 +2,36 @@
 gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: スラッシュ区切りとリアルタイムガイド
-current_phase: 16
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 16 complete — all phases complete
-last_updated: "2026-10-12T04:43:53.019Z"
+last_updated: "2026-10-12T05:32:11.168Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 16 complete
-state_head: b7044b11c23aba31a79cae112c7f3e796f26fcec
+last_activity_desc: Milestone v1.5 completed and archived
+state_head: 50b9c89e90c29068e97b8f91de6770c10c198402
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 7
   completed_plans: 7
   percent: 100
+current_phase: 16
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-11)
+See: .planning/PROJECT.md (updated 2026-10-12)
 
 **Core value:** ローマ字入力からSekka独自の大文字規則に基づくローカルなかな漢字変換が、外部サーバー通信なしに高速・正確に動作すること。
-**Current focus:** Phase 16 — リアルタイムガイド
+**Current focus:** v1.5 shipped（2026-10-12、verified_closeout）— 次 milestone の計画待ち（/gsd-new-milestone）
 
 ## Current Position
 
-Phase: 16
-Plan: 4 of 4
-Status: All phases complete
-Last activity: 2026-10-12 — Phase 16 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.5 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-10-12 — Milestone v1.5 completed and archived
 
 ## Performance Metrics
 
@@ -72,7 +70,7 @@ Progress: [██████████] 100%
 **Recent Trend:**
 
 - Last 5 plans: N/A
-- Trend: N/A（v1.5 のロードマップ作成済み、Phase 14 未着手）
+- Trend: N/A（v1.5 shipped、次 milestone 未着手）
 
 *Updated after each plan completion*
 **Per-Plan Metrics:**
@@ -183,7 +181,7 @@ v1.0（Phase 1.1〜5）の決定ログは `.planning/milestones/v1.0-phases/*/[0
 あいまい検索のローマ字化、不変辞書フォーマット、トリガーキー判定のC++移管など）は
 `PROJECT.md` の「Key Decisions」表が正。
 
-（v1.5 の決定はここに積む。以下は v1.4 までに積まれた決定。v1.4 の成果物は `milestones/v1.4-phases/`）
+（次 milestone の決定はここに積む。以下は v1.5 までに積まれた決定。v1.5 の成果物は `milestones/v1.5-phases/`）
 
 - [Phase 06]: 候補解決（resolveMasterDictionaryCandidates）と候補ウォーク（walkDictionaryCandidates）を別関数に分離。前者だけがStandardPathsと接点を持ち、後者はCR-01/D-64判定に専念してfcitx-utilsに依存しない
 - [Phase 06]: fcitx5の下限を5.1.12から5.1.13へ引き上げた（BUILD-02）。FCITX_ADDON_FACTORY_V2の5.1.12要件はこの新しい下限に包含される
@@ -301,6 +299,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| tech_debt | v1.5 監査が記録した tech debt（14-REVIEW IN-01/02、15-REVIEW IN-01〜04、16-REVIEW IN-02/03/05、研究 A2 Ctrl+Alt+G・Ctrl+Super+G 未確認・A3・A5、GUIDE-05 の最大値は記録のみ、クロスフェーズ WARNING `syncGuideTimer` がクリック確定で呼ばれない、v1.4 Phase 13 の VERIFICATION が README 編集で stale） | 次 milestone へ持ち越し（`milestones/v1.5-MILESTONE-AUDIT.md` が正） | 2026-10-12 | v1.5 |
 | tech_debt | v1.4 監査が記録した tech debt（12-REVIEW IN-01〜05、13-REVIEW IN-01 逆表 ゐ/ゑ→wi/we・IN-02 kana_of の写し・IN-03 xyi/lyi/vyi 未固定、v1.3 以前に ゐ/ゑ の読みで学習した語は yi/wyi/wye でしか完全一致で届かない（README 日英に記載済み）） | 次 milestone へ持ち越し（`milestones/v1.4-MILESTONE-AUDIT.md` が正） | 2026-10-03 | v1.4 |
 | uat_gaps | 10/10-D170-UAT.md | unknown（UAT 形式でない実機記録。`D-170 表示 UAT 判定: PASS`、18セル ok、open scenario 0） | 2026-10-01 | v1.3 |
 | uat_gaps | 11/11-D189-UAT.md | unknown（UAT 形式でない実機記録。`D-189 実機 UAT 判定: PASS`、open scenario 0） | 2026-10-01 | v1.3 |
@@ -326,11 +325,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-12T01:41:51.062Z
-Stopped at: Phase 16 complete — all phases complete
+Last session: 2026-10-12T05:45:00.000Z
+Stopped at: Milestone v1.5 shipped and archived（2026-10-12）
 Resume file: None
 
 ## Operator Next Steps
 
-- Phase 16（リアルタイムガイド）の4プランが完了（目視 UAT は PASS）。次はコードレビュー（`/gsd-code-review 16 --fix`）、その後に検証（`/gsd-verify-work 16`）。申し送りは `.planning/phases/16-realtime-guide/16-04-SUMMARY.md`
-- `phase.complete 16` の前に REQUIREMENTS.md を退避し、前後の diff を取ること。`completed_phases` はフェーズ完了までは 2 のままであること
+- Start the next milestone with /gsd-new-milestone

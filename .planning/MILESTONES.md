@@ -1,5 +1,47 @@
 # Milestones
 
+## v1.5 スラッシュ区切りとリアルタイムガイド (Shipped: 2026-10-12)
+
+**Phases completed:** 3 phases, 7 plans, 17 tasks
+**Timeline:** 2026-10-03 → 2026-10-12（10日、76 commits）
+**Git range:** `3d27f24`（docs: start milestone v1.5）→ `50b9c89`
+**Closeout type:** `verified_closeout`（v1.4 に続き2回目。restamp なし）
+
+**Delivered:** 英字と日本語を `/` で区切って1文節ずつ変換できるようにし（案 B。`Linux/nihongo` Ctrl-J → 「Linux日本語」の14打で本家と同じ）、最後の Ctrl-J から30秒の間は打っているローマ字の第1候補を auxUp に `[日本語]` の形で出すリアルタイムガイドを入れた（Ctrl-G・フォーカス喪失・IM 切替・30秒で止まり、30秒の時点は打鍵が無くてもタイマーで消える）。あわせて v1.4 監査が持ち越したローマ字の負債（13-REVIEW IN-01〜03）を閉じた。ガイドは隔離 fcitx5 を実 Hyprland に繋いだ gedit で目視確認した（M1〜M8 PASS）。
+
+**Code:** 16 files, +3,587 / −71（`libsekka` の `context.rs` / `capi.rs` / `romaji.rs` / `kana_romaji.rs` / `conversion.rs`、統合テスト新規3ファイル `romaji_debt.rs` / `slash_separator.rs` / `realtime_guide.rs`、`fcitx5-sekka/src/sekka.{cpp,h}` と ctest `guide_test.cpp`、E2E 新規2ファイル `test_slash_separator.py` / `test_realtime_guide.py`、README 日英）
+
+**Key accomplishments:**
+
+- `xyi`/`lyi`→ぃ・`vyi`→う゛ぃ の専用規則で「字＋ゐ」の誤出力を直し、本番の `romaji_to_kana` を `romaji.rs` の自由関数にして `conversion.rs` のテストの写し `kana_of` を削除した。逆表の ゐ→wi／ゑ→we は意図どおり（D-217）と記録し、`yuwe` の到達を公開 API だけの統合テストで固定した（14-01）
+- ローマ字バッファ先頭の `/` を保留として使うスラッシュ区切りを、`dispatch_input` の分岐1つと `commit_and_hold_slash`・`convert_and_stage` の数行で実装し、C ABI の統合テスト18本と隔離 fcitx5 の E2E 18本（D-224 の9行と D-220〜D-227 の各場面を打鍵数ごとに固定）で締めた（15-01〜15-02）
+- 最後の Ctrl-J から30秒の間、Ctrl-J と同じ第1候補を auxUp に `[日本語]` で出す。期限と非破壊の候補計算は top-level `SekkaContext` に置き、時計は `now: Instant` の引数で差し替える（16-01）
+- Ctrl-G（状態を問わず）・フォーカス喪失・IM 切替・明示リセットで窓を閉じ、Ctrl-G の確定・転送・取消は変えない。残り時間を C ABI に出し、30秒の時点で打鍵が無くても消える1回きりのタイマー（実測 30.001 秒）を `SekkaState` に入れた（16-02〜16-03）
+- フル辞書で Ctrl-J と1打鍵の遅れが100ms の予算を大きく下回ることを記録し（1打鍵往復の記録値 3.2ms 以下）、README（日英）に `/` 区切りとガイドを書いた（16-03）
+- 隔離 fcitx5 を実 Hyprland に繋いだ gedit で、auxUp だけのポップアップの描画・30秒の時点の消え方・単語登録中の表示を含む確認表 M1〜M8 が全て ok（16-04）
+
+**Requirements:** 15/15 充足（SLASH-01〜05、GUIDE-01〜05、ROMA-07〜09、TEST-07〜08）
+
+**Audit:** `milestones/v1.5-MILESTONE-AUDIT.md` — 判定 `tech_debt`（要件 15/15、フェーズ 3/3、統合 9/9、E2Eフロー 3/3、Nyquist 3/3 compliant、SECURITY 3/3）
+
+### Known verification overrides
+
+`Known verification overrides: 0 newly acknowledged, 7 carried forward from a prior close (see STATE.md Deferred Items)`
+
+- **covered_files の境界は2回目も機能した** — 共有ファイル（`context.rs`・`capi.rs`・`sekka.cpp`・`sekka.h`）は最後に触る Phase 16 だけが covered_files に入れる、と ROADMAP の段階で決めた。Phase 14・15 は挙動（単体テスト・E2E）で検証し、3フェーズとも指紋が現行ツリーと一致したまま閉じた。監査後のコミットは `.planning/` の文書（VALIDATION・SECURITY・監査）だけ
+- **v1.4 Phase 13 の VERIFICATION が stale** — Phase 16 の README（日英）追記がアーカイブ済みの covered_files を変えた。v1.5 の範囲外として監査で受け入れ、restamp していない
+
+### Known Gaps / Technical Debt
+
+v1.5 監査の `tech_debt`（全文は `milestones/v1.5-MILESTONE-AUDIT.md`）:
+
+- クロスフェーズ（15×16）: `syncGuideTimer` は候補ウィンドウのクリック確定（`checkAndCommit` → `updatePreedit`）では呼ばれない。選び直し中はガイドが出ないので観測できる不整合は無い
+- 16-REVIEW IN-02/IN-03/IN-05: `guide_remaining_ms` の doc（切り上げ）と実装（常に +1ms）のずれ、`extend_guide_at`・`GUIDE_WINDOW` が `pub`、テストとヘッダにプラン番号が残る。研究 A2（Ctrl+Alt+G・Ctrl+Super+G はガイドを閉じない、ユーザー未確認）・A3・A5、GUIDE-05 の最大値は記録のみ
+- 15-REVIEW IN-01〜04: `/` の例外と D-221/D-221a の doc 不足、登録中の Ctrl-J／保留 `/` の BackSpace／FocusOut 後の状態が未固定、緩い assert
+- 14-REVIEW IN-01/IN-02: `fuzzy.rs` のテストに変換手順の写しが残る、`romaji_to_kana` が `pub`
+
+---
+
 ## v1.4 MRU 学習とローマ字規則の補完 (Shipped: 2026-10-03)
 
 **Phases completed:** 2 phases, 8 plans, 18 tasks

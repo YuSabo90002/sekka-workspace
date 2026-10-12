@@ -10,11 +10,22 @@
 
 ## Current State
 
+**Shipped: v1.5 スラッシュ区切りとリアルタイムガイド**（2026-10-12） — 3フェーズ・7プラン・17タスク。`.planning/milestones/v1.5-ROADMAP.md` に全文をアーカイブ。
+
+ローマ字バッファがあるときの `/` は左を変換せずに確定して `/` を preedit に保留し、次が Ctrl-J なら `/` を捨てて後ろだけを変換、それ以外のキーなら `/` を文字として確定する（案 B。`Linux/nihongo` Ctrl-J → 「Linux日本語」の14打で本家と同じ。`Z//nihongo` → 「Z/日本語」、`https://` はそのまま）。最後の Ctrl-J から30秒の間は、打っているローマ字の第1候補（Ctrl-J と同じ `build_candidate_list_for` の先頭）を入力パネルの auxUp に `[日本語]` の形で出し、Ctrl-G・フォーカス喪失・IM 切替・30秒で止め、Ctrl-J のたびに30秒に戻す。30秒の時点では打鍵が無くても1回きりのタイマー `syncGuideTimer` で消す。第1候補の表示中・選び直し中・単語登録中は出さず、`/` の保留中は後ろのローマ字だけについて出す。設定トグルは無い。あわせて v1.4 のローマ字の負債（13-REVIEW IN-01〜03）を閉じた: 逆表の ゐ→wi／ゑ→we は意図どおり（D-217）、`romaji_to_kana` を `romaji.rs` の自由関数にして写しの `kana_of` を削除、`xyi`/`lyi`→ぃ・`vyi`→う゛ぃ。ガイドは隔離 fcitx5 を実 Hyprland に繋いだ gedit で目視確認した（`16-UAT.md` M1〜M8 PASS）。フル辞書の Ctrl-J と1打鍵の遅れは100ms の予算を大きく下回る（1打鍵往復の記録値 3.2ms 以下）。`libsekka`（Rust `src/` 19,548行）＋`fcitx5-sekka`（C++ `src/` 1,247行 / ヘッダ 806行）＋E2E（Python 11,155行）。3層テストゲートは `cargo test` lib 452＋bin 21＋統合 35・`ctest` 85・`pytest` 230 passed + 1 xfailed。
+
+**閉じ方**: `verified_closeout`（v1.4 に続き2回目、restamp なし）。共有ファイル（`context.rs`・`capi.rs`・`sekka.cpp`・`sekka.h`）は最後に触る Phase 16 だけが covered_files に入れる、と ROADMAP の段階で決めた境界が守られ、3フェーズとも VERIFICATION の指紋が現行ツリーと一致したまま閉じた。唯一、Phase 16 の README（日英）追記でアーカイブ済みの v1.4 Phase 13 の指紋が stale になったが、v1.5 の範囲外として監査で受け入れた（restamp はしていない）。新たな acknowledge は0件、過去の close で acknowledge した7件は引き続き抑止中。監査は `tech_debt`（要件15/15・統合9/9・フロー3/3、Nyquist 3/3 compliant、SECURITY 3/3）。
+
+<details>
+<summary>v1.4 MRU 学習とローマ字規則の補完（2026-10-03）</summary>
+
 **Shipped: v1.4 MRU 学習とローマ字規則の補完**（2026-10-03） — 2フェーズ・8プラン・18タスク。`.planning/milestones/v1.4-ROADMAP.md` に全文をアーカイブ。
 
 候補の学習は回数ではなく「最後に選んだ」で決まる。ユーザー辞書の値は辞書全体で単調増加する通し番号 `last_selected` になり、完全一致の段は常にあいまい一致の段より上、各段の中は最後に選んだ語が先頭（第1候補のままの確定も記録する）。単語登録（Ctrl-R）も同じ `record_selection` で記録する。v1.3 以前のユーザー辞書は `open` の中の1回の `sled::Batch` で順位を保って一度だけ移行し、何も通知しない。ダウングレードは非対応で、手順は `libsekka` の README（日英）の「更新の注意（v1.4）」にある。ローマ字は本家 kiyoka/sekka の非 AZIK 表の46規則（-ye 拗音・v 行・w 系・-yi 系・`thu`/`dhu`・`l` 小書き）を足し、`wi`/`we` は他3 IME に合わせて うぃ/うぇ にした（ゐ/ゑ は `yi`/`wyi`/`wye`。v1.3 までに ゐ/ゑ の読みで学習した語もこの打ち方で引く）。v 行は「う゛」2文字で出し、カタカナ候補だけ「ヴ」に合成する。MRU は隔離 fcitx5 の gedit で目視確認した（`12-UAT.md` M1〜M6 PASS）。`libsekka`（Rust `src/` 18,984行）＋`fcitx5-sekka`（C++ `src/` 1,173行 / ヘッダ 750行）＋E2E（Python 9,656行）。3層テストゲートは `cargo test` lib 438＋bin 21・`ctest` 76・`pytest` 196 passed + 1 xfailed。
 
 **閉じ方**: `verified_closeout`（v1.0 以来はじめて）。Phase 12 と 13 の covered_files が交差しないよう ROADMAP の段階で境界を決めておいたため、後続フェーズによる stale は起きなかった。監査後の README 追記（`0cb00af`）が Phase 13 の指紋を変えたが、原因がその README だけであることを旧版での再計算で確かめて restamp した（`d282613`）。`12-UAT.md` は先頭に `status:` が無く未完了扱いだったので、判定（PASS）は変えずに frontmatter を足した。過去の close で acknowledge した7件は引き続き抑止中（新たな acknowledge は0件）。監査は `tech_debt`（要件16/16・統合6/6・フロー3/3）。
+
+</details>
 
 <details>
 <summary>v1.3 単語登録と Alt 素通し（2026-10-01）</summary>
@@ -60,26 +71,22 @@
 
 </details>
 
-## Current Milestone: v1.5 スラッシュ区切りとリアルタイムガイド
+## Next Milestone Goals
 
-**Goal:** 英字と日本語を `/` で区切って1文節ずつ変換でき、変換を使っている間は打っているローマ字の第1候補が見える。
-
-**Target features:**
-- スラッシュ区切り（案 B）: ローマ字バッファがあるときの `/` は左を変換せず確定し、`/` を preedit に保留する。次が Ctrl-J なら `/` を捨てて後ろだけを変換し、それ以外のキーなら `/` を文字として確定する。保留中の `/` の直後の `/` は、保留していた `/` を文字として確定し、新しい `/` を保留する（`Z//nihongo` C-j → Z/日本語、`https://` → https://）。バッファが空の `/` は従来どおりそのまま出す。打鍵数は本家と同じ（`Linux/nihongo` C-j → Linux日本語、14打）
-- リアルタイムガイド: 最後の Ctrl-J から30秒の間、ローマ字バッファがあれば入力パネルの auxUp に `[第1候補]` を出す。Ctrl-G・フォーカス喪失・30秒で止まり、Ctrl-J で30秒に戻る。設定トグルは作らない
-- 負債整理: ROMA-F2 を「逆表 `kana_romaji.rs` の ゐ→wi／ゑ→we は意図どおり（あいまい層で v1.3 以前の ゐ/ゑ 読みを拾う受け皿）」として閉じてテストで固定する。`conversion.rs` テストの `kana_of`（本番 `romaji_to_kana` の写し）を本番関数に置き換え、`xyi`／`lyi`／`vyi` の挙動を固定する（13-REVIEW IN-01〜03）
-
-**出典（本家 kiyoka/sekka master `0f73ee9`）:** `/` 区切りは `emacs/sekka.el:122`（`sekka-skip-chars` に `/` が無い）と `:886-897`（変換範囲の直前の `/` を消す）。リアルタイムガイドは `:64-74`（30秒・2行・0.2秒）、`:847-870`（初回 C-j でタイマー開始・C-j で延長）、`:1085-1142`（`limit 1` で第1候補を `[ ]` で表示、C-g で停止）。
+未定（`/gsd-new-milestone` で決める）。候補は pending todo 3件（Claude Code チャット欄で確定直後の非印字キー転送により確定文字列が消える件、打ち直したミスタイプで前に選んだあいまい候補を先に出すかの判断＝RANK-F1、phase ブランチと worktree 分離の運用）、REQUIREMENTS の Future（ROMA-F1 `wha`/`whu`・`ye`、ROMA-F2 逆表の非対称の残り、LEARN-F1 学習の上限とオン／オフ、CI-F1 E2E の CI 化、CAND-F1 SymSpell 層の件数上限）と下記 Backlog。
 
 ## Backlog（v1.0〜v1.5 からの持ち越し）
 
-milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` / `v1.4-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
+milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` / `v1.4-MILESTONE-AUDIT.md` / `v1.5-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
 
 **v1.5 から:**
 
 - **ガイドの小項目**（16-REVIEW IN-02/IN-03/IN-05）: `guide_remaining_ms` の doc は「切り上げ」だが実際は常に +1ms。`extend_guide_at` と `GUIDE_WINDOW` は `pub`（`pub(crate)` で足りる）。`guide_test.cpp` と `sekka.h` のコメントにプラン番号が残る
 - **Ctrl+Alt+G / Ctrl+Super+G**（16-RESEARCH A2）: ガイドを閉じない（既存の取消条件「Ctrl あり・Alt/Super なし」に揃えた）。ユーザー未確認
-- **v1.4 Phase 13 の VERIFICATION**: Phase 16 の README 編集でアーカイブ済みの指紋が stale になる
+- **v1.4 Phase 13 の VERIFICATION**: Phase 16 の README 編集でアーカイブ済みの指紋が stale になった（v1.5 の範囲外として受け入れ、restamp していない）
+- **ガイドのタイマーとクリック確定**（v1.5 監査の integration WARNING）: `syncGuideTimer` は `keyEvent` の末尾と `reset` からしか呼ばれず、候補ウィンドウのクリック確定（`checkAndCommit` → `updatePreedit`）では呼ばれない。選び直し中はガイドが出ないので観測できる不整合は見つかっていない
+- **ガイドのテストの穴**（16-RESEARCH A3/A5、16-REVIEW IN-04）: 期限直前の競合の再現テストが無い（IN-01 の組み直しで吸収）。sd-event 以外のイベントループのバックエンドは未確認。GUIDE-05 の1打鍵往復 E2E は中央値だけ assert し、最大値は記録だけ
+- **スラッシュ区切りの小項目**（15-REVIEW IN-01〜04）: `capi.rs` の `is_romaji_char`／D-158 の doc が `/` の例外を書いていない。`convert_and_stage`／`process_key` の doc が D-221/D-221a を説明していない。登録中の Ctrl-J と `TCP/` Enter・登録中の保留 `/` の BackSpace・FocusOut 後の状態がテストで未固定。緩い assert（preedit 無信号を許容、`c` の期待値定数なし）
 
 **v1.4 から:**
 
@@ -170,7 +177,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - Wikipedia日本語コーパス・IPADICからの語彙抽出（FR-016の本格実装） — 初期リリースはSKK-JISYO.L変換を優先、将来フェーズに繰越（v2）
 - ユーザー辞書の暗号化 — CONCERNS.md記載の将来検討事項。現行スコープ外
 - 辞書サイズ上限・ストリーミング検索・トライ最適化 — CONCERNS.mdのスケーリング課題。現行スコープ外
-- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 は単語登録と Alt 素通しの2機能だけを加えた。v1.4 は学習の MRU 化とローマ字規則の補完に限った。新機能は milestone ごとに明示して入れる
+- 大規模な新機能追加全般 — v1.0 の方針（既存実装の検証と不具合修正に専念。例外は操作モデルの本家Sekka準拠化 Phase 1.1）。v1.1 は可搬性修正、v1.2 は不具合修正に限った。v1.3 は単語登録と Alt 素通しの2機能だけを加えた。v1.4 は学習の MRU 化とローマ字規則の補完に限った。v1.5 は `/` 区切りとリアルタイムガイドの2機能とローマ字の負債整理に限った。新機能は milestone ごとに明示して入れる
 - Nix パッケージ（flake の packages / derivation）の作成 — v1.1 はアプリ側の可搬性修正に限る（ユーザー指定、2026-09-26）
 - 旧 `StandardPath` との両対応 — fcitx5 の下限を 5.1.13 に上げたので不要（v1.1）
 - CR-01 ガードの緩和（ユーザー書き込み可能な辞書の許可） — mmap 中の書き換えで fcitx5 ごと SIGBUS で落ちる（v1.1）
@@ -195,6 +202,8 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - **単語登録**（v1.3 以降）: 変換中（確定表示・候補ウインドウ中）の Ctrl-R で登録モード。読みは client preedit、組み立て中の単語は panel（auxUp）に出る（D-170）。登録中の内側の確定はアプリへ出ず単語欄に足され、Enter で登録してアプリへ確定する。登録は v1.4 から通常の確定と同じ `Dictionary::record_selection`（D-194、通し番号を進めてその読みの先頭にする）の直後に明示 `save()` する（v1.3 の `record_registration`「最大頻度＋1」は削除）。
 - **学習**（v1.4 以降）: ユーザー辞書の値は `last_selected`（辞書全体で単調増加する通し番号）。並びは段（完全一致 > あいまい一致）→ 各段の中で `last_selected` の大きい順。v1.3 以前の `frequency` 形式は `open` の中で一度だけ移行する（D-190〜D-204）。`sekka-dict-tool dump` は辞書を書き換えずに3列で出す。
 - **ローマ字規則**（v1.4 以降）: `build_romaji_rules` は200本（Phase 14 で `xyi`/`lyi`→ぃ、`vyi`→う゛ぃ を足した、D-213）。本家の非 AZIK 表に合わせ、割れる規則は ddskk・libskk・Mozc の多数派に寄せる（D-205〜D-212）。逆表 `kana_romaji.rs` の ゐ→wi／ゑ→we は意図どおり（D-217）、欠落側は未更新（ROMA-F2）。
+- **`/` 区切り**（v1.5 以降）: ローマ字バッファがあるときの `/` は `capi.rs` の `dispatch_input` で左を変換せずに確定し、`/` をバッファ先頭に保留する（D-220、D-158 の「記号はバッファに入れない」の唯一の例外）。Ctrl-J は `convert_and_stage` が先頭の `/` を外して後ろだけを変換し（D-221/D-221a/D-222）、それ以外のキーは `/` を文字として確定する。BackSpace は保留中の `/` ごと元のローマ字の扱いに乗る（D-160）。
+- **リアルタイムガイド**（v1.5 以降）: 窓の期限は top-level `SekkaContext` の `guide_deadline`（Ctrl-J で30秒に延長、時計は `now: Instant` の引数で差し替え）。第1候補は Ctrl-J と同じ `build_candidate_list_for` で非破壊に引き、C ABI は `sekka_context_get_guide` / `sekka_context_guide_remaining_ms`。C++ は auxUp に `[第1候補]` を出し、1回きりのタイマー `syncGuideTimer` を期限に合わせる（早く鳴れば残りで組み直す）。Ctrl-G（状態を問わず、Ctrl あり・Alt/Super なし）・フォーカス喪失・IM 切替・明示リセットで窓を閉じ、Esc・`q` では閉じない。
 - **Alt 素通し**（v1.3 以降）: Alt だけが付いた印字キー（0x20〜0x7E）は Alt を外した文字を確定して転送しない。Alt+非印字キーと Ctrl/Super が重なった Alt は従来どおり。代償として Sekka 有効中は Alt を Meta として使えない（readline の `M-b` 等）。
 - **辞書パス**（v1.1 以降）: マスター辞書は `DictionaryPath` 明示指定、空なら `StandardPaths` の PkgData 探索（`$XDG_DATA_HOME` → `$XDG_DATA_DIRS` → fcitx5 のインストール先、各 `fcitx5/sekka/master-dict.db`、書き込み可能なものは拒否）。ユーザー辞書は既定 `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`（未設定なら `~/.local/share/...` で v1.0 と同じ）。設定 `~/.config/fcitx5/conf/sekka.conf`。
 
@@ -263,4 +272,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-12 after Phase 16*
+*Last updated: 2026-10-12 after v1.5 milestone*
