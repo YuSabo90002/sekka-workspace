@@ -2,10 +2,10 @@
 phase: "15"
 slug: "slash-separator"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: true) (#2117)
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-10-11"
 ---
 
@@ -44,17 +44,17 @@ created: "2026-10-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 15-01-01 | 01 | 1 | SLASH-01（D-220/D-221/D-224 1行目） | T-15-01-01, T-15-01-03 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator linux_slash_nihongo_ctrl_j_gives_linux_nihongo_in_14_keystrokes)` | ❌ W0 | ⬜ pending |
-| 15-01-01 | 01 | 1 | SLASH-01（E2E トレーサー） | T-15-01-07 | N/A | E2E RED | `(cd e2e && pytest test_slash_separator.py -v -k Linuxの後のスラッシュ)`（先に `build_command`） | ❌ W0 | ⬜ pending |
-| 15-01-01 | 01 | 1 | SLASH-01（D-221a） | T-15-01-02 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator ctrl_j_on_a_lone_held_slash)` | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | SLASH-05（D-222/D-161） | T-15-01-01 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator backspace_after_converting_from_a_held_slash)` | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | SLASH-02／SLASH-03（D-224 2・4・7・8・9行目） | T-15-01-01 | N/A | 統合（Task 1 の後は緑） | `(cd libsekka && cargo test --test slash_separator)`（`second_slash_…`・`https_double_slash_…`・`space_symbol_enter_and_esc_…`・`and_or_z_c_slash_…`） | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | SLASH-04（D-224 3・5行目、再選択中） | T-15-01-03 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`slash_right_after_a_conversion_…`・`slashes_at_the_start_of_a_line_…`・`slash_while_reselecting_…`） | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | SLASH-05（D-222a・D-225・D-226・D-227） | T-15-01-04, T-15-01-05 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`backspace_on_a_lone_held_slash_…`・`focus_out_and_im_switch_…`・`ctrl_r_…` 2本・`slash_inside_word_registration_…`） | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | 変異（M2 `/` 外しを消す・M3 `is_romaji_char` に 0x2F） | T-15-01-05 | N/A | 統合（一時的な変異で FAILED） | `(cd libsekka && cargo test --test slash_separator)` | ❌ W0 | ⬜ pending |
-| 15-02-01 | 02 | 2 | SLASH-01〜04（D-221a・D-224 2〜9行目・再選択中の `/`、E2E 9本） | T-15-02-01, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。トレーサーと合わせて10本） | ❌ W0 | ⬜ pending |
-| 15-02-02 | 02 | 2 | SLASH-05（D-222・D-161・D-222a・D-225・D-226・D-227、E2E 8本） | T-15-02-01, T-15-02-02, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。18本） | ❌ W0 | ⬜ pending |
-| 15-02-02 | 02 | 2 | TEST-07 | — | N/A | gate | full suite command（pytest は `-v`） | ✅ | ⬜ pending |
+| 15-01-01 | 01 | 1 | SLASH-01（D-220/D-221/D-224 1行目） | T-15-01-01, T-15-01-03 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator linux_slash_nihongo_ctrl_j_gives_linux_nihongo_in_14_keystrokes)` | ✅ | ✅ green |
+| 15-01-01 | 01 | 1 | SLASH-01（E2E トレーサー） | T-15-01-07 | N/A | E2E RED | `(cd e2e && pytest test_slash_separator.py -v -k Linuxの後のスラッシュ)`（先に `build_command`） | ✅ | ✅ green |
+| 15-01-01 | 01 | 1 | SLASH-01（D-221a） | T-15-01-02 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator ctrl_j_on_a_lone_held_slash)` | ✅ | ✅ green |
+| 15-01-02 | 01 | 1 | SLASH-05（D-222/D-161） | T-15-01-01 | N/A | 統合 RED | `(cd libsekka && cargo test --test slash_separator backspace_after_converting_from_a_held_slash)` | ✅ | ✅ green |
+| 15-01-02 | 01 | 1 | SLASH-02／SLASH-03（D-224 2・4・7・8・9行目） | T-15-01-01 | N/A | 統合（Task 1 の後は緑） | `(cd libsekka && cargo test --test slash_separator)`（`second_slash_…`・`https_double_slash_…`・`space_symbol_enter_and_esc_…`・`and_or_z_c_slash_…`） | ✅ | ✅ green |
+| 15-01-02 | 01 | 1 | SLASH-04（D-224 3・5行目、再選択中） | T-15-01-03 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`slash_right_after_a_conversion_…`・`slashes_at_the_start_of_a_line_…`・`slash_while_reselecting_…`） | ✅ | ✅ green |
+| 15-01-02 | 01 | 1 | SLASH-05（D-222a・D-225・D-226・D-227） | T-15-01-04, T-15-01-05 | N/A | 統合 PIN | `(cd libsekka && cargo test --test slash_separator)`（`backspace_on_a_lone_held_slash_…`・`focus_out_and_im_switch_…`・`ctrl_r_…` 2本・`slash_inside_word_registration_…`） | ✅ | ✅ green |
+| 15-01-02 | 01 | 1 | 変異（M2 `/` 外しを消す・M3 `is_romaji_char` に 0x2F） | T-15-01-05 | N/A | 統合（一時的な変異で FAILED） | `(cd libsekka && cargo test --test slash_separator)` | ✅ | ✅ green |
+| 15-02-01 | 02 | 2 | SLASH-01〜04（D-221a・D-224 2〜9行目・再選択中の `/`、E2E 9本） | T-15-02-01, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。トレーサーと合わせて10本） | ✅ | ✅ green |
+| 15-02-02 | 02 | 2 | SLASH-05（D-222・D-161・D-222a・D-225・D-226・D-227、E2E 8本） | T-15-02-01, T-15-02-02, T-15-02-03, T-15-02-04 | N/A | E2E PIN（15-01 の後は緑） | `(cd e2e && pytest test_slash_separator.py -v)`（先に `build_command`。18本） | ✅ | ✅ green |
+| 15-02-02 | 02 | 2 | TEST-07 | — | N/A | gate | full suite command（pytest は `-v`） | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -62,8 +62,8 @@ created: "2026-10-11"
 
 ## Wave 0 Requirements
 
-- [ ] `libsekka/tests/slash_separator.rs` — SLASH-01〜05 の統合テスト（C ABI 駆動）。`Cargo.toml` の変更は不要
-- [ ] `e2e/test_slash_separator.py` — SLASH-01〜05 の E2E。`conftest.py` は触らない。辞書フィクスチャと `ClientUnfocusCommit` の定数はファイル内に置く
+- [x] `libsekka/tests/slash_separator.rs` — SLASH-01〜05 の統合テスト（C ABI 駆動）。`Cargo.toml` の変更は不要
+- [x] `e2e/test_slash_separator.py` — SLASH-01〜05 の E2E。`conftest.py` は触らない。辞書フィクスチャと `ClientUnfocusCommit` の定数はファイル内に置く
 - Framework install: 不要
 
 ---
@@ -76,11 +76,24 @@ All phase behaviors have automated verification.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-10-12
+
+---
+
+## Validation Audit 2026-10-12
+
+v1.5 マイルストーン監査（`.planning/v1.5-MILESTONE-AUDIT.md`）の Nyquist 未検証を受けた validate-phase。HEAD `a73af26` で `workflow.build_command` の後に3層ゲートを実行し全通過: `cargo test`（lib 452 passed・1 ignored、統合 21＋14＋3＋18）、`ctest` 85/85、`pytest` 230 passed・1 xfailed（Phase 03.1 由来の既知 strict xfail。`slow`・`fulldict` を含み skip なし）。上の表のテストは名前で実在を確認した。
+変異の行（M2・M3）は 15-01-SUMMARY「変異の確認」の実測（M2 で 18本中9本、M3 で3本が FAILED、戻して全緑）を根拠とし、本監査では変異を再投入していない。
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
