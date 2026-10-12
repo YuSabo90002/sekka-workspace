@@ -533,7 +533,8 @@ def test_フォーカス喪失でガイドが止まる(sekka_session_factory, gu
     （D-231 / D-14 / G-01.1-4）。
 
     実 Wayland と同じく `ClientUnfocusCommit` を立てる。FocusOut は何も確定せず
-    （CommitString が出ない）、窓を閉じる。FocusIn の後に打っても auxUp は空。
+    （CommitString が出ない）、窓を閉じて auxUp を空にする（FocusIn の前に見る）。
+    FocusIn の後に打っても auxUp は空。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
     session.conn.send_and_get_reply(
@@ -552,6 +553,10 @@ def test_フォーカス喪失でガイドが止まる(sekka_session_factory, gu
 
     step = _メソッドを呼ぶ(session, "FocusOut")
     assert _コミット列(step) == [], f"FocusOut で確定が出ている: {_コミット列(step)}"
+    # FocusIn も `activate` から reset を呼んで窓を閉じるので、FocusIn の後に打った結果
+    # だけでは FocusOut 側の reset を固定できない。FocusIn の前に、FocusOut の戻りで
+    # ガイドが消えたことを直接見る。
+    assert _aux(step) == "", f"FocusOut の直後にガイドが残っている: 実測 {_aux(step)!r}"
 
     _メソッドを呼ぶ(session, "FocusIn")
 
