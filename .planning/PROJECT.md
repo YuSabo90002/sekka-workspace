@@ -71,9 +71,15 @@
 
 **出典（本家 kiyoka/sekka master `0f73ee9`）:** `/` 区切りは `emacs/sekka.el:122`（`sekka-skip-chars` に `/` が無い）と `:886-897`（変換範囲の直前の `/` を消す）。リアルタイムガイドは `:64-74`（30秒・2行・0.2秒）、`:847-870`（初回 C-j でタイマー開始・C-j で延長）、`:1085-1142`（`limit 1` で第1候補を `[ ]` で表示、C-g で停止）。
 
-## Backlog（v1.0〜v1.4 からの持ち越し）
+## Backlog（v1.0〜v1.5 からの持ち越し）
 
 milestone 監査が tech debt として明示的に持ち越した項目（`.planning/milestones/v1.0-MILESTONE-AUDIT.md` / `v1.1-MILESTONE-AUDIT.md` / `v1.2-MILESTONE-AUDIT.md` / `v1.3-MILESTONE-AUDIT.md` / `v1.4-MILESTONE-AUDIT.md` の `tech_debt` セクションが正）。
+
+**v1.5 から:**
+
+- **ガイドの小項目**（16-REVIEW IN-02/IN-03/IN-05）: `guide_remaining_ms` の doc は「切り上げ」だが実際は常に +1ms。`extend_guide_at` と `GUIDE_WINDOW` は `pub`（`pub(crate)` で足りる）。`guide_test.cpp` と `sekka.h` のコメントにプラン番号が残る
+- **Ctrl+Alt+G / Ctrl+Super+G**（16-RESEARCH A2）: ガイドを閉じない（既存の取消条件「Ctrl あり・Alt/Super なし」に揃えた）。ユーザー未確認
+- **v1.4 Phase 13 の VERIFICATION**: Phase 16 の README 編集でアーカイブ済みの指紋が stale になる
 
 **v1.4 から:**
 
@@ -151,10 +157,11 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 - ✓ 本家 kiyoka/sekka の非 AZIK 表にある -ye 拗音・v 行（「う゛」2文字、カタカナ候補は「ヴ」に合成）・w 系・-yi 系・`thu`/`dhu`・`l` 小書きの46規則を補い、本家と他 IME で割れる規則は他3 IME に寄せた（`wi`/`we`→うぃ/うぇ、ゐ/ゑ は `yi`/`wyi`/`wye`）。既存151規則の出力は `wi`/`we` 以外不変 — ROMA-01〜06・TEST-06、Phase 13 — v1.4
 - ✓ 逆表の ゐ→wi／ゑ→we を意図どおり（あいまい層で v1.3 以前の ゐ/ゑ 読みの語を拾う受け皿）として閉じ、`yuwe`／`awi`／`wido` の到達を公開 API の統合テストで固定。本番の `romaji_to_kana` を `romaji.rs` の自由関数にして `conversion.rs` のテストの写し `kana_of` を削除。`xyi`/`lyi`→ぃ、`vyi`→う゛ぃ の3規則を足し（200本）、`fyi`/`cyi`/`qyi` は現状を固定 — ROMA-07〜09、Phase 14 — v1.5
 - ✓ ローマ字バッファがあるときの `/` で左を変換せずに確定して `/` を保留し、Ctrl-J なら `/` を外して後ろだけを変換、それ以外のキーなら `/` を文字として確定する（案 B）。保留中の `/` の直後の `/` は前の `/` を文字にして新しく保留し、バッファが空の `/` は従来どおり。BackSpace は `/` ごと元のローマ字へ戻る。打鍵数は本家と同じ（`Linux/Nihongo` C-j 14打、`and/or/Z/c/` 11打）— SLASH-01〜05・TEST-07、Phase 15 — v1.5
+- ✓ 最後の Ctrl-J から30秒の間、ローマ字バッファの第1候補を auxUp に `[日本語]` の形で出し、打つたびに更新する。Ctrl-G・フォーカス喪失・IM 切替・30秒で止まり、Ctrl-J のたびに30秒に戻る。第1候補の表示中・選び直し中・単語登録中は出さず、`/` の保留中は後ろのローマ字だけについて出す。打鍵ごとの遅れはフル辞書で中央値 1〜2ms 台 — GUIDE-01〜05・TEST-08、Phase 16 — v1.5（`16-UAT.md` M1〜M8 PASS）
 
 ### Active
 
-- [ ] 変換を使った後30秒の間、打っているローマ字の第1候補を auxUp で見られる（Ctrl-G・フォーカス喪失で止まる）
+（v1.5 の要件はすべて Validated。次のマイルストーンで定める）
 
 ### Out of Scope
 
@@ -235,7 +242,7 @@ milestone 監査が tech debt として明示的に持ち越した項目（`.pla
 | 学習を頻度から MRU（全体で単調増加する通し番号 `last_selected`）へ切り替え、v1.3 以前のユーザー辞書は `open` の中の1回の `sled::Batch` で順位を保って一度だけ移行する。単語登録も同じ記録に統合（D-190〜D-204、Phase 12） | (1) 本家 kiyoka/sekka の学習は確定した語を読みキーの候補リストの先頭へ移すだけ（MRU）で、回数は数えない。頻度では一度多く選んだ語が居座り、最後に選んだ語へ切り替えるのに何度も選び直す必要があった（todo `2026-09-28-switch-learning-to-mru`）。(2) 段（D-144、完全一致を常にあいまい一致より上）は残し、各段の中を MRU で並べる（D-191）。(3) 通し番号は永続カウンタを持たず `open` 時に全エントリの最大値から再構成する（D-190）。(4) 新旧の判別は値の形で行い、移行は旧要素を frequency 昇順でまとめて採番するので各読みの v1.3 の並びが保たれる（R7）。古い `frequency` は残さずダウングレードは非対応（R6 (a)）。`dump` は移行しない読み取り専用の入口で開く（D-197、レビュー WR-02 で書き込みも拒否） | ✓ Phase 12。`cargo test` 423・`ctest` 76・`pytest` 192 passed + 1 xfailed。隔離 fcitx5 の gedit で M1〜M6 を目視確認して PASS（`12-UAT.md`）。12-VERIFICATION は 5/5。レビュー WR-01（走査の読み取りエラーを捨てない）・WR-02 は修正済み、INFO 5件は参考として残す |
 | ローマ字規則を本家の非 AZIK 表に合わせて46本補い、割れる規則は他3 IME（ddskk・libskk・Mozc）に寄せる。v 行は「う゛」（U+3046 U+309B）で出し、カタカナ候補だけ「ヴ」に合成する（D-205〜D-212、Phase 13） | (1) 本家 `0f73ee9` の `sekka-roman-lib.el` の非 AZIK 表にあって我々に無い -ye 拗音・v 行・w 系・-yi 系・t/d 系・`l` 小書きを足した（todo `2026-09-29-add-missing-ye-romaji-rules-such-as-tye-to-che`）。(2) 本家と他 IME で割れる `tyi`/`dyi`/`thu`/`dhu` と `wi`/`we` は他3表に寄せ、ゐ/ゑ は `yi`/`wyi`/`wye` で打つ（R1/R2）。既存の打ち方が変わるのは `wi`/`we` だけなので fcitx5-sekka の README に書いた（D-211）。(3) SKK-JISYO.L の見出しが「う゛」なので v 行のひらがなは2文字のまま、カタカナ候補だけ U+30F4 に合成（D-207）。(4) 既存151規則は変更前の表から機械生成したスナップショットと全件比較し、入力綴りの一意性もテストで固定した（D-209/D-210）。(5) 小文字の英単語の一部（`java` など）が Ctrl-J でひらがな優先に移ることは受け入れた（D-212） | ✓ Phase 13。`cargo test` 438・`ctest` 76・`pytest` 196 passed + 1 xfailed。13-VERIFICATION は 5/5。レビュー WR-01（E2E の字形定数）を修正、INFO 3件（逆表の `ゐ→wi`/`ゑ→we`、テストの `kana_of` の写し、`xyi`/`lyi`/`vyi` が「字＋ゐ」になる副作用の未固定）は持ち越し |
 | `/` を区切りとして保留し、次が Ctrl-J なら捨て、それ以外なら文字として確定する（案 B、v1.5）。D-158（記号はバッファに入れない）に `/` だけ例外を作る | (1) SKK 由来の「区切りはユーザーが指定し1文節ずつ変換する」体験を保つため、`/` の時点で左側を確定し、Ctrl-J が変換するのは常に1文節にする（`/` を含めてまとめて Ctrl-J する案 A は2文節を一度に変換する体験になる）。(2) 打鍵数がどの場面でも本家と同じ（`and/or/Z/c/` 11打、案 C は15打）。(3) 変換する語の直前に文字の `/` を残すには本家同様 `//` と打つ | ✓ Phase 15。`capi.rs` の `dispatch_input` に D-220 の分岐（D-12 の flush の後、`is_romaji_char` の前）を足し、`context.rs` の `convert_and_stage` が先頭の `/` を外して後ろだけを変換する（D-221/D-221a/D-222）。D-224 の9行と SLASH-05 の各場面を `libsekka/tests/slash_separator.rs`（18本）と `e2e/test_slash_separator.py`（18本、打鍵数は handled の実測）で固定した。`cargo test` 483・`ctest` 76・`pytest` 214 passed + 1 xfailed |
-| リアルタイムガイドを本家どおり「最後の Ctrl-J から30秒」に限り、auxUp に `[第1候補]` で出す。止める条件は30秒・Ctrl-G・フォーカス喪失（v1.5） | (1) 常時表示は英文入力中もガイドが出続ける。本家が変換後しばらくに限っているのと同じ理由。(2) 本家の「2行離れたら止める」は IME から行番号が見えず再現できない。(3) fcitx5 に Emacs のオーバーレイ相当は無く、カーソル下の入力パネルの1行目（auxUp、単語登録のプロンプトと同じ位置）が最も近い。登録中はプロンプトを優先する | — Pending |
+| リアルタイムガイドを本家どおり「最後の Ctrl-J から30秒」に限り、auxUp に `[第1候補]` で出す。止める条件は30秒・Ctrl-G・フォーカス喪失（v1.5） | (1) 常時表示は英文入力中もガイドが出続ける。本家が変換後しばらくに限っているのと同じ理由。(2) 本家の「2行離れたら止める」は IME から行番号が見えず再現できない。(3) fcitx5 に Emacs のオーバーレイ相当は無く、カーソル下の入力パネルの1行目（auxUp、単語登録のプロンプトと同じ位置）が最も近い。登録中はプロンプトを優先する | ✓ Phase 16。`context.rs` に窓の期限 `guide_deadline` と `guide_text_at`（Ctrl-J と同じ `build_candidate_list_for` で第1候補を引く）、`capi.rs` に `sekka_context_get_guide` / `sekka_context_guide_remaining_ms`、`sekka.cpp` で auxUp への表示と1回きりのタイマー `syncGuideTimer`（期限で再描画、早く鳴れば残りで組み直す）。`libsekka/tests/realtime_guide.rs`（14本）・`guide_test.cpp`・`e2e/test_realtime_guide.py`（16本、30秒の打ち切りとタイマーの組み直しを実時間で）で固定し、目視 UAT M1〜M8 PASS。`cargo test` lib 452・`ctest` 85・`pytest` 230 passed + 1 xfailed |
 | 逆表 `kana_romaji.rs` の ゐ→wi／ゑ→we を意図どおりとして残し、あいまい層で v1.3 以前の ゐ/ゑ 読みの語を `wi`/`we` の綴りで拾う受け皿にする（D-217/D-218、Phase 14） | 入力側は v1.4 から ゐ/ゑ を `yi`/`wyi`/`wye` で打つが、あいまい層は打った生のローマ字と索引側の正準ヘボン式（`kana_to_hepburn`）を JW で比べるので、旧来の `wi`/`we` で打つと ゐ/ゑ を読みに持つ語（v1.3 までに学習・登録した語を含む）に届く。向きを入力側に揃えるとこの到達が無くなる。欠落側（`ぢぇ/うぃ/うぇ/うぉ/てぅ/でぅ`、3文字キー）は ROMA-F2 としてマスター辞書の再生成と同時に直す | ✓ Phase 14。`yuwe`／`Yuwe` で読み「ゆゑ」の語があいまい候補に出ることを `libsekka/tests/romaji_debt.rs` で固定した（逆表の ゑ を変えると赤になることを確認）。あわせて `xyi`/`lyi`/`vyi` の3規則（D-213）と `romaji_to_kana` の自由関数化（D-216）。`cargo test` lib 441・`ctest` 76・`pytest` 196 passed + 1 xfailed |
 
 ## Evolution
@@ -256,4 +263,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-11 after Phase 15*
+*Last updated: 2026-10-12 after Phase 16*
