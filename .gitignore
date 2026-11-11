@@ -52,3 +52,13 @@ __pycache__/
 # GSD のランタイム成果物（セッションロック・dispatch isolation センチネル）
 /.planning/milestone.lock
 /.gsd/
+
+# GSD Path の状態ディレクトリは Rust/C++ の build/・debug/ 規則の巻き添えにしない
+!/.project/**/build/
+!/.project/**/debug/
+
+# GSD の research キャッシュ
+/.planning/research/.cache/
+
+# GSD Path の skill はインストーラが再生成する（npx @opengsd/gsd-path --claude --local）
+/.claude/skills/
