@@ -3,9 +3,9 @@ id: T004
 title: 空候補の分岐で保留中の / が確定に入る挙動を単体テストで固定し、GUIDE-05 に最大値の assert を足して project Verify を通す
 wave: 2
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 93c5a47e5a5d54abc0a3aaefef6ad86f3270dca8
 worktree: null
 task_branch: null
 files:
@@ -56,3 +56,27 @@ Heavy: yes
 ## Log
 
 - 2026-11-25 — created by planner
+- 2026-11-25 — build_T004 (coder): B1: `convert_and_stage` の後半（バッファの取り出し・保留中の `/` の復元・空候補／非空の分岐・後始末）を private メソッド `stage_built_candidates(&mut self, held_slash: bool, reading: String)` へそのまま切り出した（挙動・公開 API・C ABI に差分なし）。`#[cfg(test)]` に `empty_candidates_branch_keeps_the_held_slash_in_committed_output` を追加: romaji_buffer="kanji"、候補空、held_slash=true で呼び、`poll_output() == Some("/kanji")`、`last_commit` None、preedit 空、バッファ空、candidate_index -1、state Input を assert。変異確認: `raw_romaji.insert(0, '/')` を一時的に消すと `left: Some("kanji") right: Some("/kanji")` で FAILED、戻して ok。B3: GUIDE-05 のループ内に `assert max_ms < LATENCY_BUDGET_MS, (…)` を追加し、docstring と「合否は中央値だけ」のコメントを「中央値と最大値の両方」に直した。閾値・標本数・マーカー・計測手順は不変。Verify（task の全コマンド、SEKKA_E2E_REQUIRE_FULLDICT=1）: exit 0。cargo test lib 460 passed / 1 ignored（他の test target 21・14・3・18・1 passed）、clippy -D warnings・fmt --check 通過、ctest 85/85、pytest 239 passed, 1 xfailed（strict xfail の test_脱落_Henkaでは変換が上位5件に含まれる のみ）、SKIPPED 0。
+- 2026-11-24 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking regex-automata v0.4.14
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.6.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.10s
+  ```
