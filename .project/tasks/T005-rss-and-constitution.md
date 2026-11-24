@@ -3,9 +3,9 @@ id: T005
 title: 隔離 fcitx5 で RSS を測るテストを入れ、その実測と裁定どおりに憲章のコメント言語・unsafe・RSS を書き直す
 wave: 2
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: b6522dbb7d177fcfb58b78f68a789f49ad09baed
 worktree: null
 task_branch: null
 files:
@@ -56,3 +56,29 @@ Heavy: yes
 ## Log
 
 - 2026-11-25 — created by planner
+- 2026-11-25 — build_T005: `e2e/test_rss_budget.py` を新設（`e2e`・`fulldict`・`record_only`。`sekka_session_factory` の隔離 fcitx5 の pid だけを読む。Sekka 無しは `enable_addons=("keyboard","dbus","dbusfrontend")`、Sekka＋フル辞書は FocusIn 後・最初の Ctrl-J 後・20語×3周後。`/proc/<pid>/status` の VmRSS・VmHWM・RssAnon・RssFile と smaps の libsekka.so・sekka.so・辞書の Rss を `[RSS]` 行に出し、定常の差を出す。assert は pid と値の取得だけ）。憲章を更新（4.0.0→5.0.0）: コメント言語（公開サブツリー内は英語、それ以外は日本語。旧文は削除）、`unsafe` の例外 `immutable_dict.rs` の `Mmap::map`（`// SAFETY:` 必須、:49-62 に実在、コードは無変更）、RSS の上限 20MB→45MB と指標・時点・基準・内訳・`e2e/test_rss_budget.py`。他の節は無変更。
+- 2026-11-25 — build_T005 RSS 実測（隔離 fcitx5、3回、他の coder なし）。1回目: `[RSS] Sekka無し/FocusIn後 VmRSS=21344kB VmHWM=23208kB RssAnon=11876kB RssFile=9468kB` / `[RSS] Sekka+フル辞書/FocusIn後 VmRSS=26336kB ... 内訳 libsekka.so=1440kB sekka.so=124kB 辞書=64kB` / `[RSS] Sekka+フル辞書/最初のCtrl-J後 VmRSS=31136kB ... 辞書=4800kB` / `[RSS] Sekka+フル辞書/20語x3周後（定常） VmRSS=61920kB VmHWM=61920kB RssAnon=17396kB RssFile=44524kB 内訳 libsekka.so=1504kB sekka.so=124kB 辞書=33436kB` / `[RSS] 差 = 61920kB − 21344kB = 40576kB（40.6MB）`。2回目: 定常 62156kB − 21364kB = 40792kB（40.8MB）。3回目（Verify 本体）: 定常 61872kB − 21376kB = 40496kB（40.5MB）。上限の計算: 最大 40.8MB（1MB=1000kB）を 5MB 刻みで切り上げ → 45MB（>20MB なので書き換え）。内訳: RssAnon 増 約5.5MB＋libsekka.so/sekka.so 約1.6MB ≈ 7MB、辞書 mmap 33,436kB ≈ 33MB。
+- 2026-11-25 — build_T005 Verify: pass（exit 0、pytest 2 passed、SEKKA_E2E_REQUIRE_FULLDICT=1 で skip なし、grep 7件すべて成立）。ready。
+- 2026-11-24 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling core_detect v1.0.0
+     Compiling multiversion_no_op v1.0.0
+     Compiling simdutf8 v0.1.5
+     Compiling log v0.4.29
+     Compiling fxhash v0.2.1
+     Compiling strsim v0.11.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.6.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 3.90s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
