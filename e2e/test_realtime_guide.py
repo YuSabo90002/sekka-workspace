@@ -738,8 +738,8 @@ def test_フル辞書で打鍵ごとの応答の遅れをガイド無しと有�
 
     `Nihongo`・`Kanji`・`kyouhaiitenkidesune` のそれぞれで、1語を `GUIDE05_ROUNDS` 回
     打ち、各文字の往復（`_往復ミリ秒`）のうち先頭 `GUIDE05_WARMUP` 回を捨てた分の
-    中央値と最大値を `[GUIDE-05]` の行に出し、中央値が `LATENCY_BUDGET_MS` 未満であること
-    を確かめる（最大値は外れ値で跳ねるので記録だけで、合否に使わない）。測ったことを
+    中央値と最大値を `[GUIDE-05]` の行に出し、中央値と最大値の両方が `LATENCY_BUDGET_MS`
+    未満であることを確かめる（ちょうど 100ms は不合格、E7 / SC9）。測ったことを
     auxUp で確かめる（無しは最後が空、有りは最後が `[` で始まる）。ガイド有りは窓を
     開いたままの計測が30秒を超えないよう、各回の頭で素通しの Ctrl-J（バッファが空なので
     handled=False）を打って窓を30秒に戻す（D-230）。
@@ -803,9 +803,13 @@ def test_フル辞書で打鍵ごとの応答の遅れをガイド無しと有�
             ("ガイド無し", without_median, without_max),
             ("ガイド有り", with_median, with_max),
         ):
-            # 合否は中央値だけで決める。最大値は GC・他プロセス・CI の負荷で1回跳ねる
-            # だけで超えるので、上の `[GUIDE-05]` の行に記録するだけにする。
+            # 合否は中央値と最大値の両方で決める（SC9）。比較は未満で、ちょうど 100ms は
+            # 不合格（E7）。どちらの値も上の `[GUIDE-05]` の行に記録する。
             assert median_ms < LATENCY_BUDGET_MS, (
                 f"GUIDE-05 違反（{word}、{label}）: 中央値={median_ms:.3f}ms "
                 f"最大値={max_ms:.3f}ms（中央値が{LATENCY_BUDGET_MS}ms未満であるべき）"
+            )
+            assert max_ms < LATENCY_BUDGET_MS, (
+                f"GUIDE-05 違反（{word}、{label}）: 中央値={median_ms:.3f}ms "
+                f"最大値={max_ms:.3f}ms（最大値が{LATENCY_BUDGET_MS}ms未満であるべき）"
             )

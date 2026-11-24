@@ -1,0 +1,128 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+            "commit": "ac718599a18f9fb4ac6054b23c28d702f1ff0591",
+            "valid": true
+          }
+        ],
+        "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+        "subject": "T001: \u5148\u982d2\u6587\u5b57\u304c\u5927\u6587\u5b57\u306e\u5165\u529b\uff08KAnji\uff09\u3092 SKK \u3068\u540c\u3058\u898f\u5247\u3067\u6551\u3044\u3001\u5358\u4f53\u30c6\u30b9\u30c8\u3068\u9694\u96e2 E2E \u3067\u56fa\u5b9a\u3059\u308b"
+      },
+      "landed_commit": "ac718599a18f9fb4ac6054b23c28d702f1ff0591",
+      "reasons": [],
+      "task": {
+        "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-uppercase-rescue.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+            "commit": "cf011e869b04e34d0be45266d90a9768b0ad2b0a",
+            "valid": true
+          }
+        ],
+        "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+        "subject": "T002: \u4e21\u30b5\u30d6\u30c4\u30ea\u30fc\u306e README\uff08\u65e5\u82f1\uff09\u306b\u6551\u6e08\u30fbCtrl-R\u30fbAlt \u306e\u8aac\u660e\u3092\u8db3\u3057\u3001\u30d3\u30eb\u30c9\u624b\u9806\u306e cwd \u3068\u8f9e\u66f8\u898f\u6a21\u306e\u5b9f\u6e2c\u5024\u3092\u76f4\u3059"
+      },
+      "landed_commit": "cf011e869b04e34d0be45266d90a9768b0ad2b0a",
+      "reasons": [],
+      "task": {
+        "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-readme-update.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+            "commit": "a85a0f7e83f276f050d9862632a7275df7f871dc",
+            "valid": true
+          }
+        ],
+        "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+        "subject": "T003: \u30eb\u30fc\u30c8\u306e CLAUDE.md \u3068 PUBLISHING.md \u3092 GSD Path \u306e\u5b9f\u614b\u306b\u76f4\u3057\u3001GSD Core\u30fbspec-kit \u306e\u53e4\u3044\u6210\u679c\u7269\u3092\u524a\u9664\u3059\u308b"
+      },
+      "landed_commit": "a85a0f7e83f276f050d9862632a7275df7f871dc",
+      "reasons": [],
+      "task": {
+        "base": "c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-dev-docs-cleanup.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "93c5a47e5a5d54abc0a3aaefef6ad86f3270dca8",
+            "commit": "c9cfe7a0d330c9cddedfe2c7c929dc72693cb8a6",
+            "valid": true
+          }
+        ],
+        "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+        "subject": "T004: \u7a7a\u5019\u88dc\u306e\u5206\u5c90\u3067\u4fdd\u7559\u4e2d\u306e / \u304c\u78ba\u5b9a\u306b\u5165\u308b\u6319\u52d5\u3092\u5358\u4f53\u30c6\u30b9\u30c8\u3067\u56fa\u5b9a\u3057\u3001GUIDE-05 \u306b\u6700\u5927\u5024\u306e assert \u3092\u8db3\u3057\u3066 project Verify \u3092\u901a\u3059"
+      },
+      "landed_commit": "c9cfe7a0d330c9cddedfe2c7c929dc72693cb8a6",
+      "reasons": [],
+      "task": {
+        "base": "93c5a47e5a5d54abc0a3aaefef6ad86f3270dca8",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-test-hardening.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "b6522dbb7d177fcfb58b78f68a789f49ad09baed",
+            "commit": "73c8844be01ba882c58d78b3788e92df6ab8bbf5",
+            "valid": true
+          }
+        ],
+        "head": "20e461f792435cc0fe7028849bed290e74c3fe06",
+        "subject": "T005: \u9694\u96e2 fcitx5 \u3067 RSS \u3092\u6e2c\u308b\u30c6\u30b9\u30c8\u3092\u5165\u308c\u3001\u305d\u306e\u5b9f\u6e2c\u3068\u88c1\u5b9a\u3069\u304a\u308a\u306b\u61b2\u7ae0\u306e\u30b3\u30e1\u30f3\u30c8\u8a00\u8a9e\u30fbunsafe\u30fbRSS \u3092\u66f8\u304d\u76f4\u3059"
+      },
+      "landed_commit": "73c8844be01ba882c58d78b3788e92df6ab8bbf5",
+      "reasons": [],
+      "task": {
+        "base": "b6522dbb7d177fcfb58b78f68a789f49ad09baed",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-rss-and-constitution.md"
+      }
+    }
+  ]
+}

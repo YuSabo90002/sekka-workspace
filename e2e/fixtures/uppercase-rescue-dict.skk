@@ -1,0 +1,20 @@
+;; 先頭2文字が大文字の入力（KAnji）の救済 E2E 専用のミニ辞書（SKK形式）。
+;; e2e/conftest.py の uppercase_rescue_dict_db フィクスチャが sekka-dict-tool で
+;; 毎回 sled DB に変換する。既存の mini-dict.skk・learning-dict.skk・
+;; ranking-dict.skk とは分ける（既存 E2E の前提を動かさないため。D-149 と同じ理由）。
+;;
+;; どの見出しも候補は1つだけにする（学習で第1候補が入れ替わらないようにするため）。
+;;   かんじ   → 漢字（KAnji / Kanji、SC1・SC3・SC4）
+;;   かんj    → 感（KAnJi / KanJi → 感じ、SC1・SC2）
+;;   しねる   → 死ねる（SHIneru / Shineru、SC1）
+;;   きょう   → 今日（KYOu / Kyou、SC1）
+;;   なか     → 中（NAka / Naka、SC1）
+;;   あu      → 合（AU → 合う、SC2）
+;;   おこなu  → 行（OkonaU → 行う、SC2）
+かんじ /漢字/
+かんj /感/
+しねる /死ねる/
+きょう /今日/
+なか /中/
+あu /合/
+おこなu /行/

@@ -334,6 +334,19 @@ def _skkjisyo_candidates() -> List[Path]:
     return candidates
 
 
+def _skip_or_fail_without_fulldict(message: str) -> None:
+    """フル辞書が見つからないときに skip する（D-81）。ただし環境変数
+    `SEKKA_E2E_REQUIRE_FULLDICT` が `1` のときは、判定が黙って抜けないように
+    `pytest.fail` にする（検証の Verify が付ける。未設定や `1` 以外なら skip のまま）。
+    """
+    if os.environ.get("SEKKA_E2E_REQUIRE_FULLDICT") == "1":
+        pytest.fail(
+            "SEKKA_E2E_REQUIRE_FULLDICT=1 なのにフル辞書が見つからない: " + message,
+            pytrace=False,
+        )
+    pytest.skip(message)
+
+
 def _find_skkjisyo() -> Optional[Path]:
     """候補を順に見て、存在しSHA256が一致する最初のものを返す（D-79）。
 
@@ -439,6 +452,35 @@ def ranking_dict_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def uppercase_rescue_dict_db(tmp_path_factory) -> Path:
+    """先頭2文字が大文字の入力（KAnji）の救済 E2E 専用のミニ辞書を毎回 sled DB に
+    変換する。`learning_dict_db` と同じ型。
+
+    `mini-dict.skk`・`learning-dict.skk`・`ranking-dict.skk` とは分ける（既存 E2E の
+    前提を動かさないため。D-149 と同じ理由）。
+    """
+    subprocess.run(
+        ["cargo", "build", "--release", "--bin", "sekka-dict-tool"],
+        cwd=REPO_ROOT / "libsekka",
+        check=True,
+    )
+    tool = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
+    out_dir = tmp_path_factory.mktemp("uppercase-rescue-dict")
+    db_path = out_dir / "uppercase-rescue-dict.db"
+    subprocess.run(
+        [
+            str(tool),
+            "convert",
+            str(REPO_ROOT / "e2e" / "fixtures" / "uppercase-rescue-dict.skk"),
+            "--output",
+            str(db_path),
+        ],
+        check=True,
+    )
+    return db_path
+
+
+@pytest.fixture(scope="session")
 def sekka_dict_tool() -> Path:
     """`sekka-dict-tool` をビルドし、そのバイナリパスを返す（04-03: D-101の
     `dump` サブコマンド検証用）。
@@ -490,7 +532,7 @@ def fulldict_db(tmp_path_factory) -> Path:
     if source is None:
         candidates = _skkjisyo_candidates()
         candidate_list = "\n".join(f"  - {c}" for c in candidates)
-        pytest.skip(
+        _skip_or_fail_without_fulldict(
             "フル辞書テストをskipした: SKK-JISYO.L がどの候補にも見つからないか、"
             "SHA256が一致しませんでした。探した候補:\n"
             f"{candidate_list}\n"
@@ -540,7 +582,7 @@ def cmake_master_dict(tmp_path_factory) -> Path:
     if source is None:
         candidates = _skkjisyo_candidates()
         candidate_list = "\n".join(f"  - {c}" for c in candidates)
-        pytest.skip(
+        _skip_or_fail_without_fulldict(
             "フル辞書テストをskipした: SKK-JISYO.L がどの候補にも見つからないか、"
             "SHA256が一致しませんでした。探した候補:\n"
             f"{candidate_list}\n"
