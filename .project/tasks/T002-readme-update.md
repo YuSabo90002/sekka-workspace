@@ -3,9 +3,9 @@ id: T002
 title: 両サブツリーの README（日英）に救済・Ctrl-R・Alt の説明を足し、ビルド手順の cwd と辞書規模の実測値を直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf
 worktree: null
 task_branch: null
 files:
@@ -59,3 +59,10 @@ Heavy: no
 ## Log
 
 - 2026-11-25 — created by planner
+- 2026-11-25 — build_T002: 辞書を再生成して実測。原本 `/nix/store/0z0b15x7hbjhnc1d6pi7wk3173swmhas-skk-jisyo-l-0-unstable-2026-04-11/share/skk/SKK-JISYO.L`、sha256 `c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40`。`headwords:            175789`、`dictionary file size: 36597042 bytes`、出力 sha256 `52d2e4397d9c982495a0123bdd729a579aa7cf4151f3587d25b5464815137584`（研究の値と一致）。libsekka README（日英）の辞書規模を「175,789 キー / 約 36.6 MB」「175,789 keys / about 36.6 MB」に直し、「ビルド」「辞書の生成」節に libsekka のリポジトリの根から打つ旨を足した。fcitx5-sekka README（日英）の「操作」／「Usage」節に `KAnji` + Ctrl-J → 漢字 の行と救済規則の段落、Ctrl-R の単語登録の段落、Alt 素通しの段落を足し、「ビルド」／「Building」節で各ブロックの開始ディレクトリを明示、`cd libsekka` を削除、`cd build && ctest` を `(cd build && ctest)` にした。
+- 2026-11-25 — build_T002: Verify 実行 exit 0（pass）。
+- 2026-11-24 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0; output tail:
+  ```
+  /nix/store/0z0b15x7hbjhnc1d6pi7wk3173swmhas-skk-jisyo-l-0-unstable-2026-04-11/share/skk/SKK-JISYO.L: OK
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
