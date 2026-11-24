@@ -3,9 +3,9 @@ id: T001
 title: 先頭2文字が大文字の入力（KAnji）を SKK と同じ規則で救い、単体テストと隔離 E2E で固定する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf
 worktree: null
 task_branch: null
 files:
@@ -77,3 +77,37 @@ Heavy: yes
 ## Log
 
 - 2026-11-25 — created by planner
+- 2026-11-25 — build_T001（coder）実装:
+  - `libsekka/src/conversion.rs`: `find_okuri_start_after_uppercase_head` を追加し、`analyze_input` は先頭が大文字のときだけこれを使う（先頭が小文字のときは従来の `find_second_uppercase` のまま）。`RomajiConverter::new()` に1文字ずつ `feed`（`flush` なし）し、2文字目以降の大文字は「それまでに `feed` の出力が1つでもあるか」を見てから判定する1回の走査。`raw_input` は書き換えない。新しい enum 値・設定は無し。単体テスト7本を追加（Held-out 名の4本＋SC1の4例／D1／E1・SC2 の境界）。既存テストの期待値は変更なし。
+  - `libsekka/tests/uppercase_rescue.rs`: C ABI で E6（`rescued_input_shares_learning_with_the_lowered_input`）。辞書 `かんじ /漢字/幹事/` とユーザー辞書、`KAnji` で 幹事 を選んで確定 → `Kanji` の第1候補が 幹事。
+  - `e2e/fixtures/uppercase-rescue-dict.skk`（候補はすべて1つ）、`e2e/conftest.py` に `uppercase_rescue_dict_db`（session scope、`learning_dict_db` と同じ形）と `_skip_or_fail_without_fulldict`（`SEKKA_E2E_REQUIRE_FULLDICT=1` で `pytest.fail`、それ以外は従来どおり `pytest.skip`）。`fulldict_db`・`cmake_master_dict` の2か所の `pytest.skip` だけを置き換えた。隔離部分（dbus 設定・`isolated_env`・`assert_isolation_invariants`）は無変更。
+  - `e2e/test_uppercase_rescue.py`: SC1（5例、パラメータ化）・SC2・SC3（ガイド、`/` 区切り）・SC4 の E2E 9本。
+  - 注記（AC7 の文言）: AC7 は `XnAka`・`K1Anji`・`KSHIneru` を「現行どおり位置1」と書くが、変更前でも `XnAka`・`K1Anji` は位置2。SYNTHESIS の判定方式どおりに実装した結果は3つとも `OkuriMarker`・位置2（`KSHIneru` は `S` を救ったあと `ks` の `feed` が `k` を素通しで出すので `H` が送りの開始。変更前は位置1）。いずれも送りありのままで救済（KanjiConvert 化）はしていない（D1: (a)）。テストは位置2を固定した。
+- 2026-11-25 — 変更前のコードで赤（AC13）:
+  - `cd libsekka && cargo test --offline --lib uppercase_rescue` → 7本中6本失敗。E2 `NAka`: mode OkuriMarker != KanjiConvert、E3 `KAnJi`: Some(1) != Some(3)、E5 `KANJI`: Some(1) != Some(2)、SC1 `KAnji`: OkuriMarker != KanjiConvert（E4 は現行挙動の固定なので緑）。
+  - `cargo test --offline --test uppercase_rescue` → 失敗: `KAnji` の候補に 幹事 が無い（["kあんじ","kアンジ","ＫＡｎｊｉ","KAnji"]）。
+  - E2E（変更前の libsekka を worktree の `.sekka-prefix` に cinstall、fcitx5-sekka をビルド・install してから `cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-T001 test_uppercase_rescue.py`）→ 8 failed, 1 passed（SC2 だけ緑）。SC1 の失敗: `KAnji`→'kあんじ' != '漢字'、`SHIneru`→'sひねる' != '死ねる'、`KYOu`→'kよう' != '今日'、`NAka`→'んあか' != '中'、`KAnJi`→'kあんじ' != '感じ'。SC3: ガイド '[kあんじ]' != '[漢字]'、'Linuxkあんじ' != 'Linux漢字'。
+- 2026-11-25 — Verify（worktree のルートで、task の Verify をそのまま実行）: EXIT=0。cargo test 516 passed・1 ignored（459+21+14+3+18+1。既存 508＋新規 8）、clippy `-D warnings` 緑、`cargo fmt --check` 緑、ctest 85/85、pytest `test_uppercase_rescue.py test_uppercase_patterns.py` 15 passed。guard は Verify の形を拒まなかった（wave-1 spike: 前置き・`$PWD`・`&&` 連結・サブシェルは受け付けられた）。`SEKKA_PREFIX`・`PKG_CONFIG_PATH` は worktree から決め直し、E2E は conftest の隔離（`sekka_session_factory`）経由だけで実行。`dbus-run-session`・`~/.config/fcitx5`・実 fcitx5 には触れていない。
+- 2026-11-24 — orchestrator Verify (isolate gsd-path-task/T001): pass, exit 0; output tail:
+  ```
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.55s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+     Compiling sekka v0.6.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001/libsekka)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+       Running unittests src/lib.rs (target/debug/deps/sekka-14763b275cfe69d2)
+       Running unittests bin/sekka-dict-tool.rs (target/debug/deps/sekka_dict_tool-2aced26341ca3b29)
+       Running tests/realtime_guide.rs (target/debug/deps/realtime_guide-a66110710f0efaf3)
+       Running tests/romaji_debt.rs (target/debug/deps/romaji_debt-030ab5cb9f6df821)
+       Running tests/slash_separator.rs (target/debug/deps/slash_separator-0ae1364b0eb6b4ba)
+       Running tests/uppercase_rescue.rs (target/debug/deps/uppercase_rescue-6e1652736a612650)
+     Doc-tests sekka
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+  ```
