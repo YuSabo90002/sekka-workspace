@@ -3,9 +3,9 @@ id: T003
 title: ルートの CLAUDE.md と PUBLISHING.md を GSD Path の実態に直し、GSD Core・spec-kit の古い成果物を削除する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: c6f0b1f1c8872219c05e6ca0ae5291c2ba13dcdf
 worktree: null
 task_branch: null
 files:
@@ -59,3 +59,8 @@ Heavy: no
 ## Log
 
 - 2026-11-25 — created by planner
+- 2026-11-25 — build_T003: CLAUDE.md を書き換えた（行頭 `@.specify/memory/constitution.md`、構成表 libsekka/・fcitx5-sekka/・e2e/・tools/・.project/・凍結した .planning/・specs/、PLAN の Project verify と同じ順のコマンド、E2E の安全（conftest の隔離のみ・dbus-run-session 不使用・~/.config/fcitx5 に書かない）、言語の規則。spec-kit の雛形見出しは削除）。PUBLISHING.md の「なぜミラーなのか」を GSD Path の `.project/` に書き換え、`.project/` が公開ミラーに出ないこと・`.planning/` は凍結履歴として非公開と記した。表の「公開しない」行に `.project/` を追加。ミラー手順は不変。Verify: CLAUDE.md・PUBLISHING.md の節（test -f constitution 以降）は exit 0。先頭の git ls-files 節は 28 行出力で fail（削除できていないため、かつ削除は index に載るまで ls-files に残る）。
+- NEEDS-ORCHESTRATOR: 削除5件を guard が拒否した。各 path に単独・絶対パスの `rm -r`／`rm` を実行し、それぞれ `gsd-path guard: destructive target is pipeline state: <worktree>/.planning/codebase`（同様に `/.claude/commands`、`/.specify/scripts`、`/.specify/templates`、`/.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md`）で拒否された（<worktree> = /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T003）。guard を回避していない。orchestrator がこの5 path を `git rm -r` で削除・stage すれば Verify の先頭節が通る見込み。
+- Orchestrator answer: guard permits git rm; delete declared paths with git rm -r (orchestrator ran the .planning/codebase probe) — AGENTS.md/build-native step 5 NEEDS-ORCHESTRATOR
+- 2026-11-25 — build_T003: `git -C <worktree> rm -r -q` で `.claude/commands`（speckit.* 9件のみ）・`.specify/scripts`・`.specify/templates`、`git rm -q` で `.planning/todos/pending/2026-09-27-restore-worktree-isolation-despite-missing-origin-remote.md` を削除・stage（orchestrator の `.planning/codebase` 7件と合わせて 28 件の D）。`.specify/memory/constitution.md` は残存。commit はしていない。Verify（全体）を worktree から再実行: exit 0。
+- 2026-11-24 — orchestrator Verify (isolate gsd-path-task/T003): pass, exit 0

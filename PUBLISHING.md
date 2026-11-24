@@ -7,12 +7,15 @@
 |---|---|---|
 | `libsekka/` | `YuSabo90002/libsekka` | public |
 | `fcitx5-sekka/` | `YuSabo90002/fcitx5-sekka` | public |
-| `e2e/`、`.planning/`、`flake.nix` | 公開しない | — |
+| `e2e/`、`.project/`、`.planning/`、`flake.nix` | 公開しない | — |
 
 ## なぜミラーなのか
 
-GSD はコードと `.planning/` を1コミットで進める前提なので、`.planning` を公開から外すには
-モノレポを canonical に保つ必要がある。公開履歴は日本語のコミットを持ち込まないよう、
+開発の流れ（GSD Path）は、パイプラインの状態と成果物を `.project/` に置き、コードと一緒に
+モノレポへコミットする（plan・build の区切りや ship は `.project/` だけのコミットを作る）。
+`.project/` を公開から外すには、モノレポを canonical に保ち、公開サブツリーだけをミラーする
+必要がある。`.project/` は公開ミラーに出ない。移行前の GSD Core の `.planning/` も、凍結した
+履歴としてモノレポにだけ残し、公開しない。公開履歴は日本語のコミットを持ち込まないよう、
 英語の initial commit（squash）から始めている。
 
 ## 初回公開（済み）
