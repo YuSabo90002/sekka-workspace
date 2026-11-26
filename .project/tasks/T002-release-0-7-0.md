@@ -3,9 +3,9 @@ id: T002
 title: libsekka と fcitx5-sekka の版を 0.7.0 に上げ、project Verify を通す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: b2e2d63e273972fc773763af13763bdf4c998dd4
 worktree: null
 task_branch: null
 files:
@@ -54,3 +54,27 @@ Heavy: yes
 ## Log
 
 - 2026-11-26 — created by orchestrator (quick lane)
+- 2026-11-26 — build_T002: 版を 0.7.0 に上げた。`libsekka/Cargo.toml:3`、`fcitx5-sekka/CMakeLists.txt:2`・`:28`、metainfo の `<releases>` の先頭に `<release version="0.7.0" date="2026-11-26"/>` を追加（既存の行は残した）。`Cargo.lock` は `cargo update -p sekka --offline` で sekka の版だけが変わった（他の依存は不変）。Verify を primary worktree で実行し exit 0: 版のチェック通過、tools/tests 58 passed、cargo test ok（517 passed, 1 ignored）、clippy・fmt 通過、ctest 85/85、e2e 241 passed + 1 xfailed。
+- 2026-11-26 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking fs2 v0.4.3
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.17s
+  ```
