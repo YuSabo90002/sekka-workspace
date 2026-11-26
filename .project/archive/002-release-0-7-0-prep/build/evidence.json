@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "36b3f648e209b43b99658b67337dbaddf1f1d5ed",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M002",
+        "candidates": [
+          {
+            "base": "844fd82bd6b09c1d7f0f0ca404658147946abe7b",
+            "commit": "bfaf8315c8b635f0a9c358938719bbe1a9900e7f",
+            "valid": true
+          }
+        ],
+        "head": "36b3f648e209b43b99658b67337dbaddf1f1d5ed",
+        "subject": "T001: mirror.sh \u306b\u516c\u958b\u7528\u30e1\u30c3\u30bb\u30fc\u30b8\u306e\u6307\u5b9a\u3092\u8db3\u3057\u3001commitlint \u3092 GSD Path \u306e\u4ef6\u540d\u306b\u5bfe\u5fdc\u3055\u305b\u3001\u516c\u958b\u624b\u9806\u30fbCLAUDE.md\u30fb\u61b2\u7ae0\u3092\u76f4\u3059"
+      },
+      "landed_commit": "bfaf8315c8b635f0a9c358938719bbe1a9900e7f",
+      "reasons": [],
+      "task": {
+        "base": "844fd82bd6b09c1d7f0f0ca404658147946abe7b",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-publish-tooling.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M002",
+        "candidates": [
+          {
+            "base": "b2e2d63e273972fc773763af13763bdf4c998dd4",
+            "commit": "faffdd0d9a3a805485f6117e6714c981d5ed91f1",
+            "valid": true
+          }
+        ],
+        "head": "36b3f648e209b43b99658b67337dbaddf1f1d5ed",
+        "subject": "T002: libsekka \u3068 fcitx5-sekka \u306e\u7248\u3092 0.7.0 \u306b\u4e0a\u3052\u3001project Verify \u3092\u901a\u3059"
+      },
+      "landed_commit": "faffdd0d9a3a805485f6117e6714c981d5ed91f1",
+      "reasons": [],
+      "task": {
+        "base": "b2e2d63e273972fc773763af13763bdf4c998dd4",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-release-0-7-0.md"
+      }
+    }
+  ]
+}

@@ -49,9 +49,8 @@ sekka-fcitx5/                      # 開発用メタリポジトリ
 ├── libsekka/                      # Rust ライブラリ（将来独立リポジトリ化）
 │   ├── src/
 │   │   ├── lib.rs                 # ライブラリエントリポイント
-│   │   ├── capi.rs                # C ABI バインディング
+│   │   ├── capi.rs                # C ABI バインディング（C ABI の単体テストを含む）
 │   │   └── ...                    # 内部モジュール
-│   ├── c_tests/                   # C ABI テスト
 │   └── Cargo.toml
 └── fcitx5-sekka/                  # fcitx5 フロントエンド（将来fcitx orgに移管）
     ├── src/
@@ -99,7 +98,8 @@ sekka-fcitx5/                      # 開発用メタリポジトリ
 
 - fcitx5フレームワークの命名規約に従わなければならない（MUST）：
   メンバ関数・変数は`camelCase`、型・クラスは`PascalCase`。
-- clang-tidy/clang-formatを通過しなければならない（MUST）。
+- clang-format・clang-tidyは、マージ前に手元で通すことを確認しなければ
+  ならない（MUST）。CIのゲートには含めない。
 - コンパイラ警告は`-Wall -Wextra -Werror`でエラーとして扱う（MUST）。
 
 **共通:**
@@ -123,23 +123,23 @@ sekka-fcitx5/                      # 開発用メタリポジトリ
 - コアロジック（入力状態管理、候補構築、辞書検索、ローマ字変換、
   あいまい検索）に対してRustのユニットテスト（`#[cfg(test)]`モジュール）を
   作成しなければならない（MUST）。
-- C ABI関数は`c_tests/`ディレクトリにCまたはC++でテストを作成し、
-  FFI境界の正しさを検証しなければならない（MUST）。
+- C ABI関数は、`capi.rs`の単体テスト（`#[cfg(test)]`モジュール）と
+  fcitx5-sekkaのGoogleTestで、FFI境界の正しさを検証しなければならない（MUST）。
 
 **fcitx5-sekka（C++）:**
 
-- GoogleTestフレームワークを使用し、`-DGOOGLETEST=on`でビルドする。
+- GoogleTestフレームワークを使用し、`-DENABLE_TEST=ON`でビルドする。
 - fcitx5のテスト基盤を使用した統合テストで、入力シーケンスから
   候補表示までの一連のフローを検証しなければならない（MUST）。
 
 **共通:**
 
 - すべてのバグ修正には回帰テストを含めなければならない（MUST）。
-- mainブランチでの不安定なテストは許容されない（MUST NOT）。
+- 既定ブランチ（`master`）での不安定なテストは許容されない（MUST NOT）。
   断続的に失敗するテストは隔離し、1開発サイクル以内に修正する。
 
 **理由**: 二つのサブプロジェクト間のFFI境界は最もバグが生じやすい箇所
-である。Rust側のユニットテスト、C ABIテスト、C++側の統合テストの三層で
+である。Rust側のユニットテスト、`capi.rs`のC ABIテスト、C++側の統合テストの三層で
 カバーすることで、境界をまたぐリグレッションを防止する。
 
 ### III. ユーザーエクスペリエンスの一貫性
@@ -214,16 +214,18 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 
 すべての貢献者は以下のワークフローに従わなければならない（MUST）：
 
-- フィーチャーブランチはmainブランチから `###-feature-name` の命名規則で
-  作成しなければならない（MUST）。
-- すべての変更はプルリクエストを通じて提出しなければならない（MUST）。
-  mainへの直接プッシュは禁止する。
+- 開発はGSD Pathのmilestoneごとに、既定ブランチ`master`から作る
+  `gsd-path/M###`ブランチ（例: `gsd-path/M002`）で行わなければならない（MUST）。
+- すべての変更は`gsd-path/M###`からのプルリクエストで`master`に取り込まなければ
+  ならない（MUST）。`master`への直接プッシュは禁止する。
 - マージ前に少なくとも1名のメンテナによるコードレビューが
   必要である（REQUIRED）。
 - CIパイプラインはマージ前に通過しなければならない（MUST）。
   PRに文書化されたメンテナの明示的な承認なしに例外は認めない。
 - コミットメッセージはConventional Commitsフォーマット
-  （`type: description`）に従わなければならない（MUST）。
+  （`type: description`）に従わなければならない（MUST）。例外として、GSD Pathが
+  付ける件名 `T###:`（`T`に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:` を
+  認める。判定は`tools/commitlint.py`にあり、ルートCIのcommitlintジョブで強制する。
 - ビルドシステムはlibsekkaにCargo、fcitx5-sekkaにCMakeを使用する。
   fcitx5-sekkaのCMakeはfcitx5のCMakeモジュール
   （`Fcitx5CompilerSettings.cmake`等）を活用しなければならない（MUST）。
@@ -234,12 +236,15 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 
 | ゲート | libsekka | fcitx5-sekka |
 |--------|----------|-------------|
-| フォーマット | `cargo fmt --check` | clang-format |
-| 静的解析 | `cargo clippy` 警告ゼロ | clang-tidy 警告ゼロ |
+| フォーマット | `cargo fmt --check` | - |
+| 静的解析 | `cargo clippy` 警告ゼロ | - |
 | ビルド | `cargo build --release` | `-Wall -Wextra -Werror` |
-| ユニットテスト | `cargo test` | GoogleTest 全通過 |
-| C ABIテスト | `c_tests/` 全通過 | - |
+| ユニットテスト | `cargo test`（`capi.rs`のC ABIテストを含む） | GoogleTest 全通過 |
 | 統合テスト | - | fcitx5テスト基盤で全通過 |
+| コミット件名 | `tools/commitlint.py`（リポジトリ全体） | 同左 |
+
+fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則Iのとおり
+マージ前に手元で通すことを確認する。
 
 ## ガバナンス
 
@@ -260,4 +265,4 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 5.0.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-11-25
+**Version**: 6.0.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-11-26

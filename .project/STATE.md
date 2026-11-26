@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: double-caps-and-cleanup
+milestone: release-0-7-0-prep
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M001
+branch: gsd-path/M002
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/001-double-caps-and-cleanup
+archive: .project/archive/002-release-0-7-0-prep
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -41,3 +41,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-25 — ship — build done; final review pending
 - 2026-11-25 — ship — final gate passed; shipping approval pending
 - 2026-11-25 — shipped — archive preflight passed; shipment recorded
+- 2026-11-26 — inspect — next milestone bound: gsd-path/M002 at base 4dd6b58db41b54b3706fd081910153c07cabd7b7; previous archive .project/archive/001-double-caps-and-cleanup, ship 599e9f4b0de6ec91a43004cce48fd7ab3a748241, integration 4dd6b58db41b54b3706fd081910153c07cabd7b7 (pull-request), build branch gsd-path/M001
+- 2026-11-26 — inspect — inspection artifacts passed
+- 2026-11-26 — define — definition started
+- 2026-11-26 — define — milestone intent approved
+- 2026-11-26 — plan — planning started
+- 2026-11-26 — plan — plan approved
+- 2026-11-26 — build — build started
+- 2026-11-26 — ship — build done; final review pending
+- 2026-11-26 — ship — final gate passed; shipping approval pending
+- 2026-11-26 — shipped — archive preflight passed; shipment recorded
