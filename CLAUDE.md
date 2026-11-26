@@ -40,7 +40,9 @@ ctest --test-dir fcitx5-sekka/build --output-on-failure
 (cd e2e && pytest)
 ```
 
-全体の検証は `.project/plan/PLAN.md` の Project verify が正（上の順を一続きにしたもの）。
+全体の検証は、現在の milestone の `.project/plan/PLAN.md` の Project verify が正（上の順を
+一続きにしたもの）。計画の無い期間（出荷後から次の計画まで）は、直近に出荷した milestone の
+`.project/archive/<NNN>-<slug>/plan/PLAN.md` の Project verify を参照する。
 
 ## E2E の安全
 
@@ -54,3 +56,6 @@ ctest --test-dir fcitx5-sekka/build --output-on-failure
 - 公開サブツリー（`libsekka/`・`fcitx5-sekka/`）内のコードコメントは英語。
 - それ以外の文書・`e2e/`・モノレポのコミットメッセージは日本語。
 - コミットは Conventional Commits（GSD Path が付ける `build:` などの接頭辞は英語のまま）。
+  例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`
+  も通る。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
+- 公開ミラーに出るメッセージは英語。`tools/mirror.sh --messages <dir>` で渡す（`PUBLISHING.md`）。
