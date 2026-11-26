@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: release-0-7-0-prep
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -48,3 +48,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-26 — plan — planning started
 - 2026-11-26 — plan — plan approved
 - 2026-11-26 — build — build started
+- 2026-11-26 — ship — build done; final review pending
