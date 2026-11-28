@@ -3,9 +3,9 @@ id: T002
 title: 文書監査で fix-doc と裁定した憲章・PUBLISHING.md・公開 README の食い違いを直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 68c411403f7e2825f89031da2fe96fb973c3b908
 worktree: null
 task_branch: null
 files:
@@ -58,3 +58,12 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — coder（build_T002）実装。
+  - 版の対応（モノレポのタグ → 公開の版）: v1.0 → 0.1.0、v1.1 → 0.2.0、v1.2 → 0.3.0、v1.3 → 0.4.0、v1.4 → 0.5.0、v1.5 → 0.6.0。README の版表記は v1.4 → 0.5.0、v1.3 → 0.4.0、v1.0 → 0.1.0 に置き換えた（libsekka 日英の「更新の注意」節・dump の注記・退避ファイル名 `user-dict.db.0.4.0-backup`、fcitx5-sekka 日英の `wi`/`we` と「0.1.0 の既定値」）。挙動の説明は変えていない。
+  - 根拠1（日付）: `git log --no-walk --format='%h %ad %D' --date=iso v1.0 … v1.5` → c4e4518 2026-09-26 17:52 v1.0 / b5fc6f2 09-27 09:16 v1.1 / 931a3b0 09-27 20:35 v1.2 / 2055432 10-01 23:11 v1.3 / 7638df9 10-03 19:30 v1.4 / 69647cb 10-12 14:36 v1.5。`git log --format='%h %ad %s' --date=short pub/libsekka | grep -i release` → ae9257e 09-26 initial 0.1.0 / 03d5106 09-27 0.2.0 / c6042ca 09-27 0.3.0 / 8c86faf 10-01 0.4.0 / 8b37039 10-03 0.5.0 / 6a572c9 10-12 0.6.0 / 18616ff 11-26 0.7.0。pub/fcitx5-sekka も同じ日付（e20bfa6 0.1.0 / b980abc 0.2.0 / 4ea6fd4 0.3.0 / d9f14c1 0.4.0 / 6383a84 0.5.0 / 882dd55 0.6.0）。
+  - 根拠2（祖先関係）: `git merge-base --is-ancestor v1.4 v0.5.0` → 0（祖先）、`git merge-base --is-ancestor v1.4 v0.4.0` → 1（祖先でない）、`git merge-base --is-ancestor v1.3 v0.4.0` → 0、`git merge-base --is-ancestor v1.5 v0.6.0` → 0。v0.1.0 は公開側の親なし commit（e20bfa6）で `v1.0` は祖先でない（1）ため、日付で対応させた。
+  - 根拠3（変更が最初に入った公開の版）: 学習の形式（MRU）— `git show 8b37039:README.md` に「最後に選んだ」「更新の注意（v1.4）」があり、`git show 8c86faf:README.md` には無い。`git grep -c -i 'mru\|last_selected\|seq' 8c86faf -- src/dictionary` → user_dict.rs:1、同 8b37039 → user_dict.rs:74。`wi`/`we` — `git grep -n '"wi"' 8c86faf -- src` → `rule!("wi", "ゐ")`、同 8b37039 → `rule!("wi", "うぃ")`。よって両方とも公開 0.5.0 から（0.4.0 まで旧挙動）。既定の辞書パス — `git grep -n '/usr/share/fcitx5/sekka/master-dict.db' e20bfa6 -- src` → `src/sekkaconfig.h:24` が既定値、`git grep -n kLegacyDefault b980abc -- src` → 0.2.0 で旧既定値扱いに変わっている。よって「v1.0 の既定値」は公開 0.1.0 の既定値。
+  - 憲章: #1 `本リポジトリ（sekka-workspace）`・構成図の根を `sekka-workspace/`、#2 speckit 管理を GSD Path（`.project/`）の管理に改め `specs/`・`.planning/` を凍結履歴と明記、#3 構成図に `.specify/memory/`・`.project/`・`.planning/`・`specs/`・`e2e/`・`tools/`、#4 原則 II・理由・品質ゲート表の統合テストを `e2e/`（隔離 fcitx5 に DBus 接続）で満たすと書き直し、#5 原則 III を「変換キーは設定可能、ほかの独自キー（Ctrl-R・Ctrl-G・選び直し）は文書化」、#7 `README.en.md` を言語規定の例外として追加。同期影響レポートを 6.0.0 → 6.1.0 に更新、`**Version**: 6.1.0`・`Last Amended**: 2026-11-28`。題名「sekka-fcitx5 憲章」はプロジェクト名として残した。
+  - PUBLISHING.md: #9 `pub/<name>` は公開リポジトリの現在の先頭を指すと書き直し、確かめ方を `git rev-list --max-parents=0 pub/libsekka`（実行結果 ae9257e…、fcitx5-sekka は e20bfa6…）にした。`--no-tags` の行とタグの規則は変えていない。
+  - Verify: task の Verify をそのまま（`f=...` を含めて）worktree の根で実行し exit 0（guard の拒否なし）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0
