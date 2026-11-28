@@ -5,7 +5,7 @@ milestone: sands-sticky-shift
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M010
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -148,3 +148,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — plan — planning started
 - 2026-11-29 — plan — plan approved
 - 2026-11-29 — build — build started
+- 2026-11-29 — build — T002 blocked: SC4 vs SC5 at e2e/test_config_trigger_key.py:117; user ruling: 1: test_config_trigger_key.py:117 の期待集合に SandS・StickyShiftKey を足すのを SC4 の例外として認める

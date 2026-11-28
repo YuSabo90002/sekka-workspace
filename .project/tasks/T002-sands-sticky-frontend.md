@@ -106,3 +106,5 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by planner (quick lane, orchestrator)
+- 2026-11-29 — build_T002: blocked（プロダクトコードは未変更）。SC5 の `SandS`・`StickyShiftKey` を `sekkaconfig.h` に足すと、`GetConfig` の value 辞書にも2つのキーが出るため、既存の `e2e/test_config_trigger_key.py:117`（`test_設定スキーマにあいまい検索閾値の項目が無い`）の `assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}` が必ず落ちる。この E2E は project Verify（SC7）に含まれ、通すには期待の集合に `SandS`・`StickyShiftKey` を足す必要があるが、`e2e/test_config_trigger_key.py` は本タスクの `files` に無い（completion needs an unlisted path）。SC4「既存の E2E が期待値を変えずに通る」と SC5 がこの1つの assert で衝突する。ほかの既存テスト（`fcitx5-sekka/test/config_test.cpp`・`e2e/test_addon_registration.py:78`）は項目の追加で落ちないことを確かめた。
+- 2026-11-29 — orchestrator: 上の block（SC4 と SC5 の衝突、`e2e/test_config_trigger_key.py:117`）をユーザーに確認。裁定「1: test_config_trigger_key.py:117 の期待集合に SandS・StickyShiftKey を足すのを SC4 の例外として認める」。プロダクトの変更は無いので、dispatch を取り消して pending に戻し、build recovery（define の訂正 C2 → plan の修正）に回す。
