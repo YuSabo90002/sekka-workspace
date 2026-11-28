@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ci-rust-toolchain-pin
-phase: shipped
+milestone: sands-sticky-shift
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M009
+branch: gsd-path/M010
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/009-ci-rust-toolchain-pin
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -141,3 +141,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — ship — build done; final review pending
 - 2026-11-28 — ship — final gate passed; shipping approval pending
 - 2026-11-28 — shipped — archive preflight passed; shipment recorded
+- 2026-11-28 — inspect — next milestone bound: gsd-path/M010 at base dbed14a3ba6b320266f823f46941467528243b30; previous archive .project/archive/009-ci-rust-toolchain-pin, ship f784a9ec216f8c051f9c58b652fc2f28d2a3df33, integration dbed14a3ba6b320266f823f46941467528243b30 (pull-request), build branch gsd-path/M009
+- 2026-11-28 — inspect — inspection artifacts passed
+- 2026-11-28 — define — definition started
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-29 — plan — plan approved
