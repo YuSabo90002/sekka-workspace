@@ -11,6 +11,7 @@ task_branch: null
 files:
   - libsekka/src/capi.rs
   - libsekka/src/context.rs
+  - libsekka/tests/realtime_guide.rs
   - e2e/test_staged_kana_switch.py
   - e2e/test_key_operations.py
   - e2e/test_edge_cases.py
@@ -76,3 +77,7 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — build_T001: 途中まで実装（未完）。`libsekka/src/context.rs` に `restage_hiragana`/`restage_katakana`（確定表示で `last_commit` の index・text だけを替える）、`libsekka/src/capi.rs` の `dispatch_input` に D-12 のフラッシュ前の Ctrl-U/I/K、`would_forward_outside_registration` に Ctrl-U/I/K の例外、`handle_selecting_key`・`is_selecting_table_key` から Space・`q` を外した。capi の単体テストを置き換え・追加（lib 499 passed）。E2E・README は未着手。files の外のテストが古い挙動を固定していて止まった: `cargo test --offline --no-fail-fast` で `libsekka/tests/realtime_guide.rs` の `escape_and_q_while_reselecting_keep_the_window_open`（:360-381、選び直しの `q` を取り消しとして `candidate_count()==0` の後に `Nihongo` で `[日本語]` を期待）だけが失敗。ほかの files の外（fcitx5-sekka/test の GoogleTest、e2e の test_alt_passthrough・test_printable_key_commit・test_config_trigger_key）は Alt 付き・確定表示・変換キーの場合で、影響なしを確認した。
+- NEEDS-ORCHESTRATOR: files の外の `libsekka/tests/realtime_guide.rs` の `escape_and_q_while_reselecting_keep_the_window_open` が選び直しの `q` を取り消しとして固定している（N5 の置き換え対象）。この task の files に `libsekka/tests/realtime_guide.rs` を足して、`q` を新しい挙動（選んだ候補を確定して窓は止まらない）か Space に置き換えてよいか — readings: (a) files に足し、`q` の段を「`英語` が確定し `q` が次のローマ字、窓は止まらない」に置き換える（推奨、e2e/test_realtime_guide.py の同じテストも同じ形に直す） (b) files に足し、`q` の段を Space（「英語 」確定、窓は止まらない）に置き換える (c) 別の task に回す
+- Orchestrator answer: (1)。`libsekka/tests/realtime_guide.rs` を files に足す（計画の欠陥の修理）。`escape_and_q_while_reselecting_keep_the_window_open` の `q` の段は、新しい挙動（選んでいる候補が確定し、`q` が次のローマ字になる、ガイドのウインドウの扱いはそれに従う）を確かめる形に置き換える。Esc の段と、ほかのテストの期待値は変えない。`e2e/test_realtime_guide.py` の対応するテストも同じ方針で直す — INTENT SC2・N5、PLAN Wave 1。
+- 2026-11-28 — orchestrator（parallel の停止、files の修理）: 却下した差分のパスは libsekka/src/capi.rs・libsekka/src/context.rs（2 files, 405+/27-）。控え: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/M008-T001-wip.patch（sha256 45ddc8ee16d649aeb2e5b239e2e504754f133e8f899ad8436aa4755d1b83e6b6）。差分は契約どおりで、欠けていたのは files だけなので、次の dispatch で coder はこの差分を新しい base に当てて続ける（残り: realtime_guide.rs の直し、E2E、README、学習しないことのテスト、Verify）。isolate は retire する。
