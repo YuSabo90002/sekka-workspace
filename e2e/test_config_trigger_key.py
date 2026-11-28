@@ -114,7 +114,13 @@ def test_設定スキーマにあいまい検索閾値の項目が無い(mini_di
     assert "Integer" not in types.values(), (
         f"あいまい検索閾値のIntegerオプションが残っている（実測: {types}）"
     )
-    assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}, (
+    assert set(value[1].keys()) == {
+        "DictionaryPath",
+        "UserDictionaryPath",
+        "TriggerKey",
+        "SandS",
+        "StickyShiftKey",
+    }, (
         f"value辞書のキー集合が期待と異なる（実測: {set(value[1].keys())}）"
     )
 
