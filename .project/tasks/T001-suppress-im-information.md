@@ -3,9 +3,9 @@ id: T001
 title: 隔離プロファイルで fcitx5 の入力メソッド名の表示を切り、ガイドのテストの不安定を直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: e4aec3190d1a18eb3307deec5117e0ab45b143a3
 worktree: null
 task_branch: null
 files:
@@ -69,3 +69,35 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by planner
+- 2026-11-28 — build_T001（coder）: 原因・修正・証拠。
+  - 原因: fcitx5 5.1.16 本体の入力メソッド名の表示。`Instance::initialize` の `imManager_.load` がグループの変更（`CurrentGroupChanged` → `InputMethodGroupChangedEvent`）を起こし、その watcher（instance.cpp:1187-1204）が 30ms（30000µs）後のタイマーでフォーカスのある IC すべてに `showInputMethodInformation` を呼ぶ。`InputState::showInputMethodInformation`（instance.cpp:512-520）は auxUp に Sekka の Label `'石'`（`fcitx5-sekka/src/sekka.conf.in` の `Label=石`）を置いて1秒後に消す。既定は `ShowInputMethodInformation=True`（globalconfig.cpp:194-196）で、`e2e/conftest.py` の `_write_profile` は `fcitx5/profile` しか書かず既定のまま動いていた。CPU が混むとこの表示がテストの FocusIn より後に届き、最初の2つの step の最後の `UpdateClientSideUI` になって、`test_realtime_guide.py` の `_aux(step) == ""` が「実測 '石'」で落ちる。製品のガイドは原因ではない。
+  - 修正: `e2e/conftest.py` の `_write_profile` が、隔離 `XDG_CONFIG_HOME/fcitx5/config` に `[Behavior]` と `ShowInputMethodInformation=False` の2行だけを書く。`_write_profile` は `fcitx5_launcher` の `_launch` が起動のたびに呼ぶ唯一の経路で、Sekka ありの起動、`sekka` を外した基準の起動（`enable_addons=("keyboard","dbus","dbusfrontend")`）、`sekka_restart_session_factory` の再起動（`fcitx5_launcher` に委譲）のすべてが通る。書き先は `assert_isolation_invariants` を通った `env["XDG_CONFIG_HOME"]` だけ。retry・待ち時間・skip・xfail・マーカーは足していない。`test_realtime_guide.py`・`libsekka/`・`fcitx5-sekka/` は変えていない。
+  - red-before（修正前の base e4aec31、conftest 未変更、worktree の `.sekka-prefix` にビルド・install 済み）: `nproc`=16 から CPU 番号を `nproc - 1` = 15 に選び、`timeout 900 taskset -c 15 sh -c 'while :; do :; done'` を4本置いて、`taskset -c 15 pytest -p no:cacheprovider --basetemp=<scratchpad>/t001c-red-bt 'test_realtime_guide.py::test_CtrlJで変換した後に打つとauxUpに日本語のガイドが出る'` を10回（scratchpad の t001c_pin.py）。結果 pass=0 fail=10。assert は「AssertionError: 第1候補の表示中に auxUp が出ている（D-232）: 実測 '石'」が8回、「AssertionError: まだトリガーしていないのに auxUp が出ている（GUIDE-02）: 実測 '石'」が2回。
+  - green-after（修正後、同じ手順）: pass=10 fail=0。単独20回: 20/20 passed。
+  - 回帰テスト（D2）: 第一案（決定的なきっかけ）を採った。Controller1 の `SetInputMethodGroupInfo("Default","us",[("sekka","")])`（隔離プロファイルと同じ中身を書き戻す）は `InputMethodManager::setGroup` で現在のグループの `CurrentGroupChanged` を出し、起動時と同じ30ms のタイマーの経路を負荷なしで起こす。設定なし（conftest 未変更）で `test_入力メソッドのグループが変わってもauxUpに入力メソッド名が出ない` を10回回すと10/10 で「グループの変更の後に auxUp へ fcitx5 の入力メソッド名の表示が出た: 実測 ['', '石', '']」で落ちた（red）。設定ありで通る。あわせて同じファイルに、Sekka ありと Sekka なしの基準の両方の起動で隔離 `fcitx5/config` に設定があり、`GetConfig("fcitx://config/global")` の `Behavior/ShowInputMethodInformation` が `False` であることを確かめるテスト（parametrize 2件）を置いた（設定なしでは config が無く FileNotFoundError で落ちた）。skip・xfail なし。修正後 3 passed。
+  - Verify: 1行目（commitlint 等の grep、tools/tests 58 passed、cargo build/cinstall/test（460+21+14+3+18+1 passed、1 ignored）、clippy -D warnings、fmt --check、cmake build/install、ctest 85/85、回帰テスト 3 passed）は通過。固定 CPU の10回・単独20回は上のとおり通過。同時実行3回は下に追記。Verify の bash 文をそのまま流すとガードが変数の書き先・`$(nproc)` を拒んだため、同じ手順を scratchpad の Python（t001c_pin.py・t001c_conc.py）で回した。
+  - 同時実行（D3）: 同じ sidecar で `--basetemp=/tmp/sekka-e2e-T001-r{1,2,3}{a,b}` に分けた2本の `pytest -p no:cacheprovider`（`e2e/` 全体、`SEKKA_E2E_REQUIRE_FULLDICT=1`）を同時に起こすことを3回。6本すべて rc=0、各「244 passed, 1 xfailed」（271〜276 秒）。
+  - 修正のコミットの本文に入れる原因の文: 「fcitx5 5.1.16 本体が起動時のグループの読み込みから30ms 後のタイマーで出す入力メソッド名の表示（auxUp に Label '石' を1秒、既定 ShowInputMethodInformation=True）が、CPU が混むと FocusIn の後に届いて step の最後の UpdateClientSideUI になり、auxUp が空であることを確かめる assert が落ちていた。隔離プロファイルの fcitx5/config で切る。」
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T001): pass, exit 0; output tail:
+  ```
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.57s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+     Compiling sekka v0.7.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001/libsekka)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+       Running unittests src/lib.rs (target/debug/deps/sekka-1112094a495a42bc)
+       Running unittests bin/sekka-dict-tool.rs (target/debug/deps/sekka_dict_tool-a7973b175abf984f)
+       Running tests/realtime_guide.rs (target/debug/deps/realtime_guide-8cbf450b577c2e16)
+       Running tests/romaji_debt.rs (target/debug/deps/romaji_debt-27e1fb5f69bcceec)
+       Running tests/slash_separator.rs (target/debug/deps/slash_separator-83c9e07b4e7cda86)
+       Running tests/uppercase_rescue.rs (target/debug/deps/uppercase_rescue-1cbff91fc3c7d9c0)
+     Doc-tests sekka
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+  ```

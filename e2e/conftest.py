@@ -208,6 +208,10 @@ def _write_profile(config_dir: Path) -> None:
     """Pattern 2: sekka単体グループのプロファイルを書く。`keyboard-us` を
     アイテムに含めない（Pitfall 2: プロファイルが無いと sekka アドオンが
     ロードすらされず ProcessKeyEvent が常に false を返す）。
+
+    あわせて fcitx5 の大域設定 `fcitx5/config` に、入力メソッド名の表示を
+    切る設定（`[Behavior]` の `ShowInputMethodInformation=False`）だけを書く
+    （M003 T001。理由は下のコメント）。
     """
     fcitx5_dir = config_dir / "fcitx5"
     fcitx5_dir.mkdir(parents=True, exist_ok=True)
@@ -223,6 +227,20 @@ def _write_profile(config_dir: Path) -> None:
         "\n"
         "[GroupOrder]\n"
         "0=Default\n",
+        encoding="utf-8",
+    )
+    # M003 T001: fcitx5 本体の入力メソッド名の表示（auxUp に Label の '石' を1秒）を
+    # 切る。fcitx5 5.1.16 は起動時のグループの読み込みから30ms 後のタイマーで、
+    # フォーカスのある IC にこの表示を出す（instance.cpp の InputMethodGroupChanged
+    # の watcher と showInputMethodInformation。既定は globalconfig.cpp の
+    # ShowInputMethodInformation=True）。CPU が混むとテストの FocusIn より後に届き、
+    # 打鍵の後の最後の UpdateClientSideUI の auxUp が '石' になって、auxUp が空で
+    # あることを確かめる assert（test_realtime_guide.py）が落ちる。Sekka ありの起動と
+    # sekka を外した基準の起動の両方がこの関数を通るので、条件は両者でそろう。
+    # 書き先は隔離 HOME の下の XDG_CONFIG_HOME だけ。[Behavior] のほかのキーは書かない。
+    (fcitx5_dir / "config").write_text(
+        "[Behavior]\n"
+        "ShowInputMethodInformation=False\n",
         encoding="utf-8",
     )
 
