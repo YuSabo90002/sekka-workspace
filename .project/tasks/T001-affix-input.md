@@ -3,9 +3,9 @@ id: T001
 title: 接頭辞・接尾辞を `>` で入力できるようにし、その項目が普通の変換に混ざる不具合を止め、README の例を直す
 wave: 1
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: fc8b8bf4555513acafa8efff8fcb794a3dd60f04
 worktree: null
 task_branch: null
 files:
@@ -91,3 +91,31 @@ Heavy: yes
 - Orchestrator answer: (a)。ユーザーの裁定「Q2: (a)」（2026-11-28）。E7 の例（彼の・牝 → `>` の読みにしか無い語、学習の読みとユーザー辞書の確認を足す）・SC2 の打鍵（`nihon` → `Nihon`）・E8 の BackSpace の結果（`chou>` → `chou`、D-160）を、build recovery で define の Corrections（C2）を経て直す。`Ano` の第1候補の変化（亜→嗚呼）は SC4 の結果として受け入れる。
 - 2026-11-28 — orchestrator（serial の停止、C2）: 製品の作業中の差分（libsekka/src/capi.rs・libsekka/src/context.rs）は primary を clean にするため退避した。控え: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/T001-libsekka-wip.patch（sha256 509cc75fb404ea5af71f2048a354266aa3c8df563ac04373932fa35baf6bb7e5、base b18c2b5 に `git apply --check` が通る）と `git stash`「T001 libsekka WIP (C2 recovery)」。次の dispatch で coder はこの差分を新しい base に当ててから続ける。task は pending に戻した（serial の round なので task branch・isolate は無い）。
 - 2026-11-28 — orchestrator（build-repair、C2）: E7・SC2・E8 の例を INTENT C2 に合わせて直し、README の `nihon` → `Nihon` の修正と Verify の grep を足し、前回の作業中の差分の控えを Context に書いた。
+- 2026-11-28 — coder（build_T001、3回目）: 控えの差分（sha256 509cc75f…）を base fc8b8bf に `git apply` で当てて続けた。libsekka の差分は控えのまま（E8 の単体テスト `backspace_after_a_prefix_conversion_reverts_to_its_romaji` は C2 どおり `chou` を期待している）。
+  - E2E: `e2e/test_affix_input.py` を新設（12本、フル辞書、`sekka_session_factory` の隔離ハーネスだけ）。SC1（`chou>` Ctrl-J → 超、候補列は 超・長・ちょう>・チョウ>・ｃｈｏｕ＞・chou> の6件だけ、`k` で 超 が確定、dump は（ちょう>, 超）だけ）・E6（3回目の Ctrl-J で 長）・E2（`kan>` → 間、候補に かん>・カン>）・E1（`>` → 〉）・E8（BackSpace で `chou`、`>` Ctrl-J で再び 超）・`chou>kousoku`（生成候補4件だけ）・SC2/E4（`Nihon` Ctrl-J → 日本、`>` で 日本 が確定、`>teki` Ctrl-J → 的、dump は（にほん, 日本）（>てき, 的））・E3（`>` は消費、ForwardKey 無し、空白で `> `）・SC3/N1（`a>b ` と `chou> `）・N2（`Linux/Nihongo` と D-158 の `a<`）・E5（全角 ＞ は `a` を確定して転送）・E7 held-out `test_E7_接辞の読みにしか無い語は普通の変換に出ず学習の読みにマークが入らない`（`muke` 233件・`gumi` 264件・`me` 1922件の全候補を Ctrl-N で歩いて 向け・組み・〉＞》≫ が無いこと、`ano` の 彼の・`me` の 牝 を選んで確定し dump が（かの, 彼の）（めす, 牝）の2行だけで `>` を含む読みが無いこと）。
+  - README 4本: `cho>` → `chou>`、`` `nihon` `` → `` `Nihon` ``（日英とも同じ2か所）。ほかの記述は実装と一致していたので変えていない。
+  - D-89: 前回の記録から変化なし（固定の SKK-JISYO.L で `inspect-candidates` を再測。`muke` 233・`gumi` 264・`me` 1922・`ano`/`Ano` 406 件、`Ano` の第1候補 嗚呼（C2 で受け入れ済み）、`chou>` 6・`>` 16・`kan>` 9・`chou>kousoku` 4 件、`Nihon` → 日本、`>teki` → 的）。E2E の全件の件数と一致。
+  - Verify（task の Verify を repo の根で実行）: exit 0。tools/tests 60 passed、cargo test lib 481 passed（ほか全件 ok）、clippy・fmt pass、ctest 86/86、test_affix_input.py 12 passed、E2E 全体 269 passed + 1 xfailed。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.80s
+  ```
