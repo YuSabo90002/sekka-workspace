@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: affix-input
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -83,3 +83,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — plan — plan approved
 - 2026-11-28 — build — build started
 - 2026-11-28 — build — T001 blocked: SC1 の打鍵例 cho> は ちょ> になり M9 と両立しない。ユーザーの裁定「Q1: (a)」: 例を chou> に直す（intent correction）
+- 2026-11-28 — define — build intent corrections requested
+- 2026-11-28 — define — build recovery: {"base": "0eb9e976e5425b66f4e2f817de87ecd0bbbf3bb2", "branch": "gsd-path/M005", "kind": "define", "source": "build"}
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
