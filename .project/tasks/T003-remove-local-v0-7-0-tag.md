@@ -3,9 +3,9 @@ id: T003
 title: モノレポのローカルタグ v0.7.0 を消し、PUBLISHING.md に公開リモートの fetch は --no-tags と一行足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: e4aec3190d1a18eb3307deec5117e0ab45b143a3
 worktree: null
 task_branch: null
 files:
@@ -51,3 +51,63 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by planner
+- 2026-11-28 — build_T003: 消す前の `git show-ref --tags`（全行）:
+
+  ```text
+  e20bfa6c11aa9ceb48e46313b6cb446bab42bb0b refs/tags/fcitx5-sekka-v0.1.0
+  b980abc4a00a09562d201a1a61548754c6d9aa58 refs/tags/fcitx5-sekka-v0.2.0
+  4ea6fd42e85c8c619ca5c46e98645a52a010a7d0 refs/tags/fcitx5-sekka-v0.3.0
+  ae9257ea3c27b3733b04feef5ee3d1d3a8e58d39 refs/tags/libsekka-v0.1.0
+  03d5106977930a5feda0d4f755418b222beac58c refs/tags/libsekka-v0.2.0
+  c6042caeab65e9e499232e835a12a707c53b9f5d refs/tags/libsekka-v0.3.0
+  9a3f76d75043df35e6ab306d84c0126d31b866ae refs/tags/milestone/001-double-caps-and-cleanup
+  03462fb22996be0097ac4c6ba8776119d61e065e refs/tags/milestone/002-release-0-7-0-prep
+  cb44cffd9ef74dfb256e71ae2c78fce5ac650a24 refs/tags/mirror/fcitx5-sekka
+  cb44cffd9ef74dfb256e71ae2c78fce5ac650a24 refs/tags/mirror/libsekka
+  e20bfa6c11aa9ceb48e46313b6cb446bab42bb0b refs/tags/v0.1.0
+  03d5106977930a5feda0d4f755418b222beac58c refs/tags/v0.2.0
+  c6042caeab65e9e499232e835a12a707c53b9f5d refs/tags/v0.3.0
+  7843b89c9dbb562b2d0e1d7015fde480f53a335a refs/tags/v0.4.0
+  bd48c2576b44102f9a65f9c73c51d95014dc3b9c refs/tags/v0.5.0
+  2bf154ca22bf7aa35c969ecde4eb6129755703df refs/tags/v0.6.0
+  18616ff76117b8f67d2e12dc7d6f6c438cb2e6e6 refs/tags/v0.7.0
+  e2759f5381c3f33de60d6f210155cadf4237347a refs/tags/v1.0
+  c90dfd6bfc603716e66f72446dfab1de47a0eaa2 refs/tags/v1.1
+  443e107b8a17e128988c9b6b4ec1dbb8998fb591 refs/tags/v1.2
+  266ce59639d5b70b6d7f18eb559e4207f392bf8c refs/tags/v1.3
+  3524f9aa3b1ec7d7cf8e6dbd549f2fca6ecd9de2 refs/tags/v1.4
+  b6c1ebc31f29d6c236152922a5e942674c8e723e refs/tags/v1.5
+  ```
+
+- 2026-11-28 — build_T003: `git tag -d v0.7.0` を実行（ガードの拒否なし）。出力: `Deleted tag 'v0.7.0' (was 18616ff)`。
+- 2026-11-28 — build_T003: 消した後の `git show-ref --tags`（全行）:
+
+  ```text
+  e20bfa6c11aa9ceb48e46313b6cb446bab42bb0b refs/tags/fcitx5-sekka-v0.1.0
+  b980abc4a00a09562d201a1a61548754c6d9aa58 refs/tags/fcitx5-sekka-v0.2.0
+  4ea6fd42e85c8c619ca5c46e98645a52a010a7d0 refs/tags/fcitx5-sekka-v0.3.0
+  ae9257ea3c27b3733b04feef5ee3d1d3a8e58d39 refs/tags/libsekka-v0.1.0
+  03d5106977930a5feda0d4f755418b222beac58c refs/tags/libsekka-v0.2.0
+  c6042caeab65e9e499232e835a12a707c53b9f5d refs/tags/libsekka-v0.3.0
+  9a3f76d75043df35e6ab306d84c0126d31b866ae refs/tags/milestone/001-double-caps-and-cleanup
+  03462fb22996be0097ac4c6ba8776119d61e065e refs/tags/milestone/002-release-0-7-0-prep
+  cb44cffd9ef74dfb256e71ae2c78fce5ac650a24 refs/tags/mirror/fcitx5-sekka
+  cb44cffd9ef74dfb256e71ae2c78fce5ac650a24 refs/tags/mirror/libsekka
+  e20bfa6c11aa9ceb48e46313b6cb446bab42bb0b refs/tags/v0.1.0
+  03d5106977930a5feda0d4f755418b222beac58c refs/tags/v0.2.0
+  c6042caeab65e9e499232e835a12a707c53b9f5d refs/tags/v0.3.0
+  7843b89c9dbb562b2d0e1d7015fde480f53a335a refs/tags/v0.4.0
+  bd48c2576b44102f9a65f9c73c51d95014dc3b9c refs/tags/v0.5.0
+  2bf154ca22bf7aa35c969ecde4eb6129755703df refs/tags/v0.6.0
+  e2759f5381c3f33de60d6f210155cadf4237347a refs/tags/v1.0
+  c90dfd6bfc603716e66f72446dfab1de47a0eaa2 refs/tags/v1.1
+  443e107b8a17e128988c9b6b4ec1dbb8998fb591 refs/tags/v1.2
+  266ce59639d5b70b6d7f18eb559e4207f392bf8c refs/tags/v1.3
+  3524f9aa3b1ec7d7cf8e6dbd549f2fca6ecd9de2 refs/tags/v1.4
+  b6c1ebc31f29d6c236152922a5e942674c8e723e refs/tags/v1.5
+  ```
+
+- 2026-11-28 — build_T003: 前後の diff は `< 18616ff76117b8f67d2e12dc7d6f6c438cb2e6e6 refs/tags/v0.7.0` の1行だけ。fetch・push は行っていない（公開リモートは Verify の `git ls-remote --tags` で読んだだけ）。
+- 2026-11-28 — build_T003: PUBLISHING.md の「公開の順序とタグ」の手順リストの後に、公開リモートの fetch では `--no-tags` を付けることとその理由の一行（と区切りの空行）を足した。既存の行は変えていない（diff は +2 行のみ）。
+- 2026-11-28 — build_T003: Verify を実行し exit 0（pass）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T003): pass, exit 0
