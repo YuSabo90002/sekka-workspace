@@ -3,9 +3,9 @@ id: T002
 title: fcitx5-sekka から離し・Shift・設定を libsekka に渡し、E2E と README で SandS と sticky shift を確かめる
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 252e5ce284ad14169d0b5c8ebc22c64ed53aeb85
 worktree: null
 task_branch: null
 files:
@@ -111,3 +111,27 @@ Heavy: yes
 - 2026-11-29 — build_T002: blocked（プロダクトコードは未変更）。SC5 の `SandS`・`StickyShiftKey` を `sekkaconfig.h` に足すと、`GetConfig` の value 辞書にも2つのキーが出るため、既存の `e2e/test_config_trigger_key.py:117`（`test_設定スキーマにあいまい検索閾値の項目が無い`）の `assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}` が必ず落ちる。この E2E は project Verify（SC7）に含まれ、通すには期待の集合に `SandS`・`StickyShiftKey` を足す必要があるが、`e2e/test_config_trigger_key.py` は本タスクの `files` に無い（completion needs an unlisted path）。SC4「既存の E2E が期待値を変えずに通る」と SC5 がこの1つの assert で衝突する。ほかの既存テスト（`fcitx5-sekka/test/config_test.cpp`・`e2e/test_addon_registration.py:78`）は項目の追加で落ちないことを確かめた。
 - 2026-11-29 — orchestrator: 上の block（SC4 と SC5 の衝突、`e2e/test_config_trigger_key.py:117`）をユーザーに確認。裁定「1: test_config_trigger_key.py:117 の期待集合に SandS・StickyShiftKey を足すのを SC4 の例外として認める」。プロダクトの変更は無いので、dispatch を取り消して pending に戻し、build recovery（define の訂正 C2 → plan の修正）に回す。
 - 2026-11-29 — orchestrator (plan build-repair): INTENT C2 に合わせ、`files` に `e2e/test_config_trigger_key.py` を足し、AC4 と Approach に C2 の例外を書いた。
+- 2026-11-29 — build_T002（再 dispatch）: ready。`sekka.h` に `sekka_context_set_key_options` の宣言と `SekkaEngine::applyKeyOptions`・`normalizedTriggerKeys` を足した。`sekkaconfig.h` に `SandS`（bool、既定 false）と `StickyShiftKey`（Key、既定は空）。`keyEvent` は離しを `is_release=1` で渡し（食わなければ何もせず戻る）、Shift のビット `0x1` を rawKey の状態から足し、SandS ON の修飾なし Space の押しを変換キーの判定より前に渡す。食った離しで転送のフラグが立ったら、Space の押しを転送し、アプリでキーが押されたままにならないように Space の離しも続けて転送する（離しのイベント自体は食うため）。入力コンテキストの作成時と `reloadConfig()` で `sekka_context_set_key_options` を呼ぶ（`space_is_trigger` は正規化した TriggerKey に修飾なしの Space があるか、修飾付きの StickyShiftKey は 0 を渡す）。`fcitx5-sekka/test/key_options_test.cpp`（15件）、`e2e/test_sands_sticky.py`（SC1〜SC5・E1〜E15 の20件）、`dbus_helpers.py` に `SHIFT`・`release_key`、`test_config_trigger_key.py` は C2 の期待集合だけを変えた。README.md・README.en.md に同じ内容を足した。キー入力の内容を書き出すログは足していない。Verify: 通った（VERIFY_EXIT=0。tools/tests 通過、cargo test 542 passed・1 ignored ほか、ctest 101/101、E2E 313 passed・1 xfailed）。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.2 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.80s
+  ```

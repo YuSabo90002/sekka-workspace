@@ -81,6 +81,9 @@ CAPS_FOR_E2E = CAP_PREEDIT | CAP_CLIENT_SIDE_INPUT_PANEL
 
 # --- キーシンボル ---------------------------------------------------------
 
+#: Shift 修飾キーの state ビット（M010: SandS の対象外になる Shift+Space の検証に使う）。
+SHIFT = 1 << 0
+
 #: Ctrl 修飾キーの state ビット。実測で Ctrl-J が state=4 で正しく
 #: 変換トリガーとして機能することを確認済み（02-RESEARCH.md Code Examples）。
 CONTROL = 1 << 2
@@ -132,6 +135,11 @@ def process_key(
         timeout=5,
     )
     return unwrap_msg(reply)[0]
+
+
+def release_key(conn, addr: DBusAddress, keyval: int, state: int = 0) -> bool:
+    """キーの離しを送り、`handled` の真偽値を返す（M010: SandS の Space の離し）。"""
+    return process_key(conn, addr, keyval, state=state, is_release=True)
 
 
 def send_text(conn, addr: DBusAddress, text: str) -> List[bool]:
