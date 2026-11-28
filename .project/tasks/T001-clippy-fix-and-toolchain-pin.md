@@ -3,9 +3,9 @@ id: T001
 title: capi.rs の needless_bool を直し、開発環境と CI の Rust を rust-toolchain.toml の 1.100.1 にそろえる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: e26044ac3a65b9be453b2afd1aa2ba41945e3d3a
 worktree: null
 task_branch: null
 files:
@@ -61,3 +61,31 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — build_T001: 実装を終えた。`capi.rs` の末尾を `!(keysym == 0xFF08 || is_printable_ascii(keysym))` の1式にした（`#[allow]` なし）。根に `rust-toolchain.toml`（`channel = "1.100.1"`、components clippy・rustfmt・rust-src）を足した。`flake.nix` の `rustToolchain` を `fenixPkgs.fromToolchainFile { file = ./rust-toolchain.toml; sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM="; }` にし、コメントを直した（sha256 は fake hash で一度ビルドして報告された値）。`flake.lock` は変えていない（入力は動いていない）。CI の2ファイル3か所は `dtolnay/rust-toolchain@master` に `toolchain: 1.100.1` にした（`dtolnay/rust-toolchain` に `1.100.1` ブランチは無く、`1.100` だけがあると `git ls-remote` で確かめたため、E2 の「`1.100` ではない」を守るためにこの形にした）。clippy・rustfmt の components はそのまま。Arch のジョブ・`.github/ci/e2e.sh`・`fcitx5-sekka/.github/workflows/ci.yml` は変えていない。
+- 2026-11-28 — build_T001: 予備の確認（Verify ではない）: 同じ fenix rev・同じ toolchain ファイルで scratch に作った toolchain（`rustc 1.100.1 (20ddd0171 2026-11-25)`、`clippy 0.1.100`、`rustfmt 1.11.0-stable`）で、`libsekka` の `cargo fmt --check` 通過、`cargo clippy --offline --all-targets -- -D warnings` 警告なしで通過、`cargo test --offline` lib 500 passed ほか全通過。1.100.1 で新しい警告は出ていない。
+- 2026-11-28 — build_T001: Verify の `nix develop --command rustc --version` が `error: Path 'rust-toolchain.toml' in the repository "/home/yuta/Documents/sekka-fcitx5" is not tracked by Git.` で失敗する。flake は Git に載ったファイルしか見えず、新しい `rust-toolchain.toml` が untracked のため。coder は Git を触れないので Verify をここで止めた。
+- NEEDS-ORCHESTRATOR: 新しい `rust-toolchain.toml` を flake から見えるようにするため、Verify の前に orchestrator が `git add -N rust-toolchain.toml`（intent-to-add）か `git add rust-toolchain.toml` をしてよいか、またはその後に orchestrator が自分で Verify を走らせるか — readings: (a) orchestrator が `git add -N rust-toolchain.toml` をしてから coder を再 dispatch し Verify を走らせる、(b) orchestrator が landing の分離検証（base + patch、ファイルが index に載る）で Verify を走らせ、それを証拠にする、(c) coder に `git add -N` を許す裁定を Log に書く
+- Orchestrator answer: (b)。primary の作業ツリーでは新しい `rust-toolchain.toml` が未追跡なので flake から見えないが、orchestrator の隔離 Verify は sidecar に task の tree を index ごと再現する（`isolation.py` の `reproduce_verify_sidecar` が `git read-tree -u --reset <tree>` を使う）ので、flake はそのファイルを読める。task の Verify はそこで走らせ、それを証拠とする。coder は Git の状態に触れない（coder 契約のまま） — PLAN Wave 1、T001 Verify。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking regex-automata v0.4.14
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking tempfile v3.27.0
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.2 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+  ```
