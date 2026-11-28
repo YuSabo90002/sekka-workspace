@@ -27,7 +27,7 @@ Surfaces: fcitx5 でのキー入力（アプリに確定する文字列）, fcit
 1. SandS を ON にすると、`Space押す → k → Space離す → a n j i → Ctrl-J` で、`Kanji` + Ctrl-J と同じ「漢字」の候補が出て確定できる（E2E で確定文字列を確かめる）。
 2. SandS が ON でも、Space を単独で押して離すと Space が1つ入る（OFF のときの Space と同じ結果）。押しっぱなしのオートリピートで押しイベントが繰り返し来ても Space は増えず、離したときに1つだけ入る。
 3. sticky shift のキーを `;` にすると、`; k a n j i → Ctrl-J` で「漢字」になり、`; ;` で `;` が1つ入る。
-4. 既定は両方 OFF で、OFF のときは Space の長押し・`;` の入力を含め、挙動が今と同じ（既存の単体テスト・ctest・E2E の期待値を変えずに通る）。
+4. 既定は両方 OFF で、OFF のときは Space の長押し・`;` の入力を含め、挙動が今と同じ（既存の単体テスト・ctest・E2E の期待値を変えずに通る）。例外は1か所だけ: 設定のキーの集合をちょうど一致で固定する `e2e/test_config_trigger_key.py:117` の期待の集合に、SC5 の `SandS`・`StickyShiftKey` を足す（C2）。そのテストの他の assert と、ほかの既存テストの期待値は変えない。
 5. fcitx5 の Sekka の設定に「SandS」（真偽、既定 OFF）と「sticky shift のキー」（空なら OFF、既定は空）が出て、値を変えて設定を読み直すとすぐ効く（E2E で隔離 fcitx5 の設定を変え、SC1・SC3 の打鍵の結果が変わることを確かめる）。sticky shift のキーには印字できる記号（英数字・Space 以外）だけを受け付ける。
 6. `fcitx5-sekka/README.md` と `fcitx5-sekka/README.en.md` に、2つの機能・設定項目・打鍵の例（SC1・SC3 と同じもの）・端の挙動（E1・E8・E9）が同じ内容で書かれている（憲章 III「独自バインディングは文書化」、README.en.md は README.md と同じ内容）。
 7. project Verify（tools/tests・cargo build/cinstall/test・`cargo clippy --all-targets -- -D warnings`・`cargo fmt --check`・cmake・ctest・`e2e/` の pytest）が、レビュー対象 HEAD ですべて通る。
@@ -118,3 +118,4 @@ Surfaces: fcitx5 でのキー入力（アプリに確定する文字列）, fcit
 ## Corrections
 
 - C1 2026-11-28: 「前提: むしろ、ゲームで遊ぶ時など無効化しないといけないシチュエーションが容易に想像できるので、IMを無効にすることによってSandSなどを無効化できた方が取り回しが良いだろう」
+- C2 2026-11-29: 「1: test_config_trigger_key.py:117 の期待集合に SandS・StickyShiftKey を足すのを SC4 の例外として認める」（build の T002 で、SC5 の設定2項目を足すと `test_設定スキーマにあいまい検索閾値の項目が無い` の `assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}` が必ず落ち、SC4 と衝突したため。SC4 に例外を1か所足した）

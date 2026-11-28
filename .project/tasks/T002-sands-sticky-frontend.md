@@ -16,6 +16,7 @@ files:
   - fcitx5-sekka/test/CMakeLists.txt
   - e2e/test_sands_sticky.py
   - e2e/dbus_helpers.py
+  - e2e/test_config_trigger_key.py
   - fcitx5-sekka/README.md
   - fcitx5-sekka/README.en.md
 ---
@@ -32,6 +33,7 @@ M010 は公開 fcitx5-sekka の Issue #1「SandSとsticky key」を実装する�
 - `keyEvent`: 離しを捨てずに `is_release` 付きで渡す。単独の修飾キーは今までどおり渡さない。Shift のビット `0x1` を足す。SandS が ON の間は、修飾なしの Space の押しと離しを変換キーの判定より前に `sekka_context_process_key_event` に回す。それ以外のキーの変換キーの判定は今と同じ。食った離しは `filterAndAccept` し、押しと同じく確定・プリエディット・転送を確かめる。Space の押しを転送するときは Space の押しのキーを送る。
 - 設定: `sekkaconfig.h` に `SandS`（`fcitx::Option<bool>`、既定 false、表示名 `_("SandS (Space and Shift)")`）と `StickyShiftKey`（`fcitx::Option<fcitx::Key>`、既定は空のキー、表示名 `_("Sticky shift key")`）を足す。各入力コンテキストの作成時と `reloadConfig()` のたびに `sekka_context_set_key_options` を呼ぶ。`space_is_trigger` は、正規化した `TriggerKey` に修飾なしの Space が含まれるかで決める。libsekka が 0 を返したら（受け付けない sticky のキー）sticky shift は OFF のまま動く（SC5・E13）。
 - fcitx5-sekka は libsekka の結果を改変しない（憲章 III）。判断のロジックを C++ に持ち込まない（INTENT Scope: out）。
+- C2（INTENT Corrections）: `e2e/test_config_trigger_key.py` は117行目の期待の集合に `SandS`・`StickyShiftKey` を足すことだけを許す。
 - E2E: `e2e/test_sands_sticky.py` に、SC1〜SC5 と held-out の E1〜E12・E14・E15 を、隔離ハーネスで押し・離し・フォーカスアウト・設定の変更を送って確定文字列とプリエディットで確かめるテストを書く。辞書は既存のミニ辞書（「漢字」が出るもの）を使う。`dbus_helpers.py` には必要な補助（離しを送る短い関数など）だけを足す。
 - GoogleTest: `fcitx5-sekka/test/key_options_test.cpp` で、C ABI の `sekka_context_set_key_options` と離しの受け渡しを FFI 境界で確かめる（憲章 II）。`fcitx5-sekka/test/CMakeLists.txt` に足す。
 - README: `fcitx5-sekka/README.md` と `README.en.md` に、2つの機能、設定項目（`SandS`・`StickyShiftKey`）、打鍵の例（SC1・SC3 と同じもの）、端の挙動（E1・E8・E9）、既定は OFF で IM を無効にすれば効かなくなることを、同じ内容で書く。
@@ -75,7 +77,7 @@ M010 は公開 fcitx5-sekka の Issue #1「SandSとsticky key」を実装する�
 1. SC1: SandS を ON にした隔離 fcitx5 で、`Space押す → k → Space離す → a n j i → Ctrl-J` で「漢字」の候補が出て確定できる（E2E）。
 2. SC2: SandS が ON でも、Space の単独の押し離しで Space が1つ入り、オートリピートの押しを繰り返し送っても Space は1つだけ（E2E）。
 3. SC3: `StickyShiftKey` を `semicolon` にすると `; k a n j i → Ctrl-J` で「漢字」になり、`; ;` で `;` が1つ入る（E2E）。
-4. SC4: 既定（両方 OFF）で、既存の E2E・ctest・単体テストが期待値を変えずに通る。OFF のとき Space の長押しと `;` の入力が今と同じ（E2E）。
+4. SC4: 既定（両方 OFF）で、既存の E2E・ctest・単体テストが期待値を変えずに通る。OFF のとき Space の長押しと `;` の入力が今と同じ（E2E）。例外は INTENT の C2 の1か所だけ: `e2e/test_config_trigger_key.py:117` の期待の集合に `SandS`・`StickyShiftKey` を足す。そのテストの他の assert と、ほかの既存テストの期待値は変えない。
 5. SC5: `get_config` の desc に `SandS` と `StickyShiftKey` が出て、既定は OFF と空。`set_config` で変えると fcitx5 を再起動せずに AC1・AC3 の打鍵の結果が変わる。`StickyShiftKey` に `a` を設定しても sticky shift は効かず、`a` は今と同じ入力になる（E13）（E2E）。
 6. SC6: `fcitx5-sekka/README.md` と `README.en.md` に、`SandS`・`StickyShiftKey`・SC1 と SC3 の打鍵の例・E1・E8・E9 の挙動が同じ内容で書かれている。
 7. SC7: PLAN.md の project Verify が通る。
@@ -108,3 +110,4 @@ Heavy: yes
 - 2026-11-28 — created by planner (quick lane, orchestrator)
 - 2026-11-29 — build_T002: blocked（プロダクトコードは未変更）。SC5 の `SandS`・`StickyShiftKey` を `sekkaconfig.h` に足すと、`GetConfig` の value 辞書にも2つのキーが出るため、既存の `e2e/test_config_trigger_key.py:117`（`test_設定スキーマにあいまい検索閾値の項目が無い`）の `assert set(value[1].keys()) == {"DictionaryPath", "UserDictionaryPath", "TriggerKey"}` が必ず落ちる。この E2E は project Verify（SC7）に含まれ、通すには期待の集合に `SandS`・`StickyShiftKey` を足す必要があるが、`e2e/test_config_trigger_key.py` は本タスクの `files` に無い（completion needs an unlisted path）。SC4「既存の E2E が期待値を変えずに通る」と SC5 がこの1つの assert で衝突する。ほかの既存テスト（`fcitx5-sekka/test/config_test.cpp`・`e2e/test_addon_registration.py:78`）は項目の追加で落ちないことを確かめた。
 - 2026-11-29 — orchestrator: 上の block（SC4 と SC5 の衝突、`e2e/test_config_trigger_key.py:117`）をユーザーに確認。裁定「1: test_config_trigger_key.py:117 の期待集合に SandS・StickyShiftKey を足すのを SC4 の例外として認める」。プロダクトの変更は無いので、dispatch を取り消して pending に戻し、build recovery（define の訂正 C2 → plan の修正）に回す。
+- 2026-11-29 — orchestrator (plan build-repair): INTENT C2 に合わせ、`files` に `e2e/test_config_trigger_key.py` を足し、AC4 と Approach に C2 の例外を書いた。
