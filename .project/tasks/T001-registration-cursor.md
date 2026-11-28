@@ -3,9 +3,9 @@ id: T001
 title: 単語登録のポップアップでカーソルを動かせるようにし、入力・変換・削除をカーソルの位置で行う
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 68c411403f7e2825f89031da2fe96fb973c3b908
 worktree: null
 task_branch: null
 files:
@@ -66,3 +66,33 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — coder (build_T001): 実装
+  - 設計: `RegistrationSession` に `cursor`（`char` 単位、0〜`draft.chars().count()`、開始時0、段ごと）を足した。挿入（`absorb_registration_output`・`finish_registration`・`push_registration_draft`）はすべて `insert_at_cursor` でカーソルの位置に入れ、カーソルを後ろへ移す。`pop_registration_draft` はカーソルの前の1文字を消す（先頭では何もしない）。新しい公開 API: `RegistrationCursorMove`（Left/Right/Home/End）、`move_registration_cursor`、`delete_registration_draft_forward`、`registration_cursor_byte_pos`。移動と Delete は、いちばん内側の段の inner が空（Input 状態・ローマ字バッファ/preedit 空・確定表示の候補なし・候補なし）のときだけ効き、それ以外は何も変えず何も確定しない（SC2/N2）。`registration_word()` は「カーソルの前 + inner の preedit + カーソルの後ろ」。
+  - capi: `handle_registration_key` に手順4（カーソルキー）を BackSpace の後・`would_forward_outside_registration` の前に足した（以降を5・6に繰り下げ）。修飾（Ctrl/Alt/Super）なしの Left 0xFF51・Right 0xFF53・Home 0xFF50・End 0xFF57・Delete 0xFFFF と、Enter/KP_Enter にそろえてテンキーの KP_Left 0xFF96・KP_Right 0xFF98・KP_Home 0xFF95・KP_End 0xFF9C・KP_Delete 0xFF9F を扱う。修飾付きは今までどおり手順5で何もしない。`sekka_context_get_preedit_cursor_pos` は型を変えず、登録中は表示のカーソルのバイト位置を返す（doc を直した）。新しい C ABI 関数は無し（sekka.h 不変）。
+  - fcitx5-sekka: `updateRegistrationPanel` の2経路で `setCursor` に `sekka_context_get_preedit_cursor_pos` の値（範囲外は末尾に丸める）を渡す。client preedit 側には `setCursor` を呼ばない（D-170 のまま）。
+  - テスト: context.rs `registration_cursor_moves_by_code_point_over_multibyte_text`・`registration_cursor_boundaries_change_nothing`・`registration_cursor_does_nothing_while_the_inner_step_is_busy`・`nested_registration_inserts_the_inner_word_at_the_outer_cursor`。capi.rs `registration_cursor_keys_move_insert_and_report_byte_positions`・`modified_cursor_keys_during_registration_change_nothing`。GoogleTest `SekkaRegistrationTest.LeftMovesTheCursorIntoTheMiddleOfTheWord`。E2E `e2e/test_registration_cursor.py`: SC1・E1/E2/E6・SC2・SC3/E5・取り消し（Esc/Ctrl-G）・E4（入れ子）・E3 held-out `test_E3_多バイト文字を混ぜた単語でカーソルのバイト位置と文字列が崩れない`・N1（5キーの ForwardKey）の計13件。既存テストの期待値は変えていない。
+  - 注: E2E で `-` はローマ字の文字（ー）として打ちかけになるため、記号は `+`・`#` を使った。
+  - Verify: タスクの Verify をワークツリーでそのまま実行し EXIT=0（tools/tests 60 passed、cargo test 466 passed 1 ignored ほか全 ok、clippy・fmt ok、ctest 86/86、E2E 対象 37 passed、E2E 全体 257 passed 1 xfailed）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T001): pass, exit 0; output tail:
+  ```
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 4.29s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+     Compiling sekka v0.7.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001/libsekka)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+       Running unittests src/lib.rs (target/debug/deps/sekka-1112094a495a42bc)
+       Running unittests bin/sekka-dict-tool.rs (target/debug/deps/sekka_dict_tool-a7973b175abf984f)
+       Running tests/realtime_guide.rs (target/debug/deps/realtime_guide-8cbf450b577c2e16)
+       Running tests/romaji_debt.rs (target/debug/deps/romaji_debt-27e1fb5f69bcceec)
+       Running tests/slash_separator.rs (target/debug/deps/slash_separator-83c9e07b4e7cda86)
+       Running tests/uppercase_rescue.rs (target/debug/deps/uppercase_rescue-1cbff91fc3c7d9c0)
+     Doc-tests sekka
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+  ```
