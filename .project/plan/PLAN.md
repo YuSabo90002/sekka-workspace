@@ -1,0 +1,62 @@
+# Plan — fcitx5-sekka M005（affix-input）
+
+<!-- Quick lane: orchestrator が直接書いた（planner なし）。Executed by /gsd-path-build. -->
+
+Project verify: `export CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check) && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-final)`
+<!-- M004 の Project verify と同じコマンド（SYNTHESIS Settled、INTENT SC6）。worktree の根から
+     dev shell の中で実行する。E2E は e2e/conftest.py の隔離だけを通る。 -->
+
+## Config
+
+- max_review_cycles: 3
+- wave_budget: none
+- review_panel: off
+- finding_skeptics: off
+
+## Wave 1 — 接頭辞・接尾辞の入力と README
+
+Goal: `>` をローマ字のバッファにためて Ctrl-J のときだけ接頭辞・接尾辞の読みとして引けるようにし、接頭辞・接尾辞の項目が普通の変換に混ざる不具合を止める（T001）。README の日英に打ち方と登録中のカーソルキーを書く（T002）。2つの files は互いに素で、deps も無い。
+Review depth: full
+
+## Surface contract
+
+### Sekka の入力（fcitx5 の入力パネルとアプリへの確定） — T001
+
+Criteria: SC1, SC2, SC3, SC4
+Entry: Sekka を有効にした入力欄でローマ字を打ち、Ctrl-J で変換する。E2E では隔離 fcitx5 の preedit（client preedit / `UpdateClientSideUI`）と `CommitString` で観測する。
+States: empty — 何も無いところで `>` を打つと `>` がバッファにたまる（アプリには渡らない）。loading — 該当なし（キーごとに同期）。error — 辞書に無い `>` を含む読みは D-05 の生成候補（ひらがな・カタカナ・ローマ字のまま）を出す。success — `cho>` Ctrl-J で「超」、変換した語の直後の `>teki` Ctrl-J で「的」。Ctrl-J を押さなければ今と同じ文字が確定する。
+Walkthrough:
+1. E2E（`e2e/test_affix_input.py`、フル辞書）で `cho>` Ctrl-J を打ち、候補が「超」になること、続けて次の語を打つと「超」が確定すること、Ctrl-J のくり返しで候補が替わること、BackSpace で `cho>` に戻ることを見る（SC1・E6・E8）。`kan>`・`>` だけ・`cho>kousoku` の Ctrl-J を見る（E1・E2）。
+2. `nihon` Ctrl-J の後に `>teki` Ctrl-J を打ち、「日本」が確定してから「的」が出ることを見る（SC2・E4）。何も無いところの `>` がたまることを見る（E3）。
+3. Ctrl-J を押さない `a>b`＋空白、`>`＋空白が今と同じ文字で確定すること、`/` の区切りが変わらないことを見る（SC3・N1・N2）。
+4. `ano`・`muke`・`me`・`gumi` の変換で、接頭辞・接尾辞の読みにしか無い語（彼の・向け・牝・組み）が候補に出ず、`>` を含む読みで学習されないことを見る（SC4・E7）。
+
+### README（libsekka・fcitx5-sekka の日英） — T002
+
+Criteria: SC5
+Entry: 公開リポジトリの `libsekka/README.md`・`libsekka/README.en.md`・`fcitx5-sekka/README.md`・`fcitx5-sekka/README.en.md` を開く。
+States: empty — 該当なし。loading — 該当なし。error — 該当なし。success — 接頭辞・接尾辞の打ち方の節と、単語登録の段落のカーソルキーの記述がある。
+Walkthrough:
+1. 4本の README を開き、接頭辞（`cho>` Ctrl-J）・接尾辞（変換した語の直後の `>teki` Ctrl-J）・Ctrl-J を押さなければそのまま確定すること、が書いてあることを読む。
+2. 単語登録の段落に、←/→/Home/End（テンキーを含む）と Delete の説明があることを読む。日本語版と英語版の内容がそろっていることを確かめる。
+
+## Intent coverage
+
+| Criterion | Task | Acceptance |
+|-----------|------|------------|
+| SC1 | T001 | AC1 |
+| SC2 | T001 | AC2 |
+| SC3 | T001 | AC3 |
+| SC4 | T001 | AC4 |
+| SC5 | T002 | AC1 |
+| SC6 | T001 | AC6 |
+
+## Held-out checks
+
+| Edge | Task | Test |
+|------|------|------|
+| E7 | T001 | e2e/test_affix_input.py |
+
+## Dependency notes
+
+- T001 と T002 は data も files も受け渡さない。T002 の README は INTENT の挙動を書くだけで、T001 の実装の細部に依存しない。
