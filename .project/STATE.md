@@ -5,7 +5,7 @@ milestone: affix-input
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -89,3 +89,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — plan — planning started
 - 2026-11-28 — plan — plan approved
 - 2026-11-28 — build — build started
+- 2026-11-28 — build — T001 blocked: E7 の例（彼の・牝）・SC2 の nihon・E8 の BackSpace の戻り先が辞書と今の挙動に合わない。ユーザーの裁定「Q2: (a)」: 例を直す（intent correction C2）
