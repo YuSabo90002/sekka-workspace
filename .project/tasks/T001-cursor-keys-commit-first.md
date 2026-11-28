@@ -12,6 +12,7 @@ files:
   - libsekka/src/capi.rs
   - libsekka/src/context.rs
   - e2e/test_registration_cursor.py
+  - e2e/test_word_registration.py
   - libsekka/README.md
   - libsekka/README.en.md
   - fcitx5-sekka/README.md
@@ -62,3 +63,8 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — build_T001 実装: `libsekka/src/capi.rs` の `handle_registration_key` 手順4で、カーソルキー（テンキー含む）を先に `route_key(ctx.active_mut(), …, false)` に通して（登録外と同じ経路: 候補ウインドウは `confirm`、D-12 の `flush_last_commit` で確定・学習、打ちかけは `commit_raw_romaji`。forward 要求は捨てる）`absorb_registration_output` でカーソルの位置に入れ、その後に移動・前方削除する。`context.rs` は doc の更新（"append" → カーソル位置への挿入）と、文脈レベルの前提を固めるテストの改名（`registration_cursor_methods_need_an_idle_inner_step`）。capi の単体テストを6本追加（`registration_cursor_keys_commit_first_*`: 打ちかけ・変換の表示・候補ウインドウ×10キー、末尾と空（E2/E5）、学習、入れ子（E4））。M004 の「何もしない」を固定していた箇所（`registration_cursor_keys_move_insert_and_report_byte_positions` の打ちかけ中ループ、`keys_forwarded_outside_registration_do_nothing_during_registration` の Right/Home/End/Delete の4行）を外した。E2E: `test_登録中の打ちかけや変換中はカーソルキーが何もせず何も確定しない` を `test_登録中の打ちかけや変換中のカーソルキーは先に確定してから動く`（10キーの parametrize、3状態）に置き換え、フル辞書の `test_フル辞書で語を変換してから左で手前に戻り日本を入れると日本語が登録される` を追加（2026-11-28 に inspect-candidates でフル辞書の第1候補 Go→語・Nihon→日本・Sekka→石化 を確認）。README 4本を日英そろえて直した。D-89 の候補リストの変更なし。C ABI・`sekka.h` は不変。
+- 2026-11-28 — build_T001 Verify: exit 1。README の grep・tools/tests 60 passed・cargo build/cinstall・cargo test（lib 487 passed）・clippy・fmt・cmake・ctest 86/86・`test_registration_cursor.py` 23 passed（フル辞書を含む）まで通過。最後の E2E 全体が 1 failed, 278 passed, 1 xfailed: `e2e/test_word_registration.py::test_登録中にアプリへ送られるはずのキーは何もしない`（983行 "候補列が空です"）。このテストは確定表示「石」の間の `Right`（0xFF53、956行）を「何もしない・内側を確定しない」と固定しており、M007 の新しい挙動（Right で「石」を確定してから動く）とぶつかる。直すにはこのテストのキー列から Right を外す（Tab・Ctrl-B・Alt-a は D-177 のまま）必要があるが、`e2e/test_word_registration.py` は task の files に無い。
+- 2026-11-28 — build_T001 blocked: 完了には宣言外のパス `e2e/test_word_registration.py`（956行の `(0xFF53, 0),  # Right` を外し、docstring の打鍵列と「矢印」の記述を合わせる）の変更が要る。計画の欠陥として差し戻す。他の変更はそのまま作業ツリーに残してある。
+- 2026-11-28 — orchestrator（計画の欠陥の修理）: files に `e2e/test_word_registration.py` を足した。`test_登録中にアプリへ送られるはずのキーは何もしない` が確定表示「石」の間の `Right` を「何もしない・確定しない」と固定しており、INTENT SC1（ユーザーの裁定「1-4: 全部 recommended」）の新しい挙動と両立しない。INTENT N5 が期待値の変更を許す「打ちかけ・変換中のカーソルキーは何もしない」を固定していたテストに当たる。直してよいのは、そのテストのカーソルキー（←/→/Home/End/Delete とテンキー版）の行と、それに合わせた docstring だけ。Tab・Ctrl-B・Alt-a など D-177 のほかのキーの期待値は変えない。Orchestrator answer: 上の範囲で `e2e/test_word_registration.py` を直し、Verify をもう一度流す — INTENT SC1・N5、PLAN Wave 1。
+- 2026-11-28 — orchestrator（serial の停止、files の修理）: 却下した差分のパスは libsekka/src/capi.rs・libsekka/src/context.rs・e2e/test_registration_cursor.py・README 4本（7 files, 434+/78-）。控え: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/M007-T001-wip.patch（sha256 51ff8a4855171757d2c33999b88974d76f059614a04d07f29ade8d7219156524、`git apply --check` 通過）と `git stash`「M007 T001 WIP (files repair)」。差分の中身は契約どおりで、欠けていたのは files だけなので、次の dispatch で coder はこの差分を新しい base に当て、`e2e/test_word_registration.py` を上の範囲で直して Verify を流す。task は pending に戻した。
