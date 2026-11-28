@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "94198d181dbf5ae5e3d14b9801a41ea3301e5e1c",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M008",
+        "candidates": [
+          {
+            "base": "0615f6d0cb5fb16ba1e90337e495505adb137d2c",
+            "commit": "ef5ec33e391b8ff7ef6fc7d882ddb0596872a884",
+            "valid": true
+          }
+        ],
+        "head": "94198d181dbf5ae5e3d14b9801a41ea3301e5e1c",
+        "subject": "T001: Ctrl-J \u306e\u76f4\u5f8c\u306e Ctrl-U\u30fbCtrl-I\u30fbCtrl-K \u3067\u76f4\u63a5\u5207\u308a\u66ff\u3048\u3001\u9078\u3073\u76f4\u3057\u306e\u30b9\u30da\u30fc\u30b9\u3068 q \u3092\u5916\u3057\u3001README \u306b\u30ad\u30fc\u3092\u4e00\u89a7\u3067\u66f8\u304f"
+      },
+      "landed_commit": "ef5ec33e391b8ff7ef6fc7d882ddb0596872a884",
+      "reasons": [],
+      "task": {
+        "base": "0615f6d0cb5fb16ba1e90337e495505adb137d2c",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-staged-switch-and-space.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M008",
+        "candidates": [
+          {
+            "base": "03526d995f0de82cea69bf2e1562d56f1fa2667c",
+            "commit": "4e799acc0feb29569ac8912c53f0fe2c2d65f88d",
+            "valid": true
+          }
+        ],
+        "head": "94198d181dbf5ae5e3d14b9801a41ea3301e5e1c",
+        "subject": "T002: \u4e21\u30b5\u30d6\u30c4\u30ea\u30fc\u306e\u7248\u3092 0.7.2 \u306b\u305d\u308d\u3048\u308b"
+      },
+      "landed_commit": "4e799acc0feb29569ac8912c53f0fe2c2d65f88d",
+      "reasons": [],
+      "task": {
+        "base": "03526d995f0de82cea69bf2e1562d56f1fa2667c",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-version-0-7-2.md"
+      }
+    }
+  ]
+}

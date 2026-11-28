@@ -587,11 +587,14 @@ def test_選び直しのCtrlJで窓が開きEscとqでは止まらない(
     sekka_session_factory, guide_dict_db
 ):
     """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `Ctrl-J` `Esc`
-    `E i g o` `Ctrl-J` `Ctrl-J` `q` `N i h o n g o`（D-230 の2行目 / D-231 の止めない行）。
+    `E i g o` `Ctrl-J` `Ctrl-J` `q` `BackSpace` `N i h o n g o`（D-230 の2行目 /
+    D-231 の止めない行 / M008）。
 
     Ctrl-G で窓を閉じた後、選び直しに入る Ctrl-J（handled=True、候補が出る）で窓が
-    開く。選び直しを Esc で取り消しても、`q` で取り消しても窓は閉じず、続けて打つと
-    ガイドが出る。
+    開く。選び直しを Esc で取り消しても窓は閉じず、続けて打つとガイドが出る。M008 で
+    `q` は取り消しのキーでなくなった: 選び直しの間の `q` は選んでいる候補（英語）を
+    確定し、`q` が次のローマ字になる。このときも窓は閉じず、`q` を BackSpace で消して
+    から打つとガイドが出る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
@@ -620,6 +623,12 @@ def test_選び直しのCtrlJで窓が開きEscとqでは止まらない(
     assert handled is True
     handled, step = _打つ(session, KEYSYM["q"])
     assert handled is True
+    assert _コミット列(step) == [("英語",)], f"q で選んでいる候補が確定していない: 実測 {_コミット列(step)}"
+    assert _preedit(step) == [("q", 0)], f"q が次のローマ字になっていない: 実測 {_preedit(step)}"
+
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is True
+    assert _preedit(step) == [], f"BackSpace で q が消えていない: 実測 {_preedit(step)}"
 
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"q で窓が閉じている: 実測 {_aux(step)!r}"
