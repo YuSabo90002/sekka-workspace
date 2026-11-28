@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: registration-cursor-after-convert
-phase: shipped
+milestone: staged-kana-switch-and-space
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M007
+branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/007-registration-cursor-after-convert
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -119,3 +119,11 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — ship — build done; final review pending
 - 2026-11-28 — ship — final gate passed; shipping approval pending
 - 2026-11-28 — shipped — archive preflight passed; shipment recorded
+- 2026-11-28 — inspect — next milestone bound: gsd-path/M008 at base 75a8edcdaae1a0c7db65744a75938d6c3b6cea92; previous archive .project/archive/007-registration-cursor-after-convert, ship 800041e98d6d782ee8363ebd6074147ed8fa080c, integration 75a8edcdaae1a0c7db65744a75938d6c3b6cea92 (pull-request), build branch gsd-path/M007
+- 2026-11-28 — inspect — inspection artifacts passed
+- 2026-11-28 — define — definition started
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan gate failed: SC1 が2つの surface（入力・登録ポップアップ）で共有されている
+- 2026-11-28 — plan — planning resumed
+- 2026-11-28 — plan — plan approved

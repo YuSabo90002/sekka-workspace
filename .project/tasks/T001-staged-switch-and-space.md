@@ -1,0 +1,78 @@
+---
+id: T001
+title: Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K で直接切り替え、選び直しのスペースと q を外し、README にキーを一覧で書く
+wave: 1
+deps: []
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
+files:
+  - libsekka/src/capi.rs
+  - libsekka/src/context.rs
+  - e2e/test_staged_kana_switch.py
+  - e2e/test_key_operations.py
+  - e2e/test_edge_cases.py
+  - e2e/test_realtime_guide.py
+  - e2e/test_affix_input.py
+  - e2e/test_slash_separator.py
+  - e2e/test_romaji_rules.py
+  - e2e/test_word_registration.py
+  - e2e/test_registration_cursor.py
+  - libsekka/README.md
+  - libsekka/README.en.md
+  - fcitx5-sekka/README.md
+  - fcitx5-sekka/README.en.md
+---
+
+# T001 — Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K で直接切り替え、選び直しのスペースと q を外し、README にキーを一覧で書く
+
+## Context
+
+切り替えのキー（`select_hiragana`・`select_katakana` ほか、`libsekka/src/context.rs:1415-1450`）は `select_first_of` が Selecting でなければ何もしないため、選び直しの中でしか効かない。Ctrl-J の直後（確定表示、候補ウインドウなし）の Ctrl-U・Ctrl-K は `dispatch_input` の D-12 のフラッシュで語を確定・学習してからアプリへ渡る。選び直しの間はスペースが次候補、`q` が取り消し（`libsekka/src/capi.rs:195-203`）で、写しの `is_selecting_table_key`（`:219-240`）と一致することをテスト（`:5802`）が固定している。登録中は `would_forward_outside_registration`（`:481-500`）が、内側に語があるときの Ctrl+英字を「何もしない」にしている（Ctrl-R だけ例外）。`begin_reselect`（`context.rs:1557-1568`）は `last_commit.index` から始まる。生成したひらがな・カタカナは `learn_pair: None` で学習しない。ユーザーの裁定「1-7: 全部 recommended」と「E1-E8, N1-N8: 全部 recommended   approve」（INTENT、Corrections C1 で登録ポップアップの分を SC6 に分けた）で、確定表示の Ctrl-U・Ctrl-I・Ctrl-K を「ウインドウを開かずに表示を替える」にし、選び直しのスペースと `q` を表から外す。本家 Sekka とは違う挙動になる（INTENT Constraints）。README（`fcitx5-sekka/README.md:35-38`、`README.en.md:38-42`）は「選び直し中のキー割り当ては本家に準拠する」と書き、Space・Ctrl-N・Ctrl-P・Ctrl-M・`q`・BackSpace を挙げていない（DOCS-AUDIT #3、fix-doc）。
+
+## Approach
+
+- 確定表示（`last_commit` があり、ローマ字のバッファが空で、Selecting でない）での Ctrl-U・Ctrl-I・Ctrl-K を、D-12 のフラッシュより前で受け、`last_commit` の候補列から目当ての種類の最初の候補を表示に置く（`index` と表示を替える）。何も確定せず、何も学習せず、アプリへ渡さない。目当ての種類が無ければ何も変えずにキーを使う（E4）。同じキーのくり返しは何も変えない（E3）。実装の形（`select_first_of` を確定表示でも動かす、確定表示用の小さなメソッドを足す等）は coder が決める。
+- 切り替えた後は、今の確定表示の仕組みをそのまま使う: 次のキーで替わった語が確定（D-12）、Ctrl-J は `last_commit.index` から選び直し（E1）、BackSpace は D-160（E2）。
+- 確定表示の Ctrl-A・Ctrl-L・Ctrl-E とほかの Ctrl+英字は今のまま（確定してアプリへ渡す、N1）。
+- 登録中: いちばん内側の段の確定表示でも同じに効くよう、`would_forward_outside_registration` に Ctrl-R と同じ形の例外を足す。切り替えた語は次のキーで単語のカーソルの位置に入る（M007 の経路のまま）。
+- 選び直しの表（`handle_selecting_key`）と写し（`is_selecting_table_key`）の両方からスペースと `q` を外す。外した後は「表に無いキー」の今の経路（確定してから `dispatch_input`）に任せる。変換キーを Space にしている場合は C++ 側が先に判定するので変わらない（E5）。選び直しのほかのキーは変えない（N2）。
+- C ABI は変えない（N4）。
+- 単体テスト（`capi.rs`・`context.rs`）で、確定表示の切り替え（3つのキー、E1〜E4、学習しないこと）、登録中の切り替え、選び直しのスペースと `q`、表と写しの一致を確かめる。今の挙動を固定していた単体テスト（選び直しのスペースが次候補、`q` が取り消し、確定表示の Ctrl-U・Ctrl-K が確定して渡る）は、新しい挙動を確かめる形に置き換える（N5）。
+- E2E: 新しいファイル `e2e/test_staged_kana_switch.py`（フル辞書、`SEKKA_E2E_REQUIRE_FULLDICT=1` で skip しない）に、INTENT SC1・SC2 の例（`Kanji` Ctrl-J Ctrl-U → かんじ、Ctrl-K → カンジ、スペースで「カンジ 」、`Kanji` Ctrl-J Ctrl-J スペースで「漢字 」、`q` で「漢字」確定と `q` のローマ字）と E1〜E5・N1・N2、登録中の切り替え（SC6・E9・N9）を置く。例の候補は 2026-11-28 に `inspect-candidates` で確かめた（`Kanji` → 漢字、生成候補 かんじ・カンジ）。既存の E2E のうち古い挙動を固定しているもの（`e2e/test_key_operations.py` の `NEXT_CANDIDATE_KEYS` の Space と `CANCEL_KEYS` の `q` など）は、新しい挙動を確かめる形に置き換えるか、その行だけを外す（N5。ほかのキーの期待値は変えない）。files に挙げたほかの E2E は、スペース・`q`・Ctrl-U/I/K を使っているので、新しい挙動と両立しない箇所があれば同じ方針で直す。files の外のテストが古い挙動を固定していたら、`NEEDS-ORCHESTRATOR:` で止める。テスト名・コメントは日本語。
+- README（SC3）: `fcitx5-sekka/README.md`・`README.en.md` の「選び直し中のキー割り当ては本家に準拠する」を、選び直しの間のキーの一覧（Ctrl-J・Ctrl-N 次候補、Ctrl-P 前候補、Enter・Ctrl-M 確定、Esc・Ctrl-G 取消、BackSpace、Ctrl-A・Ctrl-U・Ctrl-I・Ctrl-K・Ctrl-L・Ctrl-E、Ctrl-R）に置き換え、Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K と、スペース・`q` が選んだ候補を確定してから入ることを書く。`libsekka/README.md`・`README.en.md` にキーの説明があれば同じに直す。日英をそろえる。ほかの記述は変えない。
+- 検証の安全（N8）: E2E は `e2e/conftest.py` の隔離ハーネスだけ。`dbus-run-session` を使わない、`~/.config/fcitx5` に書かない。
+
+## Interface contract
+
+- None
+
+## Intent coverage
+
+- SC1
+- SC2
+- SC3
+- SC5
+- SC6
+
+## Acceptance criteria
+
+1. SC1（E1〜E4、N1）: 隔離 fcitx5 の E2E（`e2e/test_staged_kana_switch.py`、フル辞書）で、`Kanji` Ctrl-J の後の Ctrl-U で preedit が「かんじ」、Ctrl-K で「カンジ」になり、候補ウインドウが出ず、何も確定しない。続くスペースで「カンジ 」が確定する。切り替え後の Ctrl-J は切り替えた候補から選び直しを始め、BackSpace は元のローマ字に戻して1文字消し、同じキーのくり返しは何も変えず、目当ての種類が無いときは何も変えない。確定表示の Ctrl-A・Ctrl-E は今までどおり確定してアプリへ渡る。
+2. SC2（E5、N2）: 選び直しの間のスペースで選んだ候補と空白が確定し（`Kanji` Ctrl-J Ctrl-J スペースで「漢字 」）、`q` で選んだ候補が確定して `q` が次のローマ字になる。Ctrl-J・Ctrl-N・Ctrl-P・Enter・Ctrl-M・Esc・Ctrl-G・BackSpace・Ctrl-R・Ctrl-A/U/I/K/L/E の既存の期待値は変わらない。選び直しの表と写しの一致のテストが通る。
+3. SC3: README の「本家に準拠する」（選び直しのキー割り当て）が無く、選び直しの間のキーの一覧、Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K、スペースと `q` の扱いが日英で書いてある。
+4. SC5: project Verify（PLAN.md の Project verify）が、この task の base と差分の上で exit 0 で通る。
+5. SC6（E9・N9）: 隔離 fcitx5 の E2E で、単語登録のポップアップのいちばん内側の段で Ctrl-J の後に Ctrl-K を押すと、その段の表示がカタカナに替わり、候補ウインドウが出ず単語は変わらない。続く入力で単語のカーソルの位置にカタカナが入る。入れ子ではいちばん内側だけが替わる。ポップアップのほかのキーと、内側に何も表示していないときの Ctrl-U・Ctrl-K の既存の期待値は変わらない。
+
+## Verify
+
+```bash
+! grep -qF '選び直し中のキー割り当ては本家に準拠する' fcitx5-sekka/README.md && ! grep -qF 'The key assignments during reselection follow upstream' fcitx5-sekka/README.en.md && grep -qF 'Ctrl-N' fcitx5-sekka/README.md && grep -qF 'Ctrl-N' fcitx5-sekka/README.en.md && grep -qF 'Ctrl-P' fcitx5-sekka/README.md && grep -qF 'Ctrl-P' fcitx5-sekka/README.en.md && test -f e2e/test_staged_kana_switch.py && grep -qF 'Kanji' e2e/test_staged_kana_switch.py && ! grep -nE 'pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(' e2e/test_staged_kana_switch.py && export CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check) && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider -rs --basetemp=/tmp/sekka-e2e-T001-staged test_staged_kana_switch.py) && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-T001-full)
+```
+
+Heavy: yes
+
+## Log
+
+- 2026-11-28 — created by orchestrator (quick lane)
