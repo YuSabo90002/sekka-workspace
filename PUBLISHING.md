@@ -83,6 +83,8 @@ git log --format='%h %an %aI %s' pub/libsekka
 5. モノレポの `mirror/*` タグを origin へ更新する
    （`git push -f origin mirror/libsekka mirror/fcitx5-sekka`）。
 
+公開リモート（`libsekka-public`・`fcitx5-sekka-public`）を fetch するときは `--no-tags` を付ける（既定のタグの自動追従が、取り込んだ公開コミットを指す版タグ（例: `v0.7.0`）をローカルに作り直すため）。
+
 **`git subtree split --onto` は使えない。** `--onto` を付けてもフィルタ済みの履歴全体を
 作り直し、既存の英語 initial commit を無視するため、公開リポジトリにモノレポの日本語コミットが
 まるごと現れる（2026-09-26 に実測）。だから commit 単位の再生を自前で行っている。

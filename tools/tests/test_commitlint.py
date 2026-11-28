@@ -81,7 +81,31 @@ def test_規則に合わない件名は弾く(subject):
     assert not commitlint.is_valid_subject(subject)
 
 
+# 履歴を読むテストが前提にするコミット（M001 の範囲の両端）
+M001_RANGE_COMMITS = ("af0ddd7", "4dd6b58")
+
+
+def _M001の履歴があることを確かめる(repo):
+    """repo に M001 の範囲の両端のコミットが無ければ、skip でなく失敗させる（held-out E3）。"""
+    missing = [
+        c
+        for c in M001_RANGE_COMMITS
+        if subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{c}^{{commit}}"],
+            capture_output=True,
+            text=True,
+        ).returncode
+        != 0
+    ]
+    if missing:
+        pytest.fail(
+            f"履歴が足りない（{', '.join(missing)} が無い）。"
+            "fetch-depth: 0 で checkout すること（浅い clone では M001 の範囲を読めない）。"
+        )
+
+
 def test_M001の範囲の件名はすべて通る():
+    _M001の履歴があることを確かめる(REPO_ROOT)
     out = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "log", "--no-merges", "--format=%s", "af0ddd7..4dd6b58"],
         check=True,
@@ -98,6 +122,7 @@ def test_M001の範囲の件名はすべて通る():
 
 
 def test_スクリプトはM001の範囲で0を返す():
+    _M001の履歴があることを確かめる(REPO_ROOT)
     r = subprocess.run(
         [sys.executable, str(SCRIPT), "af0ddd7..4dd6b58"],
         cwd=REPO_ROOT,
@@ -162,3 +187,61 @@ def test_CIのcommitlintジョブはこのスクリプトを呼ぶ():
     assert 'python3 tools/commitlint.py "origin/${GITHUB_BASE_REF}..HEAD"' in text
     # 古いシェルの判定が残っていない（判定は1か所）
     assert "grep -qE" not in text
+
+
+def test_履歴が足りない浅いcloneではskipせず失敗する(tmp_path, monkeypatch):
+    env = _git_env(tmp_path)
+    for k in list(os.environ):
+        if k.startswith("GIT_"):
+            monkeypatch.delenv(k)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    shallow = tmp_path / "shallow"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", REPO_ROOT.as_uri(), str(shallow)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert _git(shallow, "rev-parse", "--is-shallow-repository") == "true"
+    try:
+        _M001の履歴があることを確かめる(shallow)
+    except pytest.skip.Exception:
+        raise AssertionError("履歴が足りないのに skip した（失敗させるべき）")
+    except pytest.fail.Exception as e:
+        assert "fetch-depth: 0" in str(e)
+    else:
+        raise AssertionError("履歴が足りないのに失敗しなかった")
+
+
+def _ジョブの範囲(text, job):
+    """ci.yml の jobs の下から、名前で job の範囲（次のジョブの見出しまで）を切り出す。"""
+    lines = text.splitlines()
+    start = lines.index(f"  {job}:")
+    end = len(lines)
+    for i in range(start + 1, len(lines)):
+        line = lines[i]
+        if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+            end = i
+            break
+        if line and not line.startswith(" "):
+            end = i
+            break
+    return "\n".join(lines[start:end])
+
+
+def test_CIのtools_testsジョブはpushとpull_requestで履歴をすべて取り込んで回す():
+    text = CI_YML.read_text(encoding="utf-8")
+    job = _ジョブの範囲(text, "tools-tests")
+    assert "fetch-depth: 0" in job
+    assert "python3 -m pytest -p no:cacheprovider tools/tests" in job
+    # if: があると push か pull_request の片方でしか走らない（E2）
+    assert not any(line.strip().startswith("if:") for line in job.splitlines())
+    # 失敗を握りつぶさない
+    assert "continue-on-error" not in job
+    assert "|| true" not in job
+    on = text.split("\njobs:", 1)[0]
+    assert "\non:" in on
+    assert "\n  push:" in on
+    assert "\n  pull_request:" in on

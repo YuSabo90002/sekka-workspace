@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: release-0-7-0-prep
+milestone: stability-and-ci
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M002
+branch: gsd-path/M003
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/002-release-0-7-0-prep
+archive: .project/archive/003-stability-and-ci
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -51,3 +51,17 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-26 — ship — build done; final review pending
 - 2026-11-26 — ship — final gate passed; shipping approval pending
 - 2026-11-26 — shipped — archive preflight passed; shipment recorded
+- 2026-11-27 — inspect — next milestone bound: gsd-path/M003 at base cb44cffd9ef74dfb256e71ae2c78fce5ac650a24; previous archive .project/archive/002-release-0-7-0-prep, ship 6744c4f331ca0e20716404b2d2dacf6799288b29, integration cb44cffd9ef74dfb256e71ae2c78fce5ac650a24 (pull-request), build branch gsd-path/M002
+- 2026-11-27 — inspect — inspection artifacts passed
+- 2026-11-27 — define — definition started
+- 2026-11-27 — define — milestone intent approved
+- 2026-11-27 — research — research started
+- 2026-11-27 — research — research complete: manifest .project/research/RESEARCH.md; dispatched stack, pitfalls; skipped domain, similar; 2 questions
+- 2026-11-27 — decide — decision synthesis started
+- 2026-11-28 — decide — decision synthesis validated: .project/research/SYNTHESIS.md (7 decisions; Q1 (a) ruled by user)
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
+- 2026-11-28 — build — build started
+- 2026-11-28 — ship — build done; final review pending
+- 2026-11-28 — ship — final gate passed; shipping approval pending
+- 2026-11-28 — shipped — archive preflight passed; shipment recorded
