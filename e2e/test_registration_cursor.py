@@ -1,4 +1,5 @@
-"""単語登録のポップアップのカーソル（M004、SC1〜SC3・E1〜E6・N1）の隔離DBus E2E。
+"""単語登録のポップアップのカーソル（M004、SC1〜SC3・E1〜E6・N1。M007 で打ちかけ・
+変換中のカーソルキーを「先に確定してから動く」に変えた）の隔離DBus E2E。
 
 観測点:
 - UpdateClientSideUI（ポップアップ = panel）。body[0] が preedit（組み立て中の
@@ -28,6 +29,11 @@ KEY_RIGHT = 0xFF53
 KEY_HOME = 0xFF50
 KEY_END = 0xFF57
 KEY_DELETE = 0xFFFF
+KEY_KP_LEFT = 0xFF96
+KEY_KP_RIGHT = 0xFF98
+KEY_KP_HOME = 0xFF95
+KEY_KP_END = 0xFF9C
+KEY_KP_DELETE = 0xFF9F
 
 #: 登録中にカーソルを動かす・消すキー（修飾なし）。
 _カーソルキー = [
@@ -263,13 +269,42 @@ def test_登録中の単語の端と空の単語ではカーソルキーが何�
         assert _テキスト(client_preedit) == "せっか", f"実測: {client_preedit}"
 
 
+#: 打ちかけ・変換の表示・候補の選択中に押すカーソルキー（テンキーを含む）と、
+#: `test_登録中の打ちかけや変換中のカーソルキーは先に確定してから動く` での期待値。
+#: 各行は (keysym, 名前, [(打ちかけの後の単語, カーソル), (変換の表示の後の単語, カーソル),
+#: (候補の選択中の後の単語, カーソル)])。カーソルは UTF-8 のバイト位置。
+_確定してから動く期待値 = [
+    (KEY_LEFT, "Left", [("+Ka#", 2), ("+K石a#", 2), ("+K席石a#", 2)]),
+    (KEY_KP_LEFT, "KP_Left", [("+Ka#", 2), ("+K石a#", 2), ("+K席石a#", 2)]),
+    (KEY_RIGHT, "Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
+    (KEY_KP_RIGHT, "KP_Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
+    (KEY_HOME, "Home", [("+Ka#", 0), ("石+Ka#", 0), ("席石+Ka#", 0)]),
+    (KEY_KP_HOME, "KP_Home", [("+Ka#", 0), ("石+Ka#", 0), ("席石+Ka#", 0)]),
+    (KEY_END, "End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
+    (KEY_KP_END, "KP_End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
+    (KEY_DELETE, "Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石席", 9)]),
+    (KEY_KP_DELETE, "KP_Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石席", 9)]),
+]
+
+
 @pytest.mark.e2e
-def test_登録中の打ちかけや変換中はカーソルキーが何もせず何も確定しない(
-    sekka_session_factory, cursor_dict_db
+@pytest.mark.parametrize(
+    "keysym, name, expected",
+    _確定してから動く期待値,
+    ids=[name for _k, name, _e in _確定してから動く期待値],
+)
+def test_登録中の打ちかけや変換中のカーソルキーは先に確定してから動く(
+    sekka_session_factory, cursor_dict_db, keysym, name, expected
 ):
-    """SC2・N2: 単語 `+#` の途中（カーソル1）で、ローマ字の打ちかけ・変換の
-    表示・候補の選択中に ←/→/Home/End/Delete を押しても、単語・打ちかけ・候補・
-    カーソルのどれも変わらず、何も確定しない。"""
+    """SC1・E1〜E3・N2（M007）: 単語 `+#` の途中（カーソル1）で、ローマ字の
+    打ちかけ（`K a`）・変換の表示（`S e k i C-j` の「石」）・候補の選択中
+    （`S e k i C-j C-j C-j` で選んだ「席」）のそれぞれで ←/→/Home/End/Delete
+    （テンキーを含む）を押す。どの状態でも、まず次の字を打ったときと同じもの
+    （打ちかけはそのままのローマ字、変換の表示はその候補、候補の選択中は
+    選んでいる候補）がカーソルの位置に確定してカーソルはその後ろに移り、
+    続けてそのキーが何も表示していないときと同じ動きをする（← は確定した語の
+    後ろから1文字だけ戻る、末尾の →・End・Delete は確定のほか何も変えない）。
+    アプリへは何も出ず、最後の Enter で見えている単語どおりに確定する。"""
     session = sekka_session_factory(dict_path=cursor_dict_db)
     _登録を始める(session)
 
@@ -278,46 +313,91 @@ def test_登録中の打ちかけや変換中はカーソルキーが何もせ�
     _キーを打って単語とカーソルを確かめる(session, KEY_LEFT, "+#", 1, "Left")
 
     # ローマ字の打ちかけ。
-    step = _文字列を打つ(session, "Seki")
-    _何も出ない(step, "Seki")
-    for keysym, name in _カーソルキー:
-        _キーを打って単語とカーソルを確かめる(
-            session, keysym, "+Seki#", 5, f"打ちかけ中の{name}"
-        )
+    step = _文字列を打つ(session, "Ka")
+    _何も出ない(step, "Ka")
+    panel = _panel(step)
+    assert panel is not None
+    assert panel[0] == "+Ka#", f"実測: {panel[0]!r}"
+    word, cursor = expected[0]
+    _キーを打って単語とカーソルを確かめる(session, keysym, word, cursor, f"打ちかけ中の{name}")
 
     # 変換の表示（確定表示）。
+    _文字列を打つ(session, "Seki")
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled
-    _何も出ない(step, "C-j")
-    for keysym, name in _カーソルキー:
-        _キーを打って単語とカーソルを確かめる(
-            session, keysym, "+石#", 4, f"変換の表示中の{name}"
-        )
+    _何も出ない(step, "Seki C-j")
+    word, cursor = expected[1]
+    _キーを打って単語とカーソルを確かめる(
+        session, keysym, word, cursor, f"変換の表示中の{name}"
+    )
 
-    # 候補の選択中。2つ目の候補へ進めてから押す。
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled
+    # 候補の選択中。2つ目の候補「席」へ進めてから押す。
+    _文字列を打つ(session, "Seki")
+    for _ in range(3):
+        handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+        assert handled
     panel = _panel(step)
     assert panel is not None
     assert panel[3][:2] == ["石", "席"], f"実測: {panel[3]}"
     assert panel[4] == 1, f"実測: {panel[4]}"
-    assert panel[0] == "+席#", f"実測: {panel[0]!r}"
-    for keysym, name in _カーソルキー:
-        panel = _キーを打って単語とカーソルを確かめる(
-            session, keysym, "+席#", 4, f"候補の選択中の{name}"
-        )
-        assert panel[3][:2] == ["石", "席"], f"{name}: 候補の実測: {panel[3]}"
-        assert panel[4] == 1, f"{name}: 選択位置の実測: {panel[4]}"
+    word, cursor = expected[2]
+    panel = _キーを打って単語とカーソルを確かめる(
+        session, keysym, word, cursor, f"候補の選択中の{name}"
+    )
+    assert panel[3] == [], f"{name}: 候補のウィンドウは閉じているはず: {panel[3]}"
 
-    # 候補のウィンドウは開いたまま: Esc はウィンドウだけを閉じる。
-    handled, step = _打つ(session, KEYSYM["Escape"])
+    # 登録は続いていて、Enter で見えている単語どおりに確定する。
+    assert panel[2] == "登録 ", f"登録は続いているはず: {panel[2]!r}"
+    handled, step = _打つ(session, KEYSYM["Return"])
     assert handled
-    _何も出ない(step, "Esc")
+    assert _コミット列(step) == [(word,)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+
+@pytest.mark.e2e
+def test_フル辞書で語を変換してから左で手前に戻り日本を入れると日本語が登録される(
+    sekka_session_factory, fulldict_db
+):
+    """SC1 の例（M007、フル辞書・学習の無い隔離プロファイル）: 読み「せっか」の
+    登録中に `G o C-j`（「語」）`Left` `N i h o n C-j`（「日本」）`Enter` と打つ。
+    ← で「語」が確定してカーソルが「語」の手前（0）に動き、「日本」がそこに
+    入って「日本語」が登録・確定され、次の `S e k k a C-j` で第1候補になる。
+    第1候補 `Go` → 語・`Nihon` → 日本・`Sekka` → 石化 は inspect-candidates で
+    確かめた。"""
+    session = sekka_session_factory(dict_path=fulldict_db)
+    _登録を始める(session)
+
+    _文字列を打つ(session, "Go")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    _何も出ない(step, "Go C-j")
     panel = _panel(step)
     assert panel is not None
-    assert panel[2] == "登録 ", f"登録は続いているはず: {panel[2]!r}"
+    assert panel[0] == "語", f"実測: {panel[0]!r}"
+    assert panel[1] == 3, f"実測: {panel[1]}"
+
+    _キーを打って単語とカーソルを確かめる(session, KEY_LEFT, "語", 0, "Left")
+
+    _文字列を打つ(session, "Nihon")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    _何も出ない(step, "Nihon C-j")
+    panel = _panel(step)
+    assert panel is not None
+    assert panel[0] == "日本語", f"実測: {panel[0]!r}"
+    assert panel[1] == 6, f"実測: {panel[1]}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("日本語",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+    _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "日本語", f"実測: {client_preedit}"
 
 
 @pytest.mark.e2e
