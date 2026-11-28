@@ -3,9 +3,9 @@ id: T001
 title: libsekka に SandS と sticky shift の状態と、それを設定する C ABI を入れる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 4415ca461088efae496c77c42e5e043661d74ab5
 worktree: null
 task_branch: null
 files:
@@ -76,3 +76,27 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by planner (quick lane, orchestrator)
+- 2026-11-29 — build_T001: `libsekka/src/key_options.rs` を新設（SandS と sticky shift の純粋な状態機械 `KeyState`、`press`/`release`/`trigger`/`clear`/`set_options`、時計なし、単体テスト22件で E1〜E15 を固定）。`lib.rs` に `pub mod key_options;`。`capi.rs`: `SekkaContextFfi` に `keys: KeyState` を追加、`sekka_context_set_key_options` を追加（catch_unwind、受け付けない `sticky_keysym` は sticky を OFF にして 0）。`sekka_context_process_key_event` は離しを `process_release` に回し（両方 OFF なら常に 0・状態不変）、押しは `KeyState::press` で読み替えてから既存の処理（`process_press` に切り出し、中身は不変）へ流す。sticky の保留中の他のキーは sticky のキーを通常の押しとして先に入れる（食われない・転送になる場合は文字として確定）。`sekka_context_trigger`・`sekka_context_reset`・`get_preedit`・`get_preedit_cursor_pos` に保留と Space の状態を反映。`context.rs` は変更なし。C ABI 経由のテスト20件（SC1〜SC4、E1〜E15）。キー内容のログは追加なし。Verify: pass（cargo test 全通過、clippy -D warnings・fmt --check 通過、exit 0）。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking regex-automata v0.4.14
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking tempfile v3.27.0
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.2 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+  ```
