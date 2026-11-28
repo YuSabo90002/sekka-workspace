@@ -3,9 +3,9 @@ id: T001
 title: 両サブツリーの版を 0.7.1 にそろえ、fcitx5-sekka が求める libsekka の下限を 0.7.1 に上げる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: fdf817f7af41f7aacdac20eb9d841035cc45691f
 worktree: null
 task_branch: null
 files:
@@ -56,3 +56,28 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — build_T001: 版の5か所を 0.7.1 にした（libsekka/Cargo.toml:3、libsekka/Cargo.lock の sekka の version、fcitx5-sekka/CMakeLists.txt:2 の project() と :28 の GITHUB_ACTION_BUILD_SEKKA_VERSION）。metainfo の `<releases>` 直後に `<release version="0.7.1" date="2026-11-28"/>` を足した（既存 0.7.0〜0.1.0 の行はそのまま、0.7.0 は 18 行目へ）。`pkg_check_modules` の下限を `sekka>=0.7.1` にした。ほかの変更なし。
+- 2026-11-28 — build_T001: Verify を `nix develop -c` でリポジトリの根から記載どおり実行し exit 0。tools/tests 60 passed、cargo test lib 481 passed（1 ignored）ほか全 ok、clippy・fmt 通過、cmake の `Checking for module 'sekka>=0.7.1'` は found、ctest 86/86、E2E 269 passed + 1 xfailed。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking regex-automata v0.4.14
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.68s
+  ```
