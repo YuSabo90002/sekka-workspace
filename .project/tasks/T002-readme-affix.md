@@ -3,9 +3,9 @@ id: T002
 title: README の日英に接頭辞・接尾辞の打ち方と単語登録中のカーソルキーを書く
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 1d3455d635591aae05e86009d7df83da961e8680
 worktree: null
 task_branch: null
 files:
@@ -52,3 +52,5 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — coder: 4本の README に接頭辞・接尾辞の打ち方（`cho>` Ctrl-J → 超、`nihon` Ctrl-J `>teki` Ctrl-J → 日本的、Ctrl-J を押さなければ `a>b` はそのまま確定、全角「＞」は印にならない、送りありの接尾辞と Ctrl-R での登録は非対応）と、単語登録中のカーソルキー（←/→/Home/End・テンキー・BackSpace・Delete、打ちかけ・変換中は何もしない）を日英でそろえて追記。fcitx5-sekka は「操作」の節（`/` の段落の後・単語登録の段落の後）、libsekka は「Sekka の変換モデル」の節の末尾。Verify: pass（exit 0）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0
