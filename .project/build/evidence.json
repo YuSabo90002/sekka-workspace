@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "ac8f485eb0117a59185aaf3be096cfdf201f2f49",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M010",
+        "candidates": [
+          {
+            "base": "4415ca461088efae496c77c42e5e043661d74ab5",
+            "commit": "31a4d8812b9804f8330bc4eda6dafdabdb101efb",
+            "valid": true
+          }
+        ],
+        "head": "ac8f485eb0117a59185aaf3be096cfdf201f2f49",
+        "subject": "T001: libsekka \u306b SandS \u3068 sticky shift \u306e\u72b6\u614b\u3068\u3001\u305d\u308c\u3092\u8a2d\u5b9a\u3059\u308b C ABI \u3092\u5165\u308c\u308b"
+      },
+      "landed_commit": "31a4d8812b9804f8330bc4eda6dafdabdb101efb",
+      "reasons": [],
+      "task": {
+        "base": "4415ca461088efae496c77c42e5e043661d74ab5",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-sands-sticky-core.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M010",
+        "candidates": [
+          {
+            "base": "252e5ce284ad14169d0b5c8ebc22c64ed53aeb85",
+            "commit": "25927707aca6cfc56383fa2805f38b7212aa9584",
+            "valid": true
+          }
+        ],
+        "head": "ac8f485eb0117a59185aaf3be096cfdf201f2f49",
+        "subject": "T002: fcitx5-sekka \u304b\u3089\u96e2\u3057\u30fbShift\u30fb\u8a2d\u5b9a\u3092 libsekka \u306b\u6e21\u3057\u3001E2E \u3068 README \u3067 SandS \u3068 sticky shift \u3092\u78ba\u304b\u3081\u308b"
+      },
+      "landed_commit": "25927707aca6cfc56383fa2805f38b7212aa9584",
+      "reasons": [],
+      "task": {
+        "base": "252e5ce284ad14169d0b5c8ebc22c64ed53aeb85",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-sands-sticky-frontend.md"
+      }
+    }
+  ]
+}
