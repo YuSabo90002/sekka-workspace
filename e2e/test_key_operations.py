@@ -80,10 +80,11 @@ def _enter_committed_display(conn, addr, queue, romaji="Nihongo", expected_preed
 
 # --- A. 候補移動（3本） -----------------------------------------------------
 
+# M008: Space は次候補のキーでなくなった（選んでいる候補に空白を付けて確定する）。
+# その挙動は `e2e/test_staged_kana_switch.py` が固定する。
 NEXT_CANDIDATE_KEYS = [
     pytest.param("j", CONTROL, id="Ctrl-J"),
     pytest.param("n", CONTROL, id="Ctrl-N"),
-    pytest.param("space", 0, id="Space"),
 ]
 
 
@@ -99,7 +100,7 @@ def test_選び直しモードで次候補キーが選択位置を1つ進める(
     candidates, cursor = _enter_selecting_mode(conn, addr, queue)
     assert cursor == 0
 
-    # Act: 次候補キー（Ctrl-J / Ctrl-N / Space のいずれか）。
+    # Act: 次候補キー（Ctrl-J / Ctrl-N のいずれか）。
     assert process_key(conn, addr, KEYSYM[key_name], state=mod) is True
 
     # Assert: 選択位置が1つ進み、プリエディットが候補列の該当indexの
@@ -179,9 +180,10 @@ def test_選び直しモードの確定キーが候補を確定表示状態へ�
     )
 
 
+# M008: `q` は取り消しのキーでなくなった（選んでいる候補を確定し、`q` が次の
+# ローマ字になる）。その挙動は `e2e/test_staged_kana_switch.py` が固定する。
 CANCEL_KEYS = [
     pytest.param("g", CONTROL, id="Ctrl-G"),
-    pytest.param("q", 0, id="q"),
     pytest.param("Escape", 0, id="Esc"),
 ]
 
@@ -201,7 +203,7 @@ def test_選び直しモードの取消キーが元の第1候補に戻す(sekka_
     drain_all(conn, queue, settle=0.1)
     queue.clear()
 
-    # Act: 取消キー（Ctrl-G / q / Esc のいずれか）。
+    # Act: 取消キー（Ctrl-G / Esc のいずれか）。
     assert process_key(conn, addr, KEYSYM[key_name], state=mod) is True
 
     # Assert: プリエディットが元の第1候補に戻る。削除も再コミットも起きない

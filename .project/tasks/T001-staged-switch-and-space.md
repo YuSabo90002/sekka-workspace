@@ -3,9 +3,9 @@ id: T001
 title: Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K で直接切り替え、選び直しのスペースと q を外し、README にキーを一覧で書く
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 0615f6d0cb5fb16ba1e90337e495505adb137d2c
 worktree: null
 task_branch: null
 files:
@@ -81,3 +81,28 @@ Heavy: yes
 - NEEDS-ORCHESTRATOR: files の外の `libsekka/tests/realtime_guide.rs` の `escape_and_q_while_reselecting_keep_the_window_open` が選び直しの `q` を取り消しとして固定している（N5 の置き換え対象）。この task の files に `libsekka/tests/realtime_guide.rs` を足して、`q` を新しい挙動（選んだ候補を確定して窓は止まらない）か Space に置き換えてよいか — readings: (a) files に足し、`q` の段を「`英語` が確定し `q` が次のローマ字、窓は止まらない」に置き換える（推奨、e2e/test_realtime_guide.py の同じテストも同じ形に直す） (b) files に足し、`q` の段を Space（「英語 」確定、窓は止まらない）に置き換える (c) 別の task に回す
 - Orchestrator answer: (1)。`libsekka/tests/realtime_guide.rs` を files に足す（計画の欠陥の修理）。`escape_and_q_while_reselecting_keep_the_window_open` の `q` の段は、新しい挙動（選んでいる候補が確定し、`q` が次のローマ字になる、ガイドのウインドウの扱いはそれに従う）を確かめる形に置き換える。Esc の段と、ほかのテストの期待値は変えない。`e2e/test_realtime_guide.py` の対応するテストも同じ方針で直す — INTENT SC2・N5、PLAN Wave 1。
 - 2026-11-28 — orchestrator（parallel の停止、files の修理）: 却下した差分のパスは libsekka/src/capi.rs・libsekka/src/context.rs（2 files, 405+/27-）。控え: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/M008-T001-wip.patch（sha256 45ddc8ee16d649aeb2e5b239e2e504754f133e8f899ad8436aa4755d1b83e6b6）。差分は契約どおりで、欠けていたのは files だけなので、次の dispatch で coder はこの差分を新しい base に当てて続ける（残り: realtime_guide.rs の直し、E2E、README、学習しないことのテスト、Verify）。isolate は retire する。
+- 2026-11-28 — build_T001（再開、base 0615f6d）: 控えの差分 M008-T001-wip.patch（sha256 45ddc8ee…）を `git apply` で当てて続けた。`libsekka/tests/realtime_guide.rs::escape_and_q_while_reselecting_keep_the_window_open` は `q` の段だけを新しい挙動に置き換えた（「英語」が確定し preedit が `q`、ガイドの窓は開いたまま、BackSpace で `q` を消してから `Nihongo` で `[日本語]`）。Esc の段は変えていない。`libsekka/src/context.rs` に `staged_kana_switch_commits_nothing_and_records_no_learning`（N3: 切り替えの時点で何も出ず、カンジの確定後もユーザー辞書の「かんじ」が空。対照として辞書の候補の確定は学習される）を足した。`cargo fmt` で capi.rs・context.rs の整形をそろえた。E2E: 新しい `e2e/test_staged_kana_switch.py`（フル辞書、skip・xfail なし、16本: SC1 の例・Ctrl-I・E1〜E4・N1（Ctrl-A/L/E）・SC2 のスペース／`q`・N2・E5（TriggerKey=space）・SC6・E9・N9）。`e2e/test_key_operations.py` は `NEXT_CANDIDATE_KEYS` の Space と `CANCEL_KEYS` の `q` の行だけを外した。`e2e/test_realtime_guide.py` の `q` のテストは `q` の段を新しい挙動（英語の確定、preedit `q`、BackSpace の後にガイド `[日本語]`）に置き換えた。ほかの files の E2E（affix・slash・romaji_rules・edge_cases・word_registration・registration_cursor）は新しい挙動と両立していたので変えていない。README: `fcitx5-sekka/README.md`・`README.en.md` の「本家に準拠する」の一文を選び直しのキーの表（Ctrl-J・Ctrl-N、Ctrl-P、Enter・Ctrl-M、Esc・Ctrl-G、BackSpace、Ctrl-A/U/I/K/L/E、Ctrl-R）に置き換え、スペース・`q` の扱い、Ctrl-J の直後の Ctrl-U・Ctrl-I・Ctrl-K、登録中も同じに働くこと（いちばん内側の段だけ）を日英で書いた。`libsekka/README*.md` には選び直し・確定表示のキーの説明が無い（登録のカーソルキーの段落だけ）ので変えていない。files の外の `e2e/test_alt_passthrough.py` は docstring が古い `q` の説明に触れているが、期待値は Alt 付きの経路で変わらず通る（変えていない）。
+- 2026-11-28 — build_T001 Verify（task の Verify をリポジトリの根から書いたとおりに `nix develop -c bash -c` で実行）: 1回目は `cargo fmt --check` だけが失敗（新しい context.rs のテストの整形）→ `cargo fmt` の後の2回目は exit 0。tools/tests 60 passed、cargo test lib 500 passed（1 ignored）・realtime_guide 14 passed ほか全通過、clippy・fmt 通過、ctest 86/86、`test_staged_kana_switch.py` 16 passed、E2E 全体 293 passed + 1 xfailed。ログ: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/T001-verify2.log
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking regex-automata v0.4.14
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.2 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.32s
+  ```
