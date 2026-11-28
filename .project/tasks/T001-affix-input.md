@@ -69,3 +69,6 @@ Heavy: yes
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — coder（build_T001）preflight で停止。製品コードは未変更。根拠: Sekka のローマ字表では `cho` は「ちょ」（`libsekka/src/romaji.rs:418` の `rule!("cho", "ちょ")`、単体テスト `romaji.rs:845` の `assert_eq!(convert("cho"), "ちょ")`）なので、`cho>` をそのまま読みにすると `ちょ>` になる。固定の SKK-JISYO.L（/nix/store/0z0b15x7…-skk-jisyo-l-0-unstable-2026-04-11）に `ちょ>` の見出しは無く、あるのは `ちょう> /超/長;…/`。SC1・AC1・Approach は「`cho>` → `ちょう>`（超）」と「`>` を含む読みは完全一致だけ、SymSpell・Jaro-Winkler をかけない（M9）」を同時に求めており、この2つは両立しない（`cho>kousoku` → `ちょう>こうそく` も同じ）。
+- NEEDS-ORCHESTRATOR: SC1・AC1 の `cho>` は、`chou>`（ローマ字表どおり「ちょう>」になる打ち方）の書き誤りとして、E2E・単体テストを `chou>`・`chou>kousoku`（BackSpace の戻り先は `chou>`）で書いてよいか — readings: (a) 書き誤り: 打鍵を `chou>` に読み替え、完全一致だけ（M9）のまま実装する（推奨。M9・ローマ字表・辞書のどれとも矛盾しない）; (b) 文字どおり: `cho>` で 超 を出すため、`>` を含む読みの完全一致に長音「う」の補い（`ちょ>` → `ちょう>`）などの新しい規則を足す（M9 の「あいまい検索をかけない」との関係と、規則の範囲をユーザーに確かめる必要がある）
+- Orchestrator answer: (a) 書き誤り。例を `chou>` に直す。ユーザーの裁定「Q1: (a)」（2026-11-28）。成功基準の文が変わるので、build recovery で define の Corrections（C1）を経て計画を直す。

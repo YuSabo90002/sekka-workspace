@@ -5,7 +5,7 @@ milestone: affix-input
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -82,3 +82,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — plan — planning started
 - 2026-11-28 — plan — plan approved
 - 2026-11-28 — build — build started
+- 2026-11-28 — build — T001 blocked: SC1 の打鍵例 cho> は ちょ> になり M9 と両立しない。ユーザーの裁定「Q1: (a)」: 例を chou> に直す（intent correction）
