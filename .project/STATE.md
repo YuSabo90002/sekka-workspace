@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: affix-input
+milestone: release-0-7-1
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M005
+branch: gsd-path/M006
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/005-affix-input
+archive: .project/archive/006-release-0-7-1
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -92,6 +92,16 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — build — T001 blocked: E7 の例（彼の・牝）・SC2 の nihon・E8 の BackSpace の戻り先が辞書と今の挙動に合わない。ユーザーの裁定「Q2: (a)」: 例を直す（intent correction C2）
 - 2026-11-28 — define — build intent corrections requested
 - 2026-11-28 — define — build recovery: {"base": "519c17583342347805278e54ce9e36be5bcc55b7", "branch": "gsd-path/M005", "kind": "define", "source": "build"}
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
+- 2026-11-28 — build — build started
+- 2026-11-28 — ship — build done; final review pending
+- 2026-11-28 — ship — final gate passed; shipping approval pending
+- 2026-11-28 — shipped — archive preflight passed; shipment recorded
+- 2026-11-28 — inspect — next milestone bound: gsd-path/M006 at base 9ffeca26bc3e44a14844446c618a8c9adf0c7b78; previous archive .project/archive/005-affix-input, ship 28e71b2b8ec343776ec7ac9c91f1265fe416d07f, integration 9ffeca26bc3e44a14844446c618a8c9adf0c7b78 (pull-request), build branch gsd-path/M005
+- 2026-11-28 — inspect — inspection artifacts passed
+- 2026-11-28 — define — definition started
 - 2026-11-28 — define — milestone intent approved
 - 2026-11-28 — plan — planning started
 - 2026-11-28 — plan — plan approved
