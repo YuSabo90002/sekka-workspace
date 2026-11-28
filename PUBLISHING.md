@@ -21,11 +21,13 @@
 ## 初回公開（済み）
 
 `git commit-tree HEAD:<prefix>` で親なしの英語 initial commit を作り、それを公開リポジトリの
-ルートにした。ローカルブランチ `pub/libsekka`、`pub/fcitx5-sekka` がその commit を指す。
+ルートにした。ローカルブランチ `pub/libsekka`、`pub/fcitx5-sekka` は公開リポジトリの現在の
+先頭を指す（2回目以降の公開で進む）。ルート commit はその履歴の親の無い commit として確かめる。
 
 ```sh
-git rev-parse pub/libsekka        # 公開リポジトリのルート commit
-git rev-parse mirror/libsekka     # それに対応するモノレポ側の commit（タグ）
+git rev-list --max-parents=0 pub/libsekka   # 公開リポジトリのルート commit
+git rev-parse pub/libsekka                  # 公開リポジトリの現在の先頭
+git rev-parse mirror/libsekka               # 現在の先頭に対応するモノレポ側の commit（タグ）
 ```
 
 ## 2回目以降

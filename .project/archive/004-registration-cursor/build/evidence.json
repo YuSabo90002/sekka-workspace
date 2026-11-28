@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "0b43dd07af7fe13e9623879b8582ebc62f9929e1",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M004",
+        "candidates": [
+          {
+            "base": "68c411403f7e2825f89031da2fe96fb973c3b908",
+            "commit": "87df59c1d2b3f4c39b4ce7407dee711732f3b064",
+            "valid": true
+          }
+        ],
+        "head": "0b43dd07af7fe13e9623879b8582ebc62f9929e1",
+        "subject": "T001: \u5358\u8a9e\u767b\u9332\u306e\u30dd\u30c3\u30d7\u30a2\u30c3\u30d7\u3067\u30ab\u30fc\u30bd\u30eb\u3092\u52d5\u304b\u305b\u308b\u3088\u3046\u306b\u3057\u3001\u5165\u529b\u30fb\u5909\u63db\u30fb\u524a\u9664\u3092\u30ab\u30fc\u30bd\u30eb\u306e\u4f4d\u7f6e\u3067\u884c\u3046"
+      },
+      "landed_commit": "87df59c1d2b3f4c39b4ce7407dee711732f3b064",
+      "reasons": [],
+      "task": {
+        "base": "68c411403f7e2825f89031da2fe96fb973c3b908",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-registration-cursor.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M004",
+        "candidates": [
+          {
+            "base": "68c411403f7e2825f89031da2fe96fb973c3b908",
+            "commit": "f61fb3e22d2eb39b9da2d78318fe0e774b42d8d3",
+            "valid": true
+          }
+        ],
+        "head": "0b43dd07af7fe13e9623879b8582ebc62f9929e1",
+        "subject": "T002: \u6587\u66f8\u76e3\u67fb\u3067 fix-doc \u3068\u88c1\u5b9a\u3057\u305f\u61b2\u7ae0\u30fbPUBLISHING.md\u30fb\u516c\u958b README \u306e\u98df\u3044\u9055\u3044\u3092\u76f4\u3059"
+      },
+      "landed_commit": "f61fb3e22d2eb39b9da2d78318fe0e774b42d8d3",
+      "reasons": [],
+      "task": {
+        "base": "68c411403f7e2825f89031da2fe96fb973c3b908",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-docs-fix.md"
+      }
+    }
+  ]
+}
