@@ -89,3 +89,22 @@ jobs:
         run: python3 -m pip install pytest
       - name: Test
         run: python3 -m pytest -p no:cacheprovider tools/tests
+
+  e2e:
+    name: e2e (isolated fcitx5)
+    # Same Arch container as the fcitx5-sekka job (fcitx5 >= 5.1.13). Runs on both push and
+    # pull_request, so no `if:` here. Every step lives in .github/ci/e2e.sh, which is also what
+    # a local `podman run archlinux:latest` runs; keep the procedure there, not in this file.
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SKK-JISYO.L cache key
+        id: skkjisyo
+        run: echo "sha256=$(bash .github/ci/e2e.sh --skkjisyo-sha256)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .e2e-ci/SKK-JISYO.L
+          key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
+      - name: Run e2e
+        run: bash .github/ci/e2e.sh
