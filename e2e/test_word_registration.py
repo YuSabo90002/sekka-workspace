@@ -930,10 +930,12 @@ def test_登録中のBackSpaceは内側が空なら単語欄の末尾を消す(
 def test_登録中にアプリへ送られるはずのキーは何もしない(
     sekka_session_factory, registration_dict_db
 ):
-    """打鍵列: `S e k k a C-j C-r S e k i C-j Tab Right Ctrl-B Alt-a C-j`。
-    登録の外ならアプリへ送るはずのキー（Tab・矢印・D-09の表に無い
+    """打鍵列: `S e k k a C-j C-r S e k i C-j Tab Ctrl-B Alt-a C-j`。
+    登録の外ならアプリへ送るはずのキー（Tab・D-09の表に無い
     Ctrl＋英字・Alt付きのキー）は、登録中は消費して何もしない。単語欄も
-    内側の状態も変えず、内側の確定も起こさない（D-177）。
+    内側の状態も変えず、内側の確定も起こさない（D-177）。カーソルキー
+    （←/→/Home/End/Delete）は先に確定してから動くので、ここでは扱わない
+    （M007、`test_registration_cursor.py`）。
     """
     session = sekka_session_factory(dict_path=registration_dict_db)
 
@@ -953,7 +955,6 @@ def test_登録中にアプリへ送られるはずのキーは何もしない(
 
     for keysym, state in [
         (0xFF09, 0),  # Tab
-        (0xFF53, 0),  # Right
         (KEYSYM["b"], CONTROL),  # Ctrl-B, D-09の表に無い
         (KEYSYM["a"], 1 << 3),  # Alt-a
     ]:

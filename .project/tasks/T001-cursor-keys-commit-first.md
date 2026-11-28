@@ -3,9 +3,9 @@ id: T001
 title: 登録ポップアップで打ちかけ・変換の表示・候補ウインドウがあるときのカーソルキーを、確定してから動くようにする
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: ad2e751e3064046926bd971b2ff01c88c03968ec
 worktree: null
 task_branch: null
 files:
@@ -68,3 +68,28 @@ Heavy: yes
 - 2026-11-28 — build_T001 blocked: 完了には宣言外のパス `e2e/test_word_registration.py`（956行の `(0xFF53, 0),  # Right` を外し、docstring の打鍵列と「矢印」の記述を合わせる）の変更が要る。計画の欠陥として差し戻す。他の変更はそのまま作業ツリーに残してある。
 - 2026-11-28 — orchestrator（計画の欠陥の修理）: files に `e2e/test_word_registration.py` を足した。`test_登録中にアプリへ送られるはずのキーは何もしない` が確定表示「石」の間の `Right` を「何もしない・確定しない」と固定しており、INTENT SC1（ユーザーの裁定「1-4: 全部 recommended」）の新しい挙動と両立しない。INTENT N5 が期待値の変更を許す「打ちかけ・変換中のカーソルキーは何もしない」を固定していたテストに当たる。直してよいのは、そのテストのカーソルキー（←/→/Home/End/Delete とテンキー版）の行と、それに合わせた docstring だけ。Tab・Ctrl-B・Alt-a など D-177 のほかのキーの期待値は変えない。Orchestrator answer: 上の範囲で `e2e/test_word_registration.py` を直し、Verify をもう一度流す — INTENT SC1・N5、PLAN Wave 1。
 - 2026-11-28 — orchestrator（serial の停止、files の修理）: 却下した差分のパスは libsekka/src/capi.rs・libsekka/src/context.rs・e2e/test_registration_cursor.py・README 4本（7 files, 434+/78-）。控え: /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/e0534791-dd14-4caa-b0eb-3a1aba6c0a53/scratchpad/M007-T001-wip.patch（sha256 51ff8a4855171757d2c33999b88974d76f059614a04d07f29ade8d7219156524、`git apply --check` 通過）と `git stash`「M007 T001 WIP (files repair)」。差分の中身は契約どおりで、欠けていたのは files だけなので、次の dispatch で coder はこの差分を新しい base に当て、`e2e/test_word_registration.py` を上の範囲で直して Verify を流す。task は pending に戻した。
+- 2026-11-28 — build_T001（再開）: 控えの差分 M007-T001-wip.patch（sha256 51ff8a48…）を base ad2e751 に `git apply` で当てた（7 files）。`e2e/test_word_registration.py::test_登録中にアプリへ送られるはずのキーは何もしない` から `(0xFF53, 0),  # Right` の1行だけを外し、docstring の打鍵列から Right、「矢印」の記述を外して、カーソルキーは先に確定してから動くので `test_registration_cursor.py` で扱うと書き足した。Tab・Ctrl-B・Alt-a の期待値と、続く C-j で「石」が候補の先頭になる確認は変えていない。files の外で「登録中のカーソルキーは何もしない」を固定するテストは無い（e2e の Right は `test_key_operations.py`・`test_alt_passthrough.py` の登録外の転送、`registration_test.cpp` の Left は打ちかけ無しの M004 の移動で、どれも通過）。
+- 2026-11-28 — build_T001 Verify（リポジトリの根で書かれたとおり）: exit 0。tools/tests 60 passed、cargo test lib 487 passed（1 ignored）ほか全通過、clippy・fmt 通過、ctest 86/86、`test_registration_cursor.py` 23 passed（SEKKA_E2E_REQUIRE_FULLDICT=1、skip なし）、E2E 全体 279 passed + 1 xfailed。
+- 2026-11-28 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking regex-automata v0.4.14
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.7.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.70s
+  ```
