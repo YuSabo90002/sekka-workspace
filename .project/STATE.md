@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: registration-cursor
+milestone: affix-input
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M004
+branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/004-registration-cursor
+archive: .project/archive/005-affix-input
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -68,6 +68,30 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-28 — inspect — next milestone bound: gsd-path/M004 at base 07431668c5e59d4fe671e3418094605b61159d51; previous archive .project/archive/003-stability-and-ci, ship b186b216311fbead28329ecf6ec2bbda500bc445, integration 07431668c5e59d4fe671e3418094605b61159d51 (pull-request), build branch gsd-path/M003
 - 2026-11-28 — inspect — inspection artifacts passed
 - 2026-11-28 — define — definition started
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
+- 2026-11-28 — build — build started
+- 2026-11-28 — ship — build done; final review pending
+- 2026-11-28 — ship — final gate passed; shipping approval pending
+- 2026-11-28 — shipped — archive preflight passed; shipment recorded
+- 2026-11-28 — inspect — next milestone bound: gsd-path/M005 at base c8bcb83d5931cbe0e0d35570ccf06b6ab3a1593b; previous archive .project/archive/004-registration-cursor, ship 3ed47c161f06d664ff5b98d05b02b5697fc3312b, integration c8bcb83d5931cbe0e0d35570ccf06b6ab3a1593b (pull-request), build branch gsd-path/M004
+- 2026-11-28 — inspect — inspection artifacts passed
+- 2026-11-28 — define — definition started
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
+- 2026-11-28 — build — build started
+- 2026-11-28 — build — T001 blocked: SC1 の打鍵例 cho> は ちょ> になり M9 と両立しない。ユーザーの裁定「Q1: (a)」: 例を chou> に直す（intent correction）
+- 2026-11-28 — define — build intent corrections requested
+- 2026-11-28 — define — build recovery: {"base": "0eb9e976e5425b66f4e2f817de87ecd0bbbf3bb2", "branch": "gsd-path/M005", "kind": "define", "source": "build"}
+- 2026-11-28 — define — milestone intent approved
+- 2026-11-28 — plan — planning started
+- 2026-11-28 — plan — plan approved
+- 2026-11-28 — build — build started
+- 2026-11-28 — build — T001 blocked: E7 の例（彼の・牝）・SC2 の nihon・E8 の BackSpace の戻り先が辞書と今の挙動に合わない。ユーザーの裁定「Q2: (a)」: 例を直す（intent correction C2）
+- 2026-11-28 — define — build intent corrections requested
+- 2026-11-28 — define — build recovery: {"base": "519c17583342347805278e54ce9e36be5bcc55b7", "branch": "gsd-path/M005", "kind": "define", "source": "build"}
 - 2026-11-28 — define — milestone intent approved
 - 2026-11-28 — plan — planning started
 - 2026-11-28 — plan — plan approved
