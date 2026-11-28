@@ -3,9 +3,9 @@ id: T002
 title: 両サブツリーの版を 0.7.2 にそろえる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 03526d995f0de82cea69bf2e1562d56f1fa2667c
 worktree: null
 task_branch: null
 files:
@@ -50,3 +50,9 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by orchestrator (quick lane)
+- 2026-11-28 — build_T002: 版の5か所を 0.7.1 → 0.7.2 にした（`libsekka/Cargo.toml:3`、`libsekka/Cargo.lock` の sekka の `version`、`fcitx5-sekka/CMakeLists.txt:2` の `project(...)`、`:28` の `GITHUB_ACTION_BUILD_SEKKA_VERSION`）。metainfo の `<releases>` の直後に `    <release version="0.7.2" date="2026-11-28"/>` を1行足した（既存の行は残し、0.7.1 の行は 18 行目へ）。`pkg_check_modules(... sekka>=0.7.1)` は変えていない。
+- 2026-11-28 — build_T002: Verify をワークツリーの根で書かれたとおりに実行し pass（exit 0、`cargo build --offline --locked` が `sekka v0.7.2` をビルド、Cargo.lock の書き換えなし）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0; output tail:
+  ```
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+  ```
