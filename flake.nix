@@ -15,20 +15,18 @@
       pkgs = import nixpkgs { inherit system; };
       fenixPkgs = fenix.packages.${system};
 
-      rustToolchain = fenixPkgs.combine [
-        fenixPkgs.latest.cargo
-        fenixPkgs.latest.rustc
-        fenixPkgs.latest.rust-src
-        fenixPkgs.latest.clippy
-        fenixPkgs.latest.rustfmt
-      ];
+      # The Rust version and components live in ./rust-toolchain.toml, shared with CI.
+      rustToolchain = fenixPkgs.fromToolchainFile {
+        file = ./rust-toolchain.toml;
+        sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
+      };
     in
     {
       devShells.${system}.default = pkgs.mkShell {
         name = "sekka-fcitx5-dev";
 
         nativeBuildInputs = with pkgs; [
-          # Rust (fenix nightly)
+          # Rust（rust-toolchain.toml の stable を fenix で）
           rustToolchain
           cargo-c
           rust-cbindgen

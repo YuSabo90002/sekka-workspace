@@ -1,0 +1,32 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "8354aebb6d3cb19b6b27c4aa9d341701a5a9ffac",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M009",
+        "candidates": [
+          {
+            "base": "e26044ac3a65b9be453b2afd1aa2ba41945e3d3a",
+            "commit": "50dab2a4b8e7b6e28bfdd92414503fa744982400",
+            "valid": true
+          }
+        ],
+        "head": "8354aebb6d3cb19b6b27c4aa9d341701a5a9ffac",
+        "subject": "T001: capi.rs \u306e needless_bool \u3092\u76f4\u3057\u3001\u958b\u767a\u74b0\u5883\u3068 CI \u306e Rust \u3092 rust-toolchain.toml \u306e 1.100.1 \u306b\u305d\u308d\u3048\u308b"
+      },
+      "landed_commit": "50dab2a4b8e7b6e28bfdd92414503fa744982400",
+      "reasons": [],
+      "task": {
+        "base": "e26044ac3a65b9be453b2afd1aa2ba41945e3d3a",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-clippy-fix-and-toolchain-pin.md"
+      }
+    }
+  ]
+}
