@@ -72,3 +72,20 @@ jobs:
         # The rule (Conventional Commits plus the GSD Path subjects plan/ship/integrate and
         # T###) lives in tools/commitlint.py only; tools/tests/test_commitlint.py tests it.
         run: python3 tools/commitlint.py "origin/${GITHUB_BASE_REF}..HEAD"
+
+  tools-tests:
+    name: tools tests (mirror.sh, commitlint)
+    # Runs on both push and pull_request, so no `if:` here. tools/tests reads the commit range
+    # af0ddd7..4dd6b58, so the checkout needs the full history (fetch-depth: 0).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python3 -m pip install pytest
+      - name: Test
+        run: python3 -m pytest -p no:cacheprovider tools/tests

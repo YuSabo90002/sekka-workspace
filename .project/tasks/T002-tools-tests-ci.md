@@ -3,9 +3,9 @@ id: T002
 title: ルート CI に tools-tests ジョブを足し、履歴不足の checkout で commitlint のテストが skip せず失敗することを固定する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: e4aec3190d1a18eb3307deec5117e0ab45b143a3
 worktree: null
 task_branch: null
 files:
@@ -53,3 +53,27 @@ Heavy: no
 ## Log
 
 - 2026-11-28 — created by planner
+- 2026-11-28 — build_T002: `.github/workflows/ci.yml` に `tools-tests` ジョブを D4 の形で追加（ubuntu-latest、`if:` なし、checkout@v4 `fetch-depth: 0`、setup-python@v5 3.12、pip install pytest、`python3 -m pytest -p no:cacheprovider tools/tests`）。既存3ジョブと `on:` は不変。`tools/tests/test_commitlint.py` に `_M001の履歴があることを確かめる`（`af0ddd7`・`4dd6b58` が無ければ `pytest.fail`、日本語メッセージに `fetch-depth: 0`）を足し、履歴を読む2本の先頭で呼ぶ。held-out E3 `test_履歴が足りない浅いcloneではskipせず失敗する`（`tmp_path` に `file://` の `--depth 1` clone、`_git_env` で隔離、Failed を確認し Skipped なら失敗）と、`test_CIのtools_testsジョブはpushとpull_requestで履歴をすべて取り込んで回す`（ジョブ範囲を名前で切り出し、`fetch-depth: 0`・pytest コマンドあり、`if:`・`continue-on-error`・`|| true` なし、`on:` に push・pull_request）を追加。
+- 2026-11-28 — build_T002: Verify 実行 pass（test_commitlint.py 44 passed、skip なし。tools/tests 全体 60 passed）。
+- 2026-11-28 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0; output tail:
+  ```
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T002
+  collected 44 items
+  
+  tools/tests/test_commitlint.py ......................................... [ 93%]
+  ...                                                                      [100%]
+  
+  ============================== 44 passed in 0.23s ==============================
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T002
+  collected 60 items
+  
+  tools/tests/test_commitlint.py ......................................... [ 68%]
+  ...                                                                      [ 73%]
+  tools/tests/test_mirror.py ................                              [100%]
+  
+  ============================== 60 passed in 0.83s ==============================
+  ```
