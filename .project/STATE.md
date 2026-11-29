@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window-paging
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -186,3 +186,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-29 — plan — plan approved
 - 2026-11-29 — build — build started
 - 2026-11-29 — build — plan defect repaired: T002 files += e2e/test_uppercase_rescue.py (NEEDS-ORCHESTRATOR answered from INTENT SC7); attempt 1 work saved and T002 returned to pending
+- 2026-11-29 — ship — build done; final review pending
