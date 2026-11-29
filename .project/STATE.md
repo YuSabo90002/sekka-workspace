@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window-paging
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M013
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/013-candidate-window-paging
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -187,3 +187,5 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-29 — build — build started
 - 2026-11-29 — build — plan defect repaired: T002 files += e2e/test_uppercase_rescue.py (NEEDS-ORCHESTRATOR answered from INTENT SC7); attempt 1 work saved and T002 returned to pending
 - 2026-11-29 — ship — build done; final review pending
+- 2026-11-29 — ship — final gate passed; shipping approval pending
+- 2026-11-29 — shipped — archive preflight passed; shipment recorded
