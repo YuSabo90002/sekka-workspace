@@ -42,8 +42,8 @@ def _学習を1回記録して候補列を返す(conn, addr, queue, romaji: str,
     候補列を返す。
 
     送信列は `e2e/test_learning_persistence.py` の `_学習を1回記録する` と
-    同じ（`send_text` → Ctrl-J → Ctrl-J → `語` の位置まで Ctrl-J → `Return`
-    → `Escape` → `CommitString` が `(語,)` であることを assert）。
+    同じ（`send_text` → Ctrl-J → Ctrl-J → `語` が出るページまで Ctrl-J → `語` の
+    位置のラベルのキー（M013）→ `CommitString` が `(語,)` であることを assert）。
     """
     assert all(send_text(conn, addr, romaji)), f"{romaji} の全キーが handled=True であるべき"
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
@@ -52,30 +52,21 @@ def _学習を1回記録して候補列を返す(conn, addr, queue, romaji: str,
 
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
     sig = drain_until(conn, queue, "UpdateClientSideUI")
-    candidates, cursor = candidates_from_client_side_ui(sig)
+    candidates, _cursor = candidates_from_client_side_ui(sig)
     queue.clear()
     初期候補列 = list(candidates)
 
-    assert 語 in candidates, f"{語} が候補列に無い: {candidates}"
-    target_index = candidates.index(語)
-
-    steps = 0
-    while cursor != target_index and steps <= len(candidates):
+    pages = 0
+    while 語 not in candidates and pages < 50:
         assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
         sig = drain_until(conn, queue, "UpdateClientSideUI")
-        candidates, cursor = candidates_from_client_side_ui(sig)
+        candidates, _cursor = candidates_from_client_side_ui(sig)
         queue.clear()
-        steps += 1
-    assert cursor == target_index, (
-        f"候補 {語}（index={target_index}）へ到達できなかった: cursor={cursor}, "
-        f"candidates={candidates}"
-    )
+        pages += 1
+    assert 語 in candidates, f"{語} が候補のページに出なかった: candidates={candidates}"
 
-    assert process_key(conn, addr, KEYSYM["Return"], state=0) is True
-    drain_all(conn, queue, settle=0.1)
-    queue.clear()
-
-    assert process_key(conn, addr, KEYSYM["Escape"], state=0) is True
+    label = "asdfjkl"[candidates.index(語)]
+    assert process_key(conn, addr, KEYSYM[label], state=0) is True
     step = drain_all(conn, queue, settle=0.1)
     assert step["CommitString"][-1].body == (語,), (
         f"コミット文字列が {語} と不一致: {step.get('CommitString')}"
@@ -112,15 +103,11 @@ def _選び直しを確定する(conn, addr, queue, 語: str) -> None:
     """`_第1候補を読む` のあとの選び直しモード（カーソルは index 0）から、
     表示中の第1候補をそのまま確定する。
 
-    送信列: `Return`（state=0。確定表示状態へ戻す）→ `Escape`（state=0。
-    コミット＋転送を発火させる）。`CommitString` の最後が `(語,)` である
-    ことを assert する。
+    送信列: 先頭の候補のラベルのキー `a`（M013: ラベルのキーはその場で確定する。
+    以前は `Return` で確定表示状態へ戻してから `Escape` で確定していた）。
+    `CommitString` の最後が `(語,)` であることを assert する。
     """
-    assert process_key(conn, addr, KEYSYM["Return"], state=0) is True
-    drain_all(conn, queue, settle=0.1)
-    queue.clear()
-
-    assert process_key(conn, addr, KEYSYM["Escape"], state=0) is True
+    assert process_key(conn, addr, KEYSYM["a"], state=0) is True
     step = drain_all(conn, queue, settle=0.1)
     assert step["CommitString"][-1].body == (語,), (
         f"コミット文字列が {語} と不一致: {step.get('CommitString')}"

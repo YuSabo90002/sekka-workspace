@@ -3,9 +3,9 @@ id: T002
 title: fcitx5-sekka に設定 SelectionKeys・CandidateLayout を足して候補ウィンドウにラベル・ページ・並びを出し、E2E と README で確かめ、版を 0.10.0 にする
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: b6dc31a7f3e75815070c6b284cf6fe6d3dcf941f
 worktree: null
 task_branch: null
 files:
@@ -113,3 +113,28 @@ Heavy: yes
 - 2026-11-29 — build_T002: 実行結果。cinstall の後 ctest 120/120 通過。E2E 全体（`--basetemp=/tmp/sekka-e2e-m013-t002`）: 354 passed・4 failed・1 xfailed。うち3件（`test_candidate_ranking.py` の Moto、`test_hint_narrowing.py` の Wa;heiwa と E10）は直して個別に再実行し通過（25 passed）。残る1件は files に無い `e2e/test_uppercase_rescue.py::test_KAnjiの半角英字とローマ字のままの確定は打ったとおりのKAnjiになる`（253行）: 選び直し中の Ctrl-L の後の Enter が「決めて閉じるだけで、確定は次の語の1文字目」である置き換えた動きを確かめているため、M013 では Enter の時点で `KAnji` が確定して Enter が転送され、次の `KAnji` の打鍵では何も確定しない。task の Verify（project Verify）はこの1件で落ちるので、全体はまだ流していない。
 - NEEDS-ORCHESTRATOR: `e2e/test_uppercase_rescue.py` を T002 の files に足して、置き換えた動き（選び直し中の Enter）に合わせて変えてよいか — readings: (a) 足してよい: 245〜251行を「Enter の観測で `_コミット列(step) == ["KAnji"]` と ForwardKey 1件」にし、続く `_文字列を打つ(session, "KAnji")` は確定が空であることを見てから Ctrl-G の節へ進める（SC7 の置き換えた動きの範囲）。(b) 足さない: 別の task か計画の修正で扱う。
 - 2026-11-29 — Orchestrator answer: (a) — `e2e/test_uppercase_rescue.py` の該当テストは置き換えた動き（選び直し中の Enter が決めて閉じるだけ）を確かめているので、INTENT SC7 の例外の範囲で書き換えてよい。task の files に `e2e/test_uppercase_rescue.py` を足した（plan defect の修正、files だけ）。files は base の task ファイルで照合されるため、attempt 1 の作業ツリー（29 ファイル）は `/tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/0dc8bd3c-483a-4add-9f52-0a3aceb7f0fd/scratchpad/m013-t002-attempt1/work.tar` に退避してから primary を HEAD に戻し、この修正を checkpoint した新しい base で同じ coder に続けさせる。
+- 2026-11-29 — build_T002: 再開（base b6dc31a）。attempt-1 の作業ツリーを task ファイルを除いて戻し、`e2e/test_uppercase_rescue.py` の `test_KAnjiの半角英字とローマ字のままの確定は打ったとおりのKAnjiになる` を置き換えた動きに合わせて変えた（選び直し中の Ctrl-L の後の Enter でその場で `KAnji` が確定し ForwardKey が1件届く、続く `KAnji` の打鍵では何も確定しない、Ctrl-G の節はそのまま）。
+- 2026-11-29 — build_T002: task の Verify をリポジトリの根から全体で実行（10分を超えるためバックグラウンドの1ジョブで流して終了を待った）: exit 0。tools/tests 60 passed、cargo test（lib 565 passed・1 ignored、tests 21+14+3+18+1）、clippy 警告なし、fmt 通過、ctest 120/120、E2E 358 passed・1 xfailed（508s、`--basetemp=/tmp/sekka-e2e-final`）、`pkg-config --modversion sekka` = 0.10.0、SONAME `libsekka.so.0.10`、`sekka.so` の NEEDED に `libsekka.so.0.10` あり `libsekka.so.0.9` なし。
+- 2026-11-29 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking regex-automata v0.4.14
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.10.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.33s
+  ```

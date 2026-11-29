@@ -230,8 +230,8 @@ def test_KAnjiの半角英字とローマ字のままの確定は打ったとお
 ):
     """打鍵列: `K A n j i Ctrl-J Ctrl-J Ctrl-L Enter` `K A n j i Ctrl-G`（SC4 / N1）。
 
-    選び直しで Ctrl-L（半角英字）を選んで Enter で決めると、続く1キーで `KAnji` が
-    届く。ローマ字を打ったまま Ctrl-G で確定すると `KAnji` が届く（救済は大文字を
+    選び直しで Ctrl-L（半角英字）を選んで Enter を押すと、その場で `KAnji` が届き、
+    Enter がアプリへ渡る（M013）。ローマ字を打ったまま Ctrl-G で確定すると `KAnji` が届く（救済は大文字を
     小文字に書き換えない）。
     """
     session = sekka_session_factory(dict_path=uppercase_rescue_dict_db)
@@ -248,9 +248,12 @@ def test_KAnjiの半角英字とローマ字のままの確定は打ったとお
     handled, step = _打つ(session, KEYSYM["Return"])
     assert handled is True
 
-    # 遅延コミットなので、Enter で決めた半角英字は次の語の1文字目で届く。
-    step = _文字列を打つ(session, "KAnji")
+    # M013: 選び直し中の Enter は選んでいる候補をその場で確定し、Enter をアプリへ渡す。
     assert _コミット列(step) == ["KAnji"], f"半角英字の確定が KAnji でない: {_コミット列(step)}"
+    assert len(step.get("ForwardKey", [])) == 1, "選び直し中の Enter が転送されていない"
+
+    step = _文字列を打つ(session, "KAnji")
+    assert _コミット列(step) == [], f"確定済みの語が次の打鍵で再び確定した: {_コミット列(step)}"
 
     handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
     assert handled is True

@@ -80,11 +80,10 @@ def _学習を1回記録する(conn, addr, queue, romaji: str, 語: str) -> None
     1回記録する）。
 
     送信列: `send_text(romaji)` → Ctrl-J（確定表示状態）→ Ctrl-J（選び直し
-    モード）→ `candidates_from_client_side_ui` で得た候補列の中から `語` の
-    位置までCtrl-Jで進める（ループ上限は候補数）→ `KEYSYM["Return"]` で
-    確定表示状態へ戻す → `KEYSYM["Escape"]` でコミットを発火させる。
-    `Escape` は確定表示状態でコミット＋転送を行いプリエディットを空に戻す
-    （`test_key_operations.py` の `NON_CHAR_KEYS` が固定している挙動）。
+    モード）→ `candidates_from_client_side_ui` で得た候補のページに `語` が出るまで
+    Ctrl-J で次のページへ進める（ループ上限は 50 ページ）→ `語` の位置のラベルのキー
+    （既定の選ぶキー `asdfjkl`、M013）で確定する。ラベルのキーの確定はその場で
+    コミットになる（M013 の SC2）。
     """
     assert all(send_text(conn, addr, romaji)), f"{romaji} の全キーが handled=True であるべき"
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
@@ -93,29 +92,20 @@ def _学習を1回記録する(conn, addr, queue, romaji: str, 語: str) -> None
 
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
     sig = drain_until(conn, queue, "UpdateClientSideUI")
-    candidates, cursor = candidates_from_client_side_ui(sig)
+    candidates, _cursor = candidates_from_client_side_ui(sig)
     queue.clear()
 
-    assert 語 in candidates, f"{語} が候補列に無い: {candidates}"
-    target_index = candidates.index(語)
-
-    steps = 0
-    while cursor != target_index and steps <= len(candidates):
+    pages = 0
+    while 語 not in candidates and pages < 50:
         assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
         sig = drain_until(conn, queue, "UpdateClientSideUI")
-        candidates, cursor = candidates_from_client_side_ui(sig)
+        candidates, _cursor = candidates_from_client_side_ui(sig)
         queue.clear()
-        steps += 1
-    assert cursor == target_index, (
-        f"候補 {語}（index={target_index}）へ到達できなかった: cursor={cursor}, "
-        f"candidates={candidates}"
-    )
+        pages += 1
+    assert 語 in candidates, f"{語} が候補のページに出なかった: candidates={candidates}"
 
-    assert process_key(conn, addr, KEYSYM["Return"], state=0) is True
-    drain_all(conn, queue, settle=0.1)
-    queue.clear()
-
-    assert process_key(conn, addr, KEYSYM["Escape"], state=0) is True
+    label = "asdfjkl"[candidates.index(語)]
+    assert process_key(conn, addr, KEYSYM[label], state=0) is True
     step = drain_all(conn, queue, settle=0.1)
     assert step["CommitString"][-1].body == (語,), (
         f"コミット文字列が {語} と不一致: {step.get('CommitString')}"

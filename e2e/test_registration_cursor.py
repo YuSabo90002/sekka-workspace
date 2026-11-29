@@ -273,17 +273,19 @@ def test_登録中の単語の端と空の単語ではカーソルキーが何�
 #: `test_登録中の打ちかけや変換中のカーソルキーは先に確定してから動く` での期待値。
 #: 各行は (keysym, 名前, [(打ちかけの後の単語, カーソル), (変換の表示の後の単語, カーソル),
 #: (候補の選択中の後の単語, カーソル)])。カーソルは UTF-8 のバイト位置。
+#: M013: 選び直し中に1つずつ動くキーが無くなった（Ctrl-J はページ送り）ので、候補の
+#: 選択中は候補ウィンドウを開いた直後に選んでいる第1候補「石」で確かめる。
 _確定してから動く期待値 = [
-    (KEY_LEFT, "Left", [("+Ka#", 2), ("+K石a#", 2), ("+K席石a#", 2)]),
-    (KEY_KP_LEFT, "KP_Left", [("+Ka#", 2), ("+K石a#", 2), ("+K席石a#", 2)]),
-    (KEY_RIGHT, "Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
-    (KEY_KP_RIGHT, "KP_Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
-    (KEY_HOME, "Home", [("+Ka#", 0), ("石+Ka#", 0), ("席石+Ka#", 0)]),
-    (KEY_KP_HOME, "KP_Home", [("+Ka#", 0), ("石+Ka#", 0), ("席石+Ka#", 0)]),
-    (KEY_END, "End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
-    (KEY_KP_END, "KP_End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石席", 10)]),
-    (KEY_DELETE, "Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石席", 9)]),
-    (KEY_KP_DELETE, "KP_Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石席", 9)]),
+    (KEY_LEFT, "Left", [("+Ka#", 2), ("+K石a#", 2), ("+K石石a#", 2)]),
+    (KEY_KP_LEFT, "KP_Left", [("+Ka#", 2), ("+K石a#", 2), ("+K石石a#", 2)]),
+    (KEY_RIGHT, "Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石石", 10)]),
+    (KEY_KP_RIGHT, "KP_Right", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石石", 10)]),
+    (KEY_HOME, "Home", [("+Ka#", 0), ("石+Ka#", 0), ("石石+Ka#", 0)]),
+    (KEY_KP_HOME, "KP_Home", [("+Ka#", 0), ("石+Ka#", 0), ("石石+Ka#", 0)]),
+    (KEY_END, "End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石石", 10)]),
+    (KEY_KP_END, "KP_End", [("+Ka#", 4), ("+Ka#石", 7), ("+Ka#石石", 10)]),
+    (KEY_DELETE, "Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石石", 9)]),
+    (KEY_KP_DELETE, "KP_Delete", [("+Ka", 3), ("+Ka石", 6), ("+Ka石石", 9)]),
 ]
 
 
@@ -298,7 +300,7 @@ def test_登録中の打ちかけや変換中のカーソルキーは先に確�
 ):
     """SC1・E1〜E3・N2（M007）: 単語 `+#` の途中（カーソル1）で、ローマ字の
     打ちかけ（`K a`）・変換の表示（`S e k i C-j` の「石」）・候補の選択中
-    （`S e k i C-j C-j C-j` で選んだ「席」）のそれぞれで ←/→/Home/End/Delete
+    （`S e k i C-j C-j` で開いた候補ウィンドウで選んでいる「石」）のそれぞれで ←/→/Home/End/Delete
     （テンキーを含む）を押す。どの状態でも、まず次の字を打ったときと同じもの
     （打ちかけはそのままのローマ字、変換の表示はその候補、候補の選択中は
     選んでいる候補）がカーソルの位置に確定してカーソルはその後ろに移り、
@@ -331,15 +333,15 @@ def test_登録中の打ちかけや変換中のカーソルキーは先に確�
         session, keysym, word, cursor, f"変換の表示中の{name}"
     )
 
-    # 候補の選択中。2つ目の候補「席」へ進めてから押す。
+    # 候補の選択中。候補ウィンドウを開いて第1候補「石」を選んだまま押す。
     _文字列を打つ(session, "Seki")
-    for _ in range(3):
+    for _ in range(2):
         handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
         assert handled
     panel = _panel(step)
     assert panel is not None
     assert panel[3][:2] == ["石", "席"], f"実測: {panel[3]}"
-    assert panel[4] == 1, f"実測: {panel[4]}"
+    assert panel[4] == 0, f"実測: {panel[4]}"
     word, cursor = expected[2]
     panel = _キーを打って単語とカーソルを確かめる(
         session, keysym, word, cursor, f"候補の選択中の{name}"

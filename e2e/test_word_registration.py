@@ -377,9 +377,11 @@ def test_取消で確定表示中の候補へ戻り何も確定も登録もし�
 def test_候補ウインドウ中から入った登録を取り消すと同じ候補を選んだウインドウへ戻る(
     sekka_session_factory, registration_dict_db
 ):
-    """打鍵列: `S e k i C-j C-j C-n C-r K a Esc`。候補ウインドウ中（2回目
+    """打鍵列: `S e k i C-j C-j C-r K a Esc`。候補ウインドウ中（2回目
     以降の C-j）から入った登録を Esc で取り消すと、同じ候補を選んだ
-    ウインドウへ正確に戻る（D-167 / D-179）。
+    ウインドウへ正確に戻る（D-167 / D-179）。M013: 選び直し中に1つずつ動く
+    キーが無くなった（C-n は次のページの先頭）ので、ウインドウを開いた直後の
+    先頭の候補（石）を選んだまま入る。
     """
     session = sekka_session_factory(dict_path=registration_dict_db)
 
@@ -394,16 +396,13 @@ def test_候補ウインドウ中から入った登録を取り消すと同じ�
     assert candidates_before[0] == "石", f"実測: {candidates_before}"
     assert cursor_before == 0, f"実測: cursor={cursor_before}"
 
-    # C-n でカーソルを1つ進める（席）。Preedit capability があるため、
-    # 選び直し中の候補の表示は panel の preedit ではなく client preedit に
-    # 出る（sekka.cpp::updatePreedit の capability 分岐。登録中の
-    # updateRegistrationPanel は無条件で両方に出すので、この節は他の
+    # Preedit capability があるため、選び直し中の候補の表示は panel の preedit
+    # ではなく client preedit に出る（sekka.cpp::updatePreedit の capability 分岐。
+    # 登録中の updateRegistrationPanel は無条件で両方に出すので、この節は他の
     # テストの panel_preedit チェックとは事情が異なる）。
-    handled, step = _打つ(session, KEYSYM["n"], state=CONTROL)
-    assert handled
     client_preedit = _client_preedit(step)
     assert client_preedit is not None
-    assert _テキスト(client_preedit) == "席", f"実測: {client_preedit}"
+    assert _テキスト(client_preedit) == "石", f"実測: {client_preedit}"
 
     handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
     assert handled
@@ -422,7 +421,7 @@ def test_候補ウインドウ中から入った登録を取り消すと同じ�
     step = _文字列を打つ(session, "Ka")
     assert _コミット列(step) == [], f"内側の確定がアプリへ出てはいけない: {_コミット列(step)}"
 
-    # 取消: 同じ候補ウインドウ（先頭が石、カーソルが席のまま）へ戻る。
+    # 取消: 同じ候補ウインドウ（先頭が石、カーソルが石のまま）へ戻る。
     handled, step = _打つ(session, KEYSYM["Escape"])
     assert handled
     assert (
@@ -432,10 +431,10 @@ def test_候補ウインドウ中から入った登録を取り消すと同じ�
     sig = step["UpdateClientSideUI"][-1]
     candidates_after, cursor_after = candidates_from_client_side_ui(sig)
     assert candidates_after == candidates_before, f"実測: {candidates_after}"
-    assert cursor_after == 1, f"実測: cursor={cursor_after}"
+    assert cursor_after == 0, f"実測: cursor={cursor_after}"
     client_preedit = _client_preedit(step)
     assert client_preedit is not None
-    assert _テキスト(client_preedit) == "席", f"実測: {client_preedit}"
+    assert _テキスト(client_preedit) == "石", f"実測: {client_preedit}"
 
 
 @pytest.mark.e2e
@@ -633,9 +632,10 @@ def test_未変換のローマ字のままEnterするとローマ字のまま登
 def test_登録中の候補ウインドウで選んだ候補をEnterでそのまま登録する(
     sekka_session_factory, registration_dict_db
 ):
-    """打鍵列: `S e k k a C-j C-r S e k i C-j C-j C-n Enter`、続けて
-    `S e k k a C-j`。内側の候補ウインドウで選んでいる候補（席）で Enter
-    すると、その候補で決定してそのまま登録する（D-172 / REG-02）。
+    """打鍵列: `S e k k a C-j C-r S e k i C-j C-j Enter`、続けて
+    `S e k k a C-j`。内側の候補ウインドウで選んでいる候補（ウインドウを開いた
+    直後の先頭の石。M013 で1つずつ動くキーが無くなったため）で Enter すると、
+    その候補で決定してそのまま登録する（D-172 / REG-02）。
     """
     session = sekka_session_factory(dict_path=registration_dict_db)
 
@@ -651,16 +651,14 @@ def test_登録中の候補ウインドウで選んだ候補をEnterでそのま
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled
 
-    handled, step = _打つ(session, KEYSYM["n"], state=CONTROL)
-    assert handled
     panel = _panel(step)
     assert panel is not None
     panel_preedit, _auxup, _candidates = panel
-    assert panel_preedit == "席", f"実測: {panel_preedit}"
+    assert panel_preedit == "石", f"実測: {panel_preedit}"
 
     handled, step = _打つ(session, KEYSYM["Return"])
     assert handled
-    assert _コミット列(step) == [("席",)], f"実測: {_コミット列(step)}"
+    assert _コミット列(step) == [("石",)], f"実測: {_コミット列(step)}"
     assert "ForwardKey" not in step
 
     step = _文字列を打つ(session, "Sekka")
@@ -668,7 +666,7 @@ def test_登録中の候補ウインドウで選んだ候補をEnterでそのま
     assert handled
     client_preedit = _client_preedit(step)
     assert client_preedit is not None
-    assert _テキスト(client_preedit) == "席", f"実測: {client_preedit}"
+    assert _テキスト(client_preedit) == "石", f"実測: {client_preedit}"
 
 
 @pytest.mark.e2e
@@ -1026,12 +1024,14 @@ def test_登録中の記号キーは内側が空でも単語欄の末尾に足�
 
 
 @pytest.mark.e2e
-def test_登録中の候補ウインドウのCtrlMは決定だけで登録しない(
+def test_登録中の候補ウインドウのCtrlMは単語に入れるだけで登録しない(
     sekka_session_factory, registration_dict_db
 ):
-    """打鍵列: `S e k k a C-j C-r S e k i C-j C-j C-n C-m Esc`。登録中の
-    候補ウインドウの Ctrl-M は D-09 どおり決定だけで、登録しない
-    （C-m を登録中だけ特別扱いする緩和策は入れない、D-173）。
+    """打鍵列: `S e k k a C-j C-r S e k i C-j C-j C-m Esc`。登録中の
+    候補ウインドウの Ctrl-M は選んでいる候補（先頭の石）を単語に入れるだけで、
+    登録しない（C-m を登録中だけ特別扱いする緩和策は入れない、D-173）。M013:
+    選び直し中の Ctrl-M は確定と転送になったが、登録中は確定先が単語で、転送は
+    捨てる。1つずつ動くキーが無くなったので、先頭の候補を選んだまま押す。
     """
     session = sekka_session_factory(dict_path=registration_dict_db)
 
@@ -1047,12 +1047,10 @@ def test_登録中の候補ウインドウのCtrlMは決定だけで登録しな
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled
 
-    handled, step = _打つ(session, KEYSYM["n"], state=CONTROL)
-    assert handled
     panel = _panel(step)
     assert panel is not None
     panel_preedit, _auxup, _candidates = panel
-    assert panel_preedit == "席", f"実測: {panel_preedit}"
+    assert panel_preedit == "石", f"実測: {panel_preedit}"
 
     handled, step = _打つ(session, KEYSYM["m"], state=CONTROL)
     assert handled
@@ -1064,7 +1062,7 @@ def test_登録中の候補ウインドウのCtrlMは決定だけで登録しな
     assert panel is not None
     panel_preedit, panel_auxup, panel_candidates = panel
     assert panel_candidates == [], f"実測: {panel_candidates}"
-    assert panel_preedit == "席", f"実測: {panel_preedit}"
+    assert panel_preedit == "石", f"実測: {panel_preedit}"
     assert panel_auxup == "登録 ", f"実測: {panel_auxup}"
 
     # 取消: 登録していないことを確認する。

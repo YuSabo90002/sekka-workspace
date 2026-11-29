@@ -31,7 +31,7 @@ from dbus_helpers import (
 @pytest.mark.e2e
 @pytest.mark.slow
 def test_プリエディットと候補列が標準シグナルだけで届く(mini_dict_db, sekka_session_factory):
-    """変換→選び直し→確定表示状態への復帰→確定、という一連を通して、
+    """変換→選び直し→Enter での確定（M013: 確定して改行を転送する）、という一連を通して、
     届いたシグナルのmember集合がfcitx5標準の4種の部分集合であることを
     assertする。Sekka固有の通知経路が無いことの、外から観測できる形での
     主張である（FR-006）。
@@ -53,15 +53,13 @@ def test_プリエディットと候補列が標準シグナルだけで届く(m
     assert len(candidates) >= 2, f"選び直し中の候補が2件未満（実測: {candidates}）"
     assert cursor == 0, f"選び直し入場直後のカーソルが0でない（実測: {cursor}）"
 
+    # M013 の SC1: 選び直し中の Enter はその場で確定し、Enter を転送する。
     assert process_key(conn, addr, KEYSYM["Return"]) is True
     step3 = drain_all(conn, queue, settle=0.1)
-    assert "CommitString" not in step3, "確定表示状態に戻っただけでCommitStringが出てはいけない（D-47）"
-
-    assert process_key(conn, addr, KEYSYM["d"]) is True
-    step4 = drain_all(conn, queue, settle=0.1)
-    assert step4["CommitString"][-1].body == ("日本語",), (
-        f"確定でCommitStringの中身が日本語になっていない（実測: {step4.get('CommitString')}）"
+    assert step3["CommitString"][-1].body == ("日本語",), (
+        f"確定でCommitStringの中身が日本語になっていない（実測: {step3.get('CommitString')}）"
     )
+    assert step3.get("ForwardKey"), "選び直し中の Enter が転送されていない（M013 の SC1）"
 
     # FR-006の核心: 一連で観測されたシグナルmemberの集合がfcitx5標準の
     # 範囲に収まっている（Sekkaが独自の通知経路を作っていない）。
@@ -80,10 +78,9 @@ def test_プリエディットと候補列が標準シグナルだけで届く(m
 
 @pytest.mark.e2e
 @pytest.mark.slow
-def test_候補のラベルがすべて空文字列である(mini_dict_db, sekka_session_factory):
-    """D-115の外部観測。本家doc「その他 現在表示されている候補で確定・終了し、
-    継続して文字入力を行えます」のとおり番号選択は本家に存在しないため、
-    候補ラベルは空文字列でなければならない（存在しない操作をUIが示唆しない）。
+def test_候補のラベルは既定の選ぶキーである(mini_dict_db, sekka_session_factory):
+    """M013 の SC2（D-115 の空のラベルを置き換えた）。候補には既定の選ぶキー
+    （中段の `a s d f j k l`）のラベルが、fcitx5 の標準の形（`a. `）で付く。
     """
     session = sekka_session_factory(dict_path=mini_dict_db)
     conn, addr, queue = session.conn, session.addr, session.queue
@@ -102,8 +99,9 @@ def test_候補のラベルがすべて空文字列である(mini_dict_db, sekka
     # （ボディ型 "a(si)ia(si)a(si)a(ss)iibb"、body[4]がcandidatesの(label,text)列）。
     raw_candidates = sig.body[4]
     assert len(raw_candidates) >= 2, f"候補が2件未満（実測: {raw_candidates}）"
-    assert all(label == "" for label, _text in raw_candidates), (
-        f"番号選択が実装されていないのに番号ラベルが残っている（実測: {raw_candidates}）"
+    labels = [label for label, _text in raw_candidates]
+    assert labels == [f"{k}. " for k in "asdfjkl"[: len(raw_candidates)]], (
+        f"候補のラベルが既定の選ぶキーでない（実測: {raw_candidates}）"
     )
 
 
@@ -111,10 +109,9 @@ def test_候補のラベルがすべて空文字列である(mini_dict_db, sekka
 @pytest.mark.slow
 def test_候補ウィンドウのレイアウトヒントがVerticalである(mini_dict_db, sekka_session_factory):
     """CandidateLayoutHint { NotSet, Vertical, Horizontal } = 0/1/2
-    （5.1.16 candidatelist.h:33）。現状`layoutHint()`はVertical固定であり、
-    ページング（1ページ10件固定）とレイアウトの見直しはDeferredのまま残る。
-    このテストは「固定であること」を記録として固定し、将来変える判断が
-    入ったときにここが落ちて気づける形にする。
+    （5.1.16 candidatelist.h:33）。M013 で並びは設定 `CandidateLayout` で選べるように
+    なった。このテストは既定が Vertical であることを固定する（横は
+    `e2e/test_candidate_paging.py` が確かめる）。
     """
     session = sekka_session_factory(dict_path=mini_dict_db)
     conn, addr, queue = session.conn, session.addr, session.queue

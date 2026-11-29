@@ -330,7 +330,8 @@ def test_選び直しの間のqは選んでいる候補を確定して次のロ�
 ):
     """打鍵列: `K a n j i C-j C-j C-n q`（SC2）。
 
-    `q` は取り消しでなくなった。選んでいる候補（Ctrl-N で進めた2番目）が確定し、`q` が
+    `q` は取り消しでなくなった。選んでいる候補（Ctrl-N で進めた2ページ目の先頭、M013）が
+    確定し、`q` が
     次の入力のローマ字になる。アプリへキーは渡らず、候補ウインドウは閉じる。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
@@ -340,7 +341,7 @@ def test_選び直しの間のqは選んでいる候補を確定して次のロ�
     assert handled is True
     shown = _候補(step)
     assert shown is not None
-    assert shown[1] == cursor + 1, f"C-n で選択位置が進んでいない: {shown}"
+    assert shown[1] == 0 and shown[0] != candidates, f"C-n で次のページの先頭へ移っていない: {shown}"
     selected = shown[0][shown[1]]
     assert selected != "漢字"
 
@@ -357,20 +358,24 @@ def test_選び直しの間のqは選んでいる候補を確定して次のロ�
 def test_選び直しのほかのキーは今までどおり動く(sekka_session_factory, fulldict_db):
     """打鍵列: `K a n j i C-j C-j C-j C-n C-p Esc C-j C-g C-j C-k Enter`（N2）。
 
-    次の候補は Ctrl-J・Ctrl-N、前の候補は Ctrl-P、取り消しは Esc・Ctrl-G で今までどおり
-    できる。選び直しの Ctrl-K はカタカナの候補を選び、Enter で確定表示に戻る（確定は
-    しない）。
+    次のページは Ctrl-J・Ctrl-N、前のページは Ctrl-P（M013: 送りはページ単位）、取り消しは
+    Esc・Ctrl-G で今までどおりできる。選び直しの Ctrl-K はカタカナの候補を選び、Enter で
+    確定してアプリへ Enter を渡す（M013 の SC1）。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     candidates, cursor = _選び直しに入る(session)
 
-    for letter, expected in (("j", cursor + 1), ("n", cursor + 2), ("p", cursor + 1)):
+    pages = []
+    for letter in ("j", "n", "p"):
         handled, step = _ctrl(session, letter)
         assert handled is True
         _何も出ない(step, f"C-{letter}")
         shown = _候補(step)
         assert shown is not None
-        assert shown[1] == expected, f"C-{letter}: 選択位置の実測 {shown[1]}"
+        assert shown[1] == 0, f"C-{letter}: ページの先頭を選んでいない: {shown[1]}"
+        pages.append(shown[0])
+    assert pages[0] != candidates, f"C-j で次のページへ移っていない: {pages[0]}"
+    assert pages[2] == pages[0], f"C-p で前のページへ戻っていない: {pages}"
 
     handled, step = _打つ(session, KEYSYM["Escape"])
     assert handled is True
@@ -397,20 +402,21 @@ def test_選び直しのほかのキーは今までどおり動く(sekka_session
 
     handled, step = _打つ(session, KEYSYM["Return"])
     assert handled is True
-    _何も出ない(step, "選び直しの Enter")
+    assert _コミット列(step) == [("カンジ",)], f"選び直しの Enter の実測: {_コミット列(step)}"
+    assert step.get("ForwardKey"), "選び直しの Enter が転送されていない"
     _ウインドウは閉じている(step, "選び直しの Enter")
 
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
 @pytest.mark.slow
-def test_変換キーをスペースにすると選び直しのスペースは今までどおり次の候補へ進む(
+def test_変換キーをスペースにすると選び直しのスペースは次のページへ進む(
     sekka_session_factory, fulldict_db
 ):
     """打鍵列: TriggerKey=space にして `K a n j i Space Space Space`（E5）。
 
     変換キーの判定が先なので、変換キーをスペースにしているときは、スペースで変換し、
-    選び直しを始め、次の候補へ進む。何も確定しない。
+    選び直しを始め、次のページの先頭へ進む（M013: 送りはページ単位）。何も確定しない。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     set_config(
@@ -431,14 +437,14 @@ def test_変換キーをスペースにすると選び直しのスペースは�
     _何も出ない(step, "選び直しの Space")
     shown = _候補(step)
     assert shown is not None and shown[0], "候補ウインドウが開いていない"
-    cursor = shown[1]
+    first_page = shown[0]
 
     handled, step = _打つ(session, KEYSYM["space"])
     assert handled is True
-    _何も出ない(step, "次の候補の Space")
+    _何も出ない(step, "次のページの Space")
     shown = _候補(step)
     assert shown is not None
-    assert shown[1] == cursor + 1, f"Space で次の候補へ進んでいない: {shown}"
+    assert shown[1] == 0 and shown[0] != first_page, f"Space で次のページへ進んでいない: {shown}"
 
 
 # --- SC6: 単語登録のポップアップの中 -------------------------------------------------

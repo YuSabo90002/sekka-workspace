@@ -100,8 +100,8 @@ def _選び直しに入る(session):
 
 
 def _一歩動かす(session, key: str):
-    """選び直し中に Ctrl-N（次）か Ctrl-P（前）を打ち、(候補ページ, ページ内カーソル,
-    前のページがあるか) を返す。"""
+    """選び直し中に Ctrl-N（次のページ）か Ctrl-P（前のページ）を打ち、(候補ページ,
+    ページ内カーソル, 前のページがあるか) を返す（M013: 送りはページ単位）。"""
     assert process_key(session.conn, session.addr, KEYSYM[key], state=CONTROL) is True
     sig = drain_until(session.conn, session.queue, "UpdateClientSideUI")
     session.queue.clear()
@@ -111,13 +111,12 @@ def _一歩動かす(session, key: str):
 
 
 def _候補をすべて集める(session, romaji: str) -> list:
-    """`romaji` を打って Ctrl-J・Ctrl-J で選び直しに入り、Ctrl-N で選択を1歩ずつ進めて
-    候補列の全件を集める（候補ウィンドウは1ページ10件しか見えないため。
-    `e2e/test_fuzzy_search.py` の到達の判定と同じく1歩ごとに消費する）。
+    """`romaji` を打って Ctrl-J・Ctrl-J で選び直しに入り、Ctrl-N で1ページずつ進めて
+    候補列の全件を集める（M013: 候補ウィンドウは1ページ7件で、Ctrl-N は次のページの
+    先頭へ移る）。
 
-    選択は最後の候補の次で先頭に戻る（`candidate_selection_wraps_around`）。戻ったこと
-    は「ページ内カーソルが0で、前のページが無い」ことで判定する。集め終わると選択は先頭
-    にあり、選び直しのまま返す（何も確定しない）。
+    最後のページの次は最初のページに戻る。戻ったことは「前のページが無い」ことで判定する。
+    集め終わると選択は先頭にあり、選び直しのまま返す（何も確定しない）。
     """
     _文字列を打つ(session, romaji)
     _ctrl_j(session)
@@ -126,31 +125,30 @@ def _候補をすべて集める(session, romaji: str) -> list:
     collected = list(texts)
     for _ in range(5000):
         texts, cursor, has_prev = _一歩動かす(session, "n")
-        if cursor == 0 and not has_prev:
+        assert cursor == 0, f"{romaji}: Ctrl-N の後にページの先頭を選んでいない: {cursor}"
+        if not has_prev:
             return collected
-        if cursor == 0:
-            collected.extend(texts)
-    pytest.fail(f"{romaji}: 5000歩進めても先頭に戻らなかった")
+        collected.extend(texts)
+    pytest.fail(f"{romaji}: 5000ページ進めても先頭に戻らなかった")
 
 
 def _候補を選んで確定する(session, romaji: str, 語: str) -> None:
-    """`romaji` を変換し、選び直しで `語` まで Ctrl-P で戻って（先頭から後ろへ回り込む）、
-    Return で選んでから空白で確定する。CommitString が「語 」であることを確かめる。"""
+    """`romaji` を変換し、選び直しで `語` のあるページまで Ctrl-P で戻り（先頭から最後の
+    ページへ回り込む）、`語` のラベルのキー（既定の選ぶキー `asdfjkl`）で確定する
+    （M013）。CommitString が「語」であることを確かめる。"""
     _文字列を打つ(session, romaji)
     _ctrl_j(session)
     texts, cursor = _選び直しに入る(session)
     for _ in range(5000):
-        if texts[cursor] == 語:
+        if 語 in texts:
             break
         texts, cursor, _has_prev = _一歩動かす(session, "p")
     else:
         pytest.fail(f"{romaji}: 候補 {語} に辿り着けなかった")
 
-    handled, _step = _打つ(session, KEYSYM["Return"])
+    handled, step = _打つ(session, KEYSYM["asdfjkl"[texts.index(語)]])
     assert handled is True
-    handled, step = _打つ(session, KEYSYM["space"])
-    assert handled is True
-    assert _コミット列(step) == [(f"{語} ",)], f"{romaji}: 実測 {_コミット列(step)}"
+    assert _コミット列(step) == [(語,)], f"{romaji}: 実測 {_コミット列(step)}"
 
 
 def _ユーザー辞書を開いて起動する(sekka_session_factory, fulldict_db, isolated_home, name):
@@ -168,11 +166,12 @@ def _ユーザー辞書を開いて起動する(sekka_session_factory, fulldict_
 def test_接頭辞_chouとCtrlJで超が出て次の語で確定しちょうの読みで学習される(
     sekka_session_factory, fulldict_db, sekka_dict_tool, isolated_home
 ):
-    """打鍵列: `c h o u > Ctrl-J`、続けて `k`（SC1）。
+    """打鍵列: `c h o u > Ctrl-J Ctrl-J a`、続けて `k`（SC1）。
 
     `>` はバッファにたまり（preedit `chou>`）、Ctrl-J で読み `ちょう>` の第1候補「超」が
     表示される。選び直しの候補列は `ちょう>` の完全一致（超・長）と D-05 の生成候補だけで、
-    あいまい検索の候補は無い。次の語の `k` で「超」が確定し、fcitx5 を終えた後の
+    あいまい検索の候補は無い。ラベルの `a` で「超」が確定し（M013）、次の語の `k` が
+    ローマ字になる。fcitx5 を終えた後の
     ユーザー辞書に（ちょう>, 超）が記録されている。
     """
     session, user_dict_path = _ユーザー辞書を開いて起動する(
@@ -193,12 +192,13 @@ def test_接頭辞_chouとCtrlJで超が出て次の語で確定しちょうの�
     assert texts == ["超", "長", "ちょう>", "チョウ>", "ｃｈｏｕ＞", "chou>"], (
         f"`ちょう>` の候補が完全一致と生成候補だけでない（あいまい検索が混ざった疑い）: {texts}"
     )
-    handled, _step = _打つ(session, KEYSYM["Return"])
+    handled, step = _打つ(session, KEYSYM["a"])
     assert handled is True
+    assert _コミット列(step) == [("超",)], f"ラベルの a で「超」が確定しない: {_コミット列(step)}"
 
     handled, step = _打つ(session, KEYSYM["k"])
     assert handled is True
-    assert _コミット列(step) == [("超",)], f"次の語のローマ字で「超」が確定しない: {_コミット列(step)}"
+    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
     assert _preedit(step) == "k", f"実測 {_preedit(step)}"
 
     _terminate_process(session.proc, name="fcitx5-affix-prefix", log_path=session.log_path)
@@ -211,20 +211,27 @@ def test_接頭辞_chouとCtrlJで超が出て次の語で確定しちょうの�
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
-def test_接頭辞のCtrlJのくり返しはちょうの候補を順に替える(sekka_session_factory, fulldict_db):
-    """打鍵列: `c h o u > Ctrl-J Ctrl-J Ctrl-J`（E6）。
+def test_接頭辞のCtrlJのくり返しはちょうの候補ウィンドウのページを送る(
+    sekka_session_factory, fulldict_db
+):
+    """打鍵列: `c h o u > Ctrl-J Ctrl-J Ctrl-J s`（E6）。
 
-    1回目で「超」、2回目で選び直しに入り（カーソルは先頭の「超」）、3回目で次の候補
-    「長」になる。普通の変換と同じ仕組みで、`ちょう>` の候補の中を進む。
+    1回目で「超」、2回目で選び直しに入り（カーソルは先頭の「超」）、3回目は次のページの
+    先頭を選ぶ（M013）。`ちょう>` の候補は1ページに収まるので「超」のまま。普通の変換と
+    同じ仕組みで、`ちょう>` の候補の中で働き、ラベルの `s` で2番目の「長」が確定する。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     _文字列を打つ(session, "chou>")
     assert _preedit(_ctrl_j(session)) == "超"
     texts, cursor = _選び直しに入る(session)
     assert texts[cursor] == "超", f"実測 {texts}, cursor={cursor}"
+    assert len(texts) <= 7, f"1ページに収まる前提が崩れた: {texts}"
     step = _ctrl_j(session)
-    assert _preedit(step) == "長", f"3回目の Ctrl-J で「長」にならない: 実測 {_preedit(step)}"
+    assert _preedit(step) == "超", f"3回目の Ctrl-J で同じページの先頭にならない: 実測 {_preedit(step)}"
     assert _コミット列(step) == []
+    handled, step = _打つ(session, KEYSYM["s"])
+    assert handled is True
+    assert _コミット列(step) == [("長",)], f"ラベルの s で「長」が確定しない: {_コミット列(step)}"
 
 
 @pytest.mark.e2e

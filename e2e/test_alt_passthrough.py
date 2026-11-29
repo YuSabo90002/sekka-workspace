@@ -219,13 +219,15 @@ def test_候補ウインドウ中のAlt印字キーは選んでいる候補に�
 
 
 @pytest.mark.e2e
-def test_Alt印字キーで確定した候補は学習される(sekka_session_factory, learning_dict_db):
-    """D-185 / D-12: `Kanji C-j C-j C-n Alt+d` → 「幹事d」。続く `Kanji C-j` の第1候補は幹事。
+def test_Alt印字キーで確定した候補は学習される(sekka_session_factory, fulldict_db):
+    """D-185 / D-12: `Kanji C-j C-j C-n Alt+d` → 「X d」（X は2ページ目の先頭の候補）。
+    続く `Kanji C-j` の第1候補は X。
 
     Alt の経路も D-12 の flush（学習の唯一の出口）を通るので、Alt を押して確定した候補も
-    今までどおり学習される。
+    今までどおり学習される。M013: C-n は次のページの先頭へ移るので、第1候補以外を確定せずに
+    選ぶために、候補が2ページ以上あるフル辞書の Kanji の2ページ目の先頭を使う。
     """
-    session = sekka_session_factory(dict_path=learning_dict_db)
+    session = sekka_session_factory(dict_path=fulldict_db)
     conn = session.conn
     addr = session.addr
     queue = session.queue
@@ -239,14 +241,14 @@ def test_Alt印字キーで確定した候補は学習される(sekka_session_fa
     assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
     sig = drain_until(conn, queue, "UpdateClientSideUI")
     candidates, cursor = candidates_from_client_side_ui(sig)
-    assert candidates[cursor] == "幹事", (
-        f"C-n で選んでいる候補が幹事のはず: 実測 {candidates[cursor]}（候補列 {candidates}）"
-    )
+    assert cursor == 0, f"C-n で次のページの先頭を選ぶはず: cursor={cursor}（候補列 {candidates}）"
+    selected = candidates[cursor]
+    assert selected != "漢字", f"2ページ目の先頭が第1候補と同じ: {candidates}"
     queue.clear()
 
     assert process_key(conn, addr, KEYSYM["d"], state=ALT) is True
     step = drain_all(conn, queue, settle=0.1)
-    assert _コミット列(step) == [("幹事d",)], (
+    assert _コミット列(step) == [(selected + "d",)], (
         f"選んでいる候補と Alt を外した文字が1回で確定していない（D-185）: 実測 {_コミット列(step)}"
     )
     assert _転送列(step) == [], (
@@ -259,8 +261,8 @@ def test_Alt印字キーで確定した候補は学習される(sekka_session_fa
     step = drain_all(conn, queue, settle=0.1)
     assert "UpdateFormattedPreedit" in step, "Ctrl-J で preedit が更新されるはず"
     preedit = _テキスト(step["UpdateFormattedPreedit"][-1].body[0])
-    assert preedit == "幹事", (
-        f"Alt で確定した幹事が学習されて第1候補になるはず（D-12）: 実測 {preedit}"
+    assert preedit == selected, (
+        f"Alt で確定した{selected}が学習されて第1候補になるはず（D-12）: 実測 {preedit}"
     )
 
 
@@ -488,10 +490,11 @@ def test_登録中のAlt印字キーは何もせず登録した語の確定表�
     sekka_session_factory, learning_dict_db
 ):
     """打鍵列: `N i h o n g o C-j C-r K a n j i C-j`、`Alt+d`・`Alt+Shift+d`・`Alt+Shift+;`・
-    `Alt+3`、`C-j C-n Enter`、`N i h o n g o C-j`、`Alt+d`、`Alt+d`。
+    `Alt+3`、`C-j s Enter`、`N i h o n g o C-j`、`Alt+d`、`Alt+d`。
 
     D-185 表の5行目 / D-177: 登録中の Alt＋キーは単語欄にもアプリにも何も出さず、内側の確定表示
-    も確定しない（続く C-j の候補列の先頭が「漢字」のまま）。続けて `C-n Enter` で「幹事」だけが
+    も確定しない（続く C-j の候補列の先頭が「漢字」のまま）。続けて `s Enter`（M013: ラベルの
+    `s` で2番目の「幹事」を単語に入れ、Enter で登録を終える）で「幹事」だけが
     確定して登録され（REG-03）、`Nihongo C-j` の preedit が幹事になる（REG-07）。そこで
     `Alt+d` → 「幹事d」（D-185 表の3行目）、登録が終わったあとの空の `Alt+d` → 「d」。
     TEST-04: 単語登録と Alt 素通しの両方の流れを1本でつなぐ。
@@ -552,7 +555,8 @@ def test_登録中のAlt印字キーは何もせず登録した語の確定表�
         if panel is not None:
             assert panel[0] == "漢字", f"{label}: 単語欄が漢字のままのはず: 実測 {panel}"
 
-    # (4) 内側の確定表示が確定されずに残っている: C-j の候補列の先頭は漢字。C-n で幹事。
+    # (4) 内側の確定表示が確定されずに残っている: C-j の候補列の先頭は漢字。ラベルの s で
+    # 2番目の幹事を単語に入れる（M013）。
     handled, step = 打つ(KEYSYM["j"], CONTROL)
     assert handled is True
     panel = _panel(step)
@@ -561,14 +565,15 @@ def test_登録中のAlt印字キーは何もせず登録した語の確定表�
         f"内側の確定表示が確定されず残っていれば候補列の先頭は漢字: 実測 {panel[2]}"
     )
 
-    assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
-    sig = drain_until(conn, queue, "UpdateClientSideUI")
-    candidates, cursor = candidates_from_client_side_ui(sig)
-    assert candidates[cursor] == "幹事", (
-        f"C-n で選んでいる候補が幹事のはず: 実測 {candidates[cursor]}（候補列 {candidates}）"
+    assert panel[2][1] == "幹事", f"2番目の候補が幹事のはず: 実測 {panel[2]}"
+    handled, step = 打つ(KEYSYM["s"])
+    assert handled is True
+    assert _コミット列(step) == [] and _転送列(step) == [], (
+        f"登録中のラベルのキーはアプリに何も出さないはず: {_コミット列(step)} {_転送列(step)}"
     )
-    drain_all(conn, queue, settle=0.1)
-    queue.clear()
+    panel = _panel(step)
+    if panel is not None:
+        assert panel[0] == "幹事", f"ラベルの s で単語欄が幹事になるはず: 実測 {panel}"
 
     # (5) Enter で「幹事」だけが確定して登録される（REG-03）。
     handled, step = 打つ(KEYSYM["Return"])
