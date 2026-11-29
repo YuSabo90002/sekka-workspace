@@ -11,8 +11,9 @@ SKK-JISYO.L の元の行から作る（注釈 `;…` は除く）。テストご
 ユーザー辞書は空から始まる。フル辞書が無いときは `fulldict_db` が skip する
 （`SEKKA_E2E_REQUIRE_FULLDICT=1` の下では fail になり、黙って抜けない）。
 
-候補ウィンドウは1ページ10件なので、候補の全体は選び直しで Ctrl-N をページの件数だけ
-押して次のページへ進みながら、1ページずつ読んで集める（`_全候補_から`）。
+候補ウィンドウは1ページ7件（既定の選ぶキー `asdfjkl`、M013）なので、候補の全体は
+選び直しで Ctrl-N を1回ずつ押して次のページへ進みながら、1ページずつ読んで集める
+（`_全候補_から`）。
 
 設定は `Controller1.SetConfig` で変える（`e2e/test_sands_sticky.py` と同じ方法）。
 `HintKey`・`StickyShiftKey` はキーの文字列（`("s", "semicolon")`、空は `("s", "")`）。
@@ -49,7 +50,7 @@ ESCAPE = KEYSYM["Escape"]
 _記号 = {"/": 0x2F, ">": 0x3E, "+": 0x2B}
 
 #: 1つの候補の列を集めるときに読むページの上限（無限ループの防止）。
-_ページの上限 = 200
+_ページの上限 = 1000
 
 
 # --- 補助 ------------------------------------------------------------------
@@ -151,7 +152,7 @@ def _選んでいる候補(step) -> Optional[str]:
 def _全候補_から(session, step) -> List[str]:
     """選び直しを開いた直後の観測 `step` から、候補の全体を返す。
 
-    1ページ（10件）ずつ読む。ページの件数だけ Ctrl-N を押すと次のページの先頭に移るので、
+    1ページ（7件）ずつ読む。Ctrl-N を1回押すと次のページの先頭に移るので（M013）、
     次のページが無くなるまで繰り返す。ウィンドウが開いていなければ空の列。読んだ後は
     Esc で第1候補に戻す。
     """
@@ -165,8 +166,7 @@ def _全候補_から(session, step) -> List[str]:
         result.extend(candidates)
         if not has_next:
             break
-        for _ in candidates:
-            _押す(session, KEYSYM["n"], state=CONTROL)
+        _押す(session, KEYSYM["n"], state=CONTROL)
         page = _ページ(_観測(session))
         assert page is not None and page[0], "Ctrl-N の後に候補ウィンドウが無い"
     else:
@@ -303,26 +303,33 @@ def test_E3_区切りが2つあるときは最初の区切りで分けヒント�
 
 
 @pytest.mark.e2e
-def test_E10_選び直しのCtrl_JとCtrl_NとCtrl_Pは絞り込んだ候補の中で動きEscとCtrl_Gは第1候補に戻る(
+def test_E10_選び直しのCtrl_JとCtrl_NとCtrl_Pとラベルは絞り込んだ候補の中で働きEscとCtrl_Gは第1候補に戻る(
     fulldict_db, sekka_session_factory
 ):
     s = _session(sekka_session_factory, fulldict_db)
     body = _変換する(s, "Wa")
     expected = _絞る(body.candidates, _ヒントの字("へいわ"))
     assert len(expected) >= 2, f"選び直しを確かめるには候補が2つ以上要る: {expected}"
+    assert len(expected) > 14, f"3ページ以上ある前提が崩れた: {len(expected)} 件"
 
     _打つ(s, "Wa;heiwa")
     assert _preedit(_ctrl(s, "j")) == "和"
     step = _ctrl(s, "j")
+    page = _ページ(step)
+    assert page is not None and page[0] == expected[:7], (
+        f"候補ウィンドウが絞り込んだ候補の1ページ目でない: {page}"
+    )
     assert _選んでいる候補(step) == expected[0]
-    # Ctrl-J・Ctrl-N で絞り込んだ候補を順に進む。
-    assert _選んでいる候補(_ctrl(s, "j")) == expected[1]
-    seen = [expected[0], expected[1]]
-    for _ in range(len(expected) - 2):
-        seen.append(_選んでいる候補(_ctrl(s, "n")))
-    assert seen == expected, f"Ctrl-J・Ctrl-N で絞り込んだ候補の外へ出た: {seen}"
-    # Ctrl-P で戻る。
-    assert _選んでいる候補(_ctrl(s, "p")) == expected[-2]
+    # M013: Ctrl-J・Ctrl-N は次のページ、Ctrl-P は前のページの先頭へ移り、
+    # 絞り込んだ候補の外へ出ない。
+    for key, start in (("j", 7), ("n", 14), ("p", 7)):
+        step = _ctrl(s, key)
+        page = _ページ(step)
+        assert page is not None and page[0] == expected[start : start + 7], (
+            f"Ctrl-{key} で絞り込んだ候補のページへ移らない: {page}"
+        )
+        assert _選んでいる候補(step) == expected[start]
+        assert _確定列(step) == []
     # Esc で絞り込んだ第1候補に戻る。
     _押す(s, ESCAPE)
     assert _preedit(_観測(s)) == "和", "Esc で絞り込んだ第1候補に戻らない"
@@ -330,8 +337,10 @@ def test_E10_選び直しのCtrl_JとCtrl_NとCtrl_Pは絞り込んだ候補の�
     _ctrl(s, "j")
     _ctrl(s, "j")
     assert _preedit(_ctrl(s, "g")) == "和", "Ctrl-G で絞り込んだ第1候補に戻らない"
-    _押す(s, RETURN)
-    assert _確定列(_観測(s)) == ["和"]
+    # ラベルの s で絞り込んだ2番目の候補を確定する。
+    _ctrl(s, "j")
+    _押す(s, KEYSYM["s"])
+    assert _確定列(_観測(s)) == [expected[1]]
 
 
 # --- SC2: 0件のとき ------------------------------------------------------------

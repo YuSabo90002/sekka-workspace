@@ -142,12 +142,13 @@ def test_選び直し中のBackSpaceはウインドウを閉じてローマ字�
 
 
 @pytest.mark.e2e
-def test_選び直しで確定表示にした語のBackSpaceも元のローマ字に戻る(sekka_session):
-    """打鍵列: `N i h o n g o Ctrl-J Ctrl-J Ctrl-N Return BackSpace`（D-160/D-161）。
+def test_選び直し中のBackSpaceも元のローマ字に戻る(sekka_session):
+    """打鍵列: `N i h o n g o Ctrl-J Ctrl-J BackSpace`（D-160/D-161）。
 
-    選び直しでCtrl-Nにより2番目の候補（にほんご）へ移動し、Enterで確定表示に
-    戻した語のBackSpaceも、選び直しに入る前と同じ元のローマ字「Nihongo」に戻る
-    （`LastCommit.raw_romaji`をconfirmが引き継ぐ、D-160）。
+    M013 で選び直し中の Enter は確定してアプリへ送るようになり、「選び直しで決めて
+    確定表示に戻した語」という状態が無くなった（以前の打鍵列は
+    `Ctrl-J Ctrl-J Ctrl-N Return BackSpace`）。選び直し中の BackSpace も、選び直しに
+    入る前と同じ元のローマ字「Nihongo」から最後の1文字を消した形に戻る。
     """
     conn = sekka_session.conn
     addr = sekka_session.addr
@@ -162,15 +163,6 @@ def test_選び直しで確定表示にした語のBackSpaceも元のローマ�
     drain_all(conn, queue, settle=0.1)
     queue.clear()
 
-    assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
-    drain_all(conn, queue, settle=0.1)
-    queue.clear()
-
-    assert process_key(conn, addr, KEYSYM["Return"]) is True
-    step = drain_all(conn, queue, settle=0.1)
-    assert "CommitString" not in step, "選び直しのEnterは確定表示に戻るだけで確定しない（revised D-08）"
-    queue.clear()
-
     assert process_key(conn, addr, KEYSYM["BackSpace"]) is True
     step = drain_all(conn, queue, settle=0.1)
     assert "CommitString" not in step, (
@@ -180,7 +172,7 @@ def test_選び直しで確定表示にした語のBackSpaceも元のローマ�
         f"BackSpaceが転送されてはいけない（D-160）: {step.get('ForwardKey')}"
     )
     assert _preedit(step) == [("Nihong", 0)], (
-        f"選び直しで確定表示にした語のBackSpaceが元のローマ字に戻っていない（D-160）: "
+        f"選び直し中のBackSpaceが元のローマ字に戻っていない（D-160）: "
         f"実測 {_preedit(step)}"
     )
 

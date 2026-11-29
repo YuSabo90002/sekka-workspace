@@ -121,6 +121,8 @@ def test_設定スキーマにあいまい検索閾値の項目が無い(mini_di
         "SandS",
         "StickyShiftKey",
         "HintKey",
+        "SelectionKeys",
+        "CandidateLayout",
     }, (
         f"value辞書のキー集合が期待と異なる（実測: {set(value[1].keys())}）"
     )
@@ -164,19 +166,25 @@ def test_トリガーキーを変えると選び直し中の次候補も新し�
     assert len(candidates) >= 2, "選び直しの候補は2件以上のはず"
     queue.clear()
 
-    # Ctrl-Space #3: 次候補（同じ設定項目が次候補も動かす、D-109の核心）
+    # Ctrl-Space #3: 次のページ（同じ設定項目が選び直しの送りも動かす、D-109の核心）。
+    # M013: 送りはページ単位で、ミニ辞書の Nihongo の候補は1ページに収まるので、
+    # 同じページの先頭を選んだまま。トリガーでないキーなら確定と転送になるので、
+    # 何も確定しないことが「トリガーとして扱われた」ことの観測になる。
+    assert len(candidates) <= 7, f"1ページに収まる候補を前提にしている: {candidates}"
     assert process_key(conn, addr, KEYSYM["space"], state=CONTROL) is True
     step = drain_all(conn, queue, settle=0.1)
     new_candidates, new_cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
     assert new_candidates == candidates, "候補列自体は変わらないはず"
-    assert new_cursor == 1, "Ctrl-Spaceで次候補へ進んでいない"
+    assert new_cursor == 0, "Ctrl-Spaceで1ページだけなのに先頭以外を選んだ"
+    assert "CommitString" not in step, "Ctrl-Spaceがトリガーとして扱われず確定した"
     queue.clear()
 
-    # Ctrl-P（本家固定キー）はTriggerKeyの変更に関わらず前候補へ戻す。
+    # Ctrl-P（本家固定キー）はTriggerKeyの変更に関わらず前のページの先頭を選ぶ。
     assert process_key(conn, addr, KEYSYM["p"], state=CONTROL) is True
     step2 = drain_all(conn, queue, settle=0.1)
     _, back_cursor = candidates_from_client_side_ui(step2["UpdateClientSideUI"][-1])
-    assert back_cursor == 0, "Ctrl-Pで選択位置が1つ戻っていない"
+    assert back_cursor == 0, "Ctrl-Pで前のページの先頭を選んでいない"
+    assert "CommitString" not in step2
 
 
 @pytest.mark.e2e
@@ -267,10 +275,13 @@ def test_トリガーキーを空リストにするとどのキーでも変換�
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
     drain_all(conn, queue, settle=0.1)
     queue.clear()
+    # M013: Ctrl-N は次のページの先頭を選ぶ。ミニ辞書の Nihongo は1ページなので先頭のまま、
+    # 何も確定しない（ほかの Ctrl＋英字なら確定と転送になる）。
     assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
     step4 = drain_all(conn, queue, settle=0.1)
     _, cursor = candidates_from_client_side_ui(step4["UpdateClientSideUI"][-1])
-    assert cursor == 1, "空リストの経験後もCtrl-Nは次候補として生きているはず"
+    assert cursor == 0, "空リストの経験後もCtrl-Nは次のページの送りとして生きているはず"
+    assert "CommitString" not in step4, "Ctrl-Nが送りとして扱われず確定した"
 
 
 @pytest.mark.e2e

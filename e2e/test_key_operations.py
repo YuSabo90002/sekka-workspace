@@ -78,10 +78,14 @@ def _enter_committed_display(conn, addr, queue, romaji="Nihongo", expected_preed
     queue.clear()
 
 
-# --- A. 候補移動（3本） -----------------------------------------------------
+# --- A. ページ送り（3本） ---------------------------------------------------
 
 # M008: Space は次候補のキーでなくなった（選んでいる候補に空白を付けて確定する）。
 # その挙動は `e2e/test_staged_kana_switch.py` が固定する。
+# M013: 選び直し中の Ctrl-J・Ctrl-N は次のページ、Ctrl-P は前のページの先頭へ移る
+# （1つずつの移動ではなくなった）。ミニ辞書の Nihongo の候補は1ページ（7件以下）に
+# 収まるので、ここでは「1ページだけのときは同じページの先頭を選ぶ」（M013 の E1）を
+# 確かめる。複数ページの送りは `e2e/test_candidate_paging.py` が固定する。
 NEXT_CANDIDATE_KEYS = [
     pytest.param("j", CONTROL, id="Ctrl-J"),
     pytest.param("n", CONTROL, id="Ctrl-N"),
@@ -90,50 +94,46 @@ NEXT_CANDIDATE_KEYS = [
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("key_name, mod", NEXT_CANDIDATE_KEYS)
-def test_選び直しモードで次候補キーが選択位置を1つ進める(sekka_session, key_name, mod):
+def test_選び直しモードで次ページキーは1ページだけなら同じページの先頭を選ぶ(sekka_session, key_name, mod):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    # Arrange: 選び直しモードへ入る（D-06）。begin_reselectは選択位置を
-    # 進めないので、入場直後のcursorは常に0（D-09読み下し）。
+    # Arrange: 選び直しモードへ入る（D-06）。入場直後のcursorは常に0。
     candidates, cursor = _enter_selecting_mode(conn, addr, queue)
     assert cursor == 0
+    assert 2 <= len(candidates) <= 7, f"1ページに収まる候補を前提にしている: {candidates}"
 
-    # Act: 次候補キー（Ctrl-J / Ctrl-N のいずれか）。
+    # Act: 次ページキー（Ctrl-J / Ctrl-N のいずれか）。
     assert process_key(conn, addr, KEYSYM[key_name], state=mod) is True
 
-    # Assert: 選択位置が1つ進み、プリエディットが候補列の該当indexの
-    # 文字列と一致する（D-49: ハードコードした候補列ではなくindexで書く）。
+    # Assert: 同じページの先頭を選んだまま。何も確定・転送しない。
     step = drain_all(conn, queue, settle=0.1)
     new_candidates, new_cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
     assert new_candidates == candidates, "候補列自体は変わらないはず"
-    assert new_cursor == cursor + 1, f"{key_name}: 選択位置が1つ進んでいない"
-    assert step["UpdateFormattedPreedit"][-1].body[0] == [(candidates[new_cursor], 0)]
+    assert new_cursor == 0, f"{key_name}: 1ページだけなのに先頭以外を選んだ"
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [(candidates[0], 0)]
+    assert "CommitString" not in step and "ForwardKey" not in step
 
 
 @pytest.mark.e2e
-def test_選び直しモードでCtrl_Pが選択位置を1つ戻す(sekka_session):
+def test_選び直しモードでCtrl_Pは1ページだけなら同じページの先頭を選ぶ(sekka_session):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    # Arrange: 選び直しモードへ入り、次候補で1つ進めておく。
     candidates, cursor = _enter_selecting_mode(conn, addr, queue)
-    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
-    step1 = drain_all(conn, queue, settle=0.1)
-    _, advanced_cursor = candidates_from_client_side_ui(step1["UpdateClientSideUI"][-1])
-    assert advanced_cursor == cursor + 1
-    queue.clear()
+    assert cursor == 0
 
-    # Act: 前候補 = Ctrl-P。
+    # Act: 前ページ = Ctrl-P。
     assert process_key(conn, addr, KEYSYM["p"], state=CONTROL) is True
 
-    # Assert: 選択位置とプリエディットが元（cursor）に戻る。
-    step2 = drain_all(conn, queue, settle=0.1)
-    back_candidates, back_cursor = candidates_from_client_side_ui(step2["UpdateClientSideUI"][-1])
-    assert back_cursor == cursor, "Ctrl-Pで選択位置が1つ戻っていない"
-    assert step2["UpdateFormattedPreedit"][-1].body[0] == [(back_candidates[back_cursor], 0)]
+    step = drain_all(conn, queue, settle=0.1)
+    back_candidates, back_cursor = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
+    assert back_candidates == candidates
+    assert back_cursor == 0, "Ctrl-Pで1ページだけのときに先頭以外を選んだ"
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [(back_candidates[0], 0)]
+    assert "CommitString" not in step and "ForwardKey" not in step
 
 
 # --- B. 確定と取消（3本） ---------------------------------------------------
@@ -146,38 +146,28 @@ CONFIRM_KEYS = [
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("key_name, mod", CONFIRM_KEYS)
-def test_選び直しモードの確定キーが候補を確定表示状態へ戻す(sekka_session, key_name, mod):
+def test_選び直しモードの確定キーが候補を確定してキーを転送する(sekka_session, key_name, mod):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    # Arrange: 選び直しモードへ入り、次候補へ1つ進める。
+    # Arrange: 選び直しモードへ入る。
     candidates, cursor = _enter_selecting_mode(conn, addr, queue)
-    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
-    step1 = drain_all(conn, queue, settle=0.1)
-    _, advanced_cursor = candidates_from_client_side_ui(step1["UpdateClientSideUI"][-1])
-    selected_text = candidates[advanced_cursor]
-    queue.clear()
+    selected_text = candidates[cursor]
 
     # Act: 確定キー（Enter / Ctrl-M）。
     assert process_key(conn, addr, KEYSYM[key_name], state=mod) is True
 
-    # Assert: プリエディットが選んだ候補のまま確定表示状態へ戻る。この時点で
-    # CommitStringもForwardKey（改行）も出ない（01.3-UAT 4b の本家準拠挙動）。
+    # Assert（M013 の SC1）: 選んでいる候補がその場で CommitString として届き、
+    # 続けてキー（改行）が ForwardKey で届く。候補ウィンドウは閉じ、プリエディットは空。
     step2 = drain_all(conn, queue, settle=0.1)
-    assert "CommitString" not in step2, f"{key_name}: 確定キーでCommitStringが即座に出てはいけない"
-    assert "ForwardKey" not in step2, f"{key_name}: 確定キーでForwardKey（改行）が出てはいけない"
-    assert step2["UpdateFormattedPreedit"][-1].body[0] == [(selected_text, 0)]
+    assert step2["CommitString"][-1].body == (selected_text,), (
+        f"{key_name}: 確定キーで選んだ候補がコミットされていない"
+    )
+    assert step2.get("ForwardKey"), f"{key_name}: 確定キーが転送されていない"
+    assert step2["UpdateFormattedPreedit"][-1].body[0] == []
     candidates2, _cursor2 = candidates_from_client_side_ui(step2["UpdateClientSideUI"][-1])
     assert candidates2 == [], "確定後は候補ウィンドウが出ないはず（D-48）"
-    queue.clear()
-
-    # Act 2: 続けて1キー（d）を送ると選んだ候補がCommitStringとして届く。
-    assert process_key(conn, addr, KEYSYM["d"]) is True
-    step3 = drain_all(conn, queue, settle=0.1)
-    assert step3["CommitString"][-1].body == (selected_text,), (
-        f"{key_name}: 続く1キーで選んだ候補がコミットされていない"
-    )
 
 
 # M008: `q` は取り消しのキーでなくなった（選んでいる候補を確定し、`q` が次の
@@ -261,23 +251,21 @@ def test_選び直しモードでその他のキーは選択中の候補を確�
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    # Arrange: 選び直しモードへ入り、次候補へ1つ進める。
+    # Arrange: 選び直しモードへ入る。M013: 1つずつ進むキーが無くなったので、
+    # 選んでいるのは第1候補のまま。
     candidates, cursor = _enter_selecting_mode(conn, addr, queue)
-    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
-    step1 = drain_all(conn, queue, settle=0.1)
-    _, advanced_cursor = candidates_from_client_side_ui(step1["UpdateClientSideUI"][-1])
-    selected_text = candidates[advanced_cursor]
-    queue.clear()
+    selected_text = candidates[cursor]
 
-    # Act: その他のキー（D-09のキー表に無い文字キー、例 d）。
-    assert process_key(conn, addr, KEYSYM["d"]) is True
+    # Act: その他のキー（D-09のキー表に無い文字キー）。M013: `d` は既定の選ぶキー
+    # （ラベル）になったので、ラベルに使わない `g` にする。
+    assert process_key(conn, addr, KEYSYM["g"]) is True
 
     # Assert: 選択中の候補がCommitStringとして届き、ForwardKeyは出ず、
-    # dが新しいローマ字入力の1文字目になる。
+    # gが新しいローマ字入力の1文字目になる。
     step2 = drain_all(conn, queue, settle=0.1)
     assert step2["CommitString"][-1].body == (selected_text,)
     assert "ForwardKey" not in step2, "その他のキー（文字キー）はForwardKeyされない"
-    assert step2["UpdateFormattedPreedit"][-1].body[0] == [("d", 0)]
+    assert step2["UpdateFormattedPreedit"][-1].body[0] == [("g", 0)]
 
 
 @pytest.mark.e2e

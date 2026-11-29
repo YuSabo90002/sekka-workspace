@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: skk-hint-narrowing
+milestone: candidate-window-paging
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M012
+branch: gsd-path/M013
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/012-skk-hint-narrowing
+archive: .project/archive/013-candidate-window-paging
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -175,6 +175,17 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-29 — plan — planning started
 - 2026-11-29 — plan — plan approved
 - 2026-11-29 — build — build started
+- 2026-11-29 — ship — build done; final review pending
+- 2026-11-29 — ship — final gate passed; shipping approval pending
+- 2026-11-29 — shipped — archive preflight passed; shipment recorded
+- 2026-11-29 — inspect — next milestone bound: gsd-path/M013 at base 830e9d60e2eaac867fc804be7b6377ba3b6a9040; previous M012 ship a15fbf59a9f6013713c172570eae73d68bad0d48 integrated at 830e9d60e2eaac867fc804be7b6377ba3b6a9040 (PR #12, tag milestone/012-skk-hint-narrowing), archive .project/archive/012-skk-hint-narrowing
+- 2026-11-29 — inspect — inspection artifacts passed
+- 2026-11-29 — define — definition started
+- 2026-11-29 — define — milestone intent approved
+- 2026-11-29 — plan — planning started
+- 2026-11-29 — plan — plan approved
+- 2026-11-29 — build — build started
+- 2026-11-29 — build — plan defect repaired: T002 files += e2e/test_uppercase_rescue.py (NEEDS-ORCHESTRATOR answered from INTENT SC7); attempt 1 work saved and T002 returned to pending
 - 2026-11-29 — ship — build done; final review pending
 - 2026-11-29 — ship — final gate passed; shipping approval pending
 - 2026-11-29 — shipped — archive preflight passed; shipment recorded

@@ -241,14 +241,10 @@ def test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する(
 
     そのため「上位5件」という位置の固定は本家準拠では成り立たず、
     D-89止まる条件①が守る本当の不変条件――**消えていないこと**――だけを、
-    選び直しカーソルを1歩ずつ進めて実際に`変換`へ辿り着けることで確認する
-    （262回移動した絶対位置がrank262になる。`変換`が辞書から消える・
-    tierの割り当てが壊れる等の回帰が起きればここで検出できる）。
-
-    DBusで届く`UpdateClientSideUI`のカーソル値はページ内相対位置
-    （`SekkaCandidateList::cursorIndex()`が`cursorIndex_ - pageStart_`を
-    返す、`fcitx5-sekka/src/sekkacandidatelist.cpp`）であり絶対位置では
-    ないため、262回移動後の相対位置は`262 % PAGE_SIZE`と比較する。
+    選び直しの候補ウィンドウをページ単位で送って、rank262 を含むページに実際に
+    `変換`が出ることで確認する（`変換`が辞書から消える・tierの割り当てが壊れる等の
+    回帰が起きればここで検出できる）。M013 で送りがページ単位（1ページ7件）になった
+    ので、`262 // 7` ページ進めたページを見る。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     conn, addr, queue = session.conn, session.addr, session.queue
@@ -272,30 +268,23 @@ def test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する(
     assert cursor == 0, f"選び直しモード入場直後のカーソルが0でない: {cursor}"
     queue.clear()
 
-    # rank262（0始まり、03.1-04実測）まで選択位置を1歩ずつ進める。
-    # ページ送りキーは無く（PageableCandidateListはキー操作からは未配線）、
-    # 候補ウィンドウはpageSize=10単位でページングされるため
-    # （fcitx5-sekka/src/sekkacandidatelist.cpp）、目的のインデックスを
-    # 含むページの中身は1歩ずつ進めないと見えない。フィルタキューは
-    # bufsize=64で先着順に上限まで溜めるだけで古いものを新しいもので
-    # 上書きしない（conftest.pyのconn.filter）ため、drainせずに262回連続で
-    # 送ると溢れて古いシグナルしか残らない。1歩ごとに`drain_until`で
-    # 消費してから次へ進む。
-    PAGE_SIZE = 10  # fcitx5-sekka/src/sekkacandidatelist.h SekkaCandidateList::pageSize_
+    # rank262（0始まり、03.1-04実測）を含むページまでページ単位で進める。
+    # M013: 候補ウィンドウは選ぶキーの数（既定 7）ずつのページに分かれ、選び直し中の
+    # Ctrl-N は次のページの先頭へ移る（fcitx5-sekka/src/sekkacandidatelist.cpp）。
+    # フィルタキューは bufsize=64 で先着順に上限まで溜めるだけなので
+    # （conftest.pyのconn.filter）、1ページごとに`drain_until`で消費してから次へ進む。
+    PAGE_SIZE = 7  # 既定の SelectionKeys（asdfjkl）の文字数
     target_rank = 262
     texts: List[str] = []
     cursor = 0
-    for _ in range(target_rank):
+    for _ in range(target_rank // PAGE_SIZE):
         assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
         sig = drain_until(conn, queue, "UpdateClientSideUI")
         texts, cursor = candidates_from_client_side_ui(sig)
         queue.clear()
 
-    expected_relative_cursor = target_rank % PAGE_SIZE
-    assert cursor == expected_relative_cursor, (
-        f"262回移動後のページ内相対カーソルが期待値と不一致（実際={cursor} "
-        f"期待={expected_relative_cursor}）。候補数が変わり`変換`の位置が"
-        "動いた可能性がある"
+    assert cursor == 0, (
+        f"{target_rank // PAGE_SIZE}ページ進めた後にページの先頭を選んでいない（実際={cursor}）"
     )
     assert "変換" in texts, (
         f"rank{target_rank}を含むページに変換が見つからない: {texts}"
