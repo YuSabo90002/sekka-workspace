@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "cb8d5bf7c86cf30aa79e8125cfae88e1b28e4acf",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M012",
+        "candidates": [
+          {
+            "base": "87977f7646a136099befa07d8e8ea08d7ae40c11",
+            "commit": "cfc1c185dea1abdc250fd6546a5f4d61a8c13406",
+            "valid": true
+          }
+        ],
+        "head": "cb8d5bf7c86cf30aa79e8125cfae88e1b28e4acf",
+        "subject": "T001: libsekka \u306b\u30d2\u30f3\u30c8\u306b\u3088\u308b\u5019\u88dc\u306e\u7d5e\u308a\u8fbc\u307f\u3068\u3001\u30d2\u30f3\u30c8\u306e\u30ad\u30fc\u3092\u6e21\u3059 C ABI \u3092\u5165\u308c\u3001\u7248\u3092 0.9.0 \u306b\u3059\u308b"
+      },
+      "landed_commit": "cfc1c185dea1abdc250fd6546a5f4d61a8c13406",
+      "reasons": [],
+      "task": {
+        "base": "87977f7646a136099befa07d8e8ea08d7ae40c11",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-hint-narrowing-core.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M012",
+        "candidates": [
+          {
+            "base": "f85eab17627864d609caeaf50bda6dd56177b2fa",
+            "commit": "61c05d6337d5a54ef9af5f5f2cdd2cba928d16d8",
+            "valid": true
+          }
+        ],
+        "head": "cb8d5bf7c86cf30aa79e8125cfae88e1b28e4acf",
+        "subject": "T002: fcitx5-sekka \u306b\u8a2d\u5b9a HintKey \u3092\u8db3\u3057\u3066 libsekka \u306b\u6e21\u3057\u3001E2E \u3068 README \u3067\u30d2\u30f3\u30c8\u306e\u7d5e\u308a\u8fbc\u307f\u3092\u78ba\u304b\u3081\u3001\u7248\u3092 0.9.0 \u306b\u3059\u308b"
+      },
+      "landed_commit": "61c05d6337d5a54ef9af5f5f2cdd2cba928d16d8",
+      "reasons": [],
+      "task": {
+        "base": "f85eab17627864d609caeaf50bda6dd56177b2fa",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-hint-narrowing-frontend.md"
+      }
+    }
+  ]
+}
