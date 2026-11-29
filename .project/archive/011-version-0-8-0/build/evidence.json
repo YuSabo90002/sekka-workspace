@@ -1,0 +1,32 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "62f14c8d772155c81ba529b642f019d461982168",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M011",
+        "candidates": [
+          {
+            "base": "7d6b5bf56e6bf4ad5a152c736dc31f2dacc86d56",
+            "commit": "94b159e2a6bb78b038b95a9dea3521c7e460db2c",
+            "valid": true
+          }
+        ],
+        "head": "62f14c8d772155c81ba529b642f019d461982168",
+        "subject": "T001: \u4e21\u30b5\u30d6\u30c4\u30ea\u30fc\u306e\u7248\u3092 0.8.0 \u306b\u305d\u308d\u3048\u308b"
+      },
+      "landed_commit": "94b159e2a6bb78b038b95a9dea3521c7e460db2c",
+      "reasons": [],
+      "task": {
+        "base": "7d6b5bf56e6bf4ad5a152c736dc31f2dacc86d56",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-version-0-8-0.md"
+      }
+    }
+  ]
+}
