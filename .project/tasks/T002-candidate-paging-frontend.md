@@ -1,0 +1,108 @@
+---
+id: T002
+title: fcitx5-sekka に設定 SelectionKeys・CandidateLayout を足して候補ウィンドウにラベル・ページ・並びを出し、E2E と README で確かめ、版を 0.10.0 にする
+wave: 1
+deps: [T001]
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
+files:
+  - fcitx5-sekka/src/sekkaconfig.h
+  - fcitx5-sekka/src/sekka.h
+  - fcitx5-sekka/src/sekka.cpp
+  - fcitx5-sekka/src/sekkacandidatelist.h
+  - fcitx5-sekka/src/sekkacandidatelist.cpp
+  - fcitx5-sekka/test/CMakeLists.txt
+  - fcitx5-sekka/test/selection_keys_test.cpp
+  - fcitx5-sekka/test/candidate_list_test.cpp
+  - fcitx5-sekka/test/registration_test.cpp
+  - fcitx5-sekka/test/basic_test.cpp
+  - fcitx5-sekka/test/guide_test.cpp
+  - fcitx5-sekka/test/hint_key_test.cpp
+  - fcitx5-sekka/README.md
+  - fcitx5-sekka/README.en.md
+  - fcitx5-sekka/CMakeLists.txt
+  - fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in
+  - e2e/test_candidate_paging.py
+  - e2e/dbus_helpers.py
+  - e2e/test_config_trigger_key.py
+  - e2e/test_key_operations.py
+  - e2e/test_affix_input.py
+  - e2e/test_hint_narrowing.py
+  - e2e/test_word_registration.py
+  - e2e/test_staged_kana_switch.py
+  - e2e/test_fuzzy_search.py
+  - e2e/test_backspace_after_conversion.py
+  - e2e/test_alt_passthrough.py
+  - e2e/test_candidate_ui.py
+  - e2e/test_candidate_ranking.py
+  - e2e/test_mru_learning.py
+  - e2e/test_learning_persistence.py
+  - e2e/test_registration_cursor.py
+  - e2e/test_edge_cases.py
+---
+
+# T002 — fcitx5-sekka に設定 SelectionKeys・CandidateLayout を足して候補ウィンドウにラベル・ページ・並びを出し、E2E と README で確かめ、版を 0.10.0 にする
+
+## Context
+
+M013 は候補ウィンドウ（選び直し）を SKK に近い操作にする（`.project/intent/INTENT.md`）。T001 が libsekka に選び直し中の Enter の確定と転送・ページ送り・ラベルのキーでの確定と C ABI 関数 `sekka_context_set_selection_keys` を入れ、libsekka の版を 0.10.0 にする。T002 は fcitx5-sekka の設定（`fcitx5-sekka/src/sekkaconfig.h` の `FCITX_CONFIGURATION`、今は DictionaryPath・UserDictionaryPath・TriggerKey・SandS・StickyShiftKey・HintKey）に `SelectionKeys` と `CandidateLayout` を足す。候補ウィンドウは `fcitx5-sekka/src/sekkacandidatelist.cpp` の `SekkaCandidateList`（今は `pageSize_ = 10` の固定、`layoutHint` は `Vertical` 固定、ラベルは空）で、`sekka.cpp` の `SekkaState::attachCandidateList` が作る。設定を libsekka に渡す既存の形は `SekkaEngine::applyKeyOptions`（M010・M012）。E2E は `sekka_session_factory` と `SetConfig`（`e2e/test_sands_sticky.py`・`e2e/test_hint_narrowing.py` と同じ形）、フル辞書は `e2e/conftest.py` の `fulldict_db`。版の書き換えは M012 の T002 と同じ所。
+
+## Approach
+
+- 規則は INTENT.md の SC1〜SC7 と Edge coverage の Detail が正。fcitx5-sekka は libsekka の候補と選ぶ位置をそのまま写し、どの候補を選ぶかを決めない（N2、憲章 III）。
+- 設定: `SelectionKeys` は2つの値の列挙（中段＝`asdfjkl`、既定／数字＝`1234567890`。値の名前・表示名は既存の項目に合わせてよい）、`CandidateLayout` は2つの値の列挙（縦、既定／横）。`applyKeyOptions` と同じ所（新しい入力コンテキスト・設定の再読み込み）で `sekka_context_set_selection_keys` に選んだ文字列を渡す。再起動なしで、次に開く候補ウィンドウから効く（SC4・E9）。
+- 候補ウィンドウ: `SekkaCandidateList` の1ページの件数を選ぶキーの文字数にし、ページの先頭は `(sekka_context_get_candidate_index / 件数) * 件数`、各候補のラベルは選ぶキーの文字（例 `a.`・`1.` のような fcitx5 の標準のラベル表示）、`layoutHint` は設定の並び。fcitx5 の標準の `CandidateList` のまま描き、独自に描かない（N3）。fcitx5 側のページ移動（`next`・`prev`）とクリックの確定の経路は、libsekka の選ぶ位置と食い違わないようにする。
+- `fcitx5-sekka/src/sekka.h` に T001 の Interface contract のとおりの C の宣言を足す。GoogleTest `fcitx5-sekka/test/selection_keys_test.cpp` で C ABI の返り値と、ページ・ラベル・Enter の動きを確かめ、`fcitx5-sekka/test/CMakeLists.txt` に足す。
+- E2E `e2e/test_candidate_paging.py`（日本語のテスト名・コメント）: 隔離 fcitx5 で SC1〜SC4 と E1〜E9 を確かめる。Enter（SC1）は、候補ウィンドウを開いた後の Enter で `CommitString` の確定と `ForwardKey` の Enter が届くことを、第1候補の表示中の Enter と同じ形で見る。ラベルとページ（SC2・SC3）は、候補ウィンドウの候補が7件ずつ・ラベル付きで出ること（`UpdateClientSideUI` などの既存の観測の口）、Ctrl-J・Ctrl-N で次、Ctrl-P で前のページ、`d` で3番目の確定、数字の設定で10件ずつ・`3` で3番目の確定を見る。並び（SC4）は `CandidateLayout` を横にしたときに候補リストの layout が横になることを、観測できる口で見る（観測できない場合は GoogleTest の `layoutHint` で確かめ、その旨を Log に書く）。
+- 既存のテスト（files に挙げた `e2e/test_*.py`・GoogleTest）で、置き換えた動き（選び直し中の変換キー・Ctrl-N・Ctrl-P の1つずつの移動、選び直し中の Enter・Ctrl-M が決めて閉じるだけ、ラベルの無い1ページ10件）を確かめている所だけ、期待値を新しい動きに直す。打鍵の列を新しい操作（ラベルのキー・ページ送り）に置き換えて同じ候補を選ぶのはよい。それ以外の期待値は変えない（SC7・N4）。`e2e/test_config_trigger_key.py` は設定キーの期待の集合に `SelectionKeys`・`CandidateLayout` を足す。変えたテストの名前を Log に書く。files に無いテストを変える必要が出たら、`NEEDS-ORCHESTRATOR:` で止める。
+- README: `fcitx5-sekka/README.md` の選び直しのキーの表と本文（「Ctrl-J・Ctrl-N 次候補」「Ctrl-P 前候補」「Enter・Ctrl-M 選んでいる候補に決めて候補ウィンドウを閉じる」「数字キーによる番号選択は本家に無いため実装していない（候補に番号ラベルも出さない）」、接辞やヒントの節の「Ctrl-J をくり返すと…順に替える」など）を SC1〜SC3 の動きに直し、設定の表に `SelectionKeys`・`CandidateLayout` の行を足す。`README.en.md` に同じ内容を英語で書く（N7: 実装に無い動きを書かない）。
+- 版: `fcitx5-sekka/CMakeLists.txt` の `project(fcitx5-sekka VERSION 0.10.0 LANGUAGES CXX)`・`# GITHUB_ACTION_BUILD_SEKKA_VERSION=0.10.0`（行の形は変えない）・`pkg_check_modules(SEKKA REQUIRED IMPORTED_TARGET sekka>=0.10.0)`。metainfo は `<releases>` の直後に `<release version="0.10.0" date="<YYYY-MM-DD>"/>` を1行足す（日付はこの task を land する日）。既存の `<release>` 行は1文字も変えない。リンクの仕方（`PkgConfig::SEKKA`）は変えない。
+- 公開サブツリー内のコメントは英語。N5（judgment）: E2E は `e2e/conftest.py` の隔離ハーネスだけで行い、`dbus-run-session` を使わず、`~/.config/fcitx5` に書き込まず、実デスクトップの fcitx5 に触れない。N6（judgment）: 公開リポジトリへの push・タグ、`mirror/*` の push、`tools/mirror.sh --push` をしない。
+- Verify の `readelf` の出力は `LC_ALL=C` で読む。
+
+## Interface contract
+
+- C ABI 関数 `sekka_context_set_selection_keys`（Rust 側の定義は T001 の `libsekka/src/capi.rs`、C の宣言は T002 の `fcitx5-sekka/src/sekka.h`）:
+  - Rust: `pub unsafe extern "C" fn sekka_context_set_selection_keys(ctx: *mut SekkaContextFfi, keys: *const c_char) -> c_int`
+  - C: `int sekka_context_set_selection_keys(SekkaContextFfi *ctx, const char *keys);`
+  - `keys`: NUL 終端の ASCII 文字列。1〜10 文字で、どの文字も小文字の英字（a-z）か数字（0-9）で、重複が無いものだけを受け付ける。文字の並びがラベルの並び（1ページの件数は文字数）。
+  - 返り値: 反映したら 1。`ctx` か `keys` が NULL、受け付けない値、パニックのときは 0 で、それまでの選ぶキーをそのまま保つ。
+  - `sekka_context_new` の直後は `asdfjkl` と同じ。ほかの状態（ローマ字バッファ・候補・選ぶ位置）は変えない。
+- `sekka_context_get_candidate_index`・`sekka_context_get_candidate_count`（シグネチャは変えない）: 選び直し中の選ぶ位置は常にいずれかのページの先頭か、ラベル・クリックで選んだ位置。フロントエンドは `(index / 選ぶキーの文字数) * 選ぶキーの文字数` をページの先頭として写す。
+- 選び直し中の Enter・KP_Enter・Ctrl-M の `sekka_context_process_key_event` は 1 を返し、確定した語を `sekka_context_poll_output` に出し、`sekka_context_take_forward_key` が 1 を返す（第1候補の表示中の Enter と同じ）。
+
+## Intent coverage
+
+- SC1
+- SC2
+- SC3
+- SC4
+- SC5
+- SC6
+- SC7
+
+## Acceptance criteria
+
+1. SC1: `e2e/test_candidate_paging.py` が、候補ウィンドウを開いた後の Enter・Ctrl-M で選んでいる候補の確定と Enter（Ctrl-M）の転送が届き、第1候補の表示中の Enter と同じ形であること（N8）、単語登録中の Enter が今と同じく登録を終えること、ラベルや Enter で確定した後の Ctrl-J で選び直しが始まらないこと（E5）を確かめる。
+2. SC2: 同じファイルが、既定（中段）で候補にラベル `a s d f j k l` が付き1ページ7件、`d` でそのページの3番目が確定し改行が入らないこと、候補の無い位置のラベルが何もしないこと（E2）、`A`・`g`・`1` が今と同じこと（E3・E4）、数字の設定で1ページ10件・`3` で3番目が確定すること、単語登録の中でもラベルが使えること（E6）、候補ウィンドウの外の `a`・`1`・Ctrl-N・Ctrl-P・Enter が今と同じこと（N1）を確かめる。
+3. SC3: 同じファイルが、Ctrl-J・Ctrl-N で次のページの先頭、Ctrl-P で前のページの先頭、端で反対の端、1ページだけなら同じ先頭（E1）、ページを移った後の Esc・Ctrl-G が始める前の候補に戻ること（E7）、ページを移っても何も確定・転送されないこと（N9）、ヒントで絞り込んだ候補がページに分かれること（E8）を確かめる。
+4. SC4: `CandidateLayout` を横にすると候補リストの layout が横になり、既定は縦であること、`SelectionKeys`・`CandidateLayout` を `SetConfig` で変えると再起動なしで次に開く候補ウィンドウから効くこと（E9）を確かめる。`GetConfig` の desc に2つの項目が出て既定が中段・縦であることを確かめる。
+5. SC5: `fcitx5-sekka/README.md` と `fcitx5-sekka/README.en.md` が SC1〜SC4 の動きを同じ内容で書き、設定の表に2つの行がある。
+6. SC6: CMakeLists の3か所が 0.10.0、metainfo の先頭が `<release version="0.10.0" date="YYYY-MM-DD"/>` で既存の行は不変。cinstall の後 `pkg-config --modversion sekka` が `0.10.0`、`libsekka.so.0.10.0` の SONAME が `libsekka.so.0.10`、install した `sekka.so` の `NEEDED` に `libsekka.so.0.10` があり `libsekka.so.0.9` が無い（E10）。
+7. SC7: project Verify がすべて通る。既存のテストの変更は置き換えた動きと設定キーの集合の追加だけで、変えたテストの名前が Log にある。
+
+## Verify
+
+```bash
+grep -qF 'sekka_context_set_selection_keys' fcitx5-sekka/src/sekka.h && grep -qF '"SelectionKeys"' fcitx5-sekka/src/sekkaconfig.h && grep -qF '"CandidateLayout"' fcitx5-sekka/src/sekkaconfig.h && grep -qF 'SelectionKeys' fcitx5-sekka/README.md && grep -qF 'SelectionKeys' fcitx5-sekka/README.en.md && grep -qF '"SelectionKeys"' e2e/test_config_trigger_key.py && test -f e2e/test_candidate_paging.py && grep -qxF 'project(fcitx5-sekka VERSION 0.10.0 LANGUAGES CXX)' fcitx5-sekka/CMakeLists.txt && grep -qxF '# GITHUB_ACTION_BUILD_SEKKA_VERSION=0.10.0' fcitx5-sekka/CMakeLists.txt && grep -qxF 'pkg_check_modules(SEKKA REQUIRED IMPORTED_TARGET sekka>=0.10.0)' fcitx5-sekka/CMakeLists.txt && grep -A1 -F '<releases>' fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in | grep -qE '^    <release version="0\.10\.0" date="[0-9]{4}-[0-9]{2}-[0-9]{2}"/>$' && grep -qxF '    <release version="0.9.0" date="2026-11-29"/>' fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in && grep -qxF '    <release version="0.1.0" date="2026-09-26"/>' fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in && nix develop --command rustc --version | grep -qF 'rustc 1.100.1' && nix develop --command bash -c 'export CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check) && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-final) && test "$(pkg-config --modversion sekka)" = 0.10.0 && LC_ALL=C readelf -d "$SEKKA_PREFIX/lib/libsekka.so.0.10.0" | grep -qF "Library soname: [libsekka.so.0.10]" && SO="$(find "$SEKKA_PREFIX" -path "*/fcitx5/sekka.so" | head -n1)" && test -n "$SO" && LC_ALL=C readelf -d "$SO" | grep -qF "Shared library: [libsekka.so.0.10]" && ! LC_ALL=C readelf -d "$SO" | grep -qF "libsekka.so.0.9"'
+```
+<!-- 前半の grep は T002 の宣言・設定・README 日英・設定キーの集合・E2E のファイルと版の書き換えを確かめる。後半は project Verify と同じ順で全層を流し、版と SONAME と sekka.so の結び付きを LC_ALL=C で確かめる。 -->
+
+Heavy: yes
+
+## Log
+
+- 2026-11-29 — created by orchestrator (quick lane)
