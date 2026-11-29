@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: version-0-8-0
+milestone: skk-hint-narrowing
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M011
+branch: gsd-path/M012
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/011-version-0-8-0
+archive: .project/archive/012-skk-hint-narrowing
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -159,6 +159,16 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-29 — ship — final gate passed; shipping approval pending
 - 2026-11-29 — shipped — archive preflight passed; shipment recorded
 - 2026-11-29 — inspect — next milestone bound: base 0cec663d120dd6a73d6bea64bdf040ed1e5de632, integration 0cec663d120dd6a73d6bea64bdf040ed1e5de632 (previous: .project/archive/010-sands-sticky-shift, ship f971697d1aba3e6d4d7f23e99a48de29141cda07, gsd-path/M010)
+- 2026-11-29 — inspect — inspection artifacts passed
+- 2026-11-29 — define — definition started
+- 2026-11-29 — define — milestone intent approved
+- 2026-11-29 — plan — planning started
+- 2026-11-29 — plan — plan approved
+- 2026-11-29 — build — build started
+- 2026-11-29 — ship — build done; final review pending
+- 2026-11-29 — ship — final gate passed; shipping approval pending
+- 2026-11-29 — shipped — archive preflight passed; shipment recorded
+- 2026-11-29 — inspect — next milestone bound: gsd-path/M012 at base 1920540e52c3f2dd5e2205019e29c25e30b83db1; previous M011 ship 8860993fe8e1df7202b38747ae02d5c7dab0b977 integrated at 1920540e52c3f2dd5e2205019e29c25e30b83db1 (PR #11, tag milestone/011-version-0-8-0), archive .project/archive/011-version-0-8-0
 - 2026-11-29 — inspect — inspection artifacts passed
 - 2026-11-29 — define — definition started
 - 2026-11-29 — define — milestone intent approved

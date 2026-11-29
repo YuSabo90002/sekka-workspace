@@ -120,6 +120,7 @@ def test_設定スキーマにあいまい検索閾値の項目が無い(mini_di
         "TriggerKey",
         "SandS",
         "StickyShiftKey",
+        "HintKey",
     }, (
         f"value辞書のキー集合が期待と異なる（実測: {set(value[1].keys())}）"
     )
