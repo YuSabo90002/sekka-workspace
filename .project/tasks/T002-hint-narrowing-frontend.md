@@ -3,9 +3,9 @@ id: T002
 title: fcitx5-sekka に設定 HintKey を足して libsekka に渡し、E2E と README でヒントの絞り込みを確かめ、版を 0.9.0 にする
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: f85eab17627864d609caeaf50bda6dd56177b2fa
 worktree: null
 task_branch: null
 files:
@@ -84,3 +84,29 @@ Heavy: yes
 ## Log
 
 - 2026-11-29 — created by orchestrator (quick lane)
+- 2026-11-29 — build_T002（coder）: 実装。`sekkaconfig.h` に `hintKey`（`"HintKey"`、既定 `fcitx::Key("semicolon")`）。`sekka.h` に `sekka_context_set_hint_key` の手書きの宣言と `applyKeyOptions` の doc。`sekka.cpp` の `applyKeyOptions` で、修飾の無いキーなら keysym、それ以外は 0 を `sekka_context_set_hint_key` に渡す（新しい入力コンテキストと `reloadConfig`・`setConfig` の経路の両方から呼ばれる）。候補には手を加えない（N2）。GoogleTest `test/hint_key_test.cpp`（9件: NULL・返り値・新しい context は OFF・`;` での分割・`+` のバッファ・拒否で OFF・小文字は対象外・sticky 優先（呼ぶ順の両方）・Ctrl-J のときのキーが効く。辞書を読まないので、絞り込みの結果は本体の変換と同じであることで確かめる）を `test/CMakeLists.txt` に追加。E2E `e2e/test_hint_narrowing.py`（24件、フル辞書、SC1〜SC5・E1〜E14、候補の全体はページ単位で Ctrl-N を送って集め、あいだ・へいわ の字の集合は SKK-JISYO.L の元の行から作る。SC2 は「案2」どおり英字の候補も含めて `Kandou` と同じ）。`e2e/test_config_trigger_key.py` は value のキー集合に `"HintKey"` を足しただけ。README 日英にヒントの節と設定の表の行。版: CMakeLists の3か所を 0.9.0、metainfo の `<releases>` 直後に `<release version="0.9.0" date="2026-11-29"/>`（既存の行は不変）。
+- 2026-11-29 — build_T002（coder）: E14 の記録: fcitx5 では `SetConfig` が既存の `reloadConfig` → `reloadDictionaries` の経路で打っている途中のローマ字を `reset(true)` で確定する（M010 までと同じ）。そのため E2E は「途中で変えても前の設定で変換しない・その後の Ctrl-J は新しい設定を使う」を確かめ、バッファを残したまま設定を変えて Ctrl-J のときの設定が効くことは C ABI の GoogleTest（`TheKeyInEffectAtTheTriggerDecides`）で確かめた。
+- 2026-11-29 — build_T002（coder）: Verify 実行（リポジトリの根）: exit 0。tools/tests 60 passed、cargo test（lib 557 passed・1 ignored、ほか 21/14/3/18/1 passed）、clippy・fmt pass、ctest 110/110、E2E 337 passed + 1 xfailed（既存）、pkg-config 0.9.0・SONAME libsekka.so.0.9・sekka.so の NEEDED は libsekka.so.0.9 で 0.8 なし。
+- 2026-11-29 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking regex v1.12.3
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.9.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.74s
+  ```
