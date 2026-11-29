@@ -3,9 +3,9 @@ id: T001
 title: libsekka にヒントによる候補の絞り込みと、ヒントのキーを渡す C ABI を入れ、版を 0.9.0 にする
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 87977f7646a136099befa07d8e8ea08d7ae40c11
 worktree: null
 task_branch: null
 files:
@@ -73,3 +73,32 @@ Heavy: no
 ## Log
 
 - 2026-11-29 — created by orchestrator (quick lane)
+- 2026-11-29 — build_T001（coder）: 実装。`libsekka/src/hint.rs` を新設（`split_hint`・`is_hint_body`・`hint_reading`・`hint_chars`・`narrow` と単体テスト、`lib.rs` に `pub mod hint`）。`context.rs` に `hint_key`・`set_hint_key`・`accepts_hint_key` と、Ctrl-J（`convert_and_stage`）とガイド（`guide_text_at`）が共用する `build_conversion` を追加（対象でない入力はローマ字全体を `build_candidate_list_for` へ、対象は本体で候補を作り英字だけ全体から作り、ヒントはぴったり一致の全辞書の字集合で元の順に絞り、0件なら本体の候補）。`LastCommit.unnarrowed` に絞る前の候補を持ち、`select_first_of`・`restage_first_of` は絞った候補に種類が無いときそこから選ぶ（`confirm` が引き継ぐ。単語登録の内側の context にもヒントのキーを写す）。不要になった `build_candidate_list` は削除し doc を `build_candidate_list_for` に移した。`key_options.rs` に `is_valid_hint_keysym`。`capi.rs` に `sekka_context_set_hint_key`（catch_unwind、NULL・受け付けない値は 0 で OFF）、`SekkaContextFfi.hint_keysym` と `apply_hint_key`（`set_hint_key`・`set_key_options` の両方で sticky のキーと同じなら無効に決め直す。`set_key_options` のシグネチャ・返り値は不変）、`dispatch_input` で `is_romaji_char` でないヒントのキーを `accepts_hint_key` のときだけバッファに入れる分岐、C ABI 経由の単体テスト 11 件（AC2〜AC4）。版は `Cargo.toml` を 0.9.0、`Cargo.lock` は `sekka` の版の1行だけ。
+- 2026-11-29 — build_T001（coder）: 読みの判断の記録: SC2 の0件のときの候補は Approach どおり「本体の候補（英字だけは打ったローマ字全体）」とした。テストは英字2件を除いて `Kandou` と同じで、英字が打ったとおり（例 `Kandou;aid`）であることを確かめる。
+- 2026-11-29 — build_T001（coder）: Verify 実行（リポジトリの根）: grep 3件 pass、`cargo test --offline` pass（lib 557 passed・1 ignored は既存、ほか 21/14/3/18/1 passed）、`cargo clippy --offline --all-targets -- -D warnings` pass、`cargo fmt --check` pass。最後の `git diff --quiet -- libsekka/Cargo.lock` は未コミットの版の1行（0.8.0→0.9.0）のため exit 1（想定どおり。cargo による lock の書き換えは無く、差分はその1行だけ）。
+- 2026-11-29 — Orchestrator answer: 0件のときは英字の候補も含めて Kandou + Ctrl-J と同じ候補にする — ユーザーの裁定「案2」（SC2 を文字どおりに読む）
+- 2026-11-29 — build_T001（coder）: 上の答えに合わせて修正。`context.rs` の `build_conversion` は、本体の候補（`build_candidate_list_for(body)`）をそのまま残し、英字を打ったローマ字全体にした写し（`spelled`）で絞り込む。1件以上残るときは絞った候補と、`unnarrowed` に `spelled`（種類の切り替え・Ctrl-L は `Kandou;aida`）。0件のときは本体の候補そのもの（英字は `Kandou`・`Ｋａｎｄｏｕ`）。読み・学習・登録は本体の読みのまま。`capi.rs` の SC2 のテストは英字を含む候補・第1候補・確定の文字列すべてを `Kandou` と比べ、最後の候補が `Kandou` であることも確かめる。先の「読みの判断の記録」の行はこの答えで置き換わる。
+- 2026-11-29 — build_T001（coder）: Verify 再実行（リポジトリの根）: grep 3件 pass、`cargo test --offline` pass（lib 557 passed・1 ignored は既存、ほか 21/14/3/18/1 passed）、clippy `-D warnings` pass、`cargo fmt --check` pass。最後の `git diff --quiet -- libsekka/Cargo.lock` は未コミットの `sekka` の版の1行（numstat 1/1）のため exit 1（想定どおり）。
+- 2026-11-29 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.9.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.79s
+  ```
