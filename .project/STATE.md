@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: candidate-window-paging
-phase: shipped
+milestone: fuzzy-completion-ranking
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M013
+branch: gsd-path/M014
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/013-candidate-window-paging
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -189,3 +189,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-29 — ship — build done; final review pending
 - 2026-11-29 — ship — final gate passed; shipping approval pending
 - 2026-11-29 — shipped — archive preflight passed; shipment recorded
+- 2026-11-29 — inspect — next milestone bound: gsd-path/M014 at base 950fadf67de578df4ed6fd5cdf5aef4390938872; previous M013 ship 001b89e2cd3cf8215fd0c5acae31b7dcdbd0f28e integrated at 950fadf67de578df4ed6fd5cdf5aef4390938872 (PR #13, tag milestone/013-candidate-window-paging), archive .project/archive/013-candidate-window-paging
+- 2026-11-29 — inspect — inspection artifacts passed
+- 2026-11-29 — define — definition started
+- 2026-11-30 — define — milestone intent approved
+- 2026-11-30 — research — research started
+- 2026-11-30 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls; skipped similar; 2 questions
+- 2026-11-30 — decide — decision synthesis started
+- 2026-11-30 — decide — decision synthesis validated: .project/research/SYNTHESIS.md (6 decisions; no NEEDS-USER)
+- 2026-11-30 — plan — planning started
+- 2026-11-30 — plan — plan approved
