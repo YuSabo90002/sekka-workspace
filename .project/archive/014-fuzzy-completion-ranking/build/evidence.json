@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "996867e1331ba12d43e67b58ec39d147df82f7bd",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M014",
+        "candidates": [
+          {
+            "base": "03de5064dc810d65a2877ccf2f172041b3ef42d0",
+            "commit": "55e8d8dee5f1af004db53b391a793308ddf8f04d",
+            "valid": true
+          }
+        ],
+        "head": "996867e1331ba12d43e67b58ec39d147df82f7bd",
+        "subject": "T001: libsekka \u306e tier1\uff08SymSpell \u306e\u6bb5\uff09\u306e\u30ad\u30fc\u306e\u4e26\u3079\u65b9\u3092\u300c\u672b\u5c3e\u8db3\u3057\u3092\u5148 \u2192 Hepburn \u306e\u8ddd\u96e2\u300d\u306b\u3057\u3001\u65b0\u3057\u3044\u4e26\u3073\u3092\u5358\u4f53\u30c6\u30b9\u30c8\u3067\u56fa\u5b9a\u3059\u308b"
+      },
+      "landed_commit": "55e8d8dee5f1af004db53b391a793308ddf8f04d",
+      "reasons": [],
+      "task": {
+        "base": "03de5064dc810d65a2877ccf2f172041b3ef42d0",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-tier1-key-order.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M014",
+        "candidates": [
+          {
+            "base": "b9211168be30418e6ec23e97db2aa73d8210ca5a",
+            "commit": "c9c16f429b3620ce53c58f6dc933eb9662b40b43",
+            "valid": true
+          }
+        ],
+        "head": "996867e1331ba12d43e67b58ec39d147df82f7bd",
+        "subject": "T002: \u5019\u88dc\u30a6\u30a3\u30f3\u30c9\u30a6\u30675\u8a9e\u306e\u9806\u4f4d\u3068\u5019\u88dc\u306e\u591a\u91cd\u96c6\u5408\u3092\u78ba\u304b\u3081\u308b E2E \u3092\u8db3\u3057\u3001Henka \u306e xfail \u3092\u5916\u3057\u3066\u57cb\u6ca1\u306e\u30c6\u30b9\u30c8\u3092\u66f8\u304d\u63db\u3048\u3001README \u65e5\u82f1\u306e"
+      },
+      "landed_commit": "c9c16f429b3620ce53c58f6dc933eb9662b40b43",
+      "reasons": [],
+      "task": {
+        "base": "b9211168be30418e6ec23e97db2aa73d8210ca5a",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-fuzzy-order-e2e-readme.md"
+      }
+    }
+  ]
+}
