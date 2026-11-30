@@ -16,15 +16,17 @@
   候補列の**上位5件**に期待語が含まれることで固める。`Henka`も同じ判定を
   1文字も変えずに残してあるが、Phase 03.1でSymSpell第2層が追加された結果、
   `変換`が本家準拠のtier順序（D-96）のもとtier1ブロック内で候補数膨張
-  （270件）に埋もれて赤に転じたため、`xfail(strict=True)`を付けて赤いまま
-  残している（D-82 / `Konnitiha`と同じ扱い。埋没が解消された瞬間にXPASSで
-  検知できる）。判定を弱めなかったのは、このテストが守るのが「`変換`が
-  存在すること」ではなく「選び直しで`変換`へ到達する**打鍵数**が実用的な
-  範囲に収まること」だからである（D-84 / D-89止まる条件③）。
-  候補が消えていないこと自体（D-89止まる条件①）は、選び直しカーソルを
-  1歩ずつ進めて実際に辿り着けることを確認する別テストで固める
-  （`.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md`「Henkaの変換埋没」節、
-  03.1-04のcheckpoint:decisionで人間が`proceed`を選択。詳細は各テストのdocstring）
+  （270件中rank262）に埋もれて赤に転じたため、`xfail(strict=True)`を付けて
+  赤いまま残していた（D-82 / `Konnitiha`と同じ扱い）。判定を弱めなかったのは、
+  このテストが守るのが「`変換`が存在すること」ではなく「選び直しで`変換`へ
+  到達する**打鍵数**が実用的な範囲に収まること」だからである（D-84 /
+  D-89止まる条件③）。M014でlibsekkaのtier1の中の並べ方を「末尾に1かな足した
+  キーを先 → ヘボン式のローマ字どうしの編集距離」の順に変え、`変換`が上位5件に
+  戻ったので、`xfail`の印と理由だけを外した（判定は1文字も変えていない）。
+  候補が消えていないこと自体（D-89止まる条件①）は、選び直しの候補ウィンドウを
+  全ページ送って`変換`が実在することを確認する別テストで固める
+  （`.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md`「Henkaの変換埋没」節。
+  M014の4語の順位と候補の多重集合は`e2e/test_fuzzy_reselect_order.py`）
 
 `Konnitiha`（訓令式）はPhase 3では`xfail(strict=True)`として赤いまま残って
 いた（D-82）。03-05 Task 1の本家調査で判明した理由: 本家はJW層
@@ -170,33 +172,13 @@ def _reselect_candidates(session, text: str) -> List[str]:
     return texts
 
 
-# --- D-84第2段: 正しい語になりうる綴り（`Shizengengos`は上位5件の包含判定、
-# `Henka`は候補列内での到達可能性判定） ---------------------------------------
+# --- D-84第2段: 正しい語になりうる綴り（`Shizengengos`・`Henka`は上位5件の包含判定、
+# `Henka`はあわせて候補列内での到達可能性判定） --------------------------------
 
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Phase 03.1でSymSpell第2層が入った結果、`変換`はtier1へ昇格したうえで"
-        "270件に膨らんだtier1ブロックの後方（rank262）へ沈み、上位5件から外れた。"
-        "候補は消えておらず閾値でも弾かれていない（到達可能性は下の"
-        "test_埋没_Henkaでは変換がSymSpellブロックの奥に存在するが実測で固定する）。"
-        "tier順序（D-96）は本家sekka-henkan--okuri-nashiの組み立て順そのままで、"
-        "D-97のとおり本家も件数無制限なので、本家でも同じ埋没が起きる。"
-        "03.1-04のcheckpoint:decision（gate=blocking-human）で人間が`proceed`を選び、"
-        "この振る舞い自体は是認済み（.planning/phases/03.1-symspell-2/03.1-04-SUMMARY.md"
-        "「Henkaの変換埋没」節）。"
-        "ただしこのテストが守っていた不変条件――選び直しで`変換`へ到達する打鍵数が"
-        "実用的な範囲に収まること（D-84 / D-89止まる条件③、Phase 01.2からの申し送り）――"
-        "は今も有効なので、判定を弱めるのではなくD-82 / `Konnitiha`と同じ"
-        "xfail(strict=True)で赤いまま残す。埋没が解消された瞬間にXPASSで検知できる。"
-        "解消の方向はD-97のDeferred Idea（SymSpell層の件数上限）か"
-        "tier1内ソート基準の見直し（D-96のtier設計に触れるため別途検討が要る）。"
-    ),
-)
 def test_脱落_Henkaでは変換が上位5件に含まれる(sekka_session_factory, fulldict_db):
     """`Henka`→変化 は本当は正しい振る舞いである。第1候補で縛ると、選び直しの
     打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、Phase 01.2
@@ -215,36 +197,21 @@ def test_脱落_Henkaでは変換が上位5件に含まれる(sekka_session_fact
 @pytest.mark.e2e
 @pytest.mark.fulldict
 @pytest.mark.slow
-def test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する(
-    sekka_session_factory, fulldict_db
-):
+def test_埋没_Henkaでは変換が候補列から消えていない(sekka_session_factory, fulldict_db):
     """`Henka`→変化 は本当は正しい振る舞いである（不変）。第1候補で縛ると、
     選び直しの打鍵数が増える方向へ修正を呼び込む（D-84 / D-89止まる条件③、
-    Phase 01.2からの申し送り）ため、第1候補はここでも縛らない。
+    Phase 01.2からの申し送り）ため、ここでは第1候補が 変化 のままであることだけを見る。
 
-    **期待値を上位5件包含から到達可能性判定へ改めた理由（03.1-05、
-    03.1-04-SUMMARY.md「Henkaの変換埋没」節を参照）:**
-
-    (a) `変換`は消えていない。Phase 03.1でSymSpell第2層が入った結果、`Henka`
-    の候補列は14件→270件に膨らみ、`変換`はそのうち270件中rank262
-    （0始まり）にtier1（SymSpell、score=1）として実在する。
-    (b) 原因は「候補数膨張による埋没」である（tier2閾値の問題ではない）。
-    元々JW<1.0で（Phase 3ベースライン実測で）4番目に出ていた`変換`が、
-    SymSpellにより距離1で先取りされてtier1へ「昇格」し、263件に膨らんだ
-    tier1ブロックの後方へ沈んだ——「昇格が降格になる」構造である。
-    (c) D-96のtier順序（完全一致→JW=1.0→SymSpell→JW<1.0）は本家
-    `sekka-henkan--okuri-nashi`の組み立て順そのままであり、D-97のとおり
-    本家も件数無制限（limit=0）なので、本家でも`変換`はSymSpellブロックの
-    奥に埋まる。これは移植ミスではなく本家準拠の帰結である。
-    (d) 03.1-04の`checkpoint:decision`（gate=blocking-human）で人間が
-    `proceed`を選択し、この結果を受け入れて03.1-05へ進むことを承認した。
-
-    そのため「上位5件」という位置の固定は本家準拠では成り立たず、
-    D-89止まる条件①が守る本当の不変条件――**消えていないこと**――だけを、
-    選び直しの候補ウィンドウをページ単位で送って、rank262 を含むページに実際に
-    `変換`が出ることで確認する（`変換`が辞書から消える・tierの割り当てが壊れる等の
-    回帰が起きればここで検出できる）。M013 で送りがページ単位（1ページ7件）になった
-    ので、`262 // 7` ページ進めたページを見る。
+    **このテストが守る不変条件（D-89止まる条件①）は「`変換`が消えていないこと」である。**
+    Phase 03.1でSymSpell第2層が入った結果、`Henka`の候補列は14件→270件に膨らみ、
+    `変換`はtier1（SymSpell、距離1）として rank262（0始まり）に沈んだ
+    （03.1-04-SUMMARY.md「Henkaの変換埋没」節）。そのころは rank262 を含むページだけを
+    見ていた。M014でtier1の中の並べ方を「末尾に1かな足したキーを先 → ヘボン式の
+    ローマ字どうしの編集距離」の順に変え、`変換`は前へ移った（上位5件の判定は
+    `test_脱落_Henkaでは変換が上位5件に含まれる`）。位置が並べ方で動くので、ここでは
+    位置を固定せず、選び直しの候補ウィンドウを全ページ送って集めた候補列に`変換`が
+    実在することを確かめる（`変換`が辞書から消える・tierの割り当てが壊れる等の回帰を
+    検出する）。位置と件数は記録として出力する。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     conn, addr, queue = session.conn, session.addr, session.queue
@@ -263,32 +230,33 @@ def test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する(
     # 2回目のCtrl-J: 選び直しモードへ入る（begin_reselectは選択位置を
     # 進めないため、入場直後のカーソルは常に0）。
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
-    step1 = drain_all(conn, queue, settle=0.1)
-    _texts0, cursor = candidates_from_client_side_ui(step1["UpdateClientSideUI"][-1])
-    assert cursor == 0, f"選び直しモード入場直後のカーソルが0でない: {cursor}"
+    sig = drain_until(conn, queue, "UpdateClientSideUI")
     queue.clear()
+    texts, cursor = candidates_from_client_side_ui(sig)
+    assert cursor == 0, f"選び直しモード入場直後のカーソルが0でない: {cursor}"
+    collected: List[str] = list(texts)
 
-    # rank262（0始まり、03.1-04実測）を含むページまでページ単位で進める。
     # M013: 候補ウィンドウは選ぶキーの数（既定 7）ずつのページに分かれ、選び直し中の
-    # Ctrl-N は次のページの先頭へ移る（fcitx5-sekka/src/sekkacandidatelist.cpp）。
-    # フィルタキューは bufsize=64 で先着順に上限まで溜めるだけなので
-    # （conftest.pyのconn.filter）、1ページごとに`drain_until`で消費してから次へ進む。
-    PAGE_SIZE = 7  # 既定の SelectionKeys（asdfjkl）の文字数
-    target_rank = 262
-    texts: List[str] = []
-    cursor = 0
-    for _ in range(target_rank // PAGE_SIZE):
+    # Ctrl-N は次のページの先頭へ移り、最後のページの次は最初のページに戻る
+    # （fcitx5-sekka/src/sekkacandidatelist.cpp）。戻ったことは「前のページが無い」
+    # （UpdateClientSideUI の hasPrev が偽）ことで判定する。フィルタキューは bufsize=64 で
+    # 先着順に上限まで溜めるだけなので（conftest.pyのconn.filter）、1ページごとに
+    # `drain_until`で消費してから次へ進む。
+    for _ in range(1000):
         assert process_key(conn, addr, KEYSYM["n"], state=CONTROL) is True
         sig = drain_until(conn, queue, "UpdateClientSideUI")
-        texts, cursor = candidates_from_client_side_ui(sig)
         queue.clear()
+        texts, cursor = candidates_from_client_side_ui(sig)
+        assert cursor == 0, f"Ctrl-N の後にページの先頭を選んでいない（実際={cursor}）"
+        if not sig.body[7]:
+            break
+        collected.extend(texts)
+    else:
+        pytest.fail("1000ページ送っても最初のページに戻らなかった")
 
-    assert cursor == 0, (
-        f"{target_rank // PAGE_SIZE}ページ進めた後にページの先頭を選んでいない（実際={cursor}）"
-    )
-    assert "変換" in texts, (
-        f"rank{target_rank}を含むページに変換が見つからない: {texts}"
-    )
+    assert collected[0] == "変化", f"候補列の先頭が「変化」でない: {collected[:7]}"
+    assert "変換" in collected, f"候補列（{len(collected)}件）に変換が見つからない"
+    print(f"[Henka] 変換 の位置 {collected.index('変換')}、候補 {len(collected)} 件")
 
 
 @pytest.mark.e2e

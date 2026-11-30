@@ -3,9 +3,9 @@ id: T002
 title: 候補ウィンドウで5語の順位と候補の多重集合を確かめる E2E を足し、Henka の xfail を外して埋没のテストを書き換え、README 日英の #13・#14 を直す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: b9211168be30418e6ec23e97db2aa73d8210ca5a
 worktree: null
 task_branch: null
 files:
@@ -73,3 +73,28 @@ Heavy: yes
 ## Log
 
 - 2026-11-30 — created by planner
+- 2026-11-30 — build_T002 実装: (1) `e2e/make_fuzzy_reselect_baseline.py` を新設（inspect-candidates の出力を読み、件数を照合して基準線 JSON を書く。使い方は docstring）。(2) 基準線は `git archive 950fadf libsekka` をスクラッチで `nix develop` の中でビルドし（`cargo build --offline --release --example inspect-candidates --bin sekka-dict-tool`）、SHA256 c791f578…7e40 の SKK-JISYO.L を convert した辞書で `Henka Jika Shinbu Setsume Benkyo` を流して `e2e/fixtures/fuzzy-reselect-baseline.json` を作った（source_commit 950fadf67de578df4ed6fd5cdf5aef4390938872、件数 270・660・363・95・40、950fadf での位置 262・629・340・72・34 を再現）。(3) `e2e/test_fuzzy_reselect_order.py` を新設（5語で parametrize、候補ウィンドウを Ctrl-N で全ページ集めるのを2回、BackSpace で捨てる。2回の並びが同じ・ソート列が基準線と等しい・4語の位置が前の実測より小さい）。(4) 既存テストの期待値の変更（N3）: `test_脱落_Henkaでは変換が上位5件に含まれる` の `@pytest.mark.xfail(strict=True, reason=…)` だけを削除（関数本体は 950fadf と同一、Verify の比較で確認）。`test_埋没_Henkaでは変換がSymSpellブロックの奥に存在する` を `test_埋没_Henkaでは変換が候補列から消えていない` に書き換え（第1候補 変化 のプリエディット確認は維持、rank262 のページを見る代わりに全ページを集めて 変換 の実在と先頭が 変化 であることを確かめる）。モジュール docstring と節のコメントの xfail の記述を事実に合わせた。ほかのテストの期待値は変えていない。(5) README.md の `:37` の直後と README.en.md の `:41` の直後に、Ctrl-J 直後に Ctrl-U・Ctrl-I・Ctrl-K で替えてから開いたときは替えた候補を選びそのページを開く旨の例外を日英同内容で追加（根拠: `test_staged_kana_switch.py` の `test_切り替えた後のCtrlJは…` と `sekkacandidatelist.cpp` の `pageStart_ = (cursorIndex_ / pageSize_) * pageSize_`）。
+- 2026-11-30 — build_T002 Verify: pass（EXIT=0）。tools/tests 60 passed、cargo test 568+21+14 ほか全 ok（ignored 1）、clippy・fmt 通過、ctest 120/120、E2E 364 passed（xfail 0）。候補ウィンドウ経由の実測（0始まり）: Henka 変換 3（270件）、Jika 時間 19（660件）、Shinbu 新聞 2（363件）、Setsume 説明 0（95件）、Benkyo 勉強 0（40件）。多重集合は5語とも基準線と一致、2回の並びも一致。
+- 2026-11-30 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking parking_lot_core v0.8.6
+      Checking fs2 v0.4.3
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking criterion-plot v0.5.0
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.10.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.78s
+  ```
