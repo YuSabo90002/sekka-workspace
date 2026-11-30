@@ -3,9 +3,9 @@ id: T001
 title: libsekka の tier1（SymSpell の段）のキーの並べ方を「末尾足しを先 → Hepburn の距離」にし、新しい並びを単体テストで固定する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 03de5064dc810d65a2877ccf2f172041b3ef42d0
 worktree: null
 task_branch: null
 files:
@@ -63,3 +63,27 @@ Heavy: no
 ## Log
 
 - 2026-11-30 — created by planner
+- 2026-11-30 — build_T001: `libsekka/src/context.rs` の `lookup_dictionary` の `symspell_hits` のソートを `sort_by_cached_key`（距離 → 送りあり後ろ → 末尾足し先 → `levenshtein(kana_to_hepburn(stem_kana), kana_to_hepburn(key))` → |文字数の差| → かなキー）に置き換えた。読みの Hepburn はソート前に1回、キーの Hepburn はキャッシュキーでキーごとに1回。ソート上の英語コメントを新しい基準・本家から離れた点・first-wins の帰結で書き直した。単体テスト3本（`symspell_tier_1_full_order_on_a_mixed_dictionary`・`symspell_ties_under_the_new_order_fall_back_to_ascending_kana_key`・`symspell_order_handles_non_kana_keys_without_panicking`）と共通の辞書作成ヘルパーを足した。既存テストの期待値は変えていない。Verify: pass（exit 0、lib 568 passed / 1 ignored（既存）、clippy・fmt 通過、名指し5本 ok）。
+- 2026-11-30 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking parking_lot_core v0.8.6
+      Checking fs2 v0.4.3
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.10.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.90s
+  ```
