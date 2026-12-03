@@ -3,9 +3,9 @@ id: T003
 title: Ubuntu 26.04 と Fedora 44・45 のコンテナで libsekka と fcitx5-sekka の deb・rpm を作るスクリプトを足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t003
+base: c1fd4b04aad3144863206b9d8fa3aa0ee5e5d9ca
 worktree: null
 task_branch: null
 files:
@@ -65,3 +65,31 @@ Heavy: yes
 ## Log
 
 - 2026-12-03 — created by planner
+- 2026-12-04 — build_t003: wave 1 の前提を確認した。`ubuntu:26.04`（libfcitx5core-dev・fcitx5-modules-dev 5.1.19-1）・`fedora:44`（fcitx5-devel 5.1.23）・`fedora:45`（fcitx5-devel 5.1.23）のコンテナで、rustup の Rust 1.100.1・cargo-c 0.10.28・nFPM 2.49.0 により libsekka と fcitx5-sekka の .deb・.rpm（計6つ）が作れ、新しいコンテナに入れた検査も通る。前提は崩れていない。
+- 2026-12-04 — build_t003: 実装。`libsekka/packaging/{build-packages.sh,nfpm.yaml}`・`fcitx5-sekka/packaging/{build-packages.sh,nfpm.yaml,LICENSE.dictionary}`・`.github/ci/packages.sh` を足した。rustup-init 1.29.3・cargo-c・nFPM の取得物は SHA256 を固定して検証（nFPM は公式 checksums.txt と一致、rustup-init は公式 .sha256 と一致、cargo-c は公式の値が無いので取得時の実測値）。nFPM は contents の `${VAR}` を展開しないため、ステージング根から相対パスで読み、libdir の違いは `overrides`（deb=Ubuntu、rpm=Fedora）に書き分けた。fcitx5-sekka のスクリプトは staging とパッケージの中身が一致することも確かめる。LICENSE.dictionary は skk-dev/dict の固定コミット・SHA256、SKK-JISYO.L の著作権表示（GPL-2.0 以降）と GPL-2 の全文。license 欄は `GPL-3.0-or-later AND GPL-2.0-or-later`。
+- 2026-12-04 — build_t003: 発見（範囲外の不具合、未修正）: `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の `set(SEKKA_SKKJISYO_SHA256 "<hash>" "<docstring>")` に CACHE が無く、docstring が EXPECTED_HASH に混ざって `-DSEKKA_BUILD_DICT=ON` の取得が必ず HASH mismatch で落ちる（Ubuntu 26.04 で再現）。files に無いので直さず、build-packages.sh が同じファイルから固定コミット・SHA256 を読んで自分で取得・検証し、`-DSEKKA_SKKJISYO_SOURCE` で渡す形にした（固定の出どころは FetchSkkJisyo.cmake の1か所のまま）。T001（flake）など SEKKA_BUILD_DICT の取得を使う task にも効く可能性がある。
+- 2026-12-04 — build_t003: 注意: 作業中に `sed -i.bak` で `fcitx5-sekka/packaging/build-packages.sh.bak`（追跡外、files 外）ができ、guard により削除できなかった。orchestrator が消してほしい（land の対象に含めない）。
+- 2026-12-04 — build_t003: Verify（worktree の根で task の Verify をそのまま実行）: exit 0。ホスト上と非対応版（os-release を ubuntu 24.04 に差し替え）で両スクリプトが何も入れずに 0 以外で止まる、3イメージそれぞれで Interface contract の名前の2パッケージを作成、新しいコンテナで pkg-config 0.11.0・sekka-dict-tool convert・`ldd sekka.so` に libsekka.so.0.11 が解決し not found なし・master-dict.db 0444・LICENSE.dictionary あり（24 check ok）。Ubuntu のイメージは /usr/share/doc を落とす最小化設定なので、検査のコンテナでは `/etc/dpkg/dpkg.cfg.d/excludes` を消してから入れる。出力は /tmp/sekka-packages.oi4ELR、ログは scratchpad の m016/T003-verify4.log。
+- 2026-12-03 — orchestrator Verify (isolate gsd-path-task/T003): pass, exit 0; output tail:
+  ```
+     Compiling fxhash v0.2.1
+     Compiling crossbeam-epoch v0.9.18
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling sekka v0.11.0 (/src/libsekka)
+      Finished `release` profile [optimized] target(s) in 3.20s
+  [ 1/11] Verify package files            100% | 290.0   B/s |   9.0   B |  00m00s
+  [ 2/11] Prepare transaction             100% | 428.0   B/s |   9.0   B |  00m00s
+  [ 3/11] Installing libpkgconf-0:2.5.1-2 100% |  89.1 MiB/s |  91.3 KiB |  00m00s
+  [ 4/11] Installing pkgconf-0:2.5.1-2.fc 100% |   8.5 MiB/s |  95.2 KiB |  00m00s
+  [ 5/11] Installing pkgconf-m4-0:2.5.1-2 100% |   0.0   B/s |  14.7 KiB |  00m00s
+  [ 6/11] Installing xkeyboard-config-0:2 100% | 462.3 MiB/s |   6.5 MiB |  00m00s
+  [ 7/11] Installing libxkbcommon-0:1.13. 100% | 423.8 MiB/s | 433.9 KiB |  00m00s
+  [ 8/11] Installing fcitx5-libs-0:5.1.23 100% | 632.3 MiB/s |   1.9 MiB |  00m00s
+  [ 9/11] Installing libsekka-0:0.11.0-1. 100% | 227.7 MiB/s |   4.1 MiB |  00m00s
+  [10/11] Installing fcitx5-sekka-0:0.11. 100% | 596.0 MiB/s |  35.2 MiB |  00m00s
+  [11/11] Installing pkgconf-pkg-config-0 100% |  93.3 KiB/s |   1.8 KiB |  00m00s
+  Warning: skipped OpenPGP checks for 2 packages from repository: @commandline
+  ```
