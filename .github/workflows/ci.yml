@@ -87,7 +87,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pytest
-        run: python3 -m pip install pytest
+        # PyYAML: tools/tests/test_public_workflows.py reads the workflow files.
+        run: python3 -m pip install pytest pyyaml
       - name: Test
         run: python3 -m pytest -p no:cacheprovider tools/tests
 
@@ -109,3 +110,31 @@ jobs:
           key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
       - name: Run e2e
         run: bash .github/ci/e2e.sh
+
+  nix:
+    name: nix (flakes and the packaged e2e)
+    # The public flakes are only built here: the public mirrors' own workflows (nix.yml,
+    # release.yml) do not run in this repository. Nothing is pushed to Cachix. The runner
+    # user is a regular user, which the nixpkg e2e tests require.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the libsekka flake
+        run: nix build ./libsekka --no-link --print-build-logs
+      - name: Build the fcitx5-sekka flake against the local libsekka
+        run: >-
+          nix build ./fcitx5-sekka --override-input libsekka ./libsekka
+          --no-write-lock-file --no-link --print-build-logs
+      - name: Build both flakes from the subtrees alone (as the public mirrors see them)
+        run: |
+          tree="$RUNNER_TEMP/subtrees"
+          mkdir -p "$tree"
+          git archive HEAD libsekka fcitx5-sekka | tar -x -C "$tree"
+          nix build "path:$tree/libsekka" --no-link --print-build-logs
+          nix build "path:$tree/fcitx5-sekka" --override-input libsekka "path:$tree/libsekka" \
+            --no-write-lock-file --no-link --print-build-logs
+      - name: e2e with the flake packages (-m nixpkg)
+        run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
