@@ -75,15 +75,62 @@ git log --format='%h %an %aI %s' pub/libsekka
 
 `fcitx5-sekka` の公開 CI は公開 `libsekka` の `v<版>` タグでビルドするので、libsekka を先に出す。
 
+最初のリリースの前に、作者が手で次を済ませておく（GSD Path の milestone の中では行わない）。
+公開側の `nix.yml` と README はこれを前提にしている。
+
+- Cachix に公開キャッシュ `sekka`（<https://sekka.cachix.org>）を作る。README は公開鍵の値を
+  書かず、このページに出る鍵を写すよう案内している。
+- キャッシュ `sekka` へ push できる auth token を Cachix で作り、公開2リポジトリ
+  （`YuSabo90002/libsekka`・`YuSabo90002/fcitx5-sekka`）の Actions の secret
+  `CACHIX_AUTH_TOKEN` に登録する（例: `gh secret set CACHIX_AUTH_TOKEN --repo YuSabo90002/libsekka`
+  を打ち、token は標準入力で渡す）。token の値はリポジトリ・コミット・ログに書かない。
+  secret が無くても `nix.yml` は失敗せず、Cachix へ push しないだけになる。
+
 1. libsekka を `--messages` 付きで `--push` する。
 2. 公開 libsekka に軽量タグ `v<版>` を付ける。モノレポのローカルタグと名前が重ならない
    よう、ローカルにタグを作らず refspec で直接押す
    （例: `git push libsekka-public pub/libsekka:refs/tags/v0.7.0`）。
+
+   2 の後、3 の前に fcitx5-sekka の `flake.lock` を作る。`fcitx5-sekka/flake.nix` の入力
+   `libsekka` は `github:YuSabo90002/libsekka/v<版>` で、その版の公開 libsekka に `flake.nix` が
+   あってはじめて lock できる（`v0.11.0` には flake が無いので、最初の lock はこの手作業で作る）。
+
+   1. 公開 libsekka の `v<版>` のタグで `nix.yml`（`nix build` と Cachix への push）と
+      `release.yml`（GitHub Release）が通ったことを確かめる
+      （例: `gh run list --repo YuSabo90002/libsekka --branch v<版>`）。
+   2. モノレポの根で `fcitx5-sekka/flake.lock` を作り（版上げで `flake.nix` のタグが変わったときは
+      作り直され、入力 `libsekka` が新しいタグを指す）、タグの一致を確かめてからコミットする。
+
+      ```sh
+      nix flake lock ./fcitx5-sekka
+      (cd fcitx5-sekka && sh bin/check_libsekka_tag.sh)
+      git add fcitx5-sekka/flake.lock
+      git commit -m "build: fcitx5-sekka の flake.lock を libsekka v<版> で作る"
+      ```
+
+      `bin/check_libsekka_tag.sh` は `flake.nix` のタグと `flake.lock` の
+      `nodes.libsekka.original.ref` が `v` + `bin/sekka_version.sh` の版と一致すれば 0 で終わる。
+   3. このコミットも公開される fcitx5-sekka の履歴に入るので、3 の `--messages` にその英語の
+      メッセージを用意する。
+
 3. fcitx5-sekka を `--messages` 付きで `--push` する。
 4. 公開 fcitx5-sekka に同じく `v<版>` を付ける
    （例: `git push fcitx5-sekka-public pub/fcitx5-sekka:refs/tags/v0.7.0`）。
 5. モノレポの `mirror/*` タグを origin へ更新する
    （`git push -f origin mirror/libsekka mirror/fcitx5-sekka`）。
+
+`v*` のタグの push（2 と 4）で、そのリポジトリの公開 CI が動く。
+
+- `nix.yml` がタグのツリーを `nix build` し、結果を Cachix の `sekka` へ push する
+  （`master` への push でも動く）。
+- `release.yml` がタグの版を `Cargo.toml`（libsekka）・`CMakeLists.txt`（fcitx5-sekka、
+  `bin/check_libsekka_tag.sh` も）と照らし、一致すれば Ubuntu 26.04・Fedora 44・Fedora 45 の
+  コンテナでパッケージを作り、そのタグの GitHub Release を作って .deb・.rpm と `SHA256SUMS` を
+  添付する。本文は各サブツリーの `.github/release-notes.md`。Release を手で作らない。
+- 同じタグで workflow を再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、
+  Release も添付も重複しない。
+- 再実行はタグの付いた同じコミットの workflow で走るので、workflow や版の誤りは同じタグの
+  再実行では直らない。直したコミットを公開し、新しい版のタグを付ける（公開したタグを付け替えない）。
 
 公開リモート（`libsekka-public`・`fcitx5-sekka-public`）を fetch するときは `--no-tags` を付ける（既定のタグの自動追従が、取り込んだ公開コミットを指す版タグ（例: `v0.7.0`）をローカルに作り直すため）。
 
@@ -103,5 +150,9 @@ git log --format='%h %an %aI %s' pub/libsekka
 - `fcitx5-sekka` の CI は `YuSabo90002/libsekka` の `v<version>` タグを参照する。
   `fcitx5-sekka/CMakeLists.txt` の `# GITHUB_ACTION_BUILD_SEKKA_VERSION=` を更新したら、
   libsekka 側に同じバージョンのタグがあることを確認する。
+- 版上げで `GITHUB_ACTION_BUILD_SEKKA_VERSION` を上げるときは、`fcitx5-sekka/flake.nix` の
+  入力 `libsekka` のタグ（`github:YuSabo90002/libsekka/v<版>`）も同じ版に上げる。一致しないと
+  `fcitx5-sekka/bin/check_libsekka_tag.sh` が落ち、公開側の `nix.yml`・`release.yml` が止まる。
+  `flake.lock` は「公開の順序とタグ」の 2 と 3 の間で作り直す。
 - fcitx org への寄贈が決まったら `fcitx5-sekka` を canonical に昇格し、モノレポからその
   subtree を落とす（前例: `fcitx/fcitx5-cskk` は naokiri の個人リポジトリから transfer された）。

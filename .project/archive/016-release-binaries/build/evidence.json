@@ -1,0 +1,176 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "ed78eaf52a7f26973b10564fbcd9fe14619e86df",
+            "commit": "f7c42c1125e9e0b103ae61be3959b5b59c13644c",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T001: \u516c\u958b libsekka \u306e\u30c4\u30ea\u30fc\u306b flake \u3092\u8db3\u3057\u3001fenix \u306e 1.100.1 \u3068 cargo-c \u3067 libsekka \u306e\u30d1\u30c3\u30b1\u30fc\u30b8\u3092\u51fa\u3059"
+      },
+      "landed_commit": "f7c42c1125e9e0b103ae61be3959b5b59c13644c",
+      "reasons": [],
+      "task": {
+        "base": "ed78eaf52a7f26973b10564fbcd9fe14619e86df",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-libsekka-flake.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "2a2c4089e9a08b11fe9978a80bc0e78d97b0841f",
+            "commit": "5e7ecb0906284a84fa8a14153888b6522dd9e480",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T002: \u516c\u958b fcitx5-sekka \u306e\u30c4\u30ea\u30fc\u306b flake \u3092\u8db3\u3057\u3001\u30de\u30b9\u30bf\u30fc\u8f9e\u66f8\u5165\u308a\u306e\u30a2\u30c9\u30aa\u30f3\u306e\u30d1\u30c3\u30b1\u30fc\u30b8\u3092\u51fa\u3059"
+      },
+      "landed_commit": "5e7ecb0906284a84fa8a14153888b6522dd9e480",
+      "reasons": [],
+      "task": {
+        "base": "2a2c4089e9a08b11fe9978a80bc0e78d97b0841f",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-fcitx5-sekka-flake.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "c1fd4b04aad3144863206b9d8fa3aa0ee5e5d9ca",
+            "commit": "176af8b5b1033570e9e69184545db3fb7ae5d8d9",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T003: Ubuntu 26.04 \u3068 Fedora 44\u30fb45 \u306e\u30b3\u30f3\u30c6\u30ca\u3067 libsekka \u3068 fcitx5-sekka \u306e deb\u30fbrpm \u3092\u4f5c\u308b\u30b9\u30af\u30ea\u30d7\u30c8\u3092\u8db3\u3059"
+      },
+      "landed_commit": "176af8b5b1033570e9e69184545db3fb7ae5d8d9",
+      "reasons": [],
+      "task": {
+        "base": "c1fd4b04aad3144863206b9d8fa3aa0ee5e5d9ca",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-distro-packages.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "743d7622c42a58c8dec85d6463a8e9a14c70c3fb",
+            "commit": "def187d800b290de637c100e69fb44c241b8cf2e",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T004: flake \u306e\u30d1\u30c3\u30b1\u30fc\u30b8\u3060\u3051\u3092\u8aad\u307f\u8fbc\u3080\u9694\u96e2 fcitx5 \u3067 Kanji \u3092\u6f22\u5b57\u306b\u5909\u63db\u3057\u3066\u78ba\u5b9a\u3059\u308b E2E \u3092\u8db3\u3059"
+      },
+      "landed_commit": "def187d800b290de637c100e69fb44c241b8cf2e",
+      "reasons": [],
+      "task": {
+        "base": "743d7622c42a58c8dec85d6463a8e9a14c70c3fb",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-nix-package-e2e.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "cc0d463920ca74850ea2984dc5bfd34fd0a1c0a2",
+            "commit": "a4fa5f97a1da5356224ee13606d5b252b9fe30f9",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T005: \u516c\u958b2\u30ea\u30dd\u30b8\u30c8\u30ea\u306b Cachix \u3078 push \u3059\u308b nix.yml \u3068 v \u30bf\u30b0\u3067 Release \u3092\u4f5c\u308b release.yml \u3092\u8db3\u3059"
+      },
+      "landed_commit": "a4fa5f97a1da5356224ee13606d5b252b9fe30f9",
+      "reasons": [],
+      "task": {
+        "base": "cc0d463920ca74850ea2984dc5bfd34fd0a1c0a2",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-public-ci-workflows.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "2a46b5b327ea28a1f07c708fa58bfdf49f30a6af",
+            "commit": "cfbce841c2424ec51cac770b00f625f77c20d43f",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T006: \u516c\u958b2\u30ea\u30dd\u30b8\u30c8\u30ea\u306e README \u65e5\u82f1\u306b\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u306e\u7bc0\u3092\u8db3\u3057\u3001PUBLISHING.md \u306b\u30ea\u30ea\u30fc\u30b9\u306e\u624b\u9806\u3092\u8db3\u3059"
+      },
+      "landed_commit": "cfbce841c2424ec51cac770b00f625f77c20d43f",
+      "reasons": [],
+      "task": {
+        "base": "2a46b5b327ea28a1f07c708fa58bfdf49f30a6af",
+        "id": "T006",
+        "status": "done",
+        "task_file": ".project/tasks/T006-readme-install-publishing.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M016",
+        "candidates": [
+          {
+            "base": "cc0d463920ca74850ea2984dc5bfd34fd0a1c0a2",
+            "commit": "02e126f51eb382a23bc62d0261b4cf027924e704",
+            "valid": true
+          }
+        ],
+        "head": "ad58795b9c26b5f01a979a76554892b04000d76e",
+        "subject": "T007: FetchSkkJisyo.cmake \u306e SHA256 \u306e set \u306b CACHE STRING \u3092\u8db3\u3057\u3001SEKKA_BUILD_DICT \u3067\u306e\u8f9e\u66f8\u306e\u53d6\u5f97\u3092\u76f4\u3059"
+      },
+      "landed_commit": "02e126f51eb382a23bc62d0261b4cf027924e704",
+      "reasons": [],
+      "task": {
+        "base": "cc0d463920ca74850ea2984dc5bfd34fd0a1c0a2",
+        "id": "T007",
+        "status": "done",
+        "task_file": ".project/tasks/T007-fetch-skkjisyo-hash.md"
+      }
+    }
+  ]
+}

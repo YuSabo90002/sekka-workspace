@@ -1,2 +1,3 @@
 - 010-sands-sticky-shift — 設定のキーを足す milestone で「既存テストの期待値を変えない」を成功基準に置くと、設定のキーの集合をちょうど一致で固定するテスト（`e2e/test_config_trigger_key.py`）と必ずぶつかる。define で、そのテストの期待の集合に新しいキーを足すことを例外として先に書く。
 - 013-candidate-window-paging — 既存の操作を置き換える milestone で書き換えてよいテストを task の files に並べるときは、grep の当たりで推測せず、置き換える動き（例: 選び直し中の Enter）を打鍵する箇所を探してから並べる。漏れると coder が NEEDS-ORCHESTRATOR で止まり、files は base の task ファイルで照合されるため、作業を退避して新しい base からやり直すことになる（M013 T002 の `e2e/test_uppercase_rescue.py`）。
+- 016-release-binaries — 公開する手順（README・パッケージ）を足す milestone では、その手順が通る既存の経路（例: `-DSEKKA_BUILD_DICT=ON` の辞書の取得）を plan の前に一度通して確かめる。M016 では T003 の coder が `FetchSkkJisyo.cmake` の `CACHE STRING` 抜けを見つけ、build が止まって build recovery で T007 を足した。

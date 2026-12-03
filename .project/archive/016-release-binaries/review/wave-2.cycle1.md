@@ -1,0 +1,48 @@
+# Review — wave 2, cycle 1
+
+Wave verdict: pass
+Cycle: 1
+Depth: full
+Tasks reviewed: 1
+
+検査の方式: immutable patch（sidecar はレビュー基点 c3d751a20247f4c4ddbff7fc76b60d6addfeabe4 の結合チェックアウト、作業ツリーは clean。判定は記録済みの commit を `git show`・`git diff` で直接読んだ）。同一性: (a) T004 の landing def187d800b290de637c100e69fb44c241b8cf2e の親 `def187d^` は 743d7622c42a58c8dec85d6463a8e9a14c70c3fb で、task ファイルの `base` と一致。(b) `git diff --stat def187d c3d751a -- e2e .github/ci/e2e.sh` は空で、レビュー基点の製品の blob は landing と同じ（def187d..c3d751a の差分は `.project/build/verify-ledger.jsonl` だけ）。Verify の証拠は task の Log の「orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0」と `.git/gsd-path/dispatch/gsd-path-M016/764f25746280aca0f2d9a1c12ba4764a3a950e1f/T004/manual-2026-12-03T160209+0000/verify.json`（`base` 743d762・`exit_code` 0。読むだけ。Verify も project Verify も再実行していない）。ビルド・テスト・`nix build`・E2E は走らせていない。
+
+## T004 — flake のパッケージだけを読み込む隔離 fcitx5 で Kanji を漢字に変換して確定する E2E を足す: pass
+
+- ✅ T004/AC1 — verify.json の stdout に `PASSED test_nix_package.py::test_flakeのパッケージだけの隔離fcitx5でKanjiを漢字に変換して確定しパッケージの辞書を使う` と `[nixpkg] 採用した辞書: /nix/store/f042avgdsri216f9d8611saj31gi9gs0-fcitx5-sekka-0.11.0/share/fcitx5/sekka/master-dict.db -> （同じパス）`。`e2e/conftest.py` の `nix_packages` は `nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link --print-out-paths` と `--inputs-from ./libsekka nixpkgs#fcitx5` を `REPO_ROOT` で走らせ、`via="package"` は同じ nixpkgs の fcitx5 の `bin/fcitx5` を起動する（dev shell の fcitx5 は使わない）。`e2e/test_nix_package.py` の `_漢字を変換して確定する` は `Kanji` の後のプリエディット `[("Kanji", 0)]`、Ctrl-J の後 `[("漢字", 0)]` かつ CommitString 無し、Enter の後 `commits == [("漢字",)]` を assert し、`_採用した辞書` がログの `loaded the master dictionary:`（`fcitx5-sekka/src/sekka.cpp:773` の `FCITX_INFO`）のパスを1回だけ取り、realpath を `nix_packages.master_dict`（パッケージの `share/fcitx5/sekka/master-dict.db`）と比べる。
+- ✅ T004/AC2 — E5: `assert_nix_package_env`（`e2e/conftest.py` 末尾の追加部分）は `assert_isolation_invariants(env)` の後に `LD_LIBRARY_PATH` がキーごと無いこと、`FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` が `allowed`（パッケージの `lib/fcitx5`・`share` と同じ nixpkgs の fcitx5 の `lib/fcitx5`・`share`）とちょうど同じ並びであること、どの要素にも `.sekka-prefix` と実 HOME（`os.environ["HOME"]` と passwd の HOME の両方）の `~/.local/share` が無いことを assert し、`nix_package_launcher` は起動前に必ずこれを呼ぶ。`_spawn_fcitx5` に `dict_path=OMIT_LINE` を渡し、起動後に `sekka.conf` に `DictionaryPath` で始まる行が無いことを assert する。この経路を通って Verify の nixpkg 2 件が PASSED。
+- ✅ T004/AC3 — `via="wrapper"` は `nix build ./fcitx5-sekka#fcitx5-with-sekka --override-input libsekka ./libsekka --no-write-lock-file` の `bin/fcitx5` を起動し、`FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` をキーごと消して（`allowed = {}` で「無いこと」を assert）パッケージを環境変数で渡さない。テストは wrapper の `bin/.fcitx5-wrapped` の realpath が同じ nixpkgs の fcitx5 であることも確かめる。verify.json に `PASSED test_nix_package.py::test_fcitx5_with_sekkaのwrapperだけで起動してもKanjiを漢字に変換して確定しパッケージの辞書を使う` と `採用した辞書: /nix/store/czm43hbk3fd5hbf76zkx9dqn6kv3zjz3-fcitx5-with-addons-5.1.23/share/fcitx5/sekka/master-dict.db -> /nix/store/f042avgdsri216f9d8611saj31gi9gs0-fcitx5-sekka-0.11.0/share/fcitx5/sekka/master-dict.db`（realpath がパッケージの辞書）。
+- ✅ T004/AC4 — `_nix_build` は `nix` が PATH に無い・終了コードが 0 以外・`--print-out-paths` が store path を1つ返さない・出力が `/nix/store/` のディレクトリでない、のいずれも `pytest.fail`（skip ではない）。`nix_packages` は `os.geteuid() == 0` で `pytest.fail`。diff に skip・xfail のマーカーは無い（`git diff 743d762 def187d` に `xfail`・`mark.skip`・`importorskip`・`skip(` が 0 件）。verify.json に `============================== 2 passed in 3.61s` と PASSED 2 行、SKIPPED・XFAIL・XPASS の行は無い（Verify の `test "$(grep -cE "^PASSED " "$L")" -ge 2 && ! grep -qE "^(SKIPPED|XFAIL|XPASS) "` が exit 0 で通過）。
+- ✅ T004/AC5 — `.github/ci/e2e.sh` の差分は最後の pytest に `-m "not nixpkg"` を足したことと手順 (5) のコメントの書き換えだけ（`runuser`・環境変数・`chown`・辞書の取得などほかの手順は変わらない）。
+- ✅ T004/AC6 — SC8: `git diff --name-only e186de3 def187d -- libsekka/src fcitx5-sekka/src libsekka/.github/workflows/ci.yml fcitx5-sekka/.github/workflows/ci.yml e2e` は `e2e/conftest.py`・`e2e/pytest.ini`・`e2e/test_nix_package.py`（新規）だけで、既存の `e2e/test_*.py` は変わらない。def187d の `libsekka/Cargo.toml` は `version = "0.11.0"`、`fcitx5-sekka/CMakeLists.txt` は `project(fcitx5-sekka VERSION 0.11.0 LANGUAGES CXX)`。verify.json（exit 0）に rustc 1.100.1 の確認、tools/tests `72 passed`、cargo test `568 passed`（ほか 21・14・3・18・1、failed 0）、clippy・fmt 通過、ctest `100% tests passed, 0 tests failed out of 120`、E2E 全体 `366 passed in 528.64s`（base の 364 ＋ nixpkg 2。件数は減っていない）。
+- ✅ T004/IF1 — libsekka の flake（wave 1 の T001）を T004 は変えず（`libsekka/flake.nix`・`flake.lock` は 743d762..def187d で不変）、`--override-input libsekka ./libsekka --no-write-lock-file` で入力として使っている。同じ nixpkgs の fcitx5 を `--inputs-from ./libsekka nixpkgs#fcitx5` で取り、wrapper の `.fcitx5-wrapped` がそれと一致することをテストが確かめて通った。
+- ✅ T004/IF2 — `nix_packages` は `default` の `lib/fcitx5/sekka.so`・`share/fcitx5/addon/sekka.conf`・`share/fcitx5/inputmethod/sekka.conf`・`share/fcitx5/sekka/master-dict.db` と `fcitx5-with-sekka` の `bin/fcitx5` の存在を assert し、モノレポでのビルドは契約どおり根から `nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file`。T004 は `fcitx5-sekka/flake.nix` を変えず、`fcitx5-sekka/flake.lock` を作っていない（def187d に無い）。
+- ✅ T004/IF3 — テストは `e2e/test_nix_package.py`、`pytestmark = [pytest.mark.e2e, pytest.mark.nixpkg]`、`e2e/pytest.ini` に `nixpkg:` を登録。`.github/ci/e2e.sh` は `-m "not nixpkg"` で除く。Nix のある環境での実行は Verify の `nix develop --command bash -c '... cd e2e && python3 -m pytest -p no:cacheprovider -rA -m nixpkg test_nix_package.py'` が一般ユーザー（`test "$(id -u)" != 0`）で走り通った。
+- ✅ 既存の経路（SC8） — `fcitx5_launcher` の差分は起動処理を `_spawn_fcitx5` に切り出しただけで、`_launch` の引数・既定値、`env_overrides` の許可リスト検査 → `assert_isolation_invariants(env)` → プロファイルと `sekka.conf` の書き込み → `shutil.which("fcitx5")` → Popen（`--disable=all` 固定）→ `_wait_for_fcitx5_name` の順は切り出し前と同じ。`isolated_env`・`sekka_addon_fresh`・`_OVERRIDABLE_ENV_VARS`・`assert_isolation_invariants` の本体は差分に無い。`fcitx5_launcher` は引き続き `sekka_addon_fresh` に依存する。
+- ✅ 範囲 — def187d の変更は `.github/ci/e2e.sh`・`e2e/conftest.py`・`e2e/pytest.ini`・`e2e/test_nix_package.py`（files）と task ファイルだけ。task ファイルは `status`・`agent`・`base` と Log の追記だけで、契約本文の変更は無い。`libsekka/src`・`fcitx5-sekka/src` は不変。
+
+Warnings (non-blocking):
+- verify.json の stderr に、orchestrator の sidecar `verify/task-t004-verify` について `warning: Git tree ... is dirty` が3回出ている（patch を当てた未コミットの状態で `nix build` が git+file を読んだ）。T004 は `libsekka/`・`fcitx5-sekka/` を変えないので、ビルドしたパッケージ（`f042avgd...-fcitx5-sekka-0.11.0`）は coder の実行と同じ store path で、判定には影響しない。Verify のコメントの「patch をコミットした状態」とは食い違う。
+- task の Log に写った orchestrator Verify の output tail は clippy の `Checking ...` の行（stderr の末尾）で、合否の要になる pytest の結果が tail に無い。結果は verify.json の stdout で確かめた。
+- `nix_package_launcher` の土台の `isolated_env` は今も `shutil.which("fcitx5")`（dev shell の fcitx5）を要る。起動する本体は同じ nixpkgs の fcitx5 なので AC には触れないが、dev shell の外では `isolated_env` の段で失敗する。
+
+Contract violations (blocking):
+- none
+
+## Intent coverage
+
+### SC3 — SC2 で build したパッケージだけを使った隔離 fcitx5（`e2e/conftest.py` の隔離ハーネス）で、Sekka を選んで `Kanji` + Ctrl-J を打つと 漢字 がプリエディットに出て、続けて Enter で確定する。辞書は SC2 のパッケージに入っているものが使われ、手で置いた辞書や `.sekka-prefix` の辞書は使われない。: pass
+- ✅ T004/AC1・AC3 の記録（verify.json の nixpkg 2 件 PASSED、SKIPPED・XFAIL 0）。package 経路・wrapper 経路とも `Kanji` → Ctrl-J でプリエディット 漢字（CommitString 無し）→ Enter で CommitString 漢字。採用した辞書の realpath はどちらも `/nix/store/f042avgdsri216f9d8611saj31gi9gs0-fcitx5-sekka-0.11.0/share/fcitx5/sekka/master-dict.db` で、`.sekka-prefix` も手で置いた辞書も使われていない（`sekka.conf` に `DictionaryPath` 行が無いことを assert 済み）。
+- ✅ E5（criterion SC3）: `assert_nix_package_env` が起動前に `LD_LIBRARY_PATH` 無し、`FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` がパッケージと同じ nixpkgs の fcitx5 のパスちょうど（wrapper 経路では未設定）、`.sekka-prefix` と実 HOME の `~/.local/share` 無しを assert し、その上で 2 件が通った。
+- ✅ N4（judgment）: 観察 — 新しいフィクスチャは `isolated_env`（自前の dbus-daemon の `sekka-e2e-` バス、servicedir なし、隔離 HOME/XDG、`DISPLAY`・`WAYLAND_DISPLAY`・IM 変数を pop）を土台にし、`assert_isolation_invariants` を通してから `_spawn_fcitx5`（`--disable=all` 固定）で起動する。設定は `env["XDG_CONFIG_HOME"]`（隔離 HOME の下）にだけ書く。diff に `dbus-run-session`・`.config/fcitx5` の直書きは無い。実デスクトップの fcitx5 に触れる経路は無い。
+- ✅ Surface「NixOS の設定（`i18n.inputMethod.fcitx5.addons`）」の walkthrough のうちこの wave で示せる範囲: 手順1 は Verify の nixpkg 実行（2 PASSED・SKIPPED/XFAIL 0）で示された。手順2 は記録の `loaded the master dictionary:` 由来のパスが `/nix/store/…/share/fcitx5/sekka/master-dict.db` で `.sekka-prefix` を含まない。手順3 は wrapper 経路が環境変数を渡さずに `sekka.so` と辞書を読み込めたこと（採用した辞書が wrapper の `share/fcitx5/sekka/master-dict.db`）で、wrapper が自分の `lib/fcitx5`・`share` を足していることを間接に示す（wrapper のスクリプト本文そのものは読んでいない）。error 状態（Sekka が読まれない・辞書が見つからない）は `_採用した辞書` が `pytest.fail` にする。手順4（実機の `nixos-rebuild switch`）は ship 後の手作業で、この wave の範囲外。
+
+### SC8 — 既存の挙動と検証を変えない: 版は 0.11.0 のまま、`libsekka/src/`・`fcitx5-sekka/src/`・C ABI は変わらない。モノレポの開発環境（`nix develop`）と M015 の Project verify（tools/tests・cargo・cmake・ctest・E2E）が通り、既存のテストの期待値は変わらない。公開2リポジトリの既存の CI ジョブ（archlinux コンテナのビルドとテスト）は残る。: pass
+- ✅ T004/AC6 の記録: 版 0.11.0、`libsekka/src`・`fcitx5-sekka/src` 不変（C ABI のヘッダを生む `capi.rs` も不変）、公開2つの `.github/workflows/ci.yml` 不変（既存の archlinux ジョブは残る）、`nix develop` の rustc 1.100.1、tools/tests 72 passed、cargo test・clippy・fmt 通過、ctest 120/120、E2E 全体 366 passed（既存 364 は全て通過）。
+- ✅ N5（judgment）: 観察 — 既存の `e2e/test_*.py` は e186de3 から1文字も変わらない。diff に xfail・skip・`#[allow]` の追加は無く、新しいテストの期待値は具体値（`[("漢字", 0)]`・`[("漢字",)]`・realpath の一致）。`.github/ci/e2e.sh` の `-m "not nixpkg"` は Nix の無いジョブから新しいテストを外す選択で、既存のテストの選び方は変えていない。既存フィクスチャの既定の挙動も不変（T004 の「既存の経路」の行）。
+
+## Summary for orchestrator
+
+- blocked findings: none
+- repeat offenders: none
+- warnings worth a human eye: orchestrator の verify sidecar で nix が「Git tree is dirty」を出した（判定に影響なし）。Log の output tail に pytest の結果が写っていない（verify.json で確認済み）。

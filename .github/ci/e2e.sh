@@ -84,9 +84,11 @@ else
   echo "$skkjisyo_sha256  $skkjisyo" | sha256sum -c
 fi
 
-# (5) Run the suite as a regular user: as root, access(W_OK) always succeeds and CR-01
-# refuses even the read-only (0444) dictionaries. The harness rebuilds sekka-dict-tool and a
-# master dictionary, so the tester needs write access to the tree and to cargo's home.
+# (5) Run the suite as a regular user, without the `nixpkg` tests (they build the flake
+# packages and this container has no Nix; the root CI Nix job runs them). As root,
+# access(W_OK) always succeeds and CR-01 refuses even the read-only (0444) dictionaries.
+# The harness rebuilds sekka-dict-tool and a master dictionary, so the tester needs write
+# access to the tree and to cargo's home.
 chown -R tester: "$repo_root" /home/tester
 runuser -u tester -- env \
   HOME=/home/tester \
@@ -95,4 +97,4 @@ runuser -u tester -- env \
   SEKKA_PREFIX="$SEKKA_PREFIX" \
   SEKKA_SKKJISYO_SOURCE="$skkjisyo" \
   SEKKA_E2E_REQUIRE_FULLDICT=1 \
-  python3 -m pytest -p no:cacheprovider -rA e2e
+  python3 -m pytest -p no:cacheprovider -rA -m "not nixpkg" e2e

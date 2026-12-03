@@ -20,6 +20,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -872,6 +873,89 @@ def isolated_env(isolated_home, isolated_bus) -> Dict[str, str]:
     return env
 
 
+def _spawn_fcitx5(
+    stack: contextlib.ExitStack,
+    env: Dict[str, str],
+    isolated_home: Path,
+    *,
+    dict_path: Union[Path, str, _OmitLine],
+    user_dict_path: Union[Path, str, _OmitLine, None] = None,
+    launch_prefix: tuple = (),
+    extra_args: tuple = (),
+    log_name: str = "fcitx5.log",
+    enable_addons: tuple = ("sekka", "keyboard", "dbus", "dbusfrontend"),
+    poll_interval: float = 0.05,
+    startup_timeout: float = 10.0,
+    fcitx5_bin: Optional[str] = None,
+):
+    """プロファイルと `sekka.conf` を書き、fcitx5 を起動して名乗りを待つ
+    （M016 T004: `fcitx5_launcher` の起動処理をそのまま切り出したもの）。
+
+    呼び出し側は、渡す `env` が `assert_isolation_invariants` を通ったことを
+    先に確かめておくこと（`fcitx5_launcher` と `nix_package_launcher` の両方が
+    そうしている）。`fcitx5_bin` が `None` なら従来どおり `PATH` の `fcitx5` を
+    使う（`fcitx5_launcher` の経路。手順と順序は切り出す前と同じ）。
+    `nix_package_launcher` は flake でビルドした fcitx5 の絶対パスを渡す。
+    `--disable=all` は差し替え不可のまま固定（隔離の要）。
+
+    戻り値は `(proc, log_path)`。起動したプロセスの終了は `stack` に登録する。
+    """
+    xdg_config_home = Path(env["XDG_CONFIG_HOME"])
+    _write_profile(xdg_config_home)
+    resolved_user_dict_path = (
+        isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
+        if user_dict_path is None
+        else user_dict_path
+    )
+    _write_sekka_conf(
+        xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
+    )
+
+    if fcitx5_bin is None:
+        fcitx5_bin = shutil.which("fcitx5")
+        if fcitx5_bin is None:
+            pytest.fail("fcitx5 が PATH に見つからない")
+
+    log_path = isolated_home / log_name
+    log_fh = open(log_path, "wb")
+    try:
+        proc = subprocess.Popen(
+            [
+                *launch_prefix,
+                fcitx5_bin,
+                f"--enable={','.join(enable_addons)}",
+                "--disable=all",
+                "-D",
+                *extra_args,
+            ],
+            env=env,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+        )
+    finally:
+        log_fh.close()
+    # 起動後のどの段階で失敗しても必ずfcitx5を終了させる（CR-01）。
+    stack.callback(_terminate_process, proc, name="fcitx5", log_path=log_path)
+
+    try:
+        _wait_for_fcitx5_name(
+            env["DBUS_SESSION_BUS_ADDRESS"],
+            timeout=startup_timeout,
+            poll_interval=poll_interval,
+        )
+    except TimeoutError:
+        log_text = (
+            log_path.read_text(encoding="utf-8", errors="replace")
+            if log_path.exists()
+            else ""
+        )
+        pytest.fail(
+            "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
+        )
+
+    return proc, log_path
+
+
 @pytest.fixture()
 def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
     """ヘッドレス fcitx5 の起動・待機・teardown を1箇所に集約する共通
@@ -955,59 +1039,19 @@ def fcitx5_launcher(isolated_env, isolated_home, sekka_addon_fresh):
         # 検査する（上書き後の環境そのものを検査する）。
         assert_isolation_invariants(env)
 
-        xdg_config_home = Path(env["XDG_CONFIG_HOME"])
-        _write_profile(xdg_config_home)
-        resolved_user_dict_path = (
-            isolated_home / ".local" / "share" / "sekka" / "user-dict.db"
-            if user_dict_path is None
-            else user_dict_path
+        return _spawn_fcitx5(
+            stack,
+            env,
+            isolated_home,
+            dict_path=dict_path,
+            user_dict_path=user_dict_path,
+            launch_prefix=launch_prefix,
+            extra_args=extra_args,
+            log_name=log_name,
+            enable_addons=enable_addons,
+            poll_interval=poll_interval,
+            startup_timeout=startup_timeout,
         )
-        _write_sekka_conf(
-            xdg_config_home, dict_db=dict_path, user_dict_db=resolved_user_dict_path
-        )
-
-        fcitx5_bin = shutil.which("fcitx5")
-        if fcitx5_bin is None:
-            pytest.fail("fcitx5 が PATH に見つからない")
-
-        log_path = isolated_home / log_name
-        log_fh = open(log_path, "wb")
-        try:
-            proc = subprocess.Popen(
-                [
-                    *launch_prefix,
-                    fcitx5_bin,
-                    f"--enable={','.join(enable_addons)}",
-                    "--disable=all",
-                    "-D",
-                    *extra_args,
-                ],
-                env=env,
-                stdout=log_fh,
-                stderr=subprocess.STDOUT,
-            )
-        finally:
-            log_fh.close()
-        # 起動後のどの段階で失敗しても必ずfcitx5を終了させる（CR-01）。
-        stack.callback(_terminate_process, proc, name="fcitx5", log_path=log_path)
-
-        try:
-            _wait_for_fcitx5_name(
-                env["DBUS_SESSION_BUS_ADDRESS"],
-                timeout=startup_timeout,
-                poll_interval=poll_interval,
-            )
-        except TimeoutError:
-            log_text = (
-                log_path.read_text(encoding="utf-8", errors="replace")
-                if log_path.exists()
-                else ""
-            )
-            pytest.fail(
-                "org.fcitx.Fcitx5 が制限時間内に名乗らなかった。fcitx5ログ:\n" + log_text
-            )
-
-        return proc, log_path
 
     try:
         yield _launch
@@ -1232,5 +1276,216 @@ def sekka_restart_session_factory(isolated_env, fcitx5_launcher):
 
     try:
         yield _factory
+    finally:
+        stack.close()
+
+
+# --- flake のパッケージの E2E（M016 T004） ----------------------------------
+#
+# 上の既定の経路（`isolated_env`・`fcitx5_launcher`・`sekka_addon_fresh`）は
+# `.sekka-prefix` を使う既存の E2E のためのもので、ここでは一切変えない。
+# 以下は、T001・T002 の flake でビルドしたパッケージだけを読み込む隔離 fcitx5 を
+# 起動するための別の経路（SYNTHESIS「flake のパッケージを使う E2E」の (1)〜(6)）。
+
+
+@dataclasses.dataclass(frozen=True)
+class NixPackages:
+    """テストの中で `nix build` した store path の組。
+
+    - `sekka`: `nix build ./fcitx5-sekka --override-input libsekka ./libsekka`
+      の結果（`lib/fcitx5/sekka.so`・`share/fcitx5/...`・`master-dict.db`）
+    - `fcitx5`: パッケージと同じ nixpkgs の fcitx5 本体
+      （`nix build --inputs-from ./libsekka nixpkgs#fcitx5`）
+    - `fcitx5_with_sekka`: `packages.x86_64-linux.fcitx5-with-sekka`（NixOS の
+      `i18n.inputMethod.fcitx5.addons` と同じ wrapper）
+    """
+
+    sekka: Path
+    fcitx5: Path
+    fcitx5_with_sekka: Path
+
+    @property
+    def master_dict(self) -> Path:
+        """パッケージに入っているマスター辞書。"""
+        return self.sekka / "share" / "fcitx5" / "sekka" / "master-dict.db"
+
+
+def _nix_build(args: List[str], what: str) -> Path:
+    """リポジトリの根を cwd にして `nix build ... --print-out-paths` を走らせ、
+    store path を1つ返す。
+
+    `nix` が無い・ビルドが失敗した・出力が空のときは skip でなく失敗にする（N5）。
+    時間がかかるのでタイムアウトは付けない（呼び出し側は session スコープで1回だけ）。
+    作業ツリーは `path:` でなく git+file（`./libsekka`・`./fcitx5-sekka`）で読ませ、
+    git が無視する `target/` を store にコピーしない。
+    """
+    nix_bin = shutil.which("nix")
+    if nix_bin is None:
+        pytest.fail(f"{what}: nix が PATH に見つからない（flake のパッケージの E2E には Nix が要る）")
+    command = [nix_bin, "build", *args, "--no-link", "--print-out-paths"]
+    result = subprocess.run(
+        command, cwd=REPO_ROOT, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        pytest.fail(
+            f"{what}: nix build が失敗した（終了コード {result.returncode}）: {command}\n"
+            f"stderr の末尾:\n" + "\n".join(result.stderr.splitlines()[-40:])
+        )
+    paths = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if len(paths) != 1:
+        pytest.fail(
+            f"{what}: nix build の --print-out-paths が store path を1つ返さなかった: {paths!r}"
+        )
+    out = Path(paths[0])
+    if not out.is_dir() or not str(out).startswith("/nix/store/"):
+        pytest.fail(f"{what}: nix build の出力が store のディレクトリでない: {out}")
+    return out
+
+
+@pytest.fixture(scope="session")
+def nix_packages() -> NixPackages:
+    """flake のパッケージと、同じ nixpkgs の fcitx5 をビルドする（session で1回）。
+
+    鮮度は mtime でなく store path の同一性で担保する（store の mtime は常に 1 なので
+    `sekka_addon_fresh` は使えない）。その場でビルドした store path だけを使う。
+    root では走らせない: root では `access(W_OK)` が通り、store の辞書を「書き込み
+    可能」として拒否しうる（evidence-pitfalls）。
+    """
+    if os.geteuid() == 0:
+        pytest.fail(
+            "flake のパッケージの E2E は一般ユーザーで走らせること"
+            "（root では store の辞書が書き込み可能と見なされ拒否されうる）"
+        )
+    override = ["--override-input", "libsekka", "./libsekka", "--no-write-lock-file"]
+    sekka = _nix_build(["./fcitx5-sekka", *override], "fcitx5-sekka のパッケージ")
+    fcitx5 = _nix_build(
+        ["--inputs-from", "./libsekka", "nixpkgs#fcitx5"], "同じ nixpkgs の fcitx5"
+    )
+    fcitx5_with_sekka = _nix_build(
+        ["./fcitx5-sekka#fcitx5-with-sekka", *override], "fcitx5-with-sekka の wrapper"
+    )
+    for required in (
+        sekka / "lib" / "fcitx5" / "sekka.so",
+        sekka / "share" / "fcitx5" / "addon" / "sekka.conf",
+        sekka / "share" / "fcitx5" / "inputmethod" / "sekka.conf",
+        sekka / "share" / "fcitx5" / "sekka" / "master-dict.db",
+        fcitx5 / "bin" / "fcitx5",
+        fcitx5_with_sekka / "bin" / "fcitx5",
+    ):
+        assert required.exists(), f"パッケージに必要なファイルが無い: {required}"
+    return NixPackages(sekka=sekka, fcitx5=fcitx5, fcitx5_with_sekka=fcitx5_with_sekka)
+
+
+def _real_home_data_dirs() -> List[Path]:
+    """実 HOME の `~/.local/share`（`os.environ` の HOME と passwd の HOME の両方）。"""
+    homes = {os.environ.get("HOME", ""), pwd.getpwuid(os.getuid()).pw_dir}
+    return [Path(home) / ".local" / "share" for home in homes if home]
+
+
+def assert_nix_package_env(env: Dict[str, str], *, allowed: Dict[str, List[Path]]) -> None:
+    """flake のパッケージの E2E の起動前の環境を検査する（E5）。
+
+    - `assert_isolation_invariants`（D-46 の3条件）を通る
+    - `LD_LIBRARY_PATH` がキーごと無い（RUNPATH より先に探され、`.sekka-prefix/lib`
+      の libsekka が store の libsekka を黙って隠すため）
+    - `FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` は `allowed` に書いた値とちょうど同じ
+      （キーを `allowed` に書かなければ、その変数は env に無いこと）。どの要素にも
+      `.sekka-prefix` と実 HOME の `~/.local/share` が無い
+    """
+    assert_isolation_invariants(env)
+    assert "LD_LIBRARY_PATH" not in env, (
+        f"E5違反: LD_LIBRARY_PATH が残っている: {env['LD_LIBRARY_PATH']!r}"
+    )
+    real_data_dirs = _real_home_data_dirs()
+    for name in ("FCITX_ADDON_DIRS", "XDG_DATA_DIRS"):
+        if name not in allowed:
+            assert name not in env, f"E5違反: {name} は設定しない約束なのに残っている: {env[name]!r}"
+            continue
+        entries = [Path(entry) for entry in env.get(name, "").split(":") if entry]
+        assert entries == allowed[name], (
+            f"E5違反: {name} がパッケージと同じ nixpkgs の fcitx5 のパスだけになっていない: "
+            f"{env.get(name)!r}（期待 {allowed[name]!r}）"
+        )
+        for entry in entries:
+            assert ".sekka-prefix" not in str(entry), f"E5違反: {name} に .sekka-prefix がある: {entry}"
+            for data_dir in real_data_dirs:
+                assert not (entry == data_dir or entry.is_relative_to(data_dir)), (
+                    f"E5違反: {name} に実 HOME の ~/.local/share がある: {entry}"
+                )
+
+
+@pytest.fixture()
+def nix_package_launcher(isolated_env, isolated_home, nix_packages):
+    """flake のパッケージだけを読み込む隔離 fcitx5 を起動する（M016 T004）。
+
+    `isolated_env`（自前の dbus-daemon・隔離 HOME/XDG・`DISPLAY` 等の unset）を
+    土台にし、`.sekka-prefix` を指す3つの変数だけを差し替える。
+    `fcitx5_launcher` と違って `sekka_addon_fresh` には依存しない（store の mtime は
+    常に 1。鮮度は `nix_packages` がその場でビルドした store path で担保する）。
+
+    呼び出し可能オブジェクトを yield する。キーワード引数 `via`:
+    - `"package"`（既定）: 同じ nixpkgs の fcitx5 の `bin/fcitx5` を起動し、
+      `FCITX_ADDON_DIRS` はパッケージの `lib/fcitx5` とその fcitx5 の `lib/fcitx5`
+      だけ、`XDG_DATA_DIRS` はパッケージの `share` とその fcitx5 の `share` だけ
+    - `"wrapper"`: `fcitx5-with-sekka` の wrapper の `bin/fcitx5` を起動し、
+      `FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` はキーごと消す（パッケージは環境変数で
+      渡さず、wrapper が足す値だけで読み込ませる。NixOS の経路）
+    どちらも `LD_LIBRARY_PATH` はキーごと消し、`sekka.conf` の `DictionaryPath` 行は
+    `OMIT_LINE` で書かない（辞書は探索に任せる）。戻り値は `SekkaSession`。
+    1テストにつき1回だけ呼べる。
+    """
+    stack = contextlib.ExitStack()
+    called = False
+
+    def _launch(*, via: str = "package") -> SekkaSession:
+        nonlocal called
+        assert not called, "nix_package_launcher は1テストにつき1回しか呼べません"
+        called = True
+
+        env = dict(isolated_env)
+        env.pop("LD_LIBRARY_PATH", None)
+        if via == "package":
+            fcitx5_bin = nix_packages.fcitx5 / "bin" / "fcitx5"
+            allowed = {
+                "FCITX_ADDON_DIRS": [
+                    nix_packages.sekka / "lib" / "fcitx5",
+                    nix_packages.fcitx5 / "lib" / "fcitx5",
+                ],
+                "XDG_DATA_DIRS": [
+                    nix_packages.sekka / "share",
+                    nix_packages.fcitx5 / "share",
+                ],
+            }
+            for name, entries in allowed.items():
+                env[name] = ":".join(str(entry) for entry in entries)
+        elif via == "wrapper":
+            fcitx5_bin = nix_packages.fcitx5_with_sekka / "bin" / "fcitx5"
+            allowed = {}
+            env.pop("FCITX_ADDON_DIRS", None)
+            env.pop("XDG_DATA_DIRS", None)
+        else:
+            raise ValueError(f"via は 'package' か 'wrapper': {via!r}")
+
+        # 起動前に必ず検査する（D-46 と E5）。
+        assert_nix_package_env(env, allowed=allowed)
+
+        proc, log_path = _spawn_fcitx5(
+            stack,
+            env,
+            isolated_home,
+            dict_path=OMIT_LINE,
+            fcitx5_bin=str(fcitx5_bin),
+        )
+        conf_text = (
+            Path(env["XDG_CONFIG_HOME"]) / "fcitx5" / "conf" / "sekka.conf"
+        ).read_text(encoding="utf-8")
+        assert not any(
+            line.startswith("DictionaryPath") for line in conf_text.splitlines()
+        ), f"sekka.conf に DictionaryPath の行がある:\n{conf_text}"
+
+        return _attach_sekka_session(isolated_env, stack, proc, log_path, dict_path=None)
+
+    try:
+        yield _launch
     finally:
         stack.close()
