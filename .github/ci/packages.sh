@@ -12,7 +12,7 @@
 #       container. The source tree is mounted read-only.
 #   (2) Install both packages into another fresh container of the same image and check:
 #       `pkg-config --modversion sekka` prints the Cargo.toml version, sekka-dict-tool converts
-#       a dictionary, sekka.so in the addon dir resolves every library (libsekka.so.0.11
+#       a dictionary, sekka.so in the addon dir resolves every library (libsekka.so.0.12
 #       included), master-dict.db is 0444 and LICENSE.dictionary is installed.
 # The packages are written into a temporary directory outside the repository, listed at the
 # end. Exits non-zero when any step fails.
@@ -142,7 +142,7 @@ check test -s /tmp/tiny.db
 check test -f "$addon_dir/sekka.so"
 ldd_out=$(ldd "$addon_dir/sekka.so")
 echo "$ldd_out"
-check grep -q "libsekka.so.0.11 => /" <<<"$ldd_out"
+check grep -q "libsekka.so.0.12 => /" <<<"$ldd_out"
 if grep -q "not found" <<<"$ldd_out"; then
   echo "check FAILED: sekka.so has unresolved libraries" >&2
   rc=1

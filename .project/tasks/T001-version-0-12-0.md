@@ -3,9 +3,9 @@ id: T001
 title: 両サブツリーの版を 0.12.0 にそろえ、libsekka.so.0.11 の記述を 0.12 に直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: ff18c8dfc6c3c06179c105cad486bb8d42522815
 worktree: null
 task_branch: null
 files:
@@ -85,3 +85,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-04 — build_t001: 9ファイルの版と SONAME の記述を書き換えた（Cargo.toml・Cargo.lock の `sekka` の1行・CMakeLists の3か所・flake.nix のタグ `v0.12.0`・metainfo の先頭に `<release version="0.12.0" date="2026-12-04"/>`・README 日英・nfpm.yaml・packages.sh の2行）。経緯の文と `strsim = "0.11"` は変えていない。Verify を primary worktree（未コミット）で実行し、末尾の `git diff --quiet -- libsekka/Cargo.lock` を除く部分が終了コード 0（tools/tests 147 passed、cargo test 568 passed 1 ignored、ctest 120/120、E2E 366 passed、nix build 2つ・readelf の確認も通過）。末尾の `git diff --quiet` は HEAD が patch を含む前提（Verify のコメントどおり）で、未コミットの今は `Cargo.lock` が `sekka` の版の1行だけ差分（numstat 1 1）で、cargo による追加の書き換えは無い。`fcitx5-sekka/flake.lock` は作られていない。
+- 2026-12-03 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking is-terminal v0.4.17
+      Checking getrandom v0.4.2
+      Checking regex-automata v0.4.14
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking criterion-plot v0.5.0
+      Checking sled v0.34.7
+      Checking clap v4.6.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking tempfile v3.27.0
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.12.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.84s
+  ```
