@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: fuzzy-completion-ranking
-phase: shipped
+milestone: version-0-11-0
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M014
+branch: gsd-path/M015
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/014-fuzzy-completion-ranking
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -203,3 +203,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-11-30 — ship — build done; final review pending
 - 2026-11-30 — ship — final gate passed; shipping approval pending
 - 2026-11-30 — shipped — archive preflight passed; shipment recorded
+- 2026-12-03 — inspect — next milestone bound: base 9f597a2eec51f4e2e9293ee3e7edf98549cc0913, integration 9f597a2eec51f4e2e9293ee3e7edf98549cc0913 (previous archive .project/archive/014-fuzzy-completion-ranking, ship b999218, branch gsd-path/M014); Windows版 program (097f44f) cancelled by user, kept on local branch windows-sekka-plan
+- 2026-12-03 — inspect — inspection artifacts passed
+- 2026-12-03 — define — definition started
+- 2026-12-03 — define — milestone intent approved
+- 2026-12-03 — plan — planning started
+- 2026-12-03 — plan — plan approved
