@@ -3,9 +3,9 @@ id: T001
 title: 両サブツリーの版を 0.11.0 にそろえ、libsekka README の本家準拠の文を直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: c6aa482998bc8cbab8b0845cdef8a92c92b7fc91
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-03 — created by orchestrator (quick lane)
+- 2026-12-03 — build_t001: 版を 0.11.0 に上げた（`libsekka/Cargo.toml:3`、`libsekka/Cargo.lock` の `sekka` の version の1行、`fcitx5-sekka/CMakeLists.txt` の `project(... VERSION 0.11.0 ...)`・`# GITHUB_ACTION_BUILD_SEKKA_VERSION=0.11.0`・`sekka>=0.11.0`）。metainfo の `<releases>` の直後に `    <release version="0.11.0" date="2026-12-03"/>` を1行足した（既存の 0.10.0〜0.1.0 の行は不変）。`libsekka/README.md:140`・`libsekka/README.en.md:155` を Approach の1行ずつに置き換えた（行数不変）。
+- 2026-12-03 — build_t001 Verify（主作業ツリー、base c6aa482 ＋未コミットの patch）: 静的な grep・README の行数比較すべて通過、rustc 1.100.1 確認。nix develop 内: tools/tests 60 passed、cargo test 568 passed・1 ignored（ほか 21/14/3/18/1/0 passed、失敗 0）、clippy・fmt 通過、ctest 120/120 passed、E2E 364 passed（8分37秒）、`pkg-config --modversion sekka` = 0.11.0、`libsekka.so.0.11.0` の SONAME `libsekka.so.0.11`、install した `sekka.so` の NEEDED に `libsekka.so.0.11` あり・`libsekka.so.0.10` なし（nix 段まで全通過）。末尾の `git diff --quiet -- libsekka/Cargo.lock` だけが 1 を返した（全体 EXIT=1）。原因は未コミットの版の1行で、`git diff -- libsekka/Cargo.lock` は `sekka` の `version = "0.10.0"` → `"0.11.0"` の1行だけ（cargo build による他の書き換えなし）。M011 と同じ想定どおりの挙動で、隔離の再実行（patch をコミットした状態）では 0 になる。
+- 2026-12-03 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking tempfile v3.27.0
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.11.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.80s
+  ```
