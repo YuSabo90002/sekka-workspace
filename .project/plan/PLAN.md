@@ -24,7 +24,7 @@ Review depth: full
 
 ## Wave 3 — 公開側の CI と利用者向けの文書
 
-Goal: 公開2リポジトリに Cachix へ push する `nix.yml` と、`v*` のタグで deb/rpm を作って GitHub Release に添付する `release.yml` を足し（T005）、その上で README 日英のインストールの節と `PUBLISHING.md` のリリースの手順を書く（T006、T005 の成果物の名前と Release の本文に合わせる）。公開側の CI は milestone の中では動かせないので、証拠は静的な検査（`tools/tests`・actionlint）とローカルのビルド。本番の確認は ship・merge・公開の後の手作業。
+Goal: 公開2リポジトリに Cachix へ push する `nix.yml` と、`v*` のタグで deb/rpm を作って GitHub Release に添付する `release.yml` を足し（T005）、その上で README 日英のインストールの節と `PUBLISHING.md` のリリースの手順を書く（T006、T005 の成果物の名前と Release の本文に合わせる）。公開側の CI は milestone の中では動かせないので、証拠は静的な検査（`tools/tests`・actionlint）とローカルのビルド。本番の確認は ship・merge・公開の後の手作業。あわせて、T003 が見つけた既存の不具合（`fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の `SEKKA_SKKJISYO_SHA256` の `set()` に `CACHE STRING` が無く、`-DSEKKA_BUILD_DICT=ON` の辞書の取得が必ずハッシュ不一致で落ちる）を回帰テスト付きで直す（T007、build recovery、ユーザーの裁定「2. (a)」）。
 Review depth: full
 
 ## Surface contract
@@ -114,6 +114,7 @@ Walkthrough:
 - T005 ← T002: fcitx5-sekka の nix.yml が `bin/check_libsekka_tag.sh` を呼ぶ。T005 ← T003: release.yml の行列が `packaging/build-packages.sh` の引数とファイル名（Interface contract）を使う。T005 ← T004: ルート CI の Nix のジョブが `-m nixpkg` と `e2e/test_nix_package.py` を走らせ、archlinux の `e2e` ジョブが `.github/ci/e2e.sh` の `-m "not nixpkg"` で除いていることに依る。
 - T006 ← T005: README と `PUBLISHING.md` は Release の添付（パッケージのファイル名と `SHA256SUMS`）・Release の本文の対応する版・workflow の名前に合わせて書く（同じ wave の後の層）。T006 ← T001・T002・T003: flake の出力名・パッケージのファイル名と依存・`check_libsekka_tag.sh` を README と `PUBLISHING.md` に書く。
 - T003 は T001・T002 と独立（Nix を使わず、コンテナの中でソースからビルドする）なので wave 1 で並ぶ。辞書のライセンスの表示（N3）は Nix 側（T002 の `meta` とパッケージ内の文書）と deb/rpm 側（T003 の `fcitx5-sekka/packaging/LICENSE.dictionary`）で別々に持つ。
-- 同じ wave で files は重ならない（wave 1: T001・T002・T003、wave 3: T005・T006）。T005 はルートの `.github/workflows/ci.yml` と `flake.nix`（devShell に pyyaml を足すだけ、`flake.lock` は変えない）を持ち、ほかの task はこれらを持たない。
+- T007 は独立（`fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と自分の回帰テストだけ。T003 の `build-packages.sh` は同じファイルから固定値を正規表現で読むので、T007 の Verify がその読み方を壊さないことを確かめる。依存は張らない: T003 は land 済みで、T007 は T003 の出力を消費しない）。
+- 同じ wave で files は重ならない（wave 1: T001・T002・T003、wave 3: T005・T006・T007）。T005 はルートの `.github/workflows/ci.yml` と `flake.nix`（devShell に pyyaml を足すだけ、`flake.lock` は変えない）を持ち、ほかの task はこれらを持たない。
 - LESSONS: M010（設定のキーを足すときの `e2e/test_config_trigger_key.py`）と M013（置き換える操作を打鍵する箇所から files を探す）は、この milestone が設定のキーも操作も変えないので当たらない。既存の `e2e/test_*.py` は1つも files に入れず、T004 の Verify が e186de3 から変わらないことを確かめる。
 - 公開リポジトリへの push・タグ・Release の作成・`tools/mirror.sh --push`・Cachix のアカウント作成と secret の登録は、どの task にも入れない（INTENT N2・C3・Scope out）。
