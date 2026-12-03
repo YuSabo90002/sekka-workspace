@@ -1,0 +1,32 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "5b08afdf408fa157bc6cb4fb102da4758bdb3dc6",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M015",
+        "candidates": [
+          {
+            "base": "c6aa482998bc8cbab8b0845cdef8a92c92b7fc91",
+            "commit": "271a0ef7f80912841b1298336ab780bda556ae5d",
+            "valid": true
+          }
+        ],
+        "head": "5b08afdf408fa157bc6cb4fb102da4758bdb3dc6",
+        "subject": "T001: \u4e21\u30b5\u30d6\u30c4\u30ea\u30fc\u306e\u7248\u3092 0.11.0 \u306b\u305d\u308d\u3048\u3001libsekka README \u306e\u672c\u5bb6\u6e96\u62e0\u306e\u6587\u3092\u76f4\u3059"
+      },
+      "landed_commit": "271a0ef7f80912841b1298336ab780bda556ae5d",
+      "reasons": [],
+      "task": {
+        "base": "c6aa482998bc8cbab8b0845cdef8a92c92b7fc91",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-version-0-11-0.md"
+      }
+    }
+  ]
+}
