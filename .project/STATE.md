@@ -5,7 +5,7 @@ milestone: release-binaries
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M016
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -224,3 +224,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-03 — plan — planning started
 - 2026-12-03 — plan — plan approved
 - 2026-12-03 — build — build started
+- 2026-12-04 — build — T003 が既存の不具合を報告: fcitx5-sekka/cmake/FetchSkkJisyo.cmake:32-33 の SEKKA_SKKJISYO_SHA256 の set() に CACHE が無く説明文が EXPECTED_HASH に混ざり -DSEKKA_BUILD_DICT=ON の取得が必ず失敗する。ユーザーの裁定「2. (a)」: M016 で直す task を足す
