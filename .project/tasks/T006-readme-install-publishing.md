@@ -3,9 +3,9 @@ id: T006
 title: 公開2リポジトリの README 日英にインストールの節を足し、PUBLISHING.md にリリースの手順を足す
 wave: 3
 deps: [T001, T002, T003, T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t006
+base: 2a46b5b327ea28a1f07c708fa58bfdf49f30a6af
 worktree: null
 task_branch: null
 files:
@@ -68,3 +68,28 @@ Heavy: no
 ## Log
 
 - 2026-12-03 — created by planner
+- 2026-12-04 — build_t006: 4つの README に `## インストール`／`## Installation` を足した（fcitx5-sekka は「依存」の前、libsekka は「ビルド」の前）。小節は Nix・NixOS（`nix profile install`／`nix profile add`・`nix build`・`fcitx5-with-sekka`・NixOS の flake の設定例 `i18n.inputMethod.fcitx5.addons = [ sekka.packages.x86_64-linux.default ];`、libsekka は fcitx5-sekka を指す）、Cachix（`cachix use sekka`・`nix.settings.substituters`/`trusted-public-keys`、鍵の値は書かず https://sekka.cachix.org のページを写すよう案内、署名の意味、`trusted-users`・`accept-flake-config` は「勧めない」と理由、follows で nixpkgs を差し替えるとキャッシュが効かない）、Debian 系・Red Hat 系（T003・T005 のファイル名の表、`SHA256SUMS` と `sha256sum -c --ignore-missing`、apt/dnf の入れ方、未署名・自動更新なし）、パッケージの無い版（Debian 13・12、Ubuntu 24.04・22.04、RHEL 8〜10・EPEL、x86_64 以外と理由、ほかはソースからビルド）。日英はコードブロックを同一にした（`<版>`/`<version>` だけ違う）。fcitx5-sekka のライセンスの節に辞書（SKK-JISYO.L、skk-dev/dict、GPL-2.0 以降、DICTIONARY・LICENSE.dictionary）の一文を足した（N3）。PUBLISHING.md の「公開の順序とタグ」に、作者の手作業（キャッシュ `sekka` の作成・secret `CACHIX_AUTH_TOKEN` の登録）、手順 2 と 3 の間の段（公開 libsekka の nix.yml・release.yml の確認 → `nix flake lock ./fcitx5-sekka` → `bin/check_libsekka_tag.sh` → コミット → `--messages`）、`v*` タグでの Release の作られ方・再実行で重複しないこと・誤りは新しい版のタグで直すことを、注意に `GITHUB_ACTION_BUILD_SEKKA_VERSION` と flake.nix のタグをそろえることを追記した（既存の行は不変、番号も変えていない）。`tools/tests/test_readme_install.py`（34件）を足し `git add` した。
+- 2026-12-04 — build_t006: Verify を根でそのまま実行 → pass（grep 群すべて真、pytest 147 passed）。公開リモートへの push・タグ・Release・Cachix への push・mirror.sh --push はしていない。
+- 2026-12-03 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify
+  collected 147 items
+  
+  tools/tests/test_commitlint.py ......................................... [ 27%]
+  ...                                                                      [ 29%]
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 34%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 36%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 40%]
+  tools/tests/test_mirror.py ................                              [ 51%]
+  tools/tests/test_public_workflows.py ................................... [ 74%]
+  ...                                                                      [ 76%]
+  tools/tests/test_readme_install.py ..................................    [100%]
+  
+  ============================= 147 passed in 1.06s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
