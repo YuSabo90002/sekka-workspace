@@ -3,9 +3,9 @@ id: T001
 title: 公開 libsekka のツリーに flake を足し、fenix の 1.100.1 と cargo-c で libsekka のパッケージを出す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: ed78eaf52a7f26973b10564fbcd9fe14619e86df
 worktree: null
 task_branch: null
 files:
@@ -79,3 +79,27 @@ Heavy: yes
   error: path '/nix/store/yaskc1f4nwmnl5llwhms8kjnmqqhsfla-source/flake.nix' does not exist
   ```
 - 2026-12-03 — orchestrator: 1回目の試行を退ける（Verify の `git archive HEAD` が未コミットの isolate で新しいファイルを含まない plan defect。product の誤りではない）。退けた差分のパス: libsekka/flake.lock・libsekka/flake.nix・tools/tests/test_libsekka_flake.py（staged＋unstaged の diff の sha256 02a8cbfa84e42fc2b5830acf30273069642980cb9610a78d5a0b12d1a1b9945a）。Verify を修理して再試行する。1回目の3ファイルは再試行の coder に渡す。
+- 2026-12-03 — build_t001（2回目の試行）: 1回目の3ファイル（libsekka/flake.nix・libsekka/flake.lock・tools/tests/test_libsekka_flake.py）の中身を契約（inputs・channel 1.100.1・importTOML・cargoLock・`--libdir=lib`・既定の checkPhase・`../` 不在・英語コメント／日本語 docstring）と照らして確かめ、変更なしで worktree の同じパスに置いた。修理後の Verify（冒頭の `git add -- …` を含む）を worktree の根で原文どおり実行し exit 0。nix build ./libsekka と index から取り出したサブツリーの `path:` ビルドが通り、tools/tests は 65 passed（うち test_libsekka_flake.py 5件）。`libsekka/src`・`Cargo.toml`・`Cargo.lock` は e186de3 から変わらない。commit はしていない。
+- 2026-12-03 — orchestrator Verify (isolate gsd-path-task/T001): pass, exit 0; output tail:
+  ```
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001
+  collected 65 items
+  
+  tools/tests/test_commitlint.py ......................................... [ 63%]
+  ...                                                                      [ 67%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 75%]
+  tools/tests/test_mirror.py ................                              [100%]
+  
+  ============================== 65 passed in 0.74s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+  ```
