@@ -3,9 +3,9 @@ id: T004
 title: flake のパッケージだけを読み込む隔離 fcitx5 で Kanji を漢字に変換して確定する E2E を足す
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t004
+base: 743d7622c42a58c8dec85d6463a8e9a14c70c3fb
 worktree: null
 task_branch: null
 files:
@@ -65,3 +65,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-03 — created by planner
+- 2026-12-04 — build_t004: 実装。`e2e/conftest.py` は `fcitx5_launcher` の起動処理（プロファイル・sekka.conf を書く〜Popen〜名乗り待ち）を `_spawn_fcitx5` に切り出しただけで、既存フィクスチャの引数・既定値・検査の順（env_overrides の許可リスト → assert_isolation_invariants → 書き込み → PATH の fcitx5）は変えていない。新設は `NixPackages`・`_nix_build`・`nix_packages`（session、root なら fail、nix 無し・失敗・出力が1つでなければ fail、`--no-link --print-out-paths`、git+file の `./fcitx5-sekka` と `--override-input libsekka ./libsekka --no-write-lock-file`、同じ nixpkgs の fcitx5 は `--inputs-from ./libsekka nixpkgs#fcitx5`、wrapper は `./fcitx5-sekka#fcitx5-with-sekka`）・`assert_nix_package_env`（D-46 ＋ E5: LD_LIBRARY_PATH 無し、FCITX_ADDON_DIRS・XDG_DATA_DIRS は期待値ちょうど、.sekka-prefix と実 HOME の ~/.local/share 無し）・`nix_package_launcher`（via="package" は2変数をパッケージと fcitx5 だけに、via="wrapper" は2変数をキーごと消して wrapper の値だけ。どちらも DictionaryPath を OMIT_LINE で省き、行が無いことを assert）。`e2e/test_nix_package.py`（マーカー e2e・nixpkg）に2件: パッケージ経路と wrapper 経路で `Kanji`→Ctrl-J→「漢字」（CommitString 無し）→Enter→CommitString「漢字」、ログの `loaded the master dictionary:` の realpath がパッケージの master-dict.db。`e2e/pytest.ini` に nixpkg を登録、`.github/ci/e2e.sh` の pytest に `-m "not nixpkg"`。
+- 2026-12-04 — build_t004: wave 2 の前提。(a) 同じ nixpkgs の fcitx5（/nix/store/q0ns3rpc9ap584la6bqaww868p05jqdq-fcitx5-5.1.23）で隔離ハーネスを起動できた。wrapper（/nix/store/czm43hbk3fd5hbf76zkx9dqn6kv3zjz3-fcitx5-with-addons-5.1.23）の `.fcitx5-wrapped` も同じ fcitx5 を指す。(b) パッケージの辞書が使われた: 採用した辞書は package 経路で /nix/store/f042avgdsri216f9d8611saj31gi9gs0-fcitx5-sekka-0.11.0/share/fcitx5/sekka/master-dict.db、wrapper 経路で wrapper の share/fcitx5/sekka/master-dict.db（realpath は同じパッケージの辞書）。(c) E5: 起動前の環境で LD_LIBRARY_PATH 無し、FCITX_ADDON_DIRS・XDG_DATA_DIRS はパッケージと同じ nixpkgs の fcitx5 だけ（wrapper 経路では未設定）を assert して通った。
+- 2026-12-04 — build_t004: Verify を作業ツリーの根で実行 → VERIFY_EXIT=0（ログ /tmp/claude-1000/-home-yuta-Documents-sekka-fcitx5/09655e16-d4fa-47f6-a564-c16233ecf773/scratchpad/m016/t004-verify.log）。nixpkg 2 passed（SKIPPED・XFAIL 0）、tools/tests 72 passed、cargo test 568+21+14+3+18+1 passed、clippy・fmt 通過、ctest 120/120、E2E 全体 366 passed（既存 364 ＋ nixpkg 2）。差異: 記録のため最初の nixpkg の pytest に `-s` を足して走らせた（採用した辞書のパスを出すため。合否の判定は同じ）。新しいファイル e2e/test_nix_package.py は `git add` 済み。
+- 2026-12-03 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking rayon v1.11.0
+      Checking parking_lot v0.11.2
+      Checking sled v0.34.7
+      Checking regex-automata v0.4.14
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.11.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.88s
+  ```
