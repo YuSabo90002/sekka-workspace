@@ -3,9 +3,9 @@ id: T007
 title: FetchSkkJisyo.cmake の SHA256 の set に CACHE STRING を足し、SEKKA_BUILD_DICT での辞書の取得を直す
 wave: 3
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t007
+base: cc0d463920ca74850ea2984dc5bfd34fd0a1c0a2
 worktree: null
 task_branch: null
 files:
@@ -61,3 +61,29 @@ Heavy: no
 ## Log
 
 - 2026-12-04 — created by orchestrator (build recovery、ユーザーの裁定「2. (a)」)
+- 2026-12-04 — build_t007: `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の `SEKKA_SKKJISYO_SHA256` の `set()` の1行目の末尾に `CACHE STRING` を足した（値・説明文・ほかの行は不変、EXPECTED_HASH もそのまま）。回帰テスト `tools/tests/test_fetch_skkjisyo.py` を追加: 最小の CMakeLists.txt で `include(FetchSkkJisyo)` を configure し、(1) `file://` の偽の取得元 + `-DSEKKA_SKKJISYO_SHA256=<偽ファイルの sha256>` で取得が成功する、(2) `-D` 無し（`SEKKA_SKKJISYO_SOURCE` で取得は飛ばす）の期待値がちょうど64桁の16進で `c791…7e40`、(3) build-packages.sh の sed の正規表現（文字列も照合）で今もコミットと SHA256 が読める。ネットワーク不使用。cmake が無ければ skip。
+- 2026-12-04 — build_t007: 直す前（worktree の FetchSkkJisyo.cmake が base cc0d463 と同一の状態）で `nix develop` 内の `python3 -m pytest tools/tests/test_fetch_skkjisyo.py` を実行し `2 failed, 1 passed`: (1) は configure の returncode 1（ハッシュ不一致の FATAL_ERROR）、(2) は期待値が `'c791…7e40;Expected SHA256 of SKK-JISYO.L (measured at the commit above; confirmed 2026-09-23)'` で失敗。(3) は直す前も通る（正規表現は1行目の先頭だけを見るため、CACHE STRING を足しても壊れないことの確認）。直した後の結果は次の行。
+- 2026-12-04 — build_t007: 直した後に task の Verify を worktree の根でそのまま実行: git add・grep（`set(SEKKA_SKKJISYO_SHA256 "c791…7e40" CACHE STRING` の行に一致）・`nix develop` 内の `python3 -m pytest -p no:cacheprovider tools/tests` が `75 passed`、終了コード 0。test_fetch_skkjisyo.py の3件と test_fcitx5_sekka_flake.py（FetchSkkJisyo.cmake の値を読む E2）も通る。
+- 2026-12-03 — orchestrator Verify (isolate gsd-path-task/T007): pass, exit 0; output tail:
+  ```
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T007
+  collected 75 items
+  
+  tools/tests/test_commitlint.py ......................................... [ 54%]
+  ...                                                                      [ 58%]
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 68%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 72%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 78%]
+  tools/tests/test_mirror.py ................                              [100%]
+  
+  ============================== 75 passed in 0.82s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T007' is dirty
+  ```
