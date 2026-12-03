@@ -51,8 +51,9 @@ M016 はリリースのときにバイナリを公開する仕組みを作る。
 ## Verify
 
 ```bash
-git ls-files --error-unmatch libsekka/flake.nix libsekka/flake.lock >/dev/null && ! grep -qF '0.11.0' libsekka/flake.nix && git diff --quiet e186de3 -- libsekka/src libsekka/Cargo.toml libsekka/Cargo.lock && nix develop --command bash -c 'set -euo pipefail; export LC_ALL=C; out=$(nix build ./libsekka --no-link --print-out-paths); test -e "$out/lib/libsekka.so.0.11"; readelf -d "$out/lib/libsekka.so.0.11" | grep -qF "Library soname: [libsekka.so.0.11]"; test "$(PKG_CONFIG_PATH="$out/lib/pkgconfig" pkg-config --modversion sekka)" = 0.11.0; test -f "$out/include/sekka/sekka.h"; test -x "$out/bin/sekka-dict-tool"; test ! -e "$out/lib64"; T=$(mktemp -d); git archive HEAD libsekka | tar -x -C "$T"; nix build "path:$T/libsekka" --no-link; rm -rf "$T"; test -f tools/tests/test_libsekka_flake.py; python3 -m pytest -p no:cacheprovider tools/tests'
+git add -- libsekka/flake.nix libsekka/flake.lock tools/tests/test_libsekka_flake.py && git ls-files --error-unmatch libsekka/flake.nix libsekka/flake.lock >/dev/null && ! grep -qF '0.11.0' libsekka/flake.nix && git diff --quiet e186de3 -- libsekka/src libsekka/Cargo.toml libsekka/Cargo.lock && nix develop --command bash -c 'set -euo pipefail; export LC_ALL=C; out=$(nix build ./libsekka --no-link --print-out-paths); test -e "$out/lib/libsekka.so.0.11"; readelf -d "$out/lib/libsekka.so.0.11" | grep -qF "Library soname: [libsekka.so.0.11]"; test "$(PKG_CONFIG_PATH="$out/lib/pkgconfig" pkg-config --modversion sekka)" = 0.11.0; test -f "$out/include/sekka/sekka.h"; test -x "$out/bin/sekka-dict-tool"; test ! -e "$out/lib64"; T=$(mktemp -d); git ls-files -z -- libsekka | tar --null -T - -cf - | tar -x -C "$T"; nix build "path:$T/libsekka" --no-link; rm -rf "$T"; test -f tools/tests/test_libsekka_flake.py; python3 -m pytest -p no:cacheprovider tools/tests'
 ```
+<!-- 2026-12-03 orchestrator の plan-defect 修理: 初回の finish は Verify を land 前の未コミットの isolate で走らせるので、`git archive HEAD` は新しいファイルを含まず落ちた（T001 の orchestrator Verify、exit 1）。冒頭で files の新しいファイルを index に載せ（コミット後は何もしない）、サブツリーの取り出しを `git archive HEAD` から index（`git ls-files`）に替えた。git+file の `./libsekka`・`./fcitx5-sekka` も index のファイルを見る。 -->
 <!-- 隔離の再実行（base＋この task の patch をコミットした状態）で走る前提。git+file の `./libsekka` と `git archive HEAD` はコミット済みのファイルしか見ない。初回の nix build は fenix の toolchain と crate の取得でネットワークを使う。 -->
 
 Heavy: yes
@@ -60,3 +61,21 @@ Heavy: yes
 ## Log
 
 - 2026-12-03 — created by planner
+- 2026-12-03 — build_t001: 実装。`libsekka/flake.nix`（inputs: nixpkgs `github:NixOS/nixpkgs/nixos-26.11`・fenix（`inputs.nixpkgs.follows = "nixpkgs"`）。`toolchainOf { channel = "1.100.1"; sha256 = モノレポの fromToolchainFile と同じ manifest のハッシュ; }.minimalToolchain` を `makeRustPlatform` に渡し、rav1e 型の `buildRustPackage` + `nativeBuildInputs = [ cargo-c ]` + `postBuild` の `cargo cbuild` / `postInstall` の `cargo cinstall`（`--release --frozen --prefix=$out --libdir=lib --target x86_64-unknown-linux-gnu`）。版は `lib.importTOML ./Cargo.toml`、依存は `cargoLock.lockFile = ./Cargo.lock`、`src = lib.cleanSource ./.`）、`libsekka/flake.lock`（`nix flake lock ./libsekka`、nixpkgs ddb397f・original.ref nixos-26.11、fenix 188b3e7）、`tools/tests/test_libsekka_flake.py`（静的検査5件: channel 一致・版の非重複と importTOML・`../` 不在・inputs・flake.lock の nixos-26.11）。新しい3ファイルは git+file で見えるよう `git add` した（ほかは add していない）。
+- 2026-12-03 — build_t001: wave 1 の前提の結果。(1) fenix 1.100.1 + makeRustPlatform + nixpkgs の cargo-c: 動いた（cbuild/cinstall が header・pc・static/shared を install）。(2) lib と lib64: 出力は `lib/` だけで `lib64` は無い。中身は `bin/sekka-dict-tool`・`include/sekka/sekka.h`・`lib/libsekka.{a,so,so.0.11,so.0.11.0}`・`lib/pkgconfig/sekka.pc`（Version 0.11.0、libdir=${prefix}/lib）。SONAME `libsekka.so.0.11`。(3) sandbox での cargo test: 既定の checkPhase（cargoCheckHook、`--profile release --offline`）が有効のまま通った。568+21+14+3+18+1 = 625 passed・0 failed・1 ignored（既存の `user_dict.rs:1494` の計時用 `#[ignore]`）。skip・doCheck=false・テスト変更なし。store path /nix/store/s21i0lh4ylpq1304wn5mgl8hbjf88wh3-libsekka-0.11.0。
+- 2026-12-03 — build_t001: Verify を worktree の根で実行し exit 0（tools/tests 65 passed）。ただしコミットできないので、`git archive HEAD libsekka` の段だけ index の内容（`git ls-files -z libsekka | tar`）に置き換えて走らせた。index の libsekka はコミット後の HEAD の libsekka と同じ内容になる。コミット後の隔離の再実行で原文どおりに確かめること。`libsekka/src`・`Cargo.toml`・`Cargo.lock` は e186de3 から変わらない。
+- 2026-12-03 — orchestrator Verify (isolate gsd-path-task/T001): fail, exit 1; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+  error: path '/nix/store/yaskc1f4nwmnl5llwhms8kjnmqqhsfla-source/flake.nix' does not exist
+  ```
+- 2026-12-03 — orchestrator: 1回目の試行を退ける（Verify の `git archive HEAD` が未コミットの isolate で新しいファイルを含まない plan defect。product の誤りではない）。退けた差分のパス: libsekka/flake.lock・libsekka/flake.nix・tools/tests/test_libsekka_flake.py（staged＋unstaged の diff の sha256 02a8cbfa84e42fc2b5830acf30273069642980cb9610a78d5a0b12d1a1b9945a）。Verify を修理して再試行する。1回目の3ファイルは再試行の coder に渡す。
