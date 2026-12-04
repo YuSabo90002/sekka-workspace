@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: version-0-12-0
+milestone: release-prep-0-12-0
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M017
+branch: gsd-path/M018
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/017-version-0-12-0
+archive: .project/archive/018-release-prep-0-12-0
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -233,6 +233,16 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-04 — ship — final gate passed; shipping approval pending
 - 2026-12-04 — shipped — archive preflight passed; shipment recorded
 - 2026-12-04 — inspect — next milestone bound: base fb8e39b8855db53e256b0ce5b0f45c0bc36bbe3a; previous archive .project/archive/016-release-binaries, ship 97adbeedaac4af02f7b6720d24e45d5722f20450, integration fb8e39b8855db53e256b0ce5b0f45c0bc36bbe3a, branch gsd-path/M016
+- 2026-12-04 — inspect — inspection artifacts passed
+- 2026-12-04 — define — define started (brownfield)
+- 2026-12-04 — define — milestone intent approved
+- 2026-12-04 — plan — planning started
+- 2026-12-04 — plan — plan approved
+- 2026-12-04 — build — build started
+- 2026-12-04 — ship — build done; final review pending
+- 2026-12-04 — ship — final gate passed; shipping approval pending
+- 2026-12-04 — shipped — archive preflight passed; shipment recorded
+- 2026-12-04 — inspect — next milestone bound: base 367335dfd1f3f58070536f82555a7f0838bb41df; previous archive .project/archive/017-version-0-12-0, ship f6cdcb2f02ef9c6cfb011f09bbea84f9ebb8c197, integration 367335dfd1f3f58070536f82555a7f0838bb41df, branch gsd-path/M017
 - 2026-12-04 — inspect — inspection artifacts passed
 - 2026-12-04 — define — define started (brownfield)
 - 2026-12-04 — define — milestone intent approved

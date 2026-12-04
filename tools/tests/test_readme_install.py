@@ -151,9 +151,20 @@ def test_fcitx5_sekka_の_NixOS_の設定例(lang):
     blocks = "\n".join(_code_blocks(_install("fcitx5-sekka", lang)))
     assert 'inputs.sekka.url = "github:YuSabo90002/fcitx5-sekka";' in blocks
     assert "i18n.inputMethod.fcitx5.addons = [ sekka.packages.x86_64-linux.default ];" in blocks
-    assert "sudo apt install ./libsekka_<>-1~ubuntu26.04_amd64.deb ./fcitx5-sekka_<>-1~ubuntu26.04_amd64.deb" in {
+    assert "sudo apt install ./libsekka_<>-1.ubuntu26.04_amd64.deb ./fcitx5-sekka_<>-1.ubuntu26.04_amd64.deb" in {
         PLACEHOLDER_RE.sub("<>", line) for line in blocks.splitlines()
     }
+
+
+@pytest.mark.parametrize(
+    "path",
+    [f"{s}/{READMES[(s, l)][0]}" for s, l in ALL] + [f"{s}/.github/release-notes.md" for s in SUBTREES],
+)
+def test_deb_のファイル名にチルダが無い(path):
+    """GitHub は Release の添付の名前の `~` を `.` に替えるので、.deb のファイル名は `.ubuntu26.04`（M018 SC4）。"""
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
+    assert "~ubuntu26.04_amd64.deb" not in text, f"{path}: .deb のファイル名に `~` が残っている"
+    assert "-1.ubuntu26.04_amd64.deb" in text, f"{path}: .deb のファイル名 `…-1.ubuntu26.04_amd64.deb` が無い"
 
 
 @pytest.mark.parametrize("subtree,lang", ALL)
