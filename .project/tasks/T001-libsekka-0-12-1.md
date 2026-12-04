@@ -3,9 +3,9 @@ id: T001
 title: libsekka の版を 0.12.1 に上げる（SONAME は libsekka.so.0.12 のまま、fcitx5-sekka は変えない）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: 798384bb47c893e7216ca76a018e0d5b3c949251
 worktree: null
 task_branch: null
 files:
@@ -92,3 +92,27 @@ Heavy: yes
   ```
 - 2026-12-05 — orchestrator: 却下。Verify の失敗は末尾の `git diff --quiet -- libsekka/Cargo.lock` だけで（ほかは exit 0 まで通過、ctest 120/120）、原因は Verify の書き方（`finish` は未コミットの isolate で Verify を走らせるので、HEAD との比較は patch そのものを差分として拾う）。計画の欠陥として Verify を直して再試行する。却下した差分のパス: libsekka/Cargo.toml, libsekka/Cargo.lock（`git diff 5f19082 -- libsekka` の sha256 deca5d096460b806104d1a74caffce8ce5812cd5855febb21da034860bd7adc3）。
 - 2026-12-05 — orchestrator: 計画の欠陥の修理。Verify の末尾の `git diff --quiet -- libsekka/Cargo.lock` を、base からの `Cargo.lock` の numstat が `1	1` であることの確認に替えた（同じ意図: cargo が lock を書き換えていない）。AC・files・Intent coverage は変えていない。isolate は retire 済み。pending に戻して再試行する（1回目の redispatch）。
+- 2026-12-05 — coder (build_t001, 再試行): primary worktree（gsd-path/M019）で `libsekka/Cargo.toml` の `[package]` の `version` と `libsekka/Cargo.lock` の `sekka` の項の `version` の2行を `0.12.1` にした（ほかの差分なし。`cargo update` は使っていない）。直した Verify をリポジトリの根で実行（ガードの都合で `$B` を `2cfa07c80a9fc1f103e6a27c2896ac39b26893d3` の直書きにしただけで内容は同じ）: 終了コード 0。check_libsekka_tag.sh 0、nix build の libsekka に `libsekka.so.0.12.1`・`libsekka.so.0.12`、override と lock どおりの fcitx5-sekka の nix build 成功、`sekka.so` の NEEDED `libsekka.so.0.12`、cargo test 失敗 0（lib 572 passed）・clippy・fmt 通過、`pkg-config --modversion sekka`＝0.12.1、SONAME `libsekka.so.0.12`、ctest 120/120、末尾の `Cargo.lock` の numstat は `1	1`（cargo は lock を書き換えていない）。E2E は走らせていない（project Verify が ship で走らせる）。push・タグ・`gh release` は行っていない。
+- 2026-12-04 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking regex-automata v0.4.14
+      Checking parking_lot v0.11.2
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking criterion-plot v0.5.0
+      Checking clap v4.6.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.12.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.88s
+  ```
