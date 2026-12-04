@@ -3,9 +3,9 @@ id: T001
 title: ユーザー辞書を開くときに sled のロックが外れるのを上限つきで待ち、開き直すテストの断続的な失敗を直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: 476d10e2abd9ea803b294f8fd8713ec8869a844d
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,31 @@ Heavy: yes
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-04 — build_t001: `user_dict.rs` に private の `open_sled_waiting_for_lock`（ロックの取り合いのときだけ 5ms から倍々・最大 50ms の間隔で開き直し、合計 `LOCK_WAIT_LIMIT` = 1 秒で最後のエラーを返す）と `is_lock_contention`（sled の `Error::Io` で、文言が `could not acquire lock on` で始まり `WouldBlock` を含むときだけ真）を足し、`open_with` の `sled::open` を置き換えた。sled の排他ロックはそのまま（回帰テスト1で、開いている間の2つ目の生の open がロックの取り合いで失敗することを確かめる）。`libc` は依存に無いので文言で見分けた（sled 0.34.7 `config.rs:579-606` の `format!("could not acquire lock on {:?}: {:?}", …)`）。テストの補助 `raw_snapshot` も同じ関数を通す。
+- 回帰テスト（`user_dict.rs`）: `open_waits_for_a_lock_that_another_handle_releases_soon`（1）、`open_gives_up_after_the_wait_limit_when_the_lock_is_kept`（2、上限以上・3 秒未満で BackendError）、`open_returns_a_non_lock_error_without_waiting`（3、通常のファイルの下のパス、上限の半分未満で返る）、`is_lock_contention_recognises_only_a_held_lock`（見分けの単体テスト）。
+- `sekka-dict-tool.rs`: テストの生の `sled::open`（`raw_snapshot`・`write_v13_user_dict`）を、同じ規則（その文言のときだけ、合計 1 秒まで再試行）のテスト用の補助 `open_raw` に替えた。ライブラリの待つ関数は private なので公開の関数は足していない。`capi.rs` は `sekka_user_dict_new` → `UserDict::open` を通るので変更なし（`still_locked` の確認は 1 秒待ってから NULL になり、引き続き通る）。テストの無効化・削除・期待値の緩めは無い。
+- 待つ処理を外すと回帰テスト1が落ちることの証拠: `open_with` の行を一時的に `let db = sled::open(&path)?;` に戻して `cargo test --offline -q --lib open_waits_for_a_lock` を実行 → `panicked at src/dictionary/user_dict.rs:1611:25: open should succeed once the lock is released: database error: IO error: could not acquire lock on "…/locked_user_dict/db": Os { code: 11, kind: WouldBlock, message: "Resource temporarily unavailable" }`、`test result: FAILED. 0 passed; 1 failed`。その後ファイルを元に戻した。
+- Verify（worktree の根で task の Verify をそのまま実行）: 終了コード 0。cargo test 572 passed（lib）、`repeat runs: user_dict 300, sekka-dict-tool 100, capi 100, failures 0`、ctest `100% tests passed, 0 tests failed out of 120`、E2E `366 passed in 558.25s`。版・C ABI・`fcitx5-sekka/src/` は変更なし。
+- 2026-12-04 — orchestrator Verify (isolate gsd-path-task/T001): pass, exit 0; output tail:
+  ```
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 0.05s
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka/b7622779a23269cd/out/sekka-b7622779a23269cd)
+       Running unittests bin/sekka-dict-tool.rs (target/debug/build/sekka/2c827ff7957eec6d/out/sekka_dict_tool-2c827ff7957eec6d)
+       Running tests/realtime_guide.rs (target/debug/build/sekka/2d8dd8c7e605a259/out/realtime_guide-2d8dd8c7e605a259)
+       Running tests/romaji_debt.rs (target/debug/build/sekka/a06503b1eaa8aac5/out/romaji_debt-a06503b1eaa8aac5)
+       Running tests/slash_separator.rs (target/debug/build/sekka/d48ffefe469946c0/out/slash_separator-d48ffefe469946c0)
+       Running tests/uppercase_rescue.rs (target/debug/build/sekka/8822a0c2d2f568d5/out/uppercase_rescue-8822a0c2d2f568d5)
+     Doc-tests sekka
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+    Executable unittests src/lib.rs (target/debug/build/sekka/b7622779a23269cd/out/sekka-b7622779a23269cd)
+    Executable unittests bin/sekka-dict-tool.rs (target/debug/build/sekka/2c827ff7957eec6d/out/sekka_dict_tool-2c827ff7957eec6d)
+  ```
