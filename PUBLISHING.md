@@ -30,6 +30,23 @@ git rev-parse pub/libsekka                  # 公開リポジトリの現在の�
 git rev-parse mirror/libsekka               # 現在の先頭に対応するモノレポ側の commit（タグ）
 ```
 
+## PR の取り込み（merge）
+
+公開は `master` に取り込んだ後に行う。GSD Path の ship は `gsd-path/M###` から `master` への
+PR を作り（またはすでにある PR を使い）、人が merge するまで待つ。merge は次の順で手で行う。
+
+1. PR の checks の完了を待つ。`gh pr checks <PR> --watch` などで、すべての checks が終わり、
+   すべて成功したことを確かめてから merge する。
+2. checks がまだ1つも出ていない（CI の実行がまだ作られていない）ときも待つ。checks が無いことを
+   通過とみなさない。PR #18 は CI の実行が作られる約9分前、この状態で merge された。
+   checks が出てから 1. に戻る。
+3. 取り込みは merge commit か rebase merge で行う（GSD Path の pull-request モードの条件）。
+   squash merge はしない。
+
+例外は、PR に文書化されたメンテナの明示的な承認があるときだけである（憲章「開発ワークフロー」）。
+`master` は保護されておらず、private のままでは rulesets も使えないので、必須チェックで
+強制できない。この手順を守ることだけが CI を通してから merge する仕組みである。
+
 ## 2回目以降
 
 `tools/mirror.sh <name> [--messages <dir>] [--push]`（引数の順は問わない）を使う。

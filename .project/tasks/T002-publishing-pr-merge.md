@@ -3,9 +3,9 @@ id: T002
 title: PUBLISHING.md に、checks の完了を待ってから merge する PR の取り込みの節を足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t002
+base: 5f1908239ced5b12ad7d02d7554ba561d5f37b1a
 worktree: null
 task_branch: null
 files:
@@ -75,3 +75,5 @@ Heavy: no
 ## Log
 
 - 2026-12-05 — created by orchestrator (quick lane)
+- 2026-12-05 — build_t002: `PUBLISHING.md` の `## 初回公開（済み）` と `## 2回目以降` の間に `## PR の取り込み（merge）` を追加（17行追加・削除0）。checks の完了・成功を `gh pr checks <PR> --watch` で待つ、checks がまだ無いときも待ち通過とみなさない（PR #18 の経緯）、merge commit か rebase merge（squash しない）、例外は PR に文書化されたメンテナの明示的な承認だけ、`master` は保護されず rulesets も使えないので必須チェックで強制できない、を記載。`--auto` は書いていない。gh api・設定変更・push はしていない。Verify（ガードが `$B` を解けないため base SHA をリテラルにして同じ内容を実行）: numstat `17	0	PUBLISHING.md`、python の検査 exit 0 → pass。
+- 2026-12-04 — orchestrator Verify (isolate gsd-path-task/T002): pass, exit 0
