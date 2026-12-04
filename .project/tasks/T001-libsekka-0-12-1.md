@@ -3,11 +3,11 @@ id: T001
 title: libsekka の版を 0.12.1 に上げる（SONAME は libsekka.so.0.12 のまま、fcitx5-sekka は変えない）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
-worktree: null
-task_branch: null
+status: failed
+agent: build_t001
+base: 5f1908239ced5b12ad7d02d7554ba561d5f37b1a
+worktree: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001
+task_branch: gsd-path-task/T001
 files:
   - libsekka/Cargo.toml
   - libsekka/Cargo.lock
@@ -66,3 +66,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-05 — created by orchestrator (quick lane)
+- 2026-12-05 — coder (build_t001): `libsekka/Cargo.toml` の `[package]` の `version` と `libsekka/Cargo.lock` の `sekka` の項の `version` の2行を `0.12.1` にした（ほかの差分なし。`cargo update` は使っていない）。Verify を隔離 worktree で実行（ガードの都合で `$B` を base の SHA の直書きにしただけで内容は同じ）: 末尾の `git diff --quiet -- libsekka/Cargo.lock` より前はすべて通った（終了コード 0。check_libsekka_tag.sh 0、nix build の libsekka に `libsekka.so.0.12.1`・`libsekka.so.0.12`、override と lock どおりの fcitx5-sekka の nix build 成功、`sekka.so` の NEEDED `libsekka.so.0.12`、cargo test 失敗 0（lib 572 passed）・clippy・fmt 通過、`pkg-config --modversion sekka`＝0.12.1、SONAME `libsekka.so.0.12`、ctest 120/120）。末尾の `git diff --quiet -- libsekka/Cargo.lock` は未コミットの worktree なので想定どおり 1（patch がまだコミットされていないため）。実行の後も `Cargo.lock` の HEAD からの差分は `sekka` の1行（numstat 1 1）のままで、cargo は lock を書き換えていない。E2E は走らせていない（project Verify が ship で走らせる）。push・タグ・`gh release` は行っていない。
+- 2026-12-04 — orchestrator Verify (isolate gsd-path-task/T001): fail, exit 1; output tail:
+  ```
+    → 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001?dir=libsekka' (2026-12-04)
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 0.05s
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka/2f6ecedd645bccef/out/sekka-2f6ecedd645bccef)
+       Running unittests bin/sekka-dict-tool.rs (target/debug/build/sekka/e074cb7700c211a5/out/sekka_dict_tool-e074cb7700c211a5)
+       Running tests/realtime_guide.rs (target/debug/build/sekka/45e687aaf2953f63/out/realtime_guide-45e687aaf2953f63)
+       Running tests/romaji_debt.rs (target/debug/build/sekka/fd8809831c09fa71/out/romaji_debt-fd8809831c09fa71)
+       Running tests/slash_separator.rs (target/debug/build/sekka/df8075cbe7d935c3/out/slash_separator-df8075cbe7d935c3)
+       Running tests/uppercase_rescue.rs (target/debug/build/sekka/141d68d6d137565b/out/uppercase_rescue-141d68d6d137565b)
+     Doc-tests sekka
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+  ```
+- 2026-12-05 — orchestrator: 却下。Verify の失敗は末尾の `git diff --quiet -- libsekka/Cargo.lock` だけで（ほかは exit 0 まで通過、ctest 120/120）、原因は Verify の書き方（`finish` は未コミットの isolate で Verify を走らせるので、HEAD との比較は patch そのものを差分として拾う）。計画の欠陥として Verify を直して再試行する。却下した差分のパス: libsekka/Cargo.toml, libsekka/Cargo.lock（`git diff 5f19082 -- libsekka` の sha256 deca5d096460b806104d1a74caffce8ce5812cd5855febb21da034860bd7adc3）。
