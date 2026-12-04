@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: libsekka-0-12-1
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M019
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/019-libsekka-0-12-1
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -260,3 +260,5 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-05 — plan — plan approved
 - 2026-12-05 — build — build started
 - 2026-12-05 — ship — build done; final review pending
+- 2026-12-05 — ship — final gate passed; shipping approval pending
+- 2026-12-05 — shipped — archive preflight passed; shipment recorded
