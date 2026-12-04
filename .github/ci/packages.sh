@@ -13,7 +13,10 @@
 #   (2) Install both packages into another fresh container of the same image and check:
 #       `pkg-config --modversion sekka` prints the Cargo.toml version, sekka-dict-tool converts
 #       a dictionary, sekka.so in the addon dir resolves every library (libsekka.so.0.12
-#       included), master-dict.db is 0444 and LICENSE.dictionary is installed.
+#       included), master-dict.db is 0444, LICENSE.dictionary is installed and each installed
+#       package carries its release (<version>-1~ubuntu26.04 / <version>-1.fc<NN>).
+# The .deb file names use a dot instead of the release's tilde (GitHub renames a tilde in a
+# release asset to a dot); no package file name may contain a tilde.
 # The packages are written into a temporary directory outside the repository, listed at the
 # end. Exits non-zero when any step fails.
 set -euo pipefail
@@ -122,6 +125,7 @@ set -u
 . /etc/os-release
 expect_version=$1
 addon_dir=$2
+addon_version=$3
 rc=0
 check() { if "$@"; then echo "check ok: $*"; else echo "check FAILED: $*" >&2; rc=1; fi; }
 if [ "$ID" = ubuntu ]; then
@@ -133,6 +137,15 @@ if [ "$ID" = ubuntu ]; then
   apt-get install -y -q /out/libsekka_*.deb /out/fcitx5-sekka_*.deb pkg-config || exit 1
 else
   dnf install -y -q /out/libsekka-*.rpm /out/fcitx5-sekka-*.rpm pkgconf-pkg-config || exit 1
+fi
+if [ "$ID" = ubuntu ]; then
+  release="1~ubuntu$VERSION_ID"
+  check [ "$(dpkg-query -W -f="\${Version}" libsekka)" = "$expect_version-$release" ]
+  check [ "$(dpkg-query -W -f="\${Version}" fcitx5-sekka)" = "$addon_version-$release" ]
+else
+  release="1.fc$VERSION_ID"
+  check [ "$(rpm -q --qf "%{VERSION}-%{RELEASE}" libsekka)" = "$expect_version-$release" ]
+  check [ "$(rpm -q --qf "%{VERSION}-%{RELEASE}" fcitx5-sekka)" = "$addon_version-$release" ]
 fi
 modversion=$(pkg-config --modversion sekka)
 check [ "$modversion" = "$expect_version" ]
@@ -161,8 +174,8 @@ for image in "${images[@]}"; do
   mkdir -p "$out"
   case "$image" in
     ubuntu:26.04)
-      lib_pkg="libsekka_${lib_version}-1~ubuntu26.04_amd64.deb"
-      addon_pkg="fcitx5-sekka_${addon_version}-1~ubuntu26.04_amd64.deb"
+      lib_pkg="libsekka_${lib_version}-1.ubuntu26.04_amd64.deb"
+      addon_pkg="fcitx5-sekka_${addon_version}-1.ubuntu26.04_amd64.deb"
       addon_dir=/usr/lib/x86_64-linux-gnu/fcitx5
       ;;
     fedora:*)
@@ -199,12 +212,17 @@ for image in "${images[@]}"; do
   [ "$missing" -eq 0 ] || continue
 
   echo "packages.sh: === $image: installing and checking"
-  if in_container "$image" "$out" bash -c "$check_script" check "$lib_version" "$addon_dir"; then
+  if in_container "$image" "$out" bash -c "$check_script" check "$lib_version" "$addon_dir" "$addon_version"; then
     echo "packages.sh: ok: $image"
   else
     fail "$image: the installed packages failed the checks"
   fi
 done
+
+tilde_names=$(cd "$out_root" && find . \( -name '*.deb' -o -name '*.rpm' \) -name '*~*')
+if [ -n "$tilde_names" ]; then
+  fail "package file names contain a tilde: $(echo "$tilde_names" | tr '\n' ' ')"
+fi
 
 echo "packages.sh: packages in $out_root:"
 (cd "$out_root" && find . -name '*.deb' -o -name '*.rpm' | sed 's|^\./||' | sort)
