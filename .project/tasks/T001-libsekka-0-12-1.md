@@ -3,11 +3,11 @@ id: T001
 title: libsekka の版を 0.12.1 に上げる（SONAME は libsekka.so.0.12 のまま、fcitx5-sekka は変えない）
 wave: 1
 deps: []
-status: failed
-agent: build_t001
-base: 5f1908239ced5b12ad7d02d7554ba561d5f37b1a
-worktree: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/task/T001
-task_branch: gsd-path-task/T001
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
 files:
   - libsekka/Cargo.toml
   - libsekka/Cargo.lock
@@ -57,9 +57,9 @@ M017（版 0.12.0）の T001 が同じ形の版上げ（`libsekka/` の部分）
 ## Verify
 
 ```bash
-export LC_ALL=C && B=2cfa07c80a9fc1f103e6a27c2896ac39b26893d3 && grep -qxF 'version = "0.12.1"' libsekka/Cargo.toml && grep -A1 -xF 'name = "sekka"' libsekka/Cargo.lock | grep -qxF 'version = "0.12.1"' && test "$(git diff --numstat "$B" -- libsekka/Cargo.lock | cut -f1,2)" = "$(printf '1\t1')" && git diff --quiet "$B" -- fcitx5-sekka libsekka/src && test -z "$(git diff --name-only "$B" -- . ':(exclude).project' ':(exclude)libsekka/Cargo.toml' ':(exclude)libsekka/Cargo.lock' ':(exclude)PUBLISHING.md')" && grep -qF 'const LOCK_WAIT_LIMIT' libsekka/src/dictionary/user_dict.rs && (cd fcitx5-sekka && ./bin/check_libsekka_tag.sh) && L="$(nix build ./libsekka --no-link --print-out-paths)" && ls "$L/lib" | grep -qx 'libsekka\.so\.0\.12\.1' && ls "$L/lib" | grep -qx 'libsekka\.so\.0\.12' && F="$(nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link --print-out-paths)" && nix build ./fcitx5-sekka --no-link && git diff --quiet "$B" -- fcitx5-sekka/flake.lock && export F && nix develop --command bash -c 'export LC_ALL=C CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" && readelf -d "$F/lib/fcitx5/sekka.so" | grep -qF "Shared library: [libsekka.so.0.12]" && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check) && test "$(pkg-config --modversion sekka)" = 0.12.1 && readelf -d "$SEKKA_PREFIX/lib/libsekka.so.0.12.1" | grep -qF "Library soname: [libsekka.so.0.12]" && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && SO="$(find "$SEKKA_PREFIX" -path "*/fcitx5/sekka.so" | head -n1)" && test -n "$SO" && readelf -d "$SO" | grep -qF "Shared library: [libsekka.so.0.12]"' && git diff --quiet -- libsekka/Cargo.lock
+export LC_ALL=C && B=2cfa07c80a9fc1f103e6a27c2896ac39b26893d3 && grep -qxF 'version = "0.12.1"' libsekka/Cargo.toml && grep -A1 -xF 'name = "sekka"' libsekka/Cargo.lock | grep -qxF 'version = "0.12.1"' && test "$(git diff --numstat "$B" -- libsekka/Cargo.lock | cut -f1,2)" = "$(printf '1\t1')" && git diff --quiet "$B" -- fcitx5-sekka libsekka/src && test -z "$(git diff --name-only "$B" -- . ':(exclude).project' ':(exclude)libsekka/Cargo.toml' ':(exclude)libsekka/Cargo.lock' ':(exclude)PUBLISHING.md')" && grep -qF 'const LOCK_WAIT_LIMIT' libsekka/src/dictionary/user_dict.rs && (cd fcitx5-sekka && ./bin/check_libsekka_tag.sh) && L="$(nix build ./libsekka --no-link --print-out-paths)" && ls "$L/lib" | grep -qx 'libsekka\.so\.0\.12\.1' && ls "$L/lib" | grep -qx 'libsekka\.so\.0\.12' && F="$(nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link --print-out-paths)" && nix build ./fcitx5-sekka --no-link && git diff --quiet "$B" -- fcitx5-sekka/flake.lock && export F && nix develop --command bash -c 'export LC_ALL=C CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" && readelf -d "$F/lib/fcitx5/sekka.so" | grep -qF "Shared library: [libsekka.so.0.12]" && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check) && test "$(pkg-config --modversion sekka)" = 0.12.1 && readelf -d "$SEKKA_PREFIX/lib/libsekka.so.0.12.1" | grep -qF "Library soname: [libsekka.so.0.12]" && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && SO="$(find "$SEKKA_PREFIX" -path "*/fcitx5/sekka.so" | head -n1)" && test -n "$SO" && readelf -d "$SO" | grep -qF "Shared library: [libsekka.so.0.12]"' && test "$(git diff --numstat "$B" -- libsekka/Cargo.lock | cut -f1,2)" = "$(printf '1\t1')"
 ```
-<!-- `git diff <base> -- …` は base と作業ツリーを比べるので、patch がコミット済みでも未コミットでも同じに働く。末尾の `git diff --quiet -- libsekka/Cargo.lock` は、隔離の再実行（base＋この task の patch をコミットした状態）で cargo が lock を書き換えていないこと（M017 T001 と同じ前提）。E2E は project Verify が ship で走らせる。 -->
+<!-- `git diff <base> -- …` は base と作業ツリーを比べるので、patch がコミット済みでも未コミットでも同じに働く。末尾の numstat の比較は、cargo の build・test の後も `Cargo.lock` の base からの変化が `sekka` の1行のままであること（cargo が lock を書き換えていないこと）。`finish` は未コミットの isolate で Verify を走らせるので、HEAD との比較は使わない。E2E は project Verify が ship で走らせる。 -->
 
 Heavy: yes
 
@@ -91,3 +91,4 @@ Heavy: yes
       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
   ```
 - 2026-12-05 — orchestrator: 却下。Verify の失敗は末尾の `git diff --quiet -- libsekka/Cargo.lock` だけで（ほかは exit 0 まで通過、ctest 120/120）、原因は Verify の書き方（`finish` は未コミットの isolate で Verify を走らせるので、HEAD との比較は patch そのものを差分として拾う）。計画の欠陥として Verify を直して再試行する。却下した差分のパス: libsekka/Cargo.toml, libsekka/Cargo.lock（`git diff 5f19082 -- libsekka` の sha256 deca5d096460b806104d1a74caffce8ce5812cd5855febb21da034860bd7adc3）。
+- 2026-12-05 — orchestrator: 計画の欠陥の修理。Verify の末尾の `git diff --quiet -- libsekka/Cargo.lock` を、base からの `Cargo.lock` の numstat が `1	1` であることの確認に替えた（同じ意図: cargo が lock を書き換えていない）。AC・files・Intent coverage は変えていない。isolate は retire 済み。pending に戻して再試行する（1回目の redispatch）。
