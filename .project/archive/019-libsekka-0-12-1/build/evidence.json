@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "3a9dd0516f6696a6ecbb595ce8afd53ece4a82da",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M019",
+        "candidates": [
+          {
+            "base": "798384bb47c893e7216ca76a018e0d5b3c949251",
+            "commit": "3afe2c79c72bddc27747f6c78f3dd53bc1f0ea8c",
+            "valid": true
+          }
+        ],
+        "head": "3a9dd0516f6696a6ecbb595ce8afd53ece4a82da",
+        "subject": "T001: libsekka \u306e\u7248\u3092 0.12.1 \u306b\u4e0a\u3052\u308b\uff08SONAME \u306f libsekka.so.0.12 \u306e\u307e\u307e\u3001fcitx5-sekka \u306f\u5909\u3048\u306a\u3044\uff09"
+      },
+      "landed_commit": "3afe2c79c72bddc27747f6c78f3dd53bc1f0ea8c",
+      "reasons": [],
+      "task": {
+        "base": "798384bb47c893e7216ca76a018e0d5b3c949251",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-libsekka-0-12-1.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M019",
+        "candidates": [
+          {
+            "base": "5f1908239ced5b12ad7d02d7554ba561d5f37b1a",
+            "commit": "763fe8b0c1605ddcdaee48b944a5e0a7f3a39808",
+            "valid": true
+          }
+        ],
+        "head": "3a9dd0516f6696a6ecbb595ce8afd53ece4a82da",
+        "subject": "T002: PUBLISHING.md \u306b\u3001checks \u306e\u5b8c\u4e86\u3092\u5f85\u3063\u3066\u304b\u3089 merge \u3059\u308b PR \u306e\u53d6\u308a\u8fbc\u307f\u306e\u7bc0\u3092\u8db3\u3059"
+      },
+      "landed_commit": "763fe8b0c1605ddcdaee48b944a5e0a7f3a39808",
+      "reasons": [],
+      "task": {
+        "base": "5f1908239ced5b12ad7d02d7554ba561d5f37b1a",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-publishing-pr-merge.md"
+      }
+    }
+  ]
+}
