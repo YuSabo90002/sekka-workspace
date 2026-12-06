@@ -3,9 +3,9 @@ id: T001
 title: fcitx5-sekka の版を 0.12.1 にし、flake.lock を公開 libsekka v0.12.1 で作り直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: e562dcc3893c9fd75b39f5100f2d309018633be0
 worktree: null
 task_branch: null
 files:
@@ -85,3 +85,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-06 — created by orchestrator (quick lane)
+- 2026-12-06 — build_t001: CMakeLists.txt の版・GITHUB_ACTION_BUILD_SEKKA_VERSION・下限を 0.12.1、flake.nix のタグを v0.12.1 にし、metainfo の `<releases>` の直後に `    <release version="0.12.1" date="2026-12-06"/>` を1行足した。リポジトリの根で `nix flake lock ./fcitx5-sekka` を実行し、lock の変化は libsekka の節の4行（lastModified・narHash・rev=0fa5c3a97b3ad67dbfa9149e98476af2839e600a・ref=v0.12.1）だけ。Verify（ガードのため `$B`・`$M` の git 引数を base の SHA・metainfo のパスに直に書き換えて実行）: exit 0（lock のとおりの nix build で fcitx5-sekka-0.12.1・閉包に libsekka-0.12.1、override-input の build 成功、cinstall 後 pkg-config 0.12.1、ctest 120/120 passed、install した sekka.so の NEEDED に libsekka.so.0.12）。push・タグ・gh release はしていない。
+- 2026-12-06 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.12.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.75s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
