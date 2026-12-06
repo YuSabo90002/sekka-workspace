@@ -279,3 +279,5 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-06 — plan — planning started
 - 2026-12-06 — plan — plan approved
 - 2026-12-06 — build — build started
+- 2026-12-06 — build — T002 blocked: SC5/E9 のフォーカスの扱いが既存の D-14/D-15 と食い違う（本当の FocusOut は何も確定しない）。ユーザーの裁定待ち
+- 2026-12-06 — build — ユーザーの裁定「フォーカス: (a)」: 本当のフォーカスの移動は何も確定せず、D-15 のリセットで ; を押す前の表示を確定する（既存の D-14/D-15 にそろえる）。T002 は実装どおりで land し、その後 INTENT の訂正へ戻る
