@@ -3,9 +3,9 @@ id: T003
 title: README 日英で書き換えた既存の行を元に戻し、変換した後のヒントの説明を足した行だけで書く
 wave: 2
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t003
+base: 47fc1bc5af685a8e52d1a37849edd3b1d79aff71
 worktree: null
 task_branch: null
 files:
@@ -77,3 +77,48 @@ Heavy: no
 ## Log
 
 - 2026-12-06 — created by planner (patch mode, P001)
+- 2026-12-06 — build_t003: README 日英の baseline（e186de3）の3行を一字一句元に戻した（日本語の「表に無いキーは…」、英語の「Any key not in the table … Space and」と「`;` by default) … press Ctrl-J.」）。ヒントのキーの例外は選び直しの段落の直後に別の段落として日英に足し、英語の「The hint key also narrows after Ctrl-J …」は戻した行の次の行に足した。T002 の文面（表の行 `Kandou` Ctrl-J `;aida` Ctrl-J・変換した後のヒント・取消・働く範囲とフォーカス）は変えていない。Verify: pass（tools/tests/test_readme_install.py 40 passed）。tools/tests 全体: 153 passed。
+- 2026-12-06 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify
+  collected 40 items
+  
+  tools/tests/test_readme_install.py ..................................... [ 92%]
+  ...                                                                      [100%]
+  
+  ============================== 40 passed in 0.04s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify' is dirty
+  ```
+- 2026-12-06 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.12.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.61s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
