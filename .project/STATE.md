@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: post-conversion-hint
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M021
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -282,3 +282,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-06 — build — T002 blocked: SC5/E9 のフォーカスの扱いが既存の D-14/D-15 と食い違う（本当の FocusOut は何も確定しない）。ユーザーの裁定待ち
 - 2026-12-06 — build — ユーザーの裁定「フォーカス: (a)」: 本当のフォーカスの移動は何も確定せず、D-15 のリセットで ; を押す前の表示を確定する（既存の D-14/D-15 にそろえる）。T002 は実装どおりで land し、その後 INTENT の訂正へ戻る
 - 2026-12-06 — build — build blocked for intent correction: ユーザーの裁定「フォーカス: (a)」で SC5・E9 を D-14/D-15 にそろえる。T002 は pending に戻した
+- 2026-12-06 — define — build intent corrections requested
+- 2026-12-06 — define — build recovery: {"base": "b34887e5cb54ca69d561f675b540c8455d18a647", "branch": "gsd-path/M021", "kind": "define", "source": "build"}
+- 2026-12-06 — define — milestone intent approved
+- 2026-12-06 — plan — planning started
+- 2026-12-06 — plan — plan approved

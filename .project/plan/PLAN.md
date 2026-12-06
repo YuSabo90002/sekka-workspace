@@ -29,7 +29,7 @@ Walkthrough:
 2. `Kandou` Ctrl-J Ctrl-J（候補ウィンドウ）→ `;` でウィンドウが閉じ `Kandou;`・CommitString 無し → `aida`（ラベルとして働かない）→ Ctrl-J で 間道。Ctrl-N の後・Ctrl-K の後の `;` も見る（SC2）。
 3. `Kandou` Ctrl-J `;ai` → Esc で 感動・CommitString 無し・ForwardKey 無し。Ctrl-G も。選び直しからの `;ai` Esc で 感動。Ctrl-K の後の `;ai` Esc で カンドウ。BackSpace ×3 で `Kandou`、続く Esc で `Kandou` が文字のまま確定して Esc が渡ることを見る（SC3）。
 4. `Kandou` Ctrl-J の後の `;heiwa`・`;xyzq`・`;`・`;aid`・`;ai;da` + Ctrl-J が `Kandou` + Ctrl-J と同じ候補であることを見る。`kandou`・`OkonaU`・`Nihon` Ctrl-J `>teki` の後の `;aida` Ctrl-J と、`StickyShiftKey` が `;` のときの出力を見る（SC4）。
-5. `;aida` を打っている途中のプリエディットとガイド `[間道]`、確定した後の学習（あいだ・かんどうあいだで引いても学習されていない）、`Kandou;ai` でのフォーカスの移動で 感動 が確定することを見る（SC5）。
+5. `;aida` を打っている途中のプリエディットとガイド `[間道]`、確定した後の学習（あいだ・かんどうあいだで引いても学習されていない）、`Kandou;ai` での明示的なリセット（D-15）で 感動 が確定し、本当のフォーカスの移動（D-14）では何も確定しないことを見る（SC5、C1）。
 
 ## Intent coverage
 
