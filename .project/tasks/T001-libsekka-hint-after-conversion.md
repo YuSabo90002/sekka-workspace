@@ -3,9 +3,9 @@ id: T001
 title: libsekka で、Ctrl-J の後のヒントのキーを元のローマ字に戻す振る舞いと取消を作り、C ABI のテストで固める
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: 8b6a502f7eafd075508eaee9f806795409af1cc2
 worktree: null
 task_branch: null
 files:
@@ -68,3 +68,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-06 — created by orchestrator (quick lane)
+- 2026-12-06 — build_t001（coder）: 実装。`context.rs` に `HintReturn`（`;` を押す前の `LastCommit` と、Ctrl-J のローマ字のバイト長）と `hint_return` を足し、`begin_hint_after_conversion`（第1候補の表示・選び直しで、ヒントのキーかつ `hint::takes_hint_after_conversion` が真のとき、確定・学習せずに `raw_romaji`（`/` を含む）+ キーへ戻し、候補ウィンドウを閉じる）・`cancel_hint`（Esc・Ctrl-G で `;` を押す前の表示に戻す）・`is_typing_hint_after_conversion` を作った。戻り先は Ctrl-J（`convert_and_stage`）・ローマ字の確定（`commit_raw_romaji`）・`reset`・`discard_staged`・BackSpace で `;` を消したときに捨てる。`finalize_for_reset` は登録外で `cancel_hint` してから `finalize_staged`。`hint.rs` に `takes_hint_after_conversion`（`/` を除き、既にヒントのキーがあればその前だけを本体として `is_hint_body`）と単体テスト。`capi.rs` は `dispatch_input` の D-12 flush の前（BackSpace の後）にヒントのキーと Esc・Ctrl-G を判定し、`route_key` の選び直しでは表に無いキーの confirm の前にヒントのキーを判定、`handle_registration_key` の Esc・Ctrl-G は最も内側の段がヒントの途中なら内側へ回す。C ABI の関数は足していない。テスト `hint_after_conversion_*` 13本（`hint_dict_entries` に にほんご→日本語 を足した）。戻す処理を外すと13本中12本が落ちることを確かめた。書き換えた既存テスト: なし（打鍵で Ctrl-J の後のヒントのキーの今の動きを固定したものは無かった）。Verify（`$B` は guard のため固定 SHA 5b3afa7… で実行）: pass（hint_after_conversion_ 13 passed、cargo test 全体 ok、clippy -D warnings ok、fmt --check ok、Cargo.toml・Cargo.lock・fcitx5-sekka は base から変化なし）。
+- 2026-12-06 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+      Checking memmap2 v0.9.11
+      Checking getrandom v0.4.2
+      Checking is-terminal v0.4.17
+      Checking parking_lot v0.11.2
+      Checking regex-automata v0.4.14
+      Checking rayon v1.11.0
+      Checking sled v0.34.7
+      Checking clap v4.6.0
+      Checking criterion-plot v0.5.0
+      Checking tempfile v3.27.0
+      Checking serde v1.0.228
+      Checking serde_json v1.0.149
+      Checking regex v1.12.3
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.12.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+  ```
