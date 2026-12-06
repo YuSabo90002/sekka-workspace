@@ -51,3 +51,8 @@ Walkthrough:
 ## Dependency notes
 
 - T002 → T001: T002 の e2e は、T001 が land した libsekka の振る舞い（Ctrl-J の後のヒントのキーが元のローマ字に戻り、Esc・Ctrl-G が `;` を押す前の表示に戻る）を cinstall して確かめる。T001 が land する前の libsekka では T002 の e2e が落ちる（レビューは T001 の landing の後の T002 の base で、`e2e/test_hint_after_conversion.py` が通ることで見る）。
+
+## Wave 2 — README の既存の行を元に戻す（patch: P001）
+
+Goal: project Verify の `tools/tests/test_readme_install.py::test_既存の文面は変わっていない` が落ちないよう、T002 が書き換えた `fcitx5-sekka/README.md`・`fcitx5-sekka/README.en.md` の baseline（`e186de3`）の行を一字一句元に戻し、変換した後のヒント（SC6）の説明は足した行だけで書く（T003）。日英は同じ内容（N6）。`tools/tests` は変えない（SC7・N7）。
+Review depth: full

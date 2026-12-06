@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: post-conversion-hint
-phase: ship
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -289,3 +289,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-06 — plan — plan approved
 - 2026-12-06 — build — build started
 - 2026-12-06 — ship — build done; final review pending
+- 2026-12-06 — ship — project Verify failed at a3b1dec: tools/tests/test_readme_install.py の test_既存の文面は変わっていない が README 日英の既存の行の書き換えで2件落ちた（.project/review/final-gap-1.md）
+- 2026-12-06 — plan — patch plan reopened
+- 2026-12-06 — plan — patch plan approved
+- 2026-12-06 — build — build started
