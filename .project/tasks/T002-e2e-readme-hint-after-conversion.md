@@ -3,9 +3,9 @@ id: T002
 title: 変換した後のヒントを隔離 fcitx5 の e2e で確かめ、README 日英に書く
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t002
+base: 647b87179a1daf35a81fa9bfdf27a30c139ddbe1
 worktree: null
 task_branch: null
 files:
@@ -122,3 +122,27 @@ Heavy: yes
     Installing shared library
   ```
 - 2026-12-06 — orchestrator: 未 land のまま pending に戻した。build_t002 の Verify は通った（110 passed）が、SC5・E9（フォーカスが移ると 感動 を確定）が既存の D-14/D-15（本当の FocusOut は何も確定しない）と食い違うことが分かり、ユーザーの裁定「フォーカス: (a)」で INTENT を訂正する（build recovery → define）。実装は (a) どおりなので、作業（`e2e/test_hint_after_conversion.py`・`e2e/test_key_operations.py`・README 日英の差分）は orchestrator が退避した（tar の sha256 5ac9a6f41f509cd5e133060b5e19ef8849fd94a30b290209b2f38d2f01894419）。訂正の承認の後、同じ内容で再 dispatch する（この redispatch は実装の失敗によるものではない）。
+- 2026-12-06 — build_t002（INTENT C1 の後の再 dispatch）: 退避した4ファイル（`e2e/test_hint_after_conversion.py`・`e2e/test_key_operations.py`・`fcitx5-sekka/README.md`・`fcitx5-sekka/README.en.md`）を同じパスへ戻し、訂正後の契約と照合した。E9 は C1 どおり（`Reset`＝明示的なリセット・入力メソッドの切替（D-15）で `;` を押す前の 感動 を確定し `Kandou;ai` は出ない、本当の FocusOut（D-14）では何も確定しない）、README 日英のフォーカスの項も同じ区別で、変更は不要だった。Verify（base を固定 SHA 5b3afa7 で直書きして実行）: exit 0、pytest 110 passed（test_hint_after_conversion・test_key_operations・test_hint_narrowing・test_sands_sticky）。
+- 2026-12-06 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.12.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.60s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
