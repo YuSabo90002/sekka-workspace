@@ -1,0 +1,32 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "29eec3f85a2c6dd8011ca382d851f9ade3b5c71c",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M020",
+        "candidates": [
+          {
+            "base": "e562dcc3893c9fd75b39f5100f2d309018633be0",
+            "commit": "ac0cd307e64ea41925ecabb1f1d20fcff4f6c0a2",
+            "valid": true
+          }
+        ],
+        "head": "29eec3f85a2c6dd8011ca382d851f9ade3b5c71c",
+        "subject": "T001: fcitx5-sekka \u306e\u7248\u3092 0.12.1 \u306b\u3057\u3001flake.lock \u3092\u516c\u958b libsekka v0.12.1 \u3067\u4f5c\u308a\u76f4\u3059"
+      },
+      "landed_commit": "ac0cd307e64ea41925ecabb1f1d20fcff4f6c0a2",
+      "reasons": [],
+      "task": {
+        "base": "e562dcc3893c9fd75b39f5100f2d309018633be0",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-fcitx5-sekka-0-12-1.md"
+      }
+    }
+  ]
+}
