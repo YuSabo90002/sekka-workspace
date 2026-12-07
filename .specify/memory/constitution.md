@@ -314,8 +314,8 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
   すべて緑であることを確かめてからマージする手順で、この規定を守る。
 - コミットメッセージはConventional Commitsフォーマット
   （`type: description`）に従わなければならない（MUST）。例外として、GSD Pathが
-  付ける件名 `T###:`（`T`に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:` を
-  認める。判定は`tools/commitlint.py`にあり、ルートCIのcommitlintジョブで強制する。
+  付ける件名 `T###:`（`T`に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
+  `roadmap:`・`attest:` を認める。判定は`tools/commitlint.py`にあり、ルートCIのcommitlintジョブで強制する。
 - ビルドシステムはlibsekkaとwindows-sekkaにCargo、fcitx5-sekkaにCMakeを使用する。
   fcitx5-sekkaのCMakeはfcitx5のCMakeモジュール
   （`Fcitx5CompilerSettings.cmake`等）を活用しなければならない（MUST）。

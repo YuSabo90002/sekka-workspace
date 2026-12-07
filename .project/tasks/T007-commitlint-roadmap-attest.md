@@ -3,9 +3,9 @@ id: T007
 title: "commitlint が GSD Path の件名 roadmap: と attest: を通すようにし、憲章と CLAUDE.md の例外の列挙を揃える"
 wave: 2
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 24bde033e6bbf245041b6bbfc772780ad3d59453
 worktree: null
 task_branch: null
 files:
@@ -57,3 +57,28 @@ Heavy: no
 ## Log
 
 - 2026-12-08 — created by planner（build-repair、復旧の base 29bb63b。利用者の裁定 "(a)" による。PR #24 の commitlint の失敗の修理）
+- 2026-12-08 — coder: `tools/commitlint.py` の `PIPELINE_TYPES` に `roadmap`・`attest` を足し docstring の列挙を揃えた（`SUBJECT_RE` の形は不変）。`tools/tests/test_commitlint.py` の `ACCEPTED` に `roadmap: program roadmap approved`・`roadmap(scope): x`・`attest: T004 — x`、`REJECTED` に `Roadmap: x`・`attest x` を追加（既存項目は不変）。憲章の開発ワークフローと `CLAUDE.md` の言語の例外の列挙に `roadmap:`・`attest:` を追加（`**Version**: 6.2.0` 行は不変）。Verify（dispatch_driver verify）: pass、pytest 49 passed。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  .................................................                        [100%]
+  49 passed in 0.28s
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  ```
+- 2026-12-07 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0

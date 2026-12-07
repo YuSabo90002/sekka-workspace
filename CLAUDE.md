@@ -71,6 +71,6 @@ python3 tools/bump_version.py fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--dat
 - 公開サブツリー（`libsekka/`・`fcitx5-sekka/`）内のコードコメントは英語。
 - それ以外の文書・`e2e/`・モノレポのコミットメッセージは日本語。
 - コミットは Conventional Commits（GSD Path が付ける `build:` などの接頭辞は英語のまま）。
-  例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`
-  も通る。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
+  例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
+  `roadmap:`・`attest:` も通る。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
 - 公開ミラーに出るメッセージは英語。`tools/mirror.sh --messages <dir>` で渡す（`PUBLISHING.md`）。

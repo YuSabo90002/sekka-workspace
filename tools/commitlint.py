@@ -6,7 +6,8 @@ Usage: tools/commitlint.py <revision range>      # e.g. origin/master..HEAD
 Accepted subjects:
   - Conventional Commits: feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert,
     with an optional (scope), then ": " and a description;
-  - GSD Path pipeline subjects: plan|ship|integrate, with an optional (scope), then ": ";
+  - GSD Path pipeline subjects: plan|ship|integrate|roadmap|attest, with an optional (scope),
+    then ": ";
   - GSD Path task landings: "T" followed by exactly three digits, then ": ".
 
 Merge commits are skipped (`git log --no-merges`): the merge commit GitHub creates for a
@@ -32,7 +33,7 @@ CONVENTIONAL_TYPES = (
     "chore",
     "revert",
 )
-PIPELINE_TYPES = ("plan", "ship", "integrate")
+PIPELINE_TYPES = ("plan", "ship", "integrate", "roadmap", "attest")
 
 SUBJECT_RE = re.compile(
     r"^(?:(?:" + "|".join(CONVENTIONAL_TYPES + PIPELINE_TYPES) + r")(?:\(.+\))?"
