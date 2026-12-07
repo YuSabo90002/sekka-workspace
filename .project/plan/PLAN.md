@@ -126,3 +126,4 @@ Walkthrough:
 ## 利用者の裁定
 
 - 2026-12-08「承認 / 1. (a) / 2. このまま」— 計画を承認。Windows の CI は上の 1.（wave 1 が land したら `gsd-path/M023` を push し、`master` への draft の PR を開く）。Windows でのエラーの伝え方は T001 の Interface contract のポップアップの方針のまま。
+- 2026-12-08「1. (a)」— 上の裁定の 1.（`gsd-path/M023` を push）は GSD Path のガード（出荷前の milestone のブランチはリモートに出さない）に止められたため選び直し。別名の一時ブランチ `wip/m023-ci` に同じコミットを push し、`YuSabo90002/sekka-workspace` の `master` への draft の PR で Windows の CI を回す。この PR は CI のためだけで、ship では使わず後で閉じる。ガードが止めたら「ship まで回さない」に替える。

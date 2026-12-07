@@ -331,3 +331,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — build — plan defect repaired: T003/T004 Interface contract rust block truncated; added 4 C ABI signatures (T003 NEEDS-ORCHESTRATOR answered A)
 - 2026-12-08 — build — wave 1 review cycle 1 pass
 - 2026-12-08 — build — plan defect repaired: T005 Verify pipe idiom (SIGPIPE) and T005/T006 sekka-server.exe lookup wording aligned with T004
+- 2026-12-08 — build — user ruling 1. (a): run Windows CI via scratch branch wip/m023-ci draft PR (gsd-path/M023 push blocked by guard)
