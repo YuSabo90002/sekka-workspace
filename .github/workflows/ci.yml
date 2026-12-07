@@ -138,3 +138,26 @@ jobs:
             --no-write-lock-file --no-link --print-build-logs
       - name: e2e with the flake packages (-m nixpkg)
         run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
+
+  libsekka-windows:
+    name: libsekka (Rust, Windows)
+    # The same gates as the libsekka job, on Windows x64. The windows-sekka TIP and
+    # dictionary server link libsekka, so it must build and pass its tests there too.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: libsekka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build
+        run: cargo build --release
+      - name: Test
+        run: cargo test --all

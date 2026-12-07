@@ -3,9 +3,9 @@ id: T002
 title: libsekka を Windows に対応させる（Windows のターゲット、is_lock_contention の ERROR_LOCK_VIOLATION、ルート CI の libsekka-windows ジョブ）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-08 — created by planner
+- 2026-12-08 — coder build_T002: 実装。`rust-toolchain.toml` に `targets = ["x86_64-pc-windows-msvc"]`（fenix の sha256 は不変で評価が通ったので `flake.nix` は変えていない）。`user_dict.rs` の `is_lock_contention` を `is_lock_contention_message` に分け、Linux の条件（接頭辞＋`WouldBlock`）はそのまま、`#[cfg(windows)]` でだけ `Os { code: 33,` も競合と見る（sled 0.34.7 の config.rs の書式と fs2 の `LockFileEx` を確認）。`#[cfg(windows)]` の単体テスト `is_lock_contention_accepts_the_windows_lock_violation` を追加。既存の3つの回帰テストは OS で分けていない。`sekka-dict-tool.rs` の `open_raw` はテスト側に同じ規則の `is_lock_contention_message` を書いて呼ぶ（library の API は増やさない）。`immutable_dict.rs`・`sekka-dict-tool.rs` の Windows の前提（パス区切り・マップ中の削除・0444・`#[cfg(unix)]`）を静的に見直し、直すべき箇所は無かった（0444 の設定と検証のテストは `#[cfg(unix)]` のまま）。ルート `ci.yml` の末尾に `libsekka-windows`（windows-latest、libsekka ジョブの写し）を追加、既存6ジョブと `on:` は不変。`test_root_ci_jobs` の期待に `"libsekka-windows"` を末尾に追加。Verify（dispatch_driver verify）: pass（Windows ターゲットの clippy、Linux の fmt・clippy・user_dict 40 件・sekka-dict-tool 21 件、tools テスト 87 件）。Windows 実機での緑はこの PR の CI が証拠。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+      Checking plotters v0.3.7
+      Checking regex-automata v0.4.14
+      Checking criterion-plot v0.5.0
+      Checking fs2 v0.4.3
+      Checking parking_lot v0.11.2
+      Checking clap v4.6.0
+      Checking sled v0.34.7
+      Checking regex v1.12.3
+     Compiling serde_derive v1.0.228
+     Compiling zerocopy-derive v0.8.42
+     Compiling multiversion-macros v0.9.0
+      Checking multiversion v0.9.0
+      Checking tinytemplate v1.2.1
+      Checking sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Checking half v2.7.1
+      Checking ciborium-ll v0.2.2
+      Checking ciborium v0.2.2
+      Checking criterion v0.5.1
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.46s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify' is dirty
+  ```
