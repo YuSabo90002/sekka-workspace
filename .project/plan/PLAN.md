@@ -19,7 +19,7 @@ Review depth: full
 
 ## Wave 2 — walking skeleton（TIP と手確認の手順書）
 
-Goal: x64 の TIP（登録・2段のキー・composition・確定してから素通し・サーバの起動・100ms の時間切れと切断の素通しと知らせ）を T004 のサーバにつなぎ、仮想環境のメモ帳と Edge で `Kanji` + Ctrl-J → 漢字、Enter で確定までが通る形にする。surface（入力方式の一覧・メモ帳・Edge）の walkthrough になる手確認の手順書と記録欄を同じ task で書く（T005）。program の wave-1 blocker (2)・(4)・(5) は TIP が無いと確かめられないので、ここで作り、作者の仮想環境の手確認と Windows の CI で確かめる。
+Goal: x64 の TIP（登録・2段のキー・composition・確定してから素通し・サーバの起動・100ms の時間切れと切断の素通しと知らせ）を T004 のサーバにつなぎ、仮想環境のメモ帳と Edge で `Kanji` + Ctrl-J → 漢字、Enter で確定までが通る形にする。surface（入力方式の一覧・メモ帳・Edge）の walkthrough になる手確認の手順書と記録欄を同じ task で書く（T005）。program の wave-1 blocker (2)・(4)・(5) は TIP が無いと確かめられないので、ここで作り、作者の仮想環境の手確認と Windows の CI で確かめる。あわせて、PR #24 の commitlint の失敗（`roadmap: program roadmap approved` を弾いた）を直すため、`tools/commitlint.py` が GSD Path の件名 `roadmap:`・`attest:` を通すようにし、憲章 6.2.0 と CLAUDE.md の例外の列挙とテストを揃える（T007、build-repair、利用者の裁定 "(a)"、SC9）。T007 は T005 と files を共有せず、同じ層で走れる。
 Review depth: full
 
 ## Wave 3 — TSF のテスト用ホストの spike と前提の記録

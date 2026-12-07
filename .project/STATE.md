@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M023
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -333,3 +333,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — build — plan defect repaired: T005 Verify pipe idiom (SIGPIPE) and T005/T006 sekka-server.exe lookup wording aligned with T004
 - 2026-12-08 — build — user ruling 1. (a): run Windows CI via scratch branch wip/m023-ci draft PR (gsd-path/M023 push blocked by guard)
 - 2026-12-08 — build — build blocked: PR #24 CI Commit Message Lint rejects GSD Path subject 'roadmap: program roadmap approved'; user ruling '(a)' (2026-12-08): add a wave-2 repair task so tools/commitlint.py accepts roadmap: and attest: (with constitution 6.2.0 / CLAUDE.md wording and tests)
+- 2026-12-08 — plan — build plan repair requested
+- 2026-12-08 — plan — build recovery: {"base": "29bb63b9fddd5577629be2cbb1d8aece4bbad02e", "branch": "gsd-path/M023", "kind": "plan", "source": "build"}
+- 2026-12-08 — plan — plan approved
