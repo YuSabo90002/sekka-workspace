@@ -640,10 +640,10 @@ Worst drift: 憲章の性能要件のうち「fcitx5-sekka側のオーバーヘ�
 
 | Queue # | Ruling | User's words | Planned |
 |---------|--------|--------------|---------|
-| 1 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | no |
+| 1 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | T001 |
 | 2 | accept-drift | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | n/a (accept-drift) |
-| 3 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | no |
-| 4 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | no |
+| 3 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | T001 |
+| 4 | fix-doc | 「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」（2026-12-08） | T001 |
 
 ## Remediation queue
 

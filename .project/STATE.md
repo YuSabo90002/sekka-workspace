@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: roadmap
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
@@ -323,3 +323,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — decide — decision synthesis validated: .project/SYNTHESIS.md (22 decisions; 署名・上限・UIA は user が (a) で裁定)
 - 2026-12-08 — roadmap — roadmap started
 - 2026-12-08 — roadmap — program roadmap approved
+- 2026-12-08 — define — definition started
+- 2026-12-08 — define — milestone intent approved
+- 2026-12-08 — plan — planning started
+- 2026-12-08 — plan — plan approved
