@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""libsekka・fcitx5-sekka の版を書き換える（版上げのコマンド。公開しない）。
+
+使い方（monorepo の根で打つ）:
+
+    python3 tools/bump_version.py [--root DIR] libsekka <X.Y.Z>
+    python3 tools/bump_version.py [--root DIR] fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--date YYYY-MM-DD]
+
+- libsekka: `libsekka/Cargo.toml` の `[package]` の `version` と、`libsekka/Cargo.lock` の
+  `name = "sekka"` の項の `version` を書き換える。メジャー・マイナーが変わって SONAME
+  （cargo-c の規則: メジャーが 0 なら `libsekka.so.0.<minor>`、1 以上なら
+  `libsekka.so.<major>`）が変わるときだけ、SONAME を書いた箇所も書き換える。
+- fcitx5-sekka: 自分の版を指定すると `project(fcitx5-sekka VERSION …)` と、metainfo の
+  `<releases>` の直後に新しい `<release>` 行（日付は `--date`、無ければ今日）を足す。
+  `--libsekka` を指定すると `GITHUB_ACTION_BUILD_SEKKA_VERSION`・`pkg_check_modules` の下限・
+  `flake.nix` の libsekka のタグを書き換え、`fcitx5-sekka/flake.lock` があれば消す。
+
+書き換えは決まった行の数字だけで、ほかの行は変えない。書き換え先を全部読み、検証が全部
+通ってから書き込む。成功すると書き換えた・消したファイルの根からの相対パスを1行に1つ
+標準出力に出して終了コード 0。誤り（版の形・今と同じかより古い版・行が見つからない等）は
+理由を標準エラーに出して終了コード 1 で、ファイルを1つも変えない。
+コミット・push・タグ・ネットワークは使わない。
+"""
+
+import argparse
+import datetime
+import re
+import sys
+from pathlib import Path
+
+DEFAULT_ROOT = Path(__file__).resolve().parents[1]
+
+VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+CARGO_TOML = "libsekka/Cargo.toml"
+CARGO_LOCK = "libsekka/Cargo.lock"
+# SONAME（libsekka.so.<接尾辞>）を書いた箇所。
+SONAME_FILES = [
+    "libsekka/README.md",
+    "libsekka/README.en.md",
+    ".github/ci/packages.sh",
+    "fcitx5-sekka/packaging/nfpm.yaml",
+]
+CMAKELISTS = "fcitx5-sekka/CMakeLists.txt"
+METAINFO = "fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in"
+FLAKE_NIX = "fcitx5-sekka/flake.nix"
+FLAKE_LOCK = "fcitx5-sekka/flake.lock"
+
+PROJECT_RE = re.compile(r"^(project\(fcitx5-sekka VERSION )([^ ]+)( LANGUAGES CXX\))$", re.M)
+BUILD_SEKKA_RE = re.compile(r"^(# GITHUB_ACTION_BUILD_SEKKA_VERSION=)(.*)$", re.M)
+PKG_CHECK_RE = re.compile(
+    r"^(pkg_check_modules\(SEKKA REQUIRED IMPORTED_TARGET sekka>=)([^)]+)(\))$", re.M
+)
+FLAKE_URL_RE = re.compile(
+    r'^(\s*libsekka\.url = "github:YuSabo90002/libsekka/v)([^"]+)(";)$', re.M
+)
+RELEASES_RE = re.compile(r"^(\s*)<releases>\n", re.M)
+
+
+class BumpError(Exception):
+    """版上げを中止する理由。"""
+
+
+def parse_version(text: str, what: str) -> tuple:
+    """`X.Y.Z`（各部は先頭 0 なしの10進）を数の組にする。形が違えば BumpError。"""
+    m = VERSION_RE.fullmatch(text)
+    if not m:
+        raise BumpError(f"{what} の版 {text!r} が X.Y.Z の形ではない")
+    return tuple(int(p) for p in m.groups())
+
+
+def require_newer(new: str, current: str, what: str) -> None:
+    """new が current より新しくなければ BumpError。"""
+    new_t = parse_version(new, what)
+    cur_t = parse_version(current, f"今の{what}")
+    if new_t <= cur_t:
+        raise BumpError(f"{what} の版 {new} は今の版 {current} より新しくない")
+
+
+def soname_suffix(version: str) -> str:
+    """cargo-c の規則の SONAME の接尾辞（メジャー 0 なら 0.<minor>、1 以上なら <major>）。"""
+    major, minor, _ = parse_version(version, "libsekka")
+    return f"0.{minor}" if major == 0 else f"{major}"
+
+
+class Tree:
+    """書き換えを溜めておき、全部の検証が通ってから書き込む。"""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.texts = {}
+        self.changed = []
+        self.deleted = []
+
+    def read(self, rel: str) -> str:
+        if rel not in self.texts:
+            path = self.root / rel
+            if not path.is_file():
+                raise BumpError(f"{rel} が無い")
+            self.texts[rel] = path.read_bytes().decode("utf-8")
+        return self.texts[rel]
+
+    def write(self, rel: str, text: str) -> None:
+        self.texts[rel] = text
+        if rel not in self.changed:
+            self.changed.append(rel)
+
+    def delete(self, rel: str) -> None:
+        if (self.root / rel).exists() and rel not in self.deleted:
+            self.deleted.append(rel)
+
+    def commit(self) -> list:
+        for rel in self.changed:
+            (self.root / rel).write_bytes(self.texts[rel].encode("utf-8"))
+        for rel in self.deleted:
+            (self.root / rel).unlink()
+        return self.changed + self.deleted
+
+
+def one_match(pattern: re.Pattern, text: str, rel: str, what: str) -> re.Match:
+    """pattern にちょうど1か所で合う行を返す。"""
+    matches = list(pattern.finditer(text))
+    if len(matches) != 1:
+        raise BumpError(f"{rel} に {what} の行がちょうど1つ無い（{len(matches)} 個）")
+    return matches[0]
+
+
+def replace_value(text: str, m: re.Match, value: str) -> str:
+    """一致した行の2つ目のグループ（版の数字）だけを value に替える。"""
+    return text[: m.start(2)] + value + text[m.end(2) :]
+
+
+def bump_libsekka(tree: Tree, version: str) -> None:
+    parse_version(version, "libsekka")
+
+    toml = tree.read(CARGO_TOML)
+    section = re.search(r"^\[package\]\n(.*?)(?=^\[|\Z)", toml, re.M | re.S)
+    if not section:
+        raise BumpError(f"{CARGO_TOML} に [package] の節が無い")
+    ver_re = re.compile(r'^(version = ")([^"]*)(")$', re.M)
+    m = ver_re.search(toml, section.start(1), section.end(1))
+    if not m:
+        raise BumpError(f"{CARGO_TOML} の [package] に version の行が無い")
+    current = m.group(2)
+    require_newer(version, current, "libsekka")
+    tree.write(CARGO_TOML, replace_value(toml, m, version))
+
+    lock = tree.read(CARGO_LOCK)
+    lock_re = re.compile(r'^\[\[package\]\]\nname = "sekka"\n(version = ")([^"]*)(")$', re.M)
+    lm = one_match(lock_re, lock, CARGO_LOCK, 'name = "sekka" の項の version')
+    if lm.group(2) != current:
+        raise BumpError(
+            f"{CARGO_LOCK} の sekka の版 {lm.group(2)} が {CARGO_TOML} の {current} と違う"
+        )
+    tree.write(CARGO_LOCK, lock[: lm.start(2)] + version + lock[lm.end(2) :])
+
+    old_suffix = soname_suffix(current)
+    new_suffix = soname_suffix(version)
+    if old_suffix == new_suffix:
+        return
+    # libsekka.so.0.12 の後ろに数字が続く（.0.120 や .0.12.1）ものは別の名前なので替えない。
+    soname_re = re.compile(re.escape(f"libsekka.so.{old_suffix}") + r"(?!\.?[0-9])")
+    for rel in SONAME_FILES:
+        text = tree.read(rel)
+        new_text, count = soname_re.subn(f"libsekka.so.{new_suffix}", text)
+        if count == 0:
+            raise BumpError(f"{rel} に libsekka.so.{old_suffix} が無い")
+        tree.write(rel, new_text)
+
+
+def bump_fcitx5_sekka(tree: Tree, version, libsekka, date) -> None:
+    if version is None and libsekka is None:
+        raise BumpError("fcitx5-sekka の版か --libsekka のどちらかを指定する")
+    if date is not None and version is None:
+        raise BumpError("--date は fcitx5-sekka の版を指定したときだけ使える")
+    if version is not None:
+        parse_version(version, "fcitx5-sekka")
+    if libsekka is not None:
+        parse_version(libsekka, "--libsekka")
+    if date is None:
+        date = datetime.date.today().isoformat()
+    elif not DATE_RE.fullmatch(date):
+        raise BumpError(f"--date {date!r} が YYYY-MM-DD の形ではない")
+    else:
+        try:
+            datetime.date.fromisoformat(date)
+        except ValueError:
+            raise BumpError(f"--date {date!r} は無い日付") from None
+
+    cmake = tree.read(CMAKELISTS)
+    if version is not None:
+        m = one_match(PROJECT_RE, cmake, CMAKELISTS, "project(fcitx5-sekka VERSION …)")
+        require_newer(version, m.group(2), "fcitx5-sekka")
+        cmake = replace_value(cmake, m, version)
+
+        meta = tree.read(METAINFO)
+        if f'<release version="{version}"' in meta:
+            raise BumpError(f"{METAINFO} に版 {version} の <release> 行がもうある")
+        rm = one_match(RELEASES_RE, meta, METAINFO, "<releases>")
+        line = f'{rm.group(1)}  <release version="{version}" date="{date}"/>\n'
+        tree.write(METAINFO, meta[: rm.end()] + line + meta[rm.end() :])
+
+    if libsekka is not None:
+        m = one_match(BUILD_SEKKA_RE, cmake, CMAKELISTS, "# GITHUB_ACTION_BUILD_SEKKA_VERSION=")
+        require_newer(libsekka, m.group(2), "--libsekka")
+        cmake = replace_value(cmake, m, libsekka)
+        m = one_match(PKG_CHECK_RE, cmake, CMAKELISTS, "pkg_check_modules(SEKKA … sekka>=…)")
+        cmake = replace_value(cmake, m, libsekka)
+
+        flake = tree.read(FLAKE_NIX)
+        m = one_match(FLAKE_URL_RE, flake, FLAKE_NIX, "libsekka.url")
+        flake = replace_value(flake, m, libsekka)
+        tree.write(FLAKE_NIX, flake)
+        tree.delete(FLAKE_LOCK)
+
+    tree.write(CMAKELISTS, cmake)
+    # 出力の順を CMakeLists.txt → metainfo → flake.nix → flake.lock にそろえる。
+    tree.changed.sort(key=[CMAKELISTS, METAINFO, FLAKE_NIX].index)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="bump_version.py",
+        description="libsekka・fcitx5-sekka の版を書き換える（コミット・push・タグはしない）。",
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=DEFAULT_ROOT,
+        help="monorepo の根（既定はこのスクリプトの1つ上）",
+    )
+    sub = parser.add_subparsers(dest="subtree", required=True, metavar="{libsekka,fcitx5-sekka}")
+    lib = sub.add_parser("libsekka", help="libsekka の版を上げる")
+    lib.add_argument("version", metavar="X.Y.Z", help="新しい libsekka の版")
+    fx = sub.add_parser("fcitx5-sekka", help="fcitx5-sekka の版・依存する libsekka の版を上げる")
+    fx.add_argument("version", metavar="X.Y.Z", nargs="?", help="新しい fcitx5-sekka の版")
+    fx.add_argument("--libsekka", metavar="X.Y.Z", help="依存する libsekka の新しい版")
+    fx.add_argument("--date", metavar="YYYY-MM-DD", help="metainfo の <release> の日付（既定は今日）")
+    return parser
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    tree = Tree(args.root)
+    try:
+        if args.subtree == "libsekka":
+            bump_libsekka(tree, args.version)
+        else:
+            bump_fcitx5_sekka(tree, args.version, args.libsekka, args.date)
+    except BumpError as e:
+        print(f"bump_version: {e}（何も書き換えていない）", file=sys.stderr)
+        return 1
+    for rel in tree.commit():
+        print(rel)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

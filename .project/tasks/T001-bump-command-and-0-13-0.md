@@ -3,9 +3,9 @@ id: T001
 title: 版上げのコマンドを tools/ に作り、それで libsekka と fcitx5-sekka を 0.13.0 に上げ、flake.lock を消し、パッケージの依存に上限を足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t001
+base: f0ad60db3d38ab9fcafdec236f82f634d57922bc
 worktree: null
 task_branch: null
 files:
@@ -113,3 +113,27 @@ Heavy: yes
   tools/tests/test_bump_version.py:218:        assert "libsekka.so.0.12" not in text, rel
   ```
 - 2026-12-07 — orchestrator: Verify の欠陥（plan defect）で却下。`! git grep -F 'libsekka.so.0.12'` が、版上げのコマンド自身（`tools/bump_version.py`、置き換え前の名前を扱うコード）とそのテスト（`tools/tests/test_bump_version.py`、置き換え前後を比べる期待値）に当たって必ず落ちる。SC1 の「SONAME を書いている箇所」は README・packages.sh・nfpm.yaml で、コマンドとテストの中の文字列は書き換えの入出力でありこの範囲に入らないので、grep からその2ファイルを除く（Verify だけを直し、AC・files・ほかは変えない）。却下した差分: 13 ファイル（`.github/ci/packages.sh`・`fcitx5-sekka/CMakeLists.txt`・`fcitx5-sekka/bin/sekka_version.sh`・`fcitx5-sekka/flake.lock`（削除）・`fcitx5-sekka/flake.nix`・metainfo・`fcitx5-sekka/packaging/build-packages.sh`・`fcitx5-sekka/packaging/nfpm.yaml`・`libsekka/Cargo.lock`・`libsekka/Cargo.toml`・`libsekka/README.en.md`・`libsekka/README.md`）と新しい3ファイル（`tools/bump_version.py`・`tools/tests/test_bump_version.py`・`tools/tests/test_package_deps.py`）。退避は `/tmp/claude-1000/s/173899930439/scratchpad/t001-work.tar`（sha256 97e7fdcab02d1d18ec9be3c25531bc8b1a254293dc7686a04249a33efcc785a4、flake.lock の削除は含まない）。primary は HEAD に戻し、task を pending に戻して再試行する（1回目の logged redispatch）。
+- 2026-12-07 — build_t001（再試行 #1）: 退避した新しい3ファイル（tools/bump_version.py・tools/tests/test_bump_version.py・tools/tests/test_package_deps.py）と手で直した3ファイル（fcitx5-sekka/bin/sekka_version.sh・packaging/build-packages.sh・packaging/nfpm.yaml。nfpm.yaml は注記の SONAME を `libsekka.so.0.12` に戻した形で置いた）を戻し、版のファイルは `python3 tools/bump_version.py libsekka 0.13.0` と `python3 tools/bump_version.py fcitx5-sekka 0.13.0 --libsekka 0.13.0 --date 2026-12-07` で書き換え、fcitx5-sekka/flake.lock を消した。結果の全ファイル（nfpm.yaml を含む）が退避の tar の写しとバイト単位で同じことを cmp で確かめた。Verify: 書かれたとおりの文を worktree の根で bash -c で実行して終了コード 0（pytest 89 passed、ctest 120/120）。`nix develop --command python3 -m pytest -p no:cacheprovider tools/tests`: 197 passed。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.80s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
