@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: release-process-0-13-0
-phase: shipped
+milestone: tsf-walking-skeleton
+phase: roadmap
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M022
+branch: gsd-path/M023
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/022-release-process-0-13-0
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -313,3 +313,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-07 — ship — build done; final review pending
 - 2026-12-08 — ship — final gate passed; shipping approval pending
 - 2026-12-08 — shipped — archive preflight passed; shipment recorded
+- 2026-12-08 — inspect — next milestone bound: gsd-path/M023 at base 95da0edee163d3b5587f75db851a2e44dec2bf76; previous archive .project/archive/022-release-process-0-13-0, ship 87ea7937c4cdc993541599f341abecc6fccefc37, integration 95da0edee163d3b5587f75db851a2e44dec2bf76 (PR #22), branch gsd-path/M022 retired
+- 2026-12-08 — inspect — inspection artifacts passed
+- 2026-12-08 — define — definition started
+- 2026-12-08 — define — program charter approved
+- 2026-12-08 — research — research started
+- 2026-12-08 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar, capability-map; skipped none; 12 questions
+- 2026-12-08 — decide — decision synthesis started
+- 2026-12-08 — decide — decision synthesis validated: .project/SYNTHESIS.md (22 decisions; 署名・上限・UIA は user が (a) で裁定)
+- 2026-12-08 — roadmap — roadmap started
+- 2026-12-08 — roadmap — program roadmap approved
