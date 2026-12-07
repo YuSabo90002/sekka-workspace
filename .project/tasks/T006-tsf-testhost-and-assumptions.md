@@ -46,7 +46,7 @@ program の自動テストの第4層「TSF を通すテスト」: 自前のテ�
                 pub fn shutdown(self); }
   pub struct InProcessConnection; // impl sekka_protocol::Transport + Send; drop = close the connection
   ```
-  bin の引数: `sekka-server.exe [--master-dict PATH] [--user-dict PATH] [--endpoint-suffix NAME] [--reply-delay-ms N]`。同じ `Endpoint` のサーバが居ればすぐ 0 で終わる。テストは `sekka-server.exe` を、テストの exe の `current_exe()` の親の親（`target/<profile>/`）で探す。CI はテストの前に同じプロファイルで `cargo build --workspace` する。
+  bin の引数: `sekka-server.exe [--master-dict PATH] [--user-dict PATH] [--endpoint-suffix NAME] [--reply-delay-ms N]`。同じ `Endpoint` のサーバが居ればすぐ 0 で終わる。テストは `sekka-server.exe` を、テストの exe の `current_exe()` の祖先のフォルダを上へたどって `sekka-server.exe` のあるフォルダ（`target/<profile>/`）で探し、見つからなければ親の親にする（cargo 1.100.1 はテストの exe を `target/<profile>/build/<package>/<hash>/out/` に置くため。T004 の `windows-sekka/server/tests/common/mod.rs` の `target_dir` と同じ）。CI はテストの前に同じプロファイルで `cargo build --workspace` する。
 - TIP の成果物と手順書の形（T005 が作り、T006 が使う）: `sekka_tip.dll`（workspace の target のプロファイルのフォルダに出る）、`#[cfg(windows)] pub const sekka_tip::CLSID_TEXT_SERVICE: windows::core::GUID` と `#[cfg(windows)] pub const sekka_tip::GUID_PROFILE: windows::core::GUID`（LANGID 0x0411）。手順書 `windows-sekka/docs/manual-check.md` の表の行は `| <id> |` で始まり、T006 が末尾に節「## 前提の記録」（行 `A1`〜`A8`）を足す。T005 の行（SC・E・N の id）は変えない。
 
 ## Intent coverage
@@ -91,3 +91,4 @@ Heavy: yes
 ## Log
 
 - 2026-12-08 — created by planner
+- 2026-12-08 — orchestrator: 計画の欠けを直した（wave 1 cycle 1 の review の warning）。Interface contract の `sekka-server.exe` の探し方を T004 の実装（祖先をたどる）に揃えた。
