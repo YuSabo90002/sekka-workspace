@@ -1,3 +1,5 @@
 - 010-sands-sticky-shift — 設定のキーを足す milestone で「既存テストの期待値を変えない」を成功基準に置くと、設定のキーの集合をちょうど一致で固定するテスト（`e2e/test_config_trigger_key.py`）と必ずぶつかる。define で、そのテストの期待の集合に新しいキーを足すことを例外として先に書く。
 - 013-candidate-window-paging — 既存の操作を置き換える milestone で書き換えてよいテストを task の files に並べるときは、grep の当たりで推測せず、置き換える動き（例: 選び直し中の Enter）を打鍵する箇所を探してから並べる。漏れると coder が NEEDS-ORCHESTRATOR で止まり、files は base の task ファイルで照合されるため、作業を退避して新しい base からやり直すことになる（M013 T002 の `e2e/test_uppercase_rescue.py`）。
 - 016-release-binaries — 公開する手順（README・パッケージ）を足す milestone では、その手順が通る既存の経路（例: `-DSEKKA_BUILD_DICT=ON` の辞書の取得）を plan の前に一度通して確かめる。M016 では T003 の coder が `FetchSkkJisyo.cmake` の `CACHE STRING` 抜けを見つけ、build が止まって build recovery で T007 を足した。
+- 022-release-process-0-13-0 — 「旧い名前が残らない」を grep で確かめる成功基準は、その名前を書き換えの入力・期待値として扱うツールとテスト自身にも当たる。plan で除外を足すなら INTENT の文言と一致させる（さもなくばレビューで fail）。テストの旧い値は fixture の版から組み立てて字面を持たない。
+- 022-release-process-0-13-0 — task の Verify でファイル全体を `cmp` したり、base からの変わったファイルを自分の files に限ったりすると、同じファイルを後で触る task（同じ wave の後続も）の landing の後には必ず落ち、後の wave の fix task の regression として表に出る。全体比較は自分が書き換える行に絞るか、後続の task の files を許しておく。

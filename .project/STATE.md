@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: post-conversion-hint
+milestone: release-process-0-13-0
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M021
+branch: gsd-path/M022
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/021-post-conversion-hint
+archive: .project/archive/022-release-process-0-13-0
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -296,3 +296,20 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-06 — ship — build done; final review pending
 - 2026-12-06 — ship — final gate passed; shipping approval pending
 - 2026-12-07 — shipped — archive preflight passed; shipment recorded
+- 2026-12-07 — inspect — next milestone bound: base f16c48654934f1514258aab4ae57966204fe9eff, integration f16c48654934f1514258aab4ae57966204fe9eff (M021 archive .project/archive/021-post-conversion-hint, ship 6133445)
+- 2026-12-07 — inspect — inspection artifacts passed
+- 2026-12-07 — define — define started (brownfield)
+- 2026-12-07 — define — milestone intent approved
+- 2026-12-07 — plan — planning started
+- 2026-12-07 — plan — plan approved
+- 2026-12-07 — build — build started
+- 2026-12-07 — build — T001 rejected: plan defect in Verify (grep for libsekka.so.0.12 hits the bump command and its test); Verify repaired, task reset to pending for one logged redispatch
+- 2026-12-07 — build — T003 rejected: plan defect in Verify (copied T001 checks conflict with landed T002 docs); Verify repaired, task reset to pending for one logged redispatch
+- 2026-12-07 — build — T003 blocked: own Verify passed but T001 regression Verify fails after same-wave T002 changed libsekka/README.md (T001 Verify cmp's the whole README); landed T001 cannot change, plan build-repair needed (T003 supersedes T001)
+- 2026-12-07 — plan — build plan repair requested
+- 2026-12-07 — plan — build recovery: {"base": "25b92ea27fef22aab9b697439093d9029069c5cb", "branch": "gsd-path/M022", "kind": "plan", "source": "build"}
+- 2026-12-07 — plan — plan approved
+- 2026-12-07 — build — build started
+- 2026-12-07 — ship — build done; final review pending
+- 2026-12-08 — ship — final gate passed; shipping approval pending
+- 2026-12-08 — shipped — archive preflight passed; shipment recorded

@@ -1,0 +1,80 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "0d7d88caa4fcd83ec0e68f0b4434bb9b998bfd9e",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M022",
+        "candidates": [
+          {
+            "base": "f0ad60db3d38ab9fcafdec236f82f634d57922bc",
+            "commit": "2159d6bc2d4936fc72df2812840f869568e0be8c",
+            "valid": true
+          }
+        ],
+        "head": "0d7d88caa4fcd83ec0e68f0b4434bb9b998bfd9e",
+        "subject": "T001: \u7248\u4e0a\u3052\u306e\u30b3\u30de\u30f3\u30c9\u3092 tools/ \u306b\u4f5c\u308a\u3001\u305d\u308c\u3067 libsekka \u3068 fcitx5-sekka \u3092 0.13.0 \u306b\u4e0a\u3052\u3001flake.lock \u3092\u6d88\u3057\u3001\u30d1\u30c3\u30b1\u30fc\u30b8\u306e\u4f9d\u5b58\u306b\u4e0a\u9650\u3092\u8db3\u3059"
+      },
+      "landed_commit": "2159d6bc2d4936fc72df2812840f869568e0be8c",
+      "reasons": [],
+      "task": {
+        "base": "f0ad60db3d38ab9fcafdec236f82f634d57922bc",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-bump-command-and-0-13-0.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M022",
+        "candidates": [
+          {
+            "base": "c9a0d6899384e510c2c8e9e23eb1598cb28960ce",
+            "commit": "cdf3fc95339f0dc34ee3ac6078911470783b9c36",
+            "valid": true
+          }
+        ],
+        "head": "0d7d88caa4fcd83ec0e68f0b4434bb9b998bfd9e",
+        "subject": "T002: PUBLISHING.md\u30fbCLAUDE.md\u30fbREADME \u65e5\u82f1\u30fbrelease-notes \u306b\u7248\u3092\u5225\u3005\u306b\u6301\u3064\u904b\u7528\u3068\u7248\u4e0a\u3052\u306e\u30b3\u30de\u30f3\u30c9\u3068\u516c\u958b\u306e\u9014\u4e2d\u306e lock \u306e PR \u3092\u66f8\u304f"
+      },
+      "landed_commit": "cdf3fc95339f0dc34ee3ac6078911470783b9c36",
+      "reasons": [],
+      "task": {
+        "base": "c9a0d6899384e510c2c8e9e23eb1598cb28960ce",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-docs-release-process.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M022",
+        "candidates": [
+          {
+            "base": "fbe11ce20d645f14791a7e962ce0c7aca2a6efa4",
+            "commit": "de20fd375f8c9345a5ebe1497c7eb9daafb61e50",
+            "valid": true
+          }
+        ],
+        "head": "0d7d88caa4fcd83ec0e68f0b4434bb9b998bfd9e",
+        "subject": "T003: Fix wave 1 cycle 1 review findings in T001"
+      },
+      "landed_commit": "de20fd375f8c9345a5ebe1497c7eb9daafb61e50",
+      "reasons": [],
+      "task": {
+        "base": "fbe11ce20d645f14791a7e962ce0c7aca2a6efa4",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-fix-wave-1-cycle-1.md"
+      }
+    }
+  ]
+}

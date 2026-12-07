@@ -74,7 +74,7 @@ the installation section of the fcitx5-sekka README). This section covers libsek
 ### Nix and NixOS
 
 `packages.x86_64-linux.default` of the flake in this repository provides libsekka
-(`lib/libsekka.so.0.12`, `lib/pkgconfig/sekka.pc`, `include/sekka/sekka.h` and
+(`lib/libsekka.so.0.13`, `lib/pkgconfig/sekka.pc`, `include/sekka/sekka.h` and
 `bin/sekka-dict-tool`). There are no outputs for systems other than x86_64-linux.
 
 ```sh
@@ -153,9 +153,15 @@ sudo dnf install ./libsekka-<version>-1.fc44.x86_64.rpm
 
 The package installs the shared library, `sekka.pc`, the C header and `sekka-dict-tool`. It
 does not include the master dictionary (the dictionary is in the fcitx5-sekka package). To use
-it with fcitx5, install the fcitx5-sekka package of the same release as well. The packages are
-not served from a repository, so new versions are not delivered automatically. To update,
-download the package from the new Release and install it the same way.
+it with fcitx5, also install an fcitx5-sekka package that requires this version of libsekka. An
+fcitx5-sekka package depends on the version of libsekka it requires, or a later version within
+the same minor version (for example, install libsekka `0.13.x` for an fcitx5-sekka that requires
+libsekka `0.13.0` or later and earlier than `0.14`). The version numbers of libsekka and
+fcitx5-sekka are separate and do not always match. apt and dnf refuse a combination outside the
+required range. The packages are not served from a repository, so new versions are not
+delivered automatically. To update, download the package from the new Release and install it
+the same way. When the new version is within the same minor version (a patch version), you may
+replace libsekka alone.
 
 ### Releases without a package
 
