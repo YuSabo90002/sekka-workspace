@@ -61,6 +61,15 @@ Walkthrough:
 1. 行 `SC4-1`〜`SC4-4`: アドレスバーで4つの打鍵 + Ctrl-J と Enter を見る。
 2. 行 `SC4-5`〜`SC4-8`: ページのテキスト欄で同じ4つを見る。行 `SC5-2`・`SC5-3`・`SC5-4` の Edge の分（Tab・Ctrl-S・Alt-F）もここで見る。各行の合否を記録欄に書き、PR に貼る。
 
+## Wave 4 — fix wave 2 cycle 1 review findings
+
+Goal: Repair the blocking findings of the wave 2 cycle 1 review without changing source task contracts.
+Review depth: full
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T008 | Fix wave 2 cycle 1 review findings in T005 | T005 | windows-sekka/Cargo.lock, windows-sekka/Cargo.toml, windows-sekka/docs/manual-check.md, windows-sekka/tip, windows-sekka/tip/src/cursor.rs, windows-sekka/tip/src/start_policy.rs, windows-sekka/tip/tests/client.rs |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
