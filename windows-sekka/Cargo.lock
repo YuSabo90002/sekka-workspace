@@ -254,6 +254,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sekka-tsf-testhost"
+version = "0.1.0"
+dependencies = [
+ "sekka",
+ "sekka-protocol",
+ "sekka-tip",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"

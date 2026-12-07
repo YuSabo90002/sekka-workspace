@@ -209,3 +209,41 @@ jobs:
             windows-sekka/target/release/*.exe
             windows-sekka/target/release/*.dll
           if-no-files-found: error
+
+  windows-sekka-tsf:
+    name: windows-sekka TSF test host (spike, not a gate)
+    # A spike for the fourth test layer: the registered TIP driven through TSF by a test host
+    # (ITfKeystrokeMgr) on the hosted runner. It does not gate merges (continue-on-error)
+    # until its [TSF-HOST] summary lines show it is stable; the author records them in
+    # windows-sekka/docs/manual-check.md (A7). The test host writes a small master dictionary
+    # and starts sekka-server.exe with it itself.
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows-sekka
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - name: Build (release)
+        run: cargo build --workspace --release --locked
+      - name: Register the TIP
+        run: |
+          $dll = (Resolve-Path target\release\sekka_tip.dll).Path
+          $p = Start-Process regsvr32 -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "regsvr32 failed with $($p.ExitCode)" }
+      - name: Run the TSF test host
+        timeout-minutes: 5
+        run: target\release\sekka-tsf-testhost.exe
+      - name: Unregister the TIP
+        if: always()
+        run: |
+          $dll = Join-Path (Get-Location) target\release\sekka_tip.dll
+          if (Test-Path $dll) {
+            $p = Start-Process regsvr32 -ArgumentList '/s', '/u', "`"$dll`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "regsvr32 /u failed with $($p.ExitCode)" }
+          }

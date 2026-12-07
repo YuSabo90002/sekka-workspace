@@ -124,3 +124,27 @@ regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
 - 確かめた PR:
 - 各行の合否: 上の確認の表の「合否」の欄に書く（表ごと PR に貼る）
 - 気づいたこと:
+
+## 前提の記録
+
+この milestone の最初に実物で確かめる program の前提（INTENT の成功基準 10）の結果を残す欄。
+CI の run と仮想環境での手確認を見た後に作者が書き、同じ表を PR のコメントにも貼る。
+
+- **結果**: `成り立つ`・`崩れた`・`一部` のどれかと、短い説明。空のままの行は未確認。
+- **根拠**: CI の run の URL（ジョブ名とログの行）か、この手順書の確認の表の行の id。下に転記した CI の
+  観測は作者が run を見て確かめ、結果の欄に書き移す。
+- **作り直した決定と理由**: 前提が崩れたときに、program の SYNTHESIS（`.project/SYNTHESIS.md`）の
+  どの決定（例:「プロセス構成とユーザー辞書の共有」「OnTestKeyDown への答え方」「自動テストの方法」）を
+  どう作り直したかと、その理由を書く。崩れた前提を記録せずに決定を変えてはならない。成り立った行は
+  `なし` と書く。
+
+| id | 前提 | 確かめ方 | 結果 | 根拠（CI の run の URL・手順書の行） | 作り直した決定と理由 |
+|----|------|----------|------|--------------------------------------|----------------------|
+| A1 | Windows で libsekka のテストが通る（sled 0.34・memmap2 0.9、ユーザー辞書のロック待ちの `is_lock_contention` が ERROR_LOCK_VIOLATION を競合と見る） | ルート CI の `libsekka-windows` ジョブ（`windows-latest`）の fmt・clippy・`build --release`・`test` |  | 観測（PR #24 の先の commit be853dd、run https://github.com/YuSabo90002/sekka-workspace/actions/runs/47928555286）: `libsekka-windows` で libsekka の 608 件のテストが通った（sled・memmap2 の読み書き、ロック待ちの回帰テストを含む） |  |
+| A2 | メモ帳と Edge に TIP が読み込まれ、composition が開いて確定できる | この手順書の確認の表の SC2-1〜SC2-3・SC3-1〜SC3-4・SC4-1〜SC4-8 の行 |  |  |  |
+| A3 | メモ帳・Edge・AppContainer の中の TIP（クライアント）から Medium のサーバへ名前付きパイプでつながる。`[patch]` で手元の libsekka が使われる | ルート CI の `windows-sekka` ジョブの AppContainer のテスト（`server/tests/appcontainer.rs`）と `[patch]` の確かめのステップ。メモ帳・Edge は A2 の行 |  | 観測（run https://github.com/YuSabo90002/sekka-workspace/actions/runs/47928555286）: `windows-sekka` で AppContainer の中に起こしたクライアントがパイプでサーバにつながった。`[patch]` で `sekka` が手元の `libsekka/` に差し替わった |  |
+| A4 | AppContainer の中から起こした子のプロセスのトークン（AppContainer のままか、整合性の段） | ルート CI の `windows-sekka` ジョブのログの `[SPIKE] child-token` の行 |  | 観測（run https://github.com/YuSabo90002/sekka-workspace/actions/runs/47928555286）: `[SPIKE] child-token appcontainer=true integrity=0x1000`（AppContainer から起こした子は AppContainer の中の Low のまま。AppContainer の TIP にサーバを起こさせない決定の裏づけ） |  |
+| A5 | Test 段で TRUE・本番段で pfEaten=FALSE を返したキー（確定してから素通し）がアプリに届き、確定した文字の後に届く。速く打っても順序が入れ替わらない | この手順書の確認の表の SC3-1〜SC3-4（Enter）・SC5-1・SC5-2（Tab）・E7 の行 |  |  |  |
+| A6 | プリエディットが無いときの Ctrl 付きのキー・Alt だけのキーが前面のキーシンクに届き、Sekka を使わないときと同じにアプリに届く | この手順書の確認の表の SC5-3・SC5-4 の行 |  |  |  |
+| A7 | `ITfKeystrokeMgr` で打鍵を流す TSF のテスト用ホスト（`tsf-testhost`）がホスト型ランナーで安定するか、ゲートに入れたか | ルート CI の `windows-sekka-tsf` ジョブ（`continue-on-error: true`、ゲートに入れない spike）のログの `[TSF-HOST] summary ok=<n> fail=<m>` の行を、何度かの run で見比べる。ゲートに入れるなら後の milestone で `continue-on-error` を外す |  |  |  |
+| A8 | Defender・SmartScreen の反応（署名の無い `sekka_tip.dll`・`sekka-server.exe` を置いて `regsvr32` で登録し、メモ帳で使ったとき） | 準備 2・4・5 で、ダウンロード・展開・登録・初めての起動のときに出た警告や隔離をそのまま書く（出なければ「出ない」） |  |  |  |
