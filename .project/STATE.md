@@ -328,3 +328,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — plan — planning started
 - 2026-12-08 — plan — plan approved
 - 2026-12-08 — build — build started
+- 2026-12-08 — build — plan defect repaired: T003/T004 Interface contract rust block truncated; added 4 C ABI signatures (T003 NEEDS-ORCHESTRATOR answered A)

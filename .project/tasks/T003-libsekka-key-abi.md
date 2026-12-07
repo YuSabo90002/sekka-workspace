@@ -46,6 +46,18 @@ Windows の TIP は判断を持たず、辞書サーバ（T004）が libsekka �
   pub const SEKKA_KEY_PASS: c_int = 0;
   pub const SEKKA_KEY_EAT: c_int = 1;
   pub const SEKKA_KEY_COMMIT_AND_FORWARD: c_int = 2;
+
+  /// `keys` holds `count` (keysym, modifiers) pairs flattened: keys[2*i] = keysym, keys[2*i+1] = modifiers.
+  pub unsafe extern "C" fn sekka_context_set_trigger_keys(
+      ctx: *mut SekkaContextFfi, keys: *const u32, count: usize) -> c_int;
+  pub unsafe extern "C" fn sekka_context_handle_key(
+      ctx: *mut SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int;
+  pub unsafe extern "C" fn sekka_context_query_key(
+      ctx: *const SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int;
+  pub unsafe extern "C" fn sekka_keysym_from_windows_key(
+      vk: u32, scan_code: u32, extended: c_int, ch: u32, ch_plain: u32, modifiers: u32,
+      out_keysym: *mut u32, out_modifiers: *mut u32) -> c_int;
+  ```
 - 意味:
   - `sekka_context_set_trigger_keys`: `count` 個の (keysym, modifiers) の組を変換キーの集合にする（0〜16 個、0 は変換キーなし）。適用したら 1。NULL の ctx、`count > 0` で NULL の配列、範囲外の `count`、パニックは 0 で前の集合のまま。新しい context は Ctrl+j（`(0x6A, 0x4)`）だけ。修飾なしの Space が集合にあるかを SandS の `space_is_trigger` に反映する。
   - `sekka_context_handle_key`: 変換キーの判定・SandS の Space の先回しを含む押下・離しの入口。戻り値は消費したら 1、しなかったら 0（NULL・パニックは 0）。確定文字列は `sekka_context_poll_output`、転送は `sekka_context_take_forward_key`、プリエディットは `sekka_context_get_preedit`・`sekka_context_get_preedit_cursor_pos`（UTF-8 のバイト位置）で取る（既存の関数のまま）。
@@ -92,3 +104,6 @@ Heavy: yes
 ## Log
 
 - 2026-12-08 — created by planner
+- 2026-12-08 — build_T003 preflight: Interface contract の ```rust ブロックが3定数の後で閉じずに途切れ、4関数のシグネチャ（引数の型・順・離しの表し方・組の渡し方）がどの承認済み成果物（T003・T004 の task、PLAN.md、cd738f5 の版）にも無い。T004 がこの形で `sekka::capi::*` を呼ぶので、推測で決めず止める。製品のパスは変えていない。
+- NEEDS-ORCHESTRATOR: 4関数の正確なシグネチャは何か（Interface contract の rust ブロックが途切れている） — readings: (A 推奨・既存の `sekka_context_process_key_event(ctx, keysym: u32, modifiers: u32, is_release: c_int)` に揃える) `sekka_context_set_trigger_keys(ctx: *mut SekkaContextFfi, keys: *const u32, count: usize) -> c_int`（keys は keysym,modifiers を交互に 2*count 個）・`sekka_context_handle_key(ctx: *mut SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int`・`sekka_context_query_key(ctx: *const SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int`・`sekka_keysym_from_windows_key(vk: u32, scan_code: u32, extended: c_int, ch: u32, ch_plain: u32, modifiers: u32, out_keysym: *mut u32, out_modifiers: *mut u32) -> c_int`; (B) set_trigger_keys を `#[repr(C)] struct SekkaKeyFfi { keysym: u32, modifiers: u32 }` の配列で受ける; (C) set_trigger_keys を keysyms・modifiers の2本の配列で受ける、query_key の ctx を `*mut` にする等の別の型。
+- Orchestrator answer: (A) を採る。Interface contract の rust ブロックの途切れは計画の欠け（plan defect）で、T003・T004 の Interface contract に (A) の4つのシグネチャを足してブロックを閉じた（意味の節は変えていない）。既存の `sekka_context_process_key_event` の引数の形（keysym: u32・modifiers: u32・is_release: c_int、戻り値 c_int）と、program SYNTHESIS「libsekka へ移す判断の範囲と C ABI の足し方」（足すだけ）に揃う唯一の読み — T003・T004 の Interface contract、`libsekka/src/capi.rs:1119`。

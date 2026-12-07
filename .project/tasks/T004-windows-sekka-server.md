@@ -63,6 +63,18 @@ Windows 版は、各アプリのプロセスに入る薄い TIP（T005）と、�
   pub const SEKKA_KEY_PASS: c_int = 0;
   pub const SEKKA_KEY_EAT: c_int = 1;
   pub const SEKKA_KEY_COMMIT_AND_FORWARD: c_int = 2;
+
+  /// `keys` holds `count` (keysym, modifiers) pairs flattened: keys[2*i] = keysym, keys[2*i+1] = modifiers.
+  pub unsafe extern "C" fn sekka_context_set_trigger_keys(
+      ctx: *mut SekkaContextFfi, keys: *const u32, count: usize) -> c_int;
+  pub unsafe extern "C" fn sekka_context_handle_key(
+      ctx: *mut SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int;
+  pub unsafe extern "C" fn sekka_context_query_key(
+      ctx: *const SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int;
+  pub unsafe extern "C" fn sekka_keysym_from_windows_key(
+      vk: u32, scan_code: u32, extended: c_int, ch: u32, ch_plain: u32, modifiers: u32,
+      out_keysym: *mut u32, out_modifiers: *mut u32) -> c_int;
+  ```
 - 意味:
   - `sekka_context_set_trigger_keys`: `count` 個の (keysym, modifiers) の組を変換キーの集合にする（0〜16 個、0 は変換キーなし）。適用したら 1。NULL の ctx、`count > 0` で NULL の配列、範囲外の `count`、パニックは 0 で前の集合のまま。新しい context は Ctrl+j（`(0x6A, 0x4)`）だけ。修飾なしの Space が集合にあるかを SandS の `space_is_trigger` に反映する。
   - `sekka_context_handle_key`: 変換キーの判定・SandS の Space の先回しを含む押下・離しの入口。戻り値は消費したら 1、しなかったら 0（NULL・パニックは 0）。確定文字列は `sekka_context_poll_output`、転送は `sekka_context_take_forward_key`、プリエディットは `sekka_context_get_preedit`・`sekka_context_get_preedit_cursor_pos`（UTF-8 のバイト位置）で取る（既存の関数のまま）。
@@ -169,3 +181,4 @@ Heavy: yes
 ## Log
 
 - 2026-12-08 — created by planner
+- 2026-12-08 — orchestrator: Interface contract の `libsekka/src/capi.rs` の rust ブロックが途切れていた計画の欠けを直し、T003 と同じ4つのシグネチャを足してブロックを閉じた（T003 の Log の Orchestrator answer を参照）。
