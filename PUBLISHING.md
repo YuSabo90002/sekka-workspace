@@ -88,6 +88,46 @@ git log --format='%h %an %aI %s' pub/libsekka
 `nothing new to replay` と出る）。`--push` を付けたときだけ公開リポジトリへ push し、
 `mirror/<name>` タグを進める。
 
+### 版の運用
+
+libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分の版を持つ。番号をそろえる
+必要は無い。
+
+- fcitx5-sekka は libsekka に `fcitx5-sekka/CMakeLists.txt` の
+  `# GITHUB_ACTION_BUILD_SEKKA_VERSION=<版>` で依存する。この版が CMake の
+  `pkg_check_modules` の下限（`sekka>=<版>`）、`fcitx5-sekka/flake.nix` の入力 `libsekka` の
+  タグ（`v<版>`）、.deb・.rpm の依存の下限になる。.deb・.rpm の依存の上限は SONAME が変わる
+  次の版の手前で、`fcitx5-sekka/packaging/build-packages.sh` が `bin/sekka_version.sh --upper-bound`
+  で計算する（メジャーが 0 なら次のマイナー版、1 以上なら次のメジャー版。`0.13.0` なら deb は
+  `libsekka (>= 0.13.0)`・`libsekka (<< 0.14)`、rpm は `libsekka >= 0.13.0`・`libsekka < 0.14`）。
+  範囲の外の libsekka との組み合わせは apt・dnf が入れない。
+- libsekka のマイナー版を上げると SONAME が変わる（例 `libsekka.so.0.13` → `libsekka.so.0.14`）。
+  そのときは fcitx5-sekka の依存（`GITHUB_ACTION_BUILD_SEKKA_VERSION`）も上げ、fcitx5-sekka も
+  新しい版で出す（両方を出す）。
+- パッチ版だけの上げ（例 `0.13.0` → `0.13.1`）では SONAME が変わらないので、libsekka だけを
+  出してよい。.deb・.rpm の利用者は libsekka だけを入れ替えればよい。Nix の利用者に新しい
+  libsekka が届くのは、fcitx5-sekka の依存を上げて出したとき（`flake.nix` のタグと `flake.lock`
+  が新しい libsekka を指したとき）である。
+
+版上げは `tools/bump_version.py` で行う（モノレポの根で打つ。`tools/` は公開しない）。
+
+```sh
+# libsekka の版を上げる（Cargo.toml・Cargo.lock。マイナー以上が変わるときは SONAME の箇所も）
+python3 tools/bump_version.py libsekka 0.14.0
+# fcitx5-sekka の自分の版と、依存する libsekka の版を上げる（どちらか片方だけでもよい）
+python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
+```
+
+- 書き換えた・消したファイルを1行に1つ出して終了コード 0 で終わる。版が `X.Y.Z` の形でない・
+  今と同じかより古いときは、何も書き換えずに理由を出して 0 以外で終わる。コミット・push・
+  タグはしないので、出力と差分を確かめてからコミットする。
+- fcitx5-sekka の自分の版を指定すると、metainfo の `<releases>` の直後に新しい `<release>` 行を
+  足す（日付は `--date YYYY-MM-DD`、無ければ今日）。
+- `--libsekka` で依存を上げると `fcitx5-sekka/flake.lock` を消す。公開までモノレポに lock は
+  無いが、モノレポの CI は fcitx5-sekka の flake を `--override-input libsekka ./libsekka` で
+  ビルドするので困らない。lock は下の手順 2 と 3 の間で作り直し、PR で `master` に入れる。
+- 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
+
 ### 公開の順序とタグ
 
 `fcitx5-sekka` の公開 CI は公開 `libsekka` の `v<版>` タグでビルドするので、libsekka を先に出す。
@@ -115,10 +155,13 @@ git log --format='%h %an %aI %s' pub/libsekka
    1. 公開 libsekka の `v<版>` のタグで `nix.yml`（`nix build` と Cachix への push）と
       `release.yml`（GitHub Release）が通ったことを確かめる
       （例: `gh run list --repo YuSabo90002/libsekka --branch v<版>`）。
-   2. モノレポの根で `fcitx5-sekka/flake.lock` を作り（版上げで `flake.nix` のタグが変わったときは
-      作り直され、入力 `libsekka` が新しいタグを指す）、タグの一致を確かめてからコミットする。
+   2. モノレポの根で、最新の `master` から普通のブランチを切り、`fcitx5-sekka/flake.lock` を作り
+      （版上げで `flake.nix` のタグが変わったときは作り直され、入力 `libsekka` が新しいタグを指す）、
+      タグの一致を確かめてからそのブランチにコミットする。
 
       ```sh
+      git fetch origin
+      git switch -c build/flake-lock-v<版> origin/master
       nix flake lock ./fcitx5-sekka
       (cd fcitx5-sekka && sh bin/check_libsekka_tag.sh)
       git add fcitx5-sekka/flake.lock
@@ -129,6 +172,24 @@ git log --format='%h %an %aI %s' pub/libsekka
       `nodes.libsekka.original.ref` が `v` + `bin/sekka_version.sh` の版と一致すれば 0 で終わる。
    3. このコミットも公開される fcitx5-sekka の履歴に入るので、3 の `--messages` にその英語の
       メッセージを用意する。
+   4. このコミットを PR で `master` に入れる。`master` へ直接 push しない。ブランチを push して
+      `gh pr create` で PR を出し、「PR の取り込み（merge）」の節のとおり `gh pr checks <PR> --watch`
+      ですべての checks が成功したのを確かめてから、merge commit か rebase merge で取り込む
+      （squash merge はしない）。
+
+      ```sh
+      git push -u origin build/flake-lock-v<版>
+      gh pr create --base master --title "build: fcitx5-sekka の flake.lock を libsekka v<版> で作る" --body "公開の手順 2 と 3 の間の flake.lock"
+      gh pr checks <PR> --watch
+      ```
+
+      merge したら `master` を origin の `master` に合わせ（`git switch master` の後
+      `git pull --ff-only`）、その `master` で手順 3 に進む。rebase merge ではコミットの SHA が
+      変わるので、`--messages` のファイル名は `master` に入った後の SHA で用意する。
+
+   lock を作り直すのは、fcitx5-sekka の依存（`GITHUB_ACTION_BUILD_SEKKA_VERSION`）を上げて
+   出すときだけである。依存を上げていなければ `master` に lock が残っているので、この段は要らない。
+   libsekka のパッチ版だけを出すとき（「版の運用」）は、この段も手順 3・4 も要らない。
 
 3. fcitx5-sekka を `--messages` 付きで `--push` する。
 4. 公開 fcitx5-sekka に同じく `v<版>` を付ける
@@ -171,5 +232,6 @@ git log --format='%h %an %aI %s' pub/libsekka
   入力 `libsekka` のタグ（`github:YuSabo90002/libsekka/v<版>`）も同じ版に上げる。一致しないと
   `fcitx5-sekka/bin/check_libsekka_tag.sh` が落ち、公開側の `nix.yml`・`release.yml` が止まる。
   `flake.lock` は「公開の順序とタグ」の 2 と 3 の間で作り直す。
+  `python3 tools/bump_version.py fcitx5-sekka --libsekka <版>` は両方を同じ版に書き換え、lock を消す。
 - fcitx org への寄贈が決まったら `fcitx5-sekka` を canonical に昇格し、モノレポからその
   subtree を落とす（前例: `fcitx/fcitx5-cskk` は naokiri の個人リポジトリから transfer された）。

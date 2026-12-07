@@ -3,9 +3,9 @@ id: T002
 title: PUBLISHING.md・CLAUDE.md・README 日英・release-notes に版を別々に持つ運用と版上げのコマンドと公開の途中の lock の PR を書く
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t002
+base: c9a0d6899384e510c2c8e9e23eb1598cb28960ce
 worktree: null
 task_branch: null
 files:
@@ -72,3 +72,19 @@ Heavy: no
 ## Log
 
 - 2026-12-07 — created by orchestrator (quick lane)
+- 2026-12-07 — build_t002: PUBLISHING.md に「### 版の運用」（自分の版を持つ運用・`GITHUB_ACTION_BUILD_SEKKA_VERSION` の下限と `--upper-bound` の上限・マイナー版は両方を出す／パッチ版は libsekka だけ・`tools/bump_version.py` の2つの例・機能の milestone の最後の task で版上げ・lock の削除）を足し、手順 2 と 3 の間の lock の段を普通のブランチ（`git switch -c build/flake-lock-v<版> origin/master`）にコミットする形にして、小手順 4（`gh pr create`・`gh pr checks <PR> --watch`・merge commit か rebase merge・`master` へ直接 push しない・rebase merge での SHA の注意）と lock が要る条件を書き足した。「## 注意」に `bump_version.py --libsekka` の一文。CLAUDE.md のコマンドの節に版上げの2つの形と決まり。README 日英・release-notes の「同じ版」を「fcitx5-sekka が求める版の libsekka（同じマイナー版の中でそれ以上）」に直し、fcitx5-sekka 側は `dpkg-deb -f … Depends`・`rpm -qpR … | grep libsekka` での確かめ方と、版の置き場所を `<libsekka の版>`／`<fcitx5-sekka の版>`（英 `<libsekka-version>`／`<fcitx5-sekka-version>`）に分けたインストールのコマンドにした。e186de3 の行は変えていない。Verify: pass（78 passed、exit 0）。`tools/tests` 全体: 197 passed。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 92%]
+  ......                                                                   [100%]
+  78 passed in 0.14s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify' is dirty
+  ```

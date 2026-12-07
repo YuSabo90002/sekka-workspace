@@ -44,6 +44,16 @@ ctest --test-dir fcitx5-sekka/build --output-on-failure
 一続きにしたもの）。計画の無い期間（出荷後から次の計画まで）は、直近に出荷した milestone の
 `.project/archive/<NNN>-<slug>/plan/PLAN.md` の Project verify を参照する。
 
+版上げ（`tools/` にあり公開しない。書き換えたファイルを出すだけで、コミット・push・タグはしない）:
+
+```sh
+python3 tools/bump_version.py libsekka <X.Y.Z>
+python3 tools/bump_version.py fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--date YYYY-MM-DD]
+```
+
+版上げは機能の milestone の最後の task で行い、版上げだけの milestone は作らない。版の運用・
+公開の途中で `flake.lock` を PR で入れ直す手順は `PUBLISHING.md` に書いてある。
+
 ## E2E の安全
 
 - E2E は `e2e/conftest.py` の隔離ハーネス（自前の dbus-daemon、servicedir なし、専用の
