@@ -83,6 +83,14 @@ def _changed(before: dict, after: dict) -> set:
     return {k for k in keys if before.get(k) != after.get(k)}
 
 
+def _base_soname(cargo_toml: str) -> str:
+    """fixture の木の libsekka/Cargo.toml の版から、その版の SONAME（libsekka.so.0.<minor>）を組み立てる。"""
+    m = re.search(r'^version = "([0-9]+)\.([0-9]+)\.[0-9]+"$', cargo_toml, re.M)
+    assert m, "libsekka/Cargo.toml に version が無い"
+    major, minor = m.group(1), m.group(2)
+    return f"libsekka.so.{major}" if major != "0" else f"libsekka.so.0.{minor}"
+
+
 def _changed_lines(before: bytes, after: bytes) -> list:
     """行の対応が崩れない書き換え（同じ行数）で、変わった行の (前, 後) の一覧。"""
     a = before.decode("utf-8").splitlines()
@@ -105,6 +113,8 @@ def test_libsekka_minor_bump_rewrites_versions_and_soname(tree):
     ]
     after = _snapshot(tree)
     assert _changed(before, after) == {"libsekka/Cargo.toml", "libsekka/Cargo.lock", *SONAME_FILES}
+    old_soname = _base_soname(before["libsekka/Cargo.toml"].decode("utf-8"))
+    assert old_soname != "libsekka.so.0.13"
 
     assert _changed_lines(before["libsekka/Cargo.toml"], after["libsekka/Cargo.toml"]) == [
         ('version = "0.12.1"', 'version = "0.13.0"')
@@ -117,9 +127,9 @@ def test_libsekka_minor_bump_rewrites_versions_and_soname(tree):
     for rel in SONAME_FILES:
         text = _text(tree, rel)
         assert "libsekka.so.0.13" in text, rel
-        assert "libsekka.so.0.12" not in text, rel
+        assert old_soname not in text, rel
         for old, new in _changed_lines(before[rel], after[rel]):
-            assert old.replace("libsekka.so.0.12", "libsekka.so.0.13") == new
+            assert old.replace(old_soname, "libsekka.so.0.13") == new
 
 
 def test_libsekka_same_version_twice_fails_without_changes(tree):
@@ -199,6 +209,7 @@ def test_fcitx5_sekka_date_defaults_to_today(tree):
 
 
 def test_libsekka_patch_bump_keeps_soname(tree):
+    old_soname = _base_soname(_text(tree, "libsekka/Cargo.toml"))
     before = _snapshot(tree)
     result = _run(tree, "libsekka", "0.12.2")
     assert result.returncode == 0, result.stderr
@@ -206,16 +217,17 @@ def test_libsekka_patch_bump_keeps_soname(tree):
     after = _snapshot(tree)
     assert _changed(before, after) == {"libsekka/Cargo.toml", "libsekka/Cargo.lock"}
     for rel in SONAME_FILES:
-        assert "libsekka.so.0.12" in _text(tree, rel)
+        assert old_soname in _text(tree, rel)
 
 
 def test_libsekka_major_bump_uses_major_soname(tree):
+    old_soname = _base_soname(_text(tree, "libsekka/Cargo.toml"))
     result = _run(tree, "libsekka", "1.0.0")
     assert result.returncode == 0, result.stderr
     for rel in SONAME_FILES:
         text = _text(tree, rel)
         assert "libsekka.so.1" in text, rel
-        assert "libsekka.so.0.12" not in text, rel
+        assert old_soname not in text, rel
 
 
 @pytest.mark.parametrize(

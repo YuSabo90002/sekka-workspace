@@ -4,9 +4,9 @@ title: Fix wave 1 cycle 1 review findings in T001
 wave: 2
 deps: [T001]
 supersedes: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_t003
+base: fbe11ce20d645f14791a7e962ce0c7aca2a6efa4
 worktree: null
 task_branch: null
 files:
@@ -137,3 +137,43 @@ Criterion: SC1: `libsekka/Cargo.toml` の `version = "0.13.0"`、`Cargo.lock` �
   warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify' is dirty
   ```
 - 2026-12-07 — orchestrator: T003 の own Verify は pass（exit 0）だが、T001 の Verify の regression が exit 1 で landing を止めた（`libsekka/README.md` の `cmp` が line 142 で違う）。T001 の Verify は README 全体をコマンドの出力と比べるので、同じ wave で後に landing した T002（SC5 の README の段落）の後では必ず落ちる。landed の T001 の task file は変えられない（build-recovery）ので、plan の build-repair で T003 に `supersedes: [T001]` を足し、T003 の Verify を T001 の Verify の代わりにする。差分は `/tmp/claude-1000/s/173899930439/scratchpad/t003-work/` に退避し、primary は戻して pending にした。
+- 2026-12-07 — orchestrator: build-repair の承認（dd28699）の後、base fbe11ce に退避した coder の同じ差分（sha256 7273cf24…・da098a24…）を戻して再び finish する。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.67s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
+- 2026-12-07 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 92%]
+  ......                                                                   [100%]
+  78 passed in 0.13s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify' is dirty
+  ```
+- 2026-12-07 — orchestrator regression Verify of T001 retired: superseded by T003

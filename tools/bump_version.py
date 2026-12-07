@@ -159,7 +159,8 @@ def bump_libsekka(tree: Tree, version: str) -> None:
     new_suffix = soname_suffix(version)
     if old_suffix == new_suffix:
         return
-    # libsekka.so.0.12 の後ろに数字が続く（.0.120 や .0.12.1）ものは別の名前なので替えない。
+    # 旧い SONAME の後ろに数字が続くもの（libsekka.so.0.<minor> に対する .0.<minor>0 や
+    # .0.<minor>.1）は別の名前なので替えない。
     soname_re = re.compile(re.escape(f"libsekka.so.{old_suffix}") + r"(?!\.?[0-9])")
     for rel in SONAME_FILES:
         text = tree.read(rel)
