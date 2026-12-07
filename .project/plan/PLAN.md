@@ -30,6 +30,15 @@ Walkthrough:
 3. 新しい木で `--root <tmp> libsekka 0.12.2`（パッチ版）を打ち、SONAME の箇所が出力に無く `.so.0.12` のままであることを見る（E7）。`0.13`・`v0.13.0`・`0.13.0-rc1`・`0.12.0` を打ち、0 以外と理由の表示、木が変わらないことを見る（E8・E9）。
 4. 新しい木で `fcitx5-sekka --libsekka 0.12.2` だけを打ち、project の版と metainfo が変わらず依存の4か所だけが変わること、`fcitx5-sekka 0.12.2` だけを打ち依存の箇所と lock が変わらないことを見る（E10）。
 
+## Wave 2 — fix wave 1 cycle 1 review findings
+
+Goal: Repair the blocking findings of the wave 1 cycle 1 review without changing source task contracts.
+Review depth: full
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T003 | Fix wave 1 cycle 1 review findings in T001 | T001 | .github/ci/packages.sh, fcitx5-sekka/CMakeLists.txt, fcitx5-sekka/bin/sekka_version.sh, fcitx5-sekka/flake.lock, fcitx5-sekka/flake.nix, fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in, fcitx5-sekka/packaging/build-packages.sh, fcitx5-sekka/packaging/nfpm.yaml, libsekka/Cargo.lock, libsekka/Cargo.toml, libsekka/README.en.md, libsekka/README.md, tools/bump_version.py, tools/tests/test_bump_version.py, tools/tests/test_package_deps.py |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
