@@ -304,3 +304,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-07 — plan — plan approved
 - 2026-12-07 — build — build started
 - 2026-12-07 — build — T001 rejected: plan defect in Verify (grep for libsekka.so.0.12 hits the bump command and its test); Verify repaired, task reset to pending for one logged redispatch
+- 2026-12-07 — build — T003 rejected: plan defect in Verify (copied T001 checks conflict with landed T002 docs); Verify repaired, task reset to pending for one logged redispatch
