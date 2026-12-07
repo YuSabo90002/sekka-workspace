@@ -3,9 +3,9 @@ id: T005
 title: x64 の TIP（登録・2段のキー・composition・確定してから素通し・サーバの起動・時間切れと切断の素通しと知らせ）と仮想環境の手確認の手順書を作る
 wave: 2
 deps: [T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 24bde033e6bbf245041b6bbfc772780ad3d59453
 worktree: null
 task_branch: null
 files:
@@ -117,3 +117,50 @@ Heavy: yes
 
 - 2026-12-08 — created by planner
 - 2026-12-08 — orchestrator: 計画の欠けを直した（wave 1 cycle 1 の review の warning）。Verify のテスト名の確かめを `printf | grep -q`（pipefail の下で SIGPIPE により誤って落ちうる、T003 で発生）から `grep -qE ... <<<"$L"` に替え、Interface contract の `sekka-server.exe` の探し方を T004 の実装（祖先をたどる）に揃えた。確かめる中身は変えていない。
+- 2026-12-08 — coder: crate `sekka-tip`（`windows-sekka/tip`、cdylib+rlib、`sekka_tip.dll`）を workspace に足した。判断の層（`client.rs`・`cursor.rs`・`start_policy.rs`、OS に依らない）と `#[cfg(windows)]` の層（`dll.rs` の4つの export と class factory、`register.rs`、`launch.rs` のトークン・`CreateProcessW`・`PipeConnector`、`tsf/` の text service・edit session・キーの収集・知らせのポップアップ）。通常の依存は `sekka-protocol`・`windows`・`windows-core`（`#[implement]` が crate 名で参照するため。windows 0.62.2 と同じ版で Cargo.lock に既にあった）。dev-dependency は `sekka-server` と、テストのマスター辞書を書くための `sekka`（server のテストと同じ git の依存。`cargo tree -e normal` には出ない）。CLSID `E33736E7-1F00-45E5-A275-BA13BCDBD607`、プロファイル `CEF5A5CD-D367-46D4-B5DD-B2ECD7FD715F`。カテゴリは TIP_KEYBOARD に IMMERSIVESUPPORT・SYSTRAYSUPPORT を足した。知らせは「つながらない」が分かった最初の打鍵で1回、リンクが上がったと見なすのはキーの応答が時間内に来たときだけ（遅いサーバで毎打鍵出ないように）。`OnCompositionTerminated`・文書のフォーカス移動では Reset を送り確定は書かない。手順書 `windows-sekka/docs/manual-check.md` を書いた（辞書は `sekka-dict-tool convert` と FetchSkkJisyo.cmake の固定コミット・SHA256）。Linux で fmt・clippy（ホストと x86_64-pc-windows-msvc）・`cargo test --workspace` 緑。Windows でだけ走る `#[cfg(windows)]` のテスト（実のパイプの e4_/e8_/e9_ と e10_）はコンパイルだけ確かめた（Windows の CI で走る）。Verify（dispatch_driver verify）: pass（evidence ではない）。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/tip)
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.36s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/3a3715935d2ba2fe/out/sekka_server-3a3715935d2ba2fe)
+       Running unittests src/main.rs (target/debug/build/sekka-server/384169c0fb2d6c40/out/sekka_server-384169c0fb2d6c40)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/bc7dc806f100f416/out/appcontainer-bc7dc806f100f416)
+       Running tests/sessions.rs (target/debug/build/sekka-server/a9a0f3df81e8ef5a/out/sessions-a9a0f3df81e8ef5a)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/8b6ffe174939661c/out/sekka_tip-8b6ffe174939661c)
+       Running tests/client.rs (target/debug/build/sekka-tip/dfc625b2f48435b9/out/client-dfc625b2f48435b9)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-07 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling criterion-plot v0.5.0
+     Compiling clap v4.6.0
+     Compiling tempfile v3.27.0
+     Compiling serde_json v1.0.149
+     Compiling regex v1.12.3
+     Compiling serde_derive v1.0.228
+     Compiling zerocopy-derive v0.8.42
+     Compiling tinytemplate v1.2.1
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+     Compiling half v2.7.1
+     Compiling ciborium-ll v0.2.2
+     Compiling ciborium v0.2.2
+     Compiling criterion v0.5.1
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 5.69s
+    Executable unittests src/lib.rs (target/debug/build/sekka/527ee6841fd4ebc9/out/sekka-527ee6841fd4ebc9)
+    Executable unittests bin/sekka-dict-tool.rs (target/debug/build/sekka/8f1a9af0e269fbf7/out/sekka_dict_tool-8f1a9af0e269fbf7)
+    Executable tests/realtime_guide.rs (target/debug/build/sekka/74d59772dfec7c22/out/realtime_guide-74d59772dfec7c22)
+    Executable tests/romaji_debt.rs (target/debug/build/sekka/ca6bada1239c5c12/out/romaji_debt-ca6bada1239c5c12)
+    Executable tests/slash_separator.rs (target/debug/build/sekka/0b33801f2fbc85c1/out/slash_separator-0b33801f2fbc85c1)
+    Executable tests/uppercase_rescue.rs (target/debug/build/sekka/e4228529aa108e47/out/uppercase_rescue-e4228529aa108e47)
+  ```

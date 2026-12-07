@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # sekka-tip - the Sekka TSF text service for Windows
+//!
+//! `sekka_tip.dll` is an in-process COM server that every application loads
+//! through TSF. It stays thin: it links no libsekka, makes no conversion
+//! decision, and reads and writes no file and no registry value (except when
+//! `regsvr32` registers or unregisters it). Every key goes to the per-user
+//! dictionary server (`sekka-server.exe`) over a named pipe, and the TIP shows
+//! what comes back.
+//!
+//! The crate has two layers:
+//!
+//! - the decisions, on any platform: [`client`] (what each key does, and what
+//!   happens when the server is missing, slow or gone), [`cursor`] (the
+//!   preedit cursor in UTF-16) and [`start_policy`] (which TIP may start the
+//!   server);
+//! - on Windows, a thin COM and Win32 layer that receives TSF's callbacks and
+//!   maps those decisions onto TSF: the text service, the key sink, the
+//!   composition, the notice popup, starting the server, and registration.
+//!
+//! Nothing typed, previewed or committed goes anywhere but to the pipe and the
+//! document.
+
+pub mod client;
+pub mod cursor;
+pub mod start_policy;
+
+#[cfg(windows)]
+mod dll;
+#[cfg(windows)]
+pub mod launch;
+#[cfg(windows)]
+mod register;
+#[cfg(windows)]
+mod tsf;
+
+/// The language of the text service's profile (Japanese)
+pub const LANGID_JAPANESE: u16 = 0x0411;
+
+/// The display name of the text service in the list of input methods
+pub const DISPLAY_NAME: &str = "Sekka";
+
+/// The CLSID of the text service's COM class
+#[cfg(windows)]
+pub const CLSID_TEXT_SERVICE: windows::core::GUID =
+    windows::core::GUID::from_u128(0xe33736e7_1f00_45e5_a275_ba13bcdbd607);
+
+/// The GUID of the text service's language profile (LANGID 0x0411)
+#[cfg(windows)]
+pub const GUID_PROFILE: windows::core::GUID =
+    windows::core::GUID::from_u128(0xcef5a5cd_d367_46d4_b5dd_b2ecd7fd715f);

@@ -1,0 +1,126 @@
+# windows-sekka 手確認の手順書（仮想環境）
+
+Windows 版 Sekka（TIP の `sekka_tip.dll` と辞書サーバの `sekka-server.exe`）を、Windows 11 / x64
+の仮想環境で手で確かめる手順と、その記録欄。メモ帳・Edge・入力方式の一覧での動きは自動テストでは
+確かめられないので、この手順書の表の各行を作者が手で確かめ、末尾の記録欄に結果を書く。記録欄は
+PR にも貼る。
+
+この段階にはインストーラが無い。登録は `regsvr32` で手で行い、マスター辞書は Linux で作った
+`master-dict.db` を手で置く。表示属性（下線）・候補ウィンドウ・ガイドはまだ無い（M002）。
+
+## 準備
+
+### 1. 仮想環境
+
+- Windows 11 / x64 の仮想環境を用意する。Office は要らない。
+- `Win+R` で `winver` を開き、ビルド番号（例: `26100.xxxx`）を控える。記録欄に書く。
+- 既定の入力方式（Microsoft IME など）と、設定 → 時刻と言語 → 言語と地域 → 日本語 → 言語の
+  オプション → キーボード に並ぶものを、登録の前に控えておく（`N5` の行で比べる）。
+
+### 2. バイナリを取る
+
+- 確かめる PR の GitHub Actions の run を開き、`windows-sekka (Rust, Windows)` ジョブが緑で
+  あることを確かめる。
+- その run の artifact `windows-sekka-x64` をダウンロードして展開し、`sekka_tip.dll` と
+  `sekka-server.exe` を取り出す（ほかの exe はテスト用で、使わない）。
+- run の URL を控える。記録欄に書く。
+
+### 3. マスター辞書（`master-dict.db`）を Linux で作る
+
+Windows 版の辞書の生成と同梱は M005 の範囲なので、いまは Linux（このリポジトリの dev shell）で
+作って仮想環境へ写す。辞書の形式は OS に依らない。
+
+```sh
+# リポジトリの根で
+nix develop
+(cd libsekka && cargo build --release --bin sekka-dict-tool)
+
+# SKK-JISYO.L を fcitx5-sekka/cmake/FetchSkkJisyo.cmake と同じ固定コミットから取り、SHA256 を確かめる
+COMMIT=14a1df7ec8f84410f5fb006978cf00878768150a
+curl -fL -o SKK-JISYO.L "https://raw.githubusercontent.com/skk-dev/dict/$COMMIT/SKK-JISYO.L"
+echo "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40  SKK-JISYO.L" | sha256sum -c -
+
+# EUC-JP のまま渡してよい（--encoding auto が読み分ける）。数分かかる
+libsekka/target/release/sekka-dict-tool convert SKK-JISYO.L --output master-dict.db
+```
+
+コミットと SHA256 は `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の `SEKKA_SKKJISYO_COMMIT`・
+`SEKKA_SKKJISYO_SHA256` と同じ値を使う（変わっていたらそちらに合わせる）。代わりに
+`cmake -S fcitx5-sekka -B build-dict -DSEKKA_BUILD_DICT=ON -DSEKKA_DICT_TOOL=libsekka/target/release/sekka-dict-tool`
+と `cmake --build build-dict --target sekka-dict` で作ってもよい（`build-dict/master-dict.db` に出る）。
+
+### 4. 置く
+
+- 3つ（`sekka_tip.dll`・`sekka-server.exe`・`master-dict.db`）を `C:\Program Files\Sekka\` に置く。
+  サーバは自分と同じフォルダの `master-dict.db` を開き、TIP は自分と同じフォルダの
+  `sekka-server.exe` を起こす。
+- ユーザー辞書は `%APPDATA%\Sekka\user-dict.db` にサーバが作る。
+
+### 5. 登録と削除
+
+管理者のコマンドプロンプト（スタート → `cmd` → 管理者として実行）で:
+
+```bat
+regsvr32 "C:\Program Files\Sekka\sekka_tip.dll"
+```
+
+成功のダイアログが出る。削除は:
+
+```bat
+regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
+```
+
+登録が書くのは、Sekka の COM のクラスのキー（`HKLM\SOFTWARE\Classes\CLSID\{E33736E7-1F00-45E5-A275-BA13BCDBD607}`）と、
+日本語（LANGID 0x0411）の入力方式のプロファイル「Sekka」と、そのカテゴリだけ。既定の入力方式は
+変えず、ほかの入力方式には触れない。
+
+### 6. 入力の確かめ方
+
+- アプリを開いてから `Win+Space` で Sekka を選ぶ（アプリごとに選び直しが要ることがある）。
+- 表示属性がまだ無いので、プリエディット（未確定の文字）に下線が出ないことがある。プリエディットか
+  どうかは、Enter・Tab で確定されるか、Esc や BackSpace の振る舞いで見分ける。
+- `Ctrl-J` は変換キー（既定）。`kanji` などはそのとおりの大文字小文字で打つ（大文字は Shift を
+  押しながら）。
+
+## 確認の表
+
+各行の合否の欄に `合` か `否` を書き、否のときは何が起きたかを備考に書く。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|----|------|------|------|------|
+| SC2-1 | 登録（準備 5）の後、設定 → 時刻と言語 → 言語と地域 → 日本語 → 言語のオプション → キーボード を開く | 日本語のキーボードに Sekka が出ている。出ないときは「キーボードの追加」の一覧に Sekka が出るか（出たら追加して以下を続ける）を備考に書く |  |  |
+| SC2-2 | メモ帳を開き `Win+Space` を押す | 入力方式の一覧の日本語の下に Sekka が出て、選べる |  |  |
+| SC2-3 | `regsvr32 /u` で削除し、設定のキーボードと `Win+Space` の一覧を見る | Sekka が一覧から消える（確かめたら登録し直して以下を続ける） |  |  |
+| E2 | 登録した状態で `regsvr32` をもう一度続けて実行し、一覧を見る。次に `regsvr32 /u` で削除した後、登録していない状態でもう一度 `regsvr32 /u` を実行する | `regsvr32` を2回続けても一覧の Sekka は1つ。登録していない状態の `regsvr32 /u` は失敗のダイアログを出しても、一覧と他の IME（Microsoft IME など）を変えない |  |  |
+| N5 | 準備 1 で控えた既定の入力方式とキーボードの一覧を、登録の後と削除の後に見比べる | 登録の前後で既定の入力方式と Microsoft IME が変わらない（Sekka が勝手に既定にならない、他の入力方式が消えたり無効になったりしない） |  |  |
+| SC3-1 | メモ帳で Sekka を選び、`kanji` と打って Ctrl-J、続けて Enter | プリエディットに かんじ が出て、Enter で かんじ が確定し、その後に改行が1つ入る |  |  |
+| SC3-2 | メモ帳で `Kanji` + Ctrl-J、Enter | プリエディットに 漢字 が出て、Enter で 漢字 が確定し、その後に改行が1つ入る |  |  |
+| SC3-3 | メモ帳で `kanJi` + Ctrl-J、Enter | プリエディットに 感じ が出て、Enter で 感じ が確定し、その後に改行が1つ入る |  |  |
+| SC3-4 | メモ帳で `KAnji` + Ctrl-J、Enter | プリエディットに 漢字 が出て、Enter で 漢字 が確定し、その後に改行が1つ入る |  |  |
+| SC4-1 | Edge のアドレスバーで Sekka を選び、`kanji` + Ctrl-J、Enter | アドレスバーのプリエディットに かんじ が出て、Enter で かんじ が確定し、その後に移動（検索）が起きる |  |  |
+| SC4-2 | Edge のアドレスバーで `Kanji` + Ctrl-J、Enter | 漢字 が出て確定し、その後に移動が起きる |  |  |
+| SC4-3 | Edge のアドレスバーで `kanJi` + Ctrl-J、Enter | 感じ が出て確定し、その後に移動が起きる |  |  |
+| SC4-4 | Edge のアドレスバーで `KAnji` + Ctrl-J、Enter | 漢字 が出て確定し、その後に移動が起きる |  |  |
+| SC4-5 | Sekka を切った状態で Edge のアドレスバーに `data:text/html,<textarea autofocus></textarea>` を入れて開く（ネットワークは要らない）。ページの中のテキスト欄で Sekka を選び、`kanji` + Ctrl-J、Enter | テキスト欄のプリエディットに かんじ が出て、Enter で かんじ が確定し、その後に改行が1つ入る |  |  |
+| SC4-6 | 同じテキスト欄で `Kanji` + Ctrl-J、Enter | 漢字 が確定し、その後に改行が1つ入る |  |  |
+| SC4-7 | 同じテキスト欄で `kanJi` + Ctrl-J、Enter | 感じ が確定し、その後に改行が1つ入る |  |  |
+| SC4-8 | 同じテキスト欄で `KAnji` + Ctrl-J、Enter | 漢字 が確定し、その後に改行が1つ入る |  |  |
+| SC5-1 | メモ帳で `Kanji` + Ctrl-J（プリエディットがある状態）の後に Tab | プリエディットの 漢字 が確定してから Tab が届く（漢字 の後にタブ文字） |  |  |
+| SC5-2 | Edge のページの中のテキスト欄（SC4-5 のページ）で `Kanji` + Ctrl-J の後に Tab | 漢字 が確定してから Tab が届く（フォーカスが次へ移るか、テキスト欄の外へ出る） |  |  |
+| SC5-3 | メモ帳で、プリエディットが無いときに Ctrl-S と Alt-F を押す | Sekka を使わないときと同じに届く（Ctrl-S で保存のダイアログ、Alt-F でファイルのメニュー） |  |  |
+| SC5-4 | Edge で、プリエディットが無いときに Ctrl-S と Alt-F を押す | Sekka を使わないときと同じに届く（Ctrl-S で保存のダイアログ、Alt-F でメニュー） |  |  |
+| E7 | メモ帳で `aiu` に続けて間を置かずに Tab を押す（Tab を `u` に重ねるくらい速く） | あいう の後に Tab が入り、順序が入れ替わらない（Tab が あいう より前に入らない） |  |  |
+| SC6-1 | タスク マネージャーの詳細で `sekka-server.exe` を終了させ、すぐにメモ帳で `kanji` と打つ | 英字 `kanji` がそのまま入り、メモ帳が固まらない |  |  |
+| SC6-2 | SC6-1 の直後の画面を見る | 入力位置の近くに小さな知らせ「Sekka: 辞書サーバにつながりません（英字をそのまま入力しています）」が約5秒出る。フォーカスはメモ帳のまま（打ち続けられる）。同じ知らせは打つたびには出ない |  |  |
+| SC6-3 | 続けてメモ帳で数文字打ち（5秒ほど空けてもう一度打ち）、`Kanji` + Ctrl-J | サーバが起こされ（タスク マネージャーに `sekka-server.exe` が戻る）、変換できるようになる（漢字 がプリエディットに出る） |  |  |
+
+## 記録欄
+
+作者が記入する。同じ内容を PR のコメントにも貼る。
+
+- 日付:
+- Windows のビルド番号（`winver`）:
+- CI の run の URL（artifact を取った run）:
+- 確かめた PR:
+- 各行の合否: 上の確認の表の「合否」の欄に書く（表ごと PR に貼る）
+- 気づいたこと:

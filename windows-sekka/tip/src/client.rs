@@ -1,0 +1,323 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The TIP's decisions, apart from TSF
+//!
+//! [`Client`] turns each key into requests to the server and the server's
+//! answers into what TSF must do: eat the key or let it through, commit text,
+//! show a preedit, tell the user something. It also decides what happens when
+//! the server is not there, answers too slowly or goes away. It makes no
+//! conversion decision: every key goes to the server, and libsekka decides.
+//!
+//! It runs on any platform over any [`Transport`]; the TSF layer (Windows only)
+//! only maps its results onto TSF.
+
+use crate::cursor::utf8_to_utf16;
+use crate::start_policy::{StartThrottle, START_INTERVAL};
+use sekka_protocol::{
+    CallError, KeyInput, Output, Request, Response, Transport, Verdict, PROTOCOL_VERSION,
+};
+use std::time::{Duration, Instant};
+
+/// How long one key may wait for the server, all calls together (the
+/// end-to-end limit of the constitution, principle IV)
+pub const KEY_BUDGET: Duration = Duration::from_millis(100);
+
+/// What the user sees while the server cannot be reached
+pub const SERVER_DOWN_NOTICE: &str =
+    "Sekka: 辞書サーバにつながりません（英字をそのまま入力しています）";
+
+/// How the TIP reaches the server
+pub trait Connector {
+    /// Opens a new connection, or fails at once when there is no server
+    fn connect(&mut self, timeout: Duration) -> Result<Box<dyn Transport>, CallError>;
+
+    /// Starts a server in the background without waiting for it
+    fn start_server(&mut self);
+}
+
+/// How a [`Client`] behaves
+#[derive(Debug, Clone)]
+pub struct ClientConfig {
+    /// The time limit of one key ([`KEY_BUDGET`])
+    pub key_budget: Duration,
+    /// Whether this TIP may start the server (see
+    /// [`crate::start_policy::may_start_server`])
+    pub may_start_server: bool,
+    /// How often the server may be started at most ([`START_INTERVAL`])
+    pub start_interval: Duration,
+}
+
+impl Default for ClientConfig {
+    fn default() -> ClientConfig {
+        ClientConfig {
+            key_budget: KEY_BUDGET,
+            may_start_server: false,
+            start_interval: START_INTERVAL,
+        }
+    }
+}
+
+/// A change to the document: commit text, then show the preedit
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Edit {
+    /// Text to commit first (ending any composition), empty for none
+    pub commit: String,
+    /// The preedit afterwards; empty means no composition
+    pub preedit: String,
+    /// The cursor in `preedit`, in UTF-16 code units
+    pub cursor: u32,
+}
+
+/// What TSF must do with a key in the real stage
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeyAction {
+    /// The answer to TSF (`pfEaten`): `false` lets the key reach the
+    /// application, after `edit` is written
+    pub eaten: bool,
+    /// The change to write first, `None` when nothing changes
+    pub edit: Option<Edit>,
+}
+
+/// Whether the server is reachable, as far as this client knows
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Link {
+    /// Nothing tried yet
+    Unknown,
+    /// The server answered a key in time
+    Up,
+    /// Unreachable; the user has been told
+    Down,
+}
+
+/// The TIP's state for one thread: its connection and what it last showed
+pub struct Client<C: Connector> {
+    connector: C,
+    config: ClientConfig,
+    conn: Option<Box<dyn Transport>>,
+    link: Link,
+    /// The preedit the document shows now
+    preedit: String,
+    /// The cursor shown in `preedit` (UTF-16)
+    cursor: u32,
+    /// The key the test stage last saw, so the real stage of the same key does
+    /// not spend the budget again on reconnecting
+    tested: Option<KeyInput>,
+    throttle: StartThrottle,
+    /// The notice to show, taken by [`Client::take_notice`]
+    notice: Option<String>,
+    /// The last notice the server sent in `Hello`
+    server_notice: Option<String>,
+}
+
+impl<C: Connector> Client<C> {
+    /// A client that has not connected yet; it connects on the first key
+    pub fn new(connector: C, config: ClientConfig) -> Client<C> {
+        let throttle = StartThrottle::new(config.start_interval);
+        Client {
+            connector,
+            config,
+            conn: None,
+            link: Link::Unknown,
+            preedit: String::new(),
+            cursor: 0,
+            tested: None,
+            throttle,
+            notice: None,
+            server_notice: None,
+        }
+    }
+
+    /// The preedit the document shows now
+    pub fn preedit(&self) -> &str {
+        &self.preedit
+    }
+
+    /// Whether a connection is open
+    pub fn is_connected(&self) -> bool {
+        self.conn.is_some()
+    }
+
+    /// The test stage (`OnTestKeyDown`/`OnTestKeyUp`): whether TSF should
+    /// hand the key to the real stage
+    ///
+    /// True when the server would eat the key or commit and then forward it,
+    /// and also when the server cannot answer while a preedit is shown, so the
+    /// real stage can commit that preedit before the key goes on.
+    pub fn test_key(&mut self, key: KeyInput) -> bool {
+        let deadline = Instant::now() + self.config.key_budget;
+        self.tested = Some(key);
+        if !self.ensure_connected(deadline) {
+            return !self.preedit.is_empty();
+        }
+        match self.call(&Request::TestKey(key), deadline) {
+            Ok(Response::Verdict(verdict)) => {
+                self.link = Link::Up;
+                matches!(verdict, Verdict::Eat | Verdict::CommitThenForward)
+            }
+            Ok(_) | Err(_) => {
+                self.lose_connection();
+                !self.preedit.is_empty()
+            }
+        }
+    }
+
+    /// The real stage (`OnKeyDown`/`OnKeyUp`): what to write and whether the
+    /// key is eaten
+    ///
+    /// The server's real answer decides, even when the state changed since
+    /// the test stage. A key that commits and then forwards is not eaten: its
+    /// commit is written first and the key goes on. When the server cannot
+    /// answer, the preedit is committed as it is and the key goes on.
+    pub fn process_key(&mut self, key: KeyInput) -> KeyAction {
+        let deadline = Instant::now() + self.config.key_budget;
+        let tested = self.tested.take() == Some(key);
+        // The test stage of this key already tried to connect.
+        let connected = if tested {
+            self.conn.is_some()
+        } else {
+            self.ensure_connected(deadline)
+        };
+        if !connected {
+            return self.fall_back();
+        }
+        match self.call(&Request::ProcessKey(key), deadline) {
+            Ok(Response::Output(output)) => {
+                self.link = Link::Up;
+                KeyAction {
+                    eaten: output.eaten && !output.forward,
+                    edit: self.apply(&output),
+                }
+            }
+            Ok(_) | Err(_) => {
+                self.lose_connection();
+                self.fall_back()
+            }
+        }
+    }
+
+    /// The composition ended outside the TIP, or the focus moved to another
+    /// document: the server forgets the preedit
+    ///
+    /// What the server commits is not written: the application keeps the text
+    /// of the ended composition as it is. Never connects.
+    pub fn reset(&mut self) {
+        self.tested = None;
+        self.preedit.clear();
+        self.cursor = 0;
+        if self.conn.is_some() {
+            let deadline = Instant::now() + self.config.key_budget;
+            match self.call(&Request::Reset, deadline) {
+                Ok(Response::Output(_)) => {}
+                Ok(_) | Err(_) => self.lose_connection(),
+            }
+        }
+    }
+
+    /// The notice to show now, if any (each one once)
+    pub fn take_notice(&mut self) -> Option<String> {
+        self.notice.take()
+    }
+
+    /// Connects when there is no connection, within `deadline`
+    ///
+    /// On failure the user is told (once per outage) and, when allowed, the
+    /// server is started for the keys to come; this key does not wait for it.
+    fn ensure_connected(&mut self, deadline: Instant) -> bool {
+        if self.conn.is_some() {
+            return true;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let mut conn = match self.connector.connect(remaining) {
+            Ok(conn) => conn,
+            Err(_) => {
+                self.mark_down();
+                if self.config.may_start_server && self.throttle.try_start(Instant::now()) {
+                    self.connector.start_server();
+                }
+                return false;
+            }
+        };
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let hello = Request::Hello {
+            version: PROTOCOL_VERSION,
+        };
+        match conn.call(&hello, remaining) {
+            Ok(Response::Hello { version, notice }) if version == PROTOCOL_VERSION => {
+                // The link counts as up only once a key is answered in time,
+                // so a server that accepts but answers too slowly is not
+                // announced again on every key.
+                self.conn = Some(conn);
+                if notice.is_some() && notice != self.server_notice {
+                    self.notice.clone_from(&notice);
+                }
+                self.server_notice = notice;
+                true
+            }
+            Ok(_) | Err(_) => {
+                self.mark_down();
+                false
+            }
+        }
+    }
+
+    /// One call within `deadline`
+    fn call(&mut self, request: &Request, deadline: Instant) -> Result<Response, CallError> {
+        let conn = self.conn.as_mut().ok_or(CallError::Disconnected)?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(CallError::Timeout);
+        }
+        conn.call(request, remaining)
+    }
+
+    /// The connection failed: close it and tell the user
+    fn lose_connection(&mut self) {
+        self.conn = None;
+        self.mark_down();
+    }
+
+    /// The server is unreachable; the first time since it was last reached,
+    /// the user is told
+    fn mark_down(&mut self) {
+        if self.link != Link::Down {
+            self.notice = Some(SERVER_DOWN_NOTICE.to_string());
+        }
+        self.link = Link::Down;
+    }
+
+    /// Without the server: commit the preedit as it is (nothing typed is lost)
+    /// and let the key through
+    fn fall_back(&mut self) -> KeyAction {
+        if self.preedit.is_empty() {
+            return KeyAction::default();
+        }
+        let commit = std::mem::take(&mut self.preedit);
+        self.cursor = 0;
+        KeyAction {
+            eaten: false,
+            edit: Some(Edit {
+                commit,
+                preedit: String::new(),
+                cursor: 0,
+            }),
+        }
+    }
+
+    /// Records the server's output as shown and returns the edit it needs,
+    /// `None` when the document already shows it
+    fn apply(&mut self, output: &Output) -> Option<Edit> {
+        let cursor = utf8_to_utf16(&output.preedit, output.cursor);
+        if output.commit.is_empty() && output.preedit == self.preedit && cursor == self.cursor {
+            return None;
+        }
+        self.preedit.clone_from(&output.preedit);
+        self.cursor = cursor;
+        Some(Edit {
+            commit: output.commit.clone(),
+            preedit: output.preedit.clone(),
+            cursor,
+        })
+    }
+}
