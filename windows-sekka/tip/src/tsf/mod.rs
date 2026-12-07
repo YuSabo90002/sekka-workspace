@@ -134,11 +134,22 @@ impl TextService_Impl {
     }
 
     /// The test stage of a key
-    fn test_key(&self, wparam: WPARAM, lparam: LPARAM, is_release: bool) -> BOOL {
+    ///
+    /// The notice is shown here too: a key the test stage passes never
+    /// reaches the real stage, and with no preedit an unreachable server
+    /// makes the test stage pass every key, so the user would not be told
+    /// until the server is back.
+    fn test_key(
+        &self,
+        context: Option<&ITfContext>,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        is_release: bool,
+    ) -> BOOL {
         let key = keys::collect(wparam, lparam, is_release);
-        self.with_client(|c| c.test_key(key))
-            .unwrap_or(false)
-            .into()
+        let eat = self.with_client(|c| c.test_key(key)).unwrap_or(false);
+        self.show_notice(context);
+        eat.into()
     }
 
     /// The real stage of a key
@@ -318,20 +329,20 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(
         &self,
-        _pic: Ref<ITfContext>,
+        pic: Ref<ITfContext>,
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> windows::core::Result<BOOL> {
-        guard(|| Ok(self.test_key(wparam, lparam, false)))
+        guard(|| Ok(self.test_key(pic.as_ref(), wparam, lparam, false)))
     }
 
     fn OnTestKeyUp(
         &self,
-        _pic: Ref<ITfContext>,
+        pic: Ref<ITfContext>,
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> windows::core::Result<BOOL> {
-        guard(|| Ok(self.test_key(wparam, lparam, true)))
+        guard(|| Ok(self.test_key(pic.as_ref(), wparam, lparam, true)))
     }
 
     fn OnKeyDown(

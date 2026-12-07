@@ -8,8 +8,10 @@
 //!
 //! Every test drives [`Client`] the way TSF does: the test stage first, the
 //! real stage only when the test stage said so, and a key that is not eaten
-//! reaches the application after the edit is written. A small document model
-//! records what the application ends up with, in order.
+//! reaches the application after the edit is written. After each stage the
+//! pending notice is taken and shown, as the text service does. A small
+//! document model records what the application ends up with, in order, and
+//! the notices the user saw.
 //!
 //! On every platform the server runs in this process; on Windows the same
 //! tests also run over the pipe of a real `sekka-server.exe` (`cargo build
@@ -118,12 +120,14 @@ fn tab() -> KeyInput {
 }
 
 /// What the application ends up with: the text written into it (commits and
-/// the keys that reached it, in order) and the composition it shows
+/// the keys that reached it, in order) and the composition it shows; and the
+/// notices popped up over it, in order
 #[derive(Default)]
 struct Document {
     text: String,
     preedit: String,
     cursor: u32,
+    notices: Vec<String>,
 }
 
 /// One key through the client the way TSF calls it, returning the test
@@ -135,6 +139,9 @@ fn tsf_key<C: Connector>(
     shown: &str,
 ) -> (bool, bool) {
     let tested = client.test_key(key);
+    // The text service shows the notice after the test stage as well: a key
+    // the test stage passes never reaches the real stage.
+    doc.notices.extend(client.take_notice());
     let eaten = if tested {
         let action = client.process_key(key);
         if let Some(edit) = action.edit {
@@ -142,6 +149,7 @@ fn tsf_key<C: Connector>(
             doc.preedit = edit.preedit;
             doc.cursor = edit.cursor;
         }
+        doc.notices.extend(client.take_notice());
         action.eaten
     } else {
         false
@@ -241,7 +249,7 @@ fn key_table<C: Connector>(mut new_client: impl FnMut() -> Client<C>) {
             "{typed}: the word first, then Enter"
         );
         assert_eq!(doc.preedit, "", "{typed}: the composition is closed");
-        assert_eq!(client.take_notice(), None);
+        assert!(doc.notices.is_empty(), "{typed}: {:?}", doc.notices);
     }
 }
 
@@ -298,7 +306,11 @@ fn slow_server<C: Connector>(mut client: Client<C>) {
         "gave up after the 100ms budget, not after the 150ms answer: {waited:?}"
     );
     assert_eq!(doc.text, "a", "the application gets the key");
-    assert_eq!(client.take_notice().as_deref(), Some(SERVER_DOWN_NOTICE));
+    assert_eq!(
+        doc.notices,
+        [SERVER_DOWN_NOTICE],
+        "told at the key the test stage passed"
+    );
 
     let started = Instant::now();
     let action = client.process_key(letter('b'));
@@ -315,7 +327,7 @@ fn server_lost<C: Connector>(mut client: Client<C>, stop: impl FnOnce()) -> (Cli
     type_text(&mut client, &mut doc, "Kanji");
     tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
     assert_eq!(doc.preedit, "漢字");
-    assert_eq!(client.take_notice(), None);
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
 
     stop();
 
@@ -327,11 +339,11 @@ fn server_lost<C: Connector>(mut client: Client<C>, stop: impl FnOnce()) -> (Cli
         "nothing typed is lost, and the order holds"
     );
     assert_eq!(doc.preedit, "", "the composition is closed");
-    assert_eq!(client.take_notice().as_deref(), Some(SERVER_DOWN_NOTICE));
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE], "told at that key");
 
     type_text(&mut client, &mut doc, "bc");
     assert_eq!(doc.text, "漢字abc", "later keys pass");
-    assert_eq!(client.take_notice(), None, "told once per outage");
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE], "told once per outage");
     (client, doc)
 }
 
@@ -431,10 +443,12 @@ fn a_server_notice_is_shown_once() {
     let mut client = in_process_client(&server);
     let mut doc = Document::default();
     type_text(&mut client, &mut doc, "k");
-    let notice = client.take_notice().expect("the server's notice");
+    let [notice] = doc.notices.as_slice() else {
+        panic!("the server's notice once: {:?}", doc.notices);
+    };
     assert!(notice.contains("マスター辞書"), "{notice}");
     type_text(&mut client, &mut doc, "a");
-    assert_eq!(client.take_notice(), None);
+    assert_eq!(doc.notices.len(), 1, "{:?}", doc.notices);
     server.stop();
 }
 
@@ -455,16 +469,54 @@ fn a_missing_server_is_started_at_most_once_per_interval() {
         "the keys pass without waiting for the server"
     );
     assert_eq!(connector.starts.get(), 1, "started once in five seconds");
-    assert_eq!(client.take_notice().as_deref(), Some(SERVER_DOWN_NOTICE));
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE]);
 
     let mut forbidden = Client::new(connector.clone(), ClientConfig::default());
+    let mut doc = Document::default();
     type_text(&mut forbidden, &mut doc, "c");
     assert_eq!(
         connector.starts.get(),
         1,
         "a TIP that may not start never does"
     );
-    assert_eq!(forbidden.take_notice().as_deref(), Some(SERVER_DOWN_NOTICE));
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE]);
+}
+
+/// With no preedit and the server stopped, the test stage passes every key,
+/// so the real stage never runs: the user is told at the first key all the
+/// same, once, and not again late once the server is back
+#[test]
+fn a_down_server_is_told_at_the_first_passed_key() {
+    let fixture = Fixture::new("down-first-key");
+    let server = InProcess::none();
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, letter('k'), "k");
+    assert!(!tested && !eaten, "the key passes in the test stage");
+    assert_eq!(doc.text, "k", "the application gets the key");
+    assert_eq!(
+        doc.notices,
+        [SERVER_DOWN_NOTICE],
+        "told at the first key, which never reached the real stage"
+    );
+
+    type_text(&mut client, &mut doc, "anji");
+    assert_eq!(doc.text, "kanji", "later keys pass");
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE], "told once per outage");
+
+    server.restart(fixture.config());
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "Kanji");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.preedit, "漢字", "converts once the server is back");
+    assert!(
+        doc.notices.is_empty(),
+        "no stale notice once the server is back: {:?}",
+        doc.notices
+    );
+    assert_eq!(client.take_notice(), None);
+    server.stop();
 }
 
 // --- over the pipe of a real sekka-server.exe, on Windows ---
