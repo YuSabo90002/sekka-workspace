@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: release-process-0-13-0
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M022
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -306,3 +306,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-07 — build — T001 rejected: plan defect in Verify (grep for libsekka.so.0.12 hits the bump command and its test); Verify repaired, task reset to pending for one logged redispatch
 - 2026-12-07 — build — T003 rejected: plan defect in Verify (copied T001 checks conflict with landed T002 docs); Verify repaired, task reset to pending for one logged redispatch
 - 2026-12-07 — build — T003 blocked: own Verify passed but T001 regression Verify fails after same-wave T002 changed libsekka/README.md (T001 Verify cmp's the whole README); landed T001 cannot change, plan build-repair needed (T003 supersedes T001)
+- 2026-12-07 — plan — build plan repair requested
+- 2026-12-07 — plan — build recovery: {"base": "25b92ea27fef22aab9b697439093d9029069c5cb", "branch": "gsd-path/M022", "kind": "plan", "source": "build"}
+- 2026-12-07 — plan — plan approved

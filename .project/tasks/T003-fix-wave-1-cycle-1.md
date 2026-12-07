@@ -3,6 +3,7 @@ id: T003
 title: Fix wave 1 cycle 1 review findings in T001
 wave: 2
 deps: [T001]
+supersedes: [T001]
 status: pending
 agent: null
 base: null
@@ -52,6 +53,7 @@ The source task contracts are unchanged; read them and .project/intent/INTENT.md
 
 1. libsekka の版が 0.13.0 になる: `libsekka/Cargo.toml` の `[package]` の `version = "0.13.0"`、`libsekka/Cargo.lock` の `name = "sekka"` の項の `version = "0.13.0"`（`Cargo.lock` の変化はこの1行だけ）。開発環境で `cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib` の後、`pkg-config --modversion sekka` が `0.13.0` を返し、`$SEKKA_PREFIX/lib/libsekka.so.0.13.0` があってその SONAME が `libsekka.so.0.13`。`nix build ./libsekka` の出力にも `lib/libsekka.so.0.13.0` と `lib/libsekka.so.0.13` がある。SONAME を書いている箇所（`libsekka/README.md`・`libsekka/README.en.md` のインストールされるファイルの列挙、`.github/ci/packages.sh` の注記と `ldd` の確認、`fcitx5-sekka/packaging/nfpm.yaml` の注記）がすべて `libsekka.so.0.13` になり、`libsekka.so.0.12` は monorepo（`.planning/`・`specs/`・`.project/` を除く）に残らない。
 2. SC1: `libsekka/Cargo.toml` の `version = "0.13.0"`、`Cargo.lock` の `sekka` の項の `version = "0.13.0"` で、`Cargo.lock` の base からの変化はその1行だけ（E1・E2）。cinstall の後 `pkg-config --modversion sekka` が `0.13.0`、`$SEKKA_PREFIX/lib/libsekka.so.0.13.0` の SONAME が `libsekka.so.0.13`。`nix build ./libsekka` の出力に `lib/libsekka.so.0.13.0` と `lib/libsekka.so.0.13`。`libsekka.so.0.12` は `.planning/`・`specs/`・`.project/` 以外に残らない。
+3. T001 の Verify の代わり（`supersedes: [T001]`）: T001 の Verify は `libsekka/README.md`・`libsekka/README.en.md` の全体をコマンドの出力と `cmp` し、`f16c486` からの変わったファイルの一覧に T001 のファイルしか許さないので、SC5 で同じ wave の T002 が README と文書を変えた後では必ず落ちる。この task の Verify がその代わりになる: T001 の files のすべて（版のファイル・SONAME の箇所・lock の削除・依存の上限・コマンドとテスト）を同じ形で確かめ、README は除外なしの `libsekka.so.0.12` の grep（SC1）で SONAME の行を見て、変わったファイルの一覧には T002 の files を足して許す。
 
 ## Verify
 

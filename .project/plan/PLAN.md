@@ -59,3 +59,4 @@ Review depth: full
 ## Dependency notes
 
 - T002 → T001: T002 は T001 の Interface contract のコマンドの使い方（`tools/bump_version.py` の引数の形）を `PUBLISHING.md`・`CLAUDE.md` に書く。また `libsekka/README.md`・`libsekka/README.en.md` は T001 のコマンドが SONAME の行を書き換え、T002 が「同じ版」の段落を書き換えるので、T002 は T001 の landing の後の base で触る（レビューは T002 の base の README に `libsekka.so.0.13` があることで見る）。
+- T003 supersedes T001（build-repair、2026-12-07）: T001 の Verify は `libsekka/README.md`・`README.en.md` の全体をコマンドの出力と `cmp` し、`f16c486` からの変わったファイルを T001 の files に限るので、同じ wave で後に landing した T002（SC5）の後では必ず落ちる。landed の T001 は変えられないので、wave 2 の T003（T001 と files が重なる）に `supersedes: [T001]` を置き、T003 の Verify（T001 の files を同じ形で確かめ、README は除外なしの旧 SONAME の grep で見て、T002 の files を許す）が T001 の Verify の代わりに走る。reviewer は T003 の landing の receipt の `retired` と Log の `regression Verify of T001 … retired: superseded by T003` で見る。
