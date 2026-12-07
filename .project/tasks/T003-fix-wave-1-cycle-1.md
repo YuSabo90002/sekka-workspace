@@ -80,3 +80,58 @@ Criterion: SC1: `libsekka/Cargo.toml` の `version = "0.13.0"`、`Cargo.lock` �
 - 2026-12-07 — created by dispatch_driver.py fix-tasks from wave 1 cycle 1
 - 2026-12-07 — orchestrator: Verify の先頭に、除外なしの `git grep -F 'libsekka.so.0.12'`（当たれば exit 1）（`.planning/`・`specs/`・`.project/` だけを除く、SC1 の文言どおり）を足した。T001 の Verify の写しは T001 の除外（`tools/bump_version.py`・`tools/tests/test_bump_version.py`）を含むので、それだけでは所見の直しを確かめられないため。直し方はレビューの (a): コメントを版を含まない書き方にし、テストの旧 SONAME は fixture の版から組み立てる。INTENT は変えない。
 - 2026-12-07 — orchestrator: Verify の欠陥（plan defect）で却下。T001 の Verify の写しのうち2つが、T002（cdf3fc9）の landing の後の base では必ず落ちる。(1) コマンドの出力との `cmp` に `libsekka/README.md`・`libsekka/README.en.md` があり、T002 が足した段落で違う → `cmp` の一覧から2つを外す（SONAME の行は先頭の除外なしの grep と T002 の Verify が見る）。(2) `f16c486` との変わったファイルの一覧の確認に T002 のファイルが出る → T002 の files（`CLAUDE.md`・`PUBLISHING.md`・`fcitx5-sekka/README.md`・`fcitx5-sekka/README.en.md`・両方の `.github/release-notes.md`）を除外に足す。coder の差分（`tools/bump_version.py`・`tools/tests/test_bump_version.py`）は `/tmp/claude-1000/s/173899930439/scratchpad/t003-work/` に退避（sha256 7273cf24…・da098a24…）。この2つを外せば残りの Verify は exit 0 だったと coder が報告。task を pending に戻して同じ差分で再試行する（1回目の logged redispatch）。
+- 2026-12-07 — build_t003: レビューの (a) で直した。`tools/bump_version.py` のコメントを具体の版を含まない書き方（`libsekka.so.0.<minor>`）にし、`tools/tests/test_bump_version.py` に `_base_soname()`（fixture の木の `libsekka/Cargo.toml` の版から旧 SONAME を組み立てる）を足して、旧 SONAME の固定文字列4か所をそれに置き換えた（assert・テストの数は変えていない、コマンドの挙動も同じ）。除外なしの `git grep -F 'libsekka.so.0.12'`（`.planning/`・`specs/`・`.project/` を除く）は何も出さない。Verify は fail（exit 1）: 原因は所見の直しでなく、T001 の Verify の写しが T002（cdf3fc9）の着地と両立しないこと。(1) `cmp "$T/libsekka/README.md" libsekka/README.md` が 142 行目で違う（T002 が README のインストールの段落を書き足したので、f16c486 にコマンドを当てただけの木と一致しない。README.en.md も同じ）。(2) f16c486 からの `git diff --name-only` の空の確認に T002 の `CLAUDE.md`・`PUBLISHING.md`・`fcitx5-sekka/README.md`・`fcitx5-sekka/README.en.md`・`fcitx5-sekka/.github/release-notes.md`・`libsekka/.github/release-notes.md` が出る。どちらも T003 の files の外（または T002 の正当な変更を戻すことになる）なので直せない。この2つの確認だけを除いた Verify の残り（先頭の除外なし grep、nix build 2つ、pytest 89 passed、cinstall・pkg-config 0.13.0・SONAME、ctest 120/120、sekka.so の NEEDED）は exit 0。`nix develop --command python3 -m pytest -p no:cacheprovider tools/tests` は 197 passed。Verify の修正（README の cmp を README の SONAME の行だけに絞る、T002 の files を名前の確認から除く）が要る。
+- 2026-12-07 — orchestrator: 再試行は coder の同じ差分（退避した2ファイル、sha256 7273cf24…・da098a24…）を base 390c793 に戻して使う（coder の上の Log はその差分の記録の写し）。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.65s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
+- 2026-12-07 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t003-verify): fail, exit 1; output tail:
+  ```
+  libsekka/Cargo.toml
+  libsekka/Cargo.lock
+  libsekka/README.md
+  libsekka/README.en.md
+  .github/ci/packages.sh
+  fcitx5-sekka/packaging/nfpm.yaml
+  fcitx5-sekka/CMakeLists.txt
+  fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in
+  fcitx5-sekka/flake.nix
+  fcitx5-sekka/flake.lock
+  /tmp/tmp.HckOVLqlH3/libsekka/README.md libsekka/README.md differ: char 8034, line 142
+  ```
+- 2026-12-07 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 92%]
+  ......                                                                   [100%]
+  78 passed in 0.13s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify' is dirty
+  ```
+- 2026-12-07 — orchestrator: T003 の own Verify は pass（exit 0）だが、T001 の Verify の regression が exit 1 で landing を止めた（`libsekka/README.md` の `cmp` が line 142 で違う）。T001 の Verify は README 全体をコマンドの出力と比べるので、同じ wave で後に landing した T002（SC5 の README の段落）の後では必ず落ちる。landed の T001 の task file は変えられない（build-recovery）ので、plan の build-repair で T003 に `supersedes: [T001]` を足し、T003 の Verify を T001 の Verify の代わりにする。差分は `/tmp/claude-1000/s/173899930439/scratchpad/t003-work/` に退避し、primary は戻して pending にした。
