@@ -3,9 +3,9 @@ id: T003
 title: libsekka の C ABI に変換キーの集合の設定・変換キーの判定込みの入口・状態を変えない問い合わせ・Windows のキーの写像を足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: e6cf4f897cb0ed98e2ed1056c69c4062fa90a271
 worktree: null
 task_branch: null
 files:
@@ -107,3 +107,28 @@ Heavy: yes
 - 2026-12-08 — build_T003 preflight: Interface contract の ```rust ブロックが3定数の後で閉じずに途切れ、4関数のシグネチャ（引数の型・順・離しの表し方・組の渡し方）がどの承認済み成果物（T003・T004 の task、PLAN.md、cd738f5 の版）にも無い。T004 がこの形で `sekka::capi::*` を呼ぶので、推測で決めず止める。製品のパスは変えていない。
 - NEEDS-ORCHESTRATOR: 4関数の正確なシグネチャは何か（Interface contract の rust ブロックが途切れている） — readings: (A 推奨・既存の `sekka_context_process_key_event(ctx, keysym: u32, modifiers: u32, is_release: c_int)` に揃える) `sekka_context_set_trigger_keys(ctx: *mut SekkaContextFfi, keys: *const u32, count: usize) -> c_int`（keys は keysym,modifiers を交互に 2*count 個）・`sekka_context_handle_key(ctx: *mut SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int`・`sekka_context_query_key(ctx: *const SekkaContextFfi, keysym: u32, modifiers: u32, is_release: c_int) -> c_int`・`sekka_keysym_from_windows_key(vk: u32, scan_code: u32, extended: c_int, ch: u32, ch_plain: u32, modifiers: u32, out_keysym: *mut u32, out_modifiers: *mut u32) -> c_int`; (B) set_trigger_keys を `#[repr(C)] struct SekkaKeyFfi { keysym: u32, modifiers: u32 }` の配列で受ける; (C) set_trigger_keys を keysyms・modifiers の2本の配列で受ける、query_key の ctx を `*mut` にする等の別の型。
 - Orchestrator answer: (A) を採る。Interface contract の rust ブロックの途切れは計画の欠け（plan defect）で、T003・T004 の Interface contract に (A) の4つのシグネチャを足してブロックを閉じた（意味の節は変えていない）。既存の `sekka_context_process_key_event` の引数の形（keysym: u32・modifiers: u32・is_release: c_int、戻り値 c_int）と、program SYNTHESIS「libsekka へ移す判断の範囲と C ABI の足し方」（足すだけ）に揃う唯一の読み — T003・T004 の Interface contract、`libsekka/src/capi.rs:1119`。
+- 2026-12-08 — build_T003 実装: `capi.rs` に Interface contract (A) の4関数と3定数（`SEKKA_KEY_PASS`・`SEKKA_KEY_EAT`・`SEKKA_KEY_COMMIT_AND_FORWARD`）を足した。既存の `sekka_context_process_key_event`・`sekka_context_trigger` の本体を内部関数（`process_key_event`・`trigger_key_event`）に括り出しただけで、33関数のシグネチャ・意味は変えていない。`handle_key` は fcitx5-sekka の `keyEvent` の順（単独の修飾→0・離し・SandS の Space・正規化した変換キー→trigger・それ以外は正規化前の値で process）。正規化と Windows の写像は新しい `libsekka/src/key_map.rs`（`normalize_key`・`is_lone_modifier_key`・`keysym_from_windows_key`、OS の API なし）。`set_trigger_keys` は集合を正規化して持ち、修飾なしの Space の有無を `KeyState::set_space_is_trigger`（`key_options.rs` に追加、SandS・sticky・押下中の状態は変えない）で反映。`query_key` は `SekkaContext::fork_without_learning`（`context.rs` に追加、辞書を `record_selection`・`save` が何もしない読み取り専用の包みで共有）で複製した context に `handle_key` を走らせて答え、元の context・確定のキュー・転送のフラグ・ガイド・ユーザー辞書を変えない。テストは `capi.rs` に `query_matches_production_`（11状態×打鍵表約120キー×押下・離し、D-12 の flush の前後）・`query_leaves_state_unchanged_`（同じ全組み合わせで問い合わせを挟んでも以後が同じ、選び直しで 感じ を選んだ状態と単語登録の Enter で学習・登録が起きないこと、本番では起きること）・`trigger_keys_`・`handle_key_`（既存の関数で書いた fcitx5 の順と全組み合わせで一致）・`windows_key_map_`（VK 0x21〜0x2E が記号にならない等）。既存のテストの期待値は変えていない。fcitx5-sekka・e2e は無変更。
+- 2026-12-08 — build_T003 Verify（dispatch_driver verify）: 1回目は `missing test windows_key_map_` で fail（テストは一覧に在り、手元の同じ判定は rc=0 を5回）。Verify の `printf "%s\n" "$L" | grep -qE ...` は `set -o pipefail` の下で grep -q が先に終わると printf が SIGPIPE になる競合で、一覧は約46KB、パイプが1ページに落ちる環境（pipe-user-pages-soft 超過）で出る。2回目は pass（exit 0、fmt・clippy・test・テスト名・cinstall のヘッダの7語すべて通過）。landing の再実行で同じ競合が出うる点は Verify の文面の側の問題で、この task の files では直せない。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.68s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
