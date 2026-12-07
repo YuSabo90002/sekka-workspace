@@ -3,9 +3,9 @@ id: T001
 title: 憲章を 6.2.0 に改訂し（windows-sekka の規約・Windows のゲート・DOCS-AUDIT #1・#3）、CLAUDE.md の構成表と tools/ 行（#4）を直す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7
 worktree: null
 task_branch: null
 files:
@@ -75,3 +75,5 @@ Heavy: no
 ## Log
 
 - 2026-12-08 — created by planner
+- 2026-12-08 — coder: 憲章を 6.2.0 に改訂（同期影響レポート更新、基本方針・構成図・責務分離に windows-sekka/、tools/ 行に bump_version.py（#1）、原則 I に windows-sekka の unsafe の範囲と `// SAFETY:`・COM のパニック→HRESULT・libsekka の `#[cfg(windows)]` は安全な std のみ、原則 II に Windows の単体・統合テストと手確認の手順書、原則 III に Microsoft の IME 要件付きの自前の候補ウィンドウと Interface contract どおりのエラーのポップアップ、原則 IV に WorkingSetSize 等の Windows の指標と 45MB・200ms・100ms（計測は M005）、FFI 境界規約に「足すだけ」、開発ワークフローにブランチ保護が無い間の手順（#3）、品質ゲートに windows-sekka の列と libsekka の windows-latest の行）。5ms・1ms の文と fcitx5-sekka の既存の規定は不変。Last Amended は 2026-12-08（land 日が異なれば orchestrator が直す）。CLAUDE.md に windows-sekka/ の行、tools/ 行に bump_version.py・commitlint.py（#4）、コマンド節に windows-sekka の手元の確かめ方。Verify（dispatch_driver verify）: pass（exit 0）。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0
