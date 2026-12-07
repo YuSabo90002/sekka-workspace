@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: fcitx5-sekka-0-12-1
+milestone: post-conversion-hint
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M020
+branch: gsd-path/M021
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/020-fcitx5-sekka-0-12-1
+archive: .project/archive/021-post-conversion-hint
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -272,3 +272,27 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-06 — ship — build done; final review pending
 - 2026-12-06 — ship — final gate passed; shipping approval pending
 - 2026-12-06 — shipped — archive preflight passed; shipment recorded
+- 2026-12-06 — inspect — next milestone bound: base 5b3afa77aa41d76a5bf362f53abe60ce4567d257; previous archive .project/archive/020-fcitx5-sekka-0-12-1, ship 556c5e9f16e61993fecda5f77c53056a322fae33, integration 5b3afa77aa41d76a5bf362f53abe60ce4567d257, branch gsd-path/M020
+- 2026-12-06 — inspect — inspection artifacts passed
+- 2026-12-06 — define — definition started
+- 2026-12-06 — define — milestone intent approved
+- 2026-12-06 — plan — planning started
+- 2026-12-06 — plan — plan approved
+- 2026-12-06 — build — build started
+- 2026-12-06 — build — T002 blocked: SC5/E9 のフォーカスの扱いが既存の D-14/D-15 と食い違う（本当の FocusOut は何も確定しない）。ユーザーの裁定待ち
+- 2026-12-06 — build — ユーザーの裁定「フォーカス: (a)」: 本当のフォーカスの移動は何も確定せず、D-15 のリセットで ; を押す前の表示を確定する（既存の D-14/D-15 にそろえる）。T002 は実装どおりで land し、その後 INTENT の訂正へ戻る
+- 2026-12-06 — build — build blocked for intent correction: ユーザーの裁定「フォーカス: (a)」で SC5・E9 を D-14/D-15 にそろえる。T002 は pending に戻した
+- 2026-12-06 — define — build intent corrections requested
+- 2026-12-06 — define — build recovery: {"base": "b34887e5cb54ca69d561f675b540c8455d18a647", "branch": "gsd-path/M021", "kind": "define", "source": "build"}
+- 2026-12-06 — define — milestone intent approved
+- 2026-12-06 — plan — planning started
+- 2026-12-06 — plan — plan approved
+- 2026-12-06 — build — build started
+- 2026-12-06 — ship — build done; final review pending
+- 2026-12-06 — ship — project Verify failed at a3b1dec: tools/tests/test_readme_install.py の test_既存の文面は変わっていない が README 日英の既存の行の書き換えで2件落ちた（.project/review/final-gap-1.md）
+- 2026-12-06 — plan — patch plan reopened
+- 2026-12-06 — plan — patch plan approved
+- 2026-12-06 — build — build started
+- 2026-12-06 — ship — build done; final review pending
+- 2026-12-06 — ship — final gate passed; shipping approval pending
+- 2026-12-07 — shipped — archive preflight passed; shipment recorded

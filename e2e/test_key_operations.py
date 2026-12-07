@@ -337,7 +337,10 @@ def test_確定表示状態の非文字キーはコミットに続けて転送�
         )
 
 
-# --- B. 文字キーは転送されず新しい入力の1文字目になる（1本、parametrizeで13キー） ---
+# --- B. 文字キーは転送されず新しい入力の1文字目になる（1本、parametrizeで12キー） ---
+# M021: `;`（既定のヒントのキー `HintKey`）は、ヒントを付けられる本体（`Nihongo`）の
+# 第1候補の表示では日本語を確定せず、元のローマ字に戻して `;` を足す。そのため `;` は
+# この表から外し、下の別のテストで確かめる。
 
 CHAR_KEYS = [
     pytest.param("d", id="英字d"),
@@ -350,7 +353,6 @@ CHAR_KEYS = [
     pytest.param("[", id="記号左角括弧"),
     pytest.param("]", id="記号右角括弧"),
     pytest.param("?", id="記号疑問符"),
-    pytest.param(";", id="記号セミコロン"),
     pytest.param("'", id="記号アポストロフィ"),
     pytest.param("-", id="記号ハイフン"),
 ]
@@ -379,6 +381,31 @@ def test_確定表示状態の文字キーは転送されず新しい入力の1�
     assert "ForwardKey" not in step, f"{ch!r}: ForwardKeyが届いてはいけない"
     assert step["UpdateFormattedPreedit"][-1].body[0] == [(ch, 0)], (
         f"{ch!r}: コミット直後のプリエディットが押したキーの1文字になっていない"
+    )
+
+
+@pytest.mark.e2e
+def test_確定表示状態のヒントのキーは確定せず元のローマ字にセミコロンを足す(sekka_session):
+    """M021（SC1・N1）: `Nihongo` Ctrl-J の後の `;` は、日本語を確定せず、ForwardKey も
+    出さず、プリエディットが `Nihongo;` になる。"""
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    # Arrange: 確定表示状態に入る（D-47/D-48）。
+    _enter_committed_display(conn, addr, queue)
+
+    # Act: ヒントのキー（既定 `;`）。
+    assert process_key(conn, addr, KEYSYM[";"]) is True
+
+    # Assert: CommitString も ForwardKey も届かず、プリエディットが元のローマ字と `;`。
+    step = drain_all(conn, queue, settle=0.1)
+    _assert_common_invariants(step)
+
+    assert "CommitString" not in step, f"; で確定した: {step.get('CommitString')}"
+    assert "ForwardKey" not in step, "; で ForwardKey が届いてはいけない"
+    assert step["UpdateFormattedPreedit"][-1].body[0] == [("Nihongo;", 0)], (
+        "; の後のプリエディットが Nihongo; になっていない"
     )
 
 
