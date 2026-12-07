@@ -3,9 +3,9 @@ id: T004
 title: windows-sekka を新設し、x64 の辞書サーバ（libsekka を rlib でリンク・所有スレッド・利用者ごとの SDDL 付きパイプ）とプロトコル、[patch]、ルート CI の windows-sekka ジョブ（打鍵表と AppContainer の接続）を作る
 wave: 1
 deps: [T001, T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: e26b379c3acab6b9f8321c71dcb414bf2473ce17
 worktree: null
 task_branch: null
 files:
@@ -182,3 +182,29 @@ Heavy: yes
 
 - 2026-12-08 — created by planner
 - 2026-12-08 — orchestrator: Interface contract の `libsekka/src/capi.rs` の rust ブロックが途切れていた計画の欠けを直し、T003 と同じ4つのシグネチャを足してブロックを閉じた（T003 の Log の Orchestrator answer を参照）。
+- 2026-12-08 — coder (build_T004): 実装。`windows-sekka/` の workspace（`protocol`・`server`・`testsupport`、windows `=0.62.2`、GPL-3.0-or-later、`Cargo.lock`）、ルートの `.cargo/config.toml` の `[patch]`（手元の `cargo metadata` で `sekka` の source が null・manifest が `libsekka/Cargo.toml`）、`sekka-protocol`（型・serde_json の符号化・`Endpoint`・`pipe_sddl`＝`D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;<user>)(A;;GRGW;;;AC)S:(ML;;NW;;;LW)`・`Transport`・`CallError`・`#[cfg(windows)]` の `PipeClient`（重ねた I/O、時間切れで取り消して閉じ以後 `Disconnected`、パイプが無ければすぐ `Disconnected`）と `current_user_sid`）、`sekka-server`（所有スレッド `owner.rs`、`session.rs` は `sekka::capi::sekka_*` だけ、`paths.rs`、`cli.rs`、`pipe_server.rs`（mutex `instance_name` と `FILE_FLAG_FIRST_PIPE_INSTANCE` で利用者ごとに1つ、`PIPE_REJECT_REMOTE_CLIENTS`）、release は `windows_subsystem = "windows"`）、`reply_delay` は `Hello` 以外の要求に掛ける（T005 の E8 が Hello で落ちないように）。テスト: `sessions.rs`（`keystroke_table_`・`e14_`・Reset・写せないキー、プロセス内と `#[cfg(windows)]` の実のパイプ）、`appcontainer.rs`（`CreateAppContainerProfile`・`icacls` で AC に RX・probe の stdout を CI の log に出す）、probe の `[SPIKE] child-token` の行。ルート CI に `windows-sekka` ジョブ（test は `-- --show-output` で probe の報告を log に残す）、`test_root_ci_jobs` に `"windows-sekka"`。
+- 2026-12-08 — coder (build_T004): 注記（T005 も影響を受ける）: Rust 1.100.1 の cargo は新しい build-dir の配置で、テストの exe が `target/<profile>/build/<package>/<hash>/out/` に出る（手元で確認）。Interface contract の「`current_exe()` の親の親」は `target/<profile>/` にならないので、`tests/common/mod.rs::target_dir` は `current_exe()` の祖先から `sekka-server.exe` のあるフォルダを探す形にした（意図の `target/<profile>/` は同じ。見つからなければ親の親）。`common::target_dir_holds_the_server_exe` が Linux で確かめる。
+- 2026-12-08 — coder (build_T004): Verify（`dispatch_driver.py verify --task-id T004`）: pass（exit 0）。Windows の実のパイプ・AppContainer のテストは Linux では windows のターゲットの clippy でコンパイルだけ確かめた。Windows での合否は PR の CI。
+- 2026-12-07 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+     Compiling criterion-plot v0.5.0
+     Compiling clap v4.6.0
+     Compiling tempfile v3.27.0
+     Compiling serde_json v1.0.149
+     Compiling serde_derive v1.0.228
+     Compiling zerocopy-derive v0.8.42
+     Compiling regex v1.12.3
+     Compiling tinytemplate v1.2.1
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/libsekka)
+     Compiling half v2.7.1
+     Compiling ciborium-ll v0.2.2
+     Compiling ciborium v0.2.2
+     Compiling criterion v0.5.1
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 5.73s
+    Executable unittests src/lib.rs (target/debug/build/sekka/527ee6841fd4ebc9/out/sekka-527ee6841fd4ebc9)
+    Executable unittests bin/sekka-dict-tool.rs (target/debug/build/sekka/8f1a9af0e269fbf7/out/sekka_dict_tool-8f1a9af0e269fbf7)
+    Executable tests/realtime_guide.rs (target/debug/build/sekka/74d59772dfec7c22/out/realtime_guide-74d59772dfec7c22)
+    Executable tests/romaji_debt.rs (target/debug/build/sekka/ca6bada1239c5c12/out/romaji_debt-ca6bada1239c5c12)
+    Executable tests/slash_separator.rs (target/debug/build/sekka/0b33801f2fbc85c1/out/slash_separator-0b33801f2fbc85c1)
+    Executable tests/uppercase_rescue.rs (target/debug/build/sekka/e4228529aa108e47/out/uppercase_rescue-e4228529aa108e47)
+  ```

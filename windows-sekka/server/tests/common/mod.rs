@@ -1,0 +1,269 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Helpers shared by the server's integration tests: a small master
+//! dictionary, Windows key events, and (on Windows) a real `sekka-server.exe`
+
+// Each test file uses its own part of this module.
+#![allow(dead_code)]
+
+use sekka::dictionary::dict_format::write_dict;
+use sekka::dictionary::DictEntry;
+use sekka_protocol::{KeyInput, Output, Request, Response, Transport, Verdict, PROTOCOL_VERSION};
+use sekka_server::ServerConfig;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long a test waits for any one answer (debug builds on a CI runner)
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub const SHIFT: u32 = 0x1;
+pub const CTRL: u32 = 0x4;
+
+/// fcitx5-sekka's README key table: what is typed before Ctrl-J, and the
+/// preedit Ctrl-J leaves
+pub const KEYSTROKE_TABLE: [(&str, &str); 5] = [
+    ("kanji", "かんじ"),
+    ("Kanji", "漢字"),
+    ("kanJi", "感じ"),
+    ("OkonaU", "行う"),
+    ("KAnji", "漢字"),
+];
+
+/// A scratch folder with a small master dictionary, removed on drop
+pub struct Fixture {
+    dir: PathBuf,
+}
+
+impl Fixture {
+    /// A fresh folder for the test `name`
+    pub fn new(name: &str) -> Fixture {
+        let dir =
+            std::env::temp_dir().join(format!("sekka-server-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create the scratch folder");
+        write_master_dict(&dir.join("master-dict.db"));
+        Fixture { dir }
+    }
+
+    pub fn master_dict(&self) -> PathBuf {
+        self.dir.join("master-dict.db")
+    }
+
+    /// A user dictionary that does not exist yet
+    pub fn user_dict(&self) -> PathBuf {
+        self.dir.join("user").join("user-dict.db")
+    }
+
+    pub fn config(&self) -> ServerConfig {
+        ServerConfig {
+            master_dict: Some(self.master_dict()),
+            user_dict: Some(self.user_dict()),
+            reply_delay: Duration::ZERO,
+        }
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Writes the headwords the README key table converts with
+fn write_master_dict(path: &Path) {
+    let words = |list: &[&str]| list.iter().map(|w| DictEntry::new(*w)).collect::<Vec<_>>();
+    let mut entries = BTreeMap::new();
+    entries.insert("かんじ".to_string(), words(&["漢字", "感じ", "幹事"]));
+    entries.insert("かんj".to_string(), words(&["感"]));
+    entries.insert("おこなu".to_string(), words(&["行"]));
+    write_dict(path, &entries).expect("write the master dictionary");
+}
+
+/// A key press: virtual key, the character with the modifiers as they are,
+/// the character with Ctrl and Alt released, and the modifiers
+pub fn press(vk: u32, ch: u32, ch_plain: u32, modifiers: u32) -> KeyInput {
+    KeyInput {
+        vk,
+        scan_code: 0,
+        extended: false,
+        is_release: false,
+        modifiers,
+        ch,
+        ch_plain,
+    }
+}
+
+/// The release of a press
+pub fn release(key: KeyInput) -> KeyInput {
+    KeyInput {
+        is_release: true,
+        ..key
+    }
+}
+
+/// The press of one ASCII letter, with Shift when it is uppercase
+pub fn letter(c: char) -> KeyInput {
+    let shift = if c.is_ascii_uppercase() { SHIFT } else { 0 };
+    press(c.to_ascii_uppercase() as u32, c as u32, c as u32, shift)
+}
+
+/// The presses and releases that type `text` (ASCII letters)
+pub fn typing(text: &str) -> Vec<KeyInput> {
+    text.chars()
+        .flat_map(|c| {
+            let key = letter(c);
+            [key, release(key)]
+        })
+        .collect()
+}
+
+/// Ctrl+J as Windows reports it: `ToUnicodeEx` gives LF with Ctrl down
+pub fn ctrl_j() -> KeyInput {
+    press(0x4A, 0x0A, 'j' as u32, CTRL)
+}
+
+/// Enter
+pub fn enter() -> KeyInput {
+    press(0x0D, 0x0D, 0x0D, 0)
+}
+
+/// Says hello and checks the server speaks this protocol with no complaint
+pub fn hello(conn: &mut dyn Transport) {
+    let response = conn
+        .call(
+            &Request::Hello {
+                version: PROTOCOL_VERSION,
+            },
+            CALL_TIMEOUT,
+        )
+        .expect("Hello is answered");
+    assert_eq!(
+        response,
+        Response::Hello {
+            version: PROTOCOL_VERSION,
+            notice: None
+        }
+    );
+}
+
+/// Sends a key the way the TIP does (TestKey, then ProcessKey) and returns
+/// the output, checking that the test stage foretold the real one
+pub fn key(conn: &mut dyn Transport, key: KeyInput) -> Output {
+    let verdict = match conn.call(&Request::TestKey(key), CALL_TIMEOUT) {
+        Ok(Response::Verdict(verdict)) => verdict,
+        other => panic!("TestKey {key:?}: {other:?}"),
+    };
+    let output = match conn.call(&Request::ProcessKey(key), CALL_TIMEOUT) {
+        Ok(Response::Output(output)) => output,
+        other => panic!("ProcessKey {key:?}: {other:?}"),
+    };
+    let expected = match (output.eaten, output.forward) {
+        (false, _) => Verdict::Pass,
+        (true, false) => Verdict::Eat,
+        (true, true) => Verdict::CommitThenForward,
+    };
+    assert_eq!(
+        verdict, expected,
+        "TestKey and ProcessKey disagree on {key:?}"
+    );
+    output
+}
+
+/// Sends every key and returns the last output
+pub fn keys(conn: &mut dyn Transport, keys: &[KeyInput]) -> Output {
+    let mut last = Output::default();
+    for k in keys {
+        last = key(conn, *k);
+    }
+    last
+}
+
+/// `target/<profile>/`: the folder of the workspace's exes
+///
+/// The nearest folder above this test's exe that holds `sekka-server.exe`.
+/// With cargo's older build layout that is the parent of the test exe's
+/// folder (`target/<profile>/deps/`); the current layout puts test exes deeper
+/// (`target/<profile>/build/<package>/<hash>/out/`), so the folders are
+/// searched upwards instead of counted.
+pub fn target_dir() -> PathBuf {
+    let exe = std::env::current_exe().expect("the test's own path");
+    let server = format!("sekka-server{}", std::env::consts::EXE_SUFFIX);
+    exe.ancestors()
+        .skip(1)
+        .find(|dir| dir.join(&server).is_file())
+        .or_else(|| exe.parent().and_then(Path::parent))
+        .expect("the test exe sits under target/<profile>/")
+        .to_path_buf()
+}
+
+#[test]
+fn target_dir_holds_the_server_exe() {
+    let server = format!("sekka-server{}", std::env::consts::EXE_SUFFIX);
+    assert!(
+        target_dir().join(server).is_file(),
+        "{}",
+        target_dir().display()
+    );
+}
+
+#[cfg(windows)]
+pub use pipe::RunningServer;
+
+#[cfg(windows)]
+mod pipe {
+    use super::{target_dir, Fixture};
+    use sekka_protocol::{current_user_sid, CallError, Endpoint, PipeClient};
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant};
+
+    /// A `sekka-server.exe` of its own endpoint, killed on drop
+    pub struct RunningServer {
+        child: Child,
+        pub endpoint: Endpoint,
+    }
+
+    impl RunningServer {
+        /// Starts `target/<profile>/sekka-server.exe` on the fixture's
+        /// dictionaries, at an endpoint only this test uses
+        pub fn start(fixture: &Fixture, name: &str) -> RunningServer {
+            let suffix = format!("test-{}-{name}", std::process::id());
+            let sid = current_user_sid().expect("the user's SID");
+            let endpoint = Endpoint::for_user(&sid, Some(&suffix));
+            let exe = target_dir().join("sekka-server.exe");
+            let child = Command::new(&exe)
+                .arg("--endpoint-suffix")
+                .arg(&suffix)
+                .arg("--master-dict")
+                .arg(fixture.master_dict())
+                .arg("--user-dict")
+                .arg(fixture.user_dict())
+                .spawn()
+                .unwrap_or_else(|e| panic!("start {} (cargo build first): {e}", exe.display()));
+            RunningServer { child, endpoint }
+        }
+
+        /// A new pipe connection, waiting for the server to come up
+        pub fn connect(&self) -> PipeClient {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                match PipeClient::connect(&self.endpoint, Duration::from_secs(5)) {
+                    Ok(client) => return client,
+                    Err(CallError::Disconnected) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    Err(e) => panic!("connect to {}: {e}", self.endpoint.pipe_name),
+                }
+            }
+        }
+    }
+
+    impl Drop for RunningServer {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}

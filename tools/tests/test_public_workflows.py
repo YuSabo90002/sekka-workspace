@@ -314,10 +314,10 @@ def _root_ci() -> dict:
 
 
 def test_root_ci_jobs():
-    """ルート ci.yml は既存の5つのジョブに nix と libsekka-windows を足したもの。"""
+    """ルート ci.yml は既存の5つのジョブに nix・libsekka-windows・windows-sekka を足したもの。"""
     assert list(_root_ci()["jobs"]) == [
         "libsekka", "fcitx5-sekka", "commitlint", "tools-tests", "e2e", "nix",
-        "libsekka-windows",
+        "libsekka-windows", "windows-sekka",
     ]
 
 

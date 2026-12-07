@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The command line of `sekka-server.exe`
+
+use crate::ServerConfig;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// The parsed command line:
+/// `sekka-server.exe [--master-dict PATH] [--user-dict PATH]
+/// [--endpoint-suffix NAME] [--reply-delay-ms N]`
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    /// `--master-dict PATH`
+    pub master_dict: Option<PathBuf>,
+    /// `--user-dict PATH`
+    pub user_dict: Option<PathBuf>,
+    /// `--endpoint-suffix NAME`: listen on a separate endpoint (tests)
+    pub endpoint_suffix: Option<String>,
+    /// `--reply-delay-ms N`: answer slowly (tests)
+    pub reply_delay_ms: u64,
+}
+
+impl CommandLine {
+    /// Parses the arguments after the program name
+    pub fn parse<I: IntoIterator<Item = OsString>>(args: I) -> Result<CommandLine, String> {
+        let mut parsed = CommandLine::default();
+        let mut args = args.into_iter();
+        while let Some(flag) = args.next() {
+            let flag = flag
+                .into_string()
+                .map_err(|f| format!("unknown argument {f:?}"))?;
+            let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
+            match flag.as_str() {
+                "--master-dict" => parsed.master_dict = Some(PathBuf::from(value()?)),
+                "--user-dict" => parsed.user_dict = Some(PathBuf::from(value()?)),
+                "--endpoint-suffix" => {
+                    let suffix = value()?
+                        .into_string()
+                        .map_err(|_| "--endpoint-suffix must be text".to_string())?;
+                    if suffix.is_empty()
+                        || !suffix
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                    {
+                        return Err(
+                            "--endpoint-suffix takes letters, digits, '-' and '_'".to_string()
+                        );
+                    }
+                    parsed.endpoint_suffix = Some(suffix);
+                }
+                "--reply-delay-ms" => {
+                    let text = value()?;
+                    parsed.reply_delay_ms = text
+                        .to_str()
+                        .and_then(|t| t.parse().ok())
+                        .ok_or_else(|| "--reply-delay-ms takes a number".to_string())?;
+                }
+                _ => return Err(format!("unknown argument {flag}")),
+            }
+        }
+        Ok(parsed)
+    }
+
+    /// The server settings this command line asks for
+    pub fn server_config(&self) -> ServerConfig {
+        ServerConfig {
+            master_dict: self.master_dict.clone(),
+            user_dict: self.user_dict.clone(),
+            reply_delay: Duration::from_millis(self.reply_delay_ms),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<CommandLine, String> {
+        CommandLine::parse(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn no_arguments_take_the_defaults() {
+        assert_eq!(parse(&[]), Ok(CommandLine::default()));
+        let config = parse(&[]).unwrap().server_config();
+        assert!(config.master_dict.is_none() && config.user_dict.is_none());
+        assert!(config.reply_delay.is_zero());
+    }
+
+    #[test]
+    fn every_flag_is_read() {
+        let parsed = parse(&[
+            "--master-dict",
+            "m.db",
+            "--user-dict",
+            "u.db",
+            "--endpoint-suffix",
+            "test-1",
+            "--reply-delay-ms",
+            "150",
+        ])
+        .unwrap();
+        assert_eq!(parsed.master_dict, Some(PathBuf::from("m.db")));
+        assert_eq!(parsed.user_dict, Some(PathBuf::from("u.db")));
+        assert_eq!(parsed.endpoint_suffix.as_deref(), Some("test-1"));
+        assert_eq!(
+            parsed.server_config().reply_delay,
+            Duration::from_millis(150)
+        );
+    }
+
+    #[test]
+    fn bad_arguments_are_refused() {
+        assert!(parse(&["--master-dict"]).is_err());
+        assert!(parse(&["--reply-delay-ms", "soon"]).is_err());
+        assert!(parse(&["--endpoint-suffix", r"a\b"]).is_err());
+        assert!(parse(&["--endpoint-suffix", ""]).is_err());
+        assert!(parse(&["--verbose"]).is_err());
+    }
+}

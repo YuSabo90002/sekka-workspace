@@ -161,3 +161,51 @@ jobs:
         run: cargo build --release
       - name: Test
         run: cargo test --all
+
+  windows-sekka:
+    name: windows-sekka (Rust, Windows)
+    # The Windows dictionary server, its protocol and the test probe, on Windows x64. The
+    # [patch] in the root .cargo/config.toml builds them against this checkout's libsekka/.
+    # The tests run fcitx5-sekka's README key table over the real pipe and connect from a
+    # client inside an AppContainer; they start sekka-server.exe and sekka-pipe-probe.exe
+    # from target/debug, so the debug build comes before the tests.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows-sekka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Check that [patch] uses the local libsekka
+        shell: bash
+        run: |
+          cargo metadata --locked --format-version 1 | python -c '
+          import json, os, sys
+          sekka = [p for p in json.load(sys.stdin)["packages"] if p["name"] == "sekka"]
+          assert len(sekka) == 1 and sekka[0]["source"] is None, sekka
+          local = os.path.normcase(os.path.realpath("../libsekka/Cargo.toml"))
+          assert os.path.normcase(os.path.realpath(sekka[0]["manifest_path"])) == local, sekka
+          print("sekka comes from", sekka[0]["manifest_path"])
+          '
+      - name: Build (debug)
+        run: cargo build --workspace --locked
+      - name: Build (release)
+        run: cargo build --workspace --release --locked
+      - name: Test
+        # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
+        run: cargo test --workspace --locked -- --show-output
+      - name: Upload the Windows binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-sekka-x64
+          path: |
+            windows-sekka/target/release/*.exe
+            windows-sekka/target/release/*.dll
+          if-no-files-found: error
