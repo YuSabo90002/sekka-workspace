@@ -24,6 +24,10 @@ PR にも貼る。
 - その run の artifact `windows-sekka-x64` をダウンロードして展開し、`sekka_tip.dll` と
   `sekka-server.exe` を取り出す（ほかの exe はテスト用で、使わない）。
 - run の URL を控える。記録欄に書く。
+- VC++ の再頒布可能パッケージ（Visual C++ Redistributable）は要らない。`sekka_tip.dll` と
+  `sekka-server.exe` は C ランタイムを静的にリンクしている（CI の `windows-sekka` ジョブが、
+  `VCRUNTIME*` や `api-ms-win-crt-*` を import していたら落ちる）。確かめは、再頒布可能パッケージを
+  入れていない新しい仮想環境で行い、入れていないことを記録欄に書く。
 
 ### 3. マスター辞書（`master-dict.db`）を Linux で作る
 
@@ -55,6 +59,14 @@ libsekka/target/release/sekka-dict-tool convert SKK-JISYO.L --output master-dict
   サーバは自分と同じフォルダの `master-dict.db` を開き、TIP は自分と同じフォルダの
   `sekka-server.exe` を起こす。
 - ユーザー辞書は `%APPDATA%\Sekka\user-dict.db` にサーバが作る。
+- ダウンロードしたファイルに付く印（Mark of the Web）を外す。PowerShell で:
+
+  ```powershell
+  Get-ChildItem "C:\Program Files\Sekka" | Unblock-File
+  ```
+
+- 未署名のため、ダウンロード・展開・登録・初めての起動で SmartScreen（と Defender）の警告が出うる
+  （署名は後の milestone、M006）。出た警告は前提の記録の `A8` の行にそのまま書く。
 
 ### 5. 登録と削除
 
@@ -121,6 +133,7 @@ regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
 - 日付:
 - Windows のビルド番号（`winver`）:
 - CI の run の URL（artifact を取った run）:
+- VC++ 再頒布可能パッケージを入れていないこと（確かめた方法）:
 - 確かめた PR:
 - 各行の合否: 上の確認の表の「合否」の欄に書く（表ごと PR に貼る）
 - 気づいたこと:
@@ -148,3 +161,4 @@ CI の run と仮想環境での手確認を見た後に作者が書き、同じ
 | A6 | プリエディットが無いときの Ctrl 付きのキー・Alt だけのキーが前面のキーシンクに届き、Sekka を使わないときと同じにアプリに届く | この手順書の確認の表の SC5-3・SC5-4 の行 |  |  |  |
 | A7 | `ITfKeystrokeMgr` で打鍵を流す TSF のテスト用ホスト（`tsf-testhost`）がホスト型ランナーで安定するか、ゲートに入れたか | ルート CI の `windows-sekka-tsf` ジョブ（`continue-on-error: true`、ゲートに入れない spike）のログの `[TSF-HOST] summary ok=<n> fail=<m>` の行を、何度かの run で見比べる。ゲートに入れるなら後の milestone で `continue-on-error` を外す |  |  |  |
 | A8 | Defender・SmartScreen の反応（署名の無い `sekka_tip.dll`・`sekka-server.exe` を置いて `regsvr32` で登録し、メモ帳で使ったとき） | 準備 2・4・5 で、ダウンロード・展開・登録・初めての起動のときに出た警告や隔離をそのまま書く（出なければ「出ない」） |  |  |  |
+| A9 | TIP の修飾の読み取り（`GetKeyState`・`GetKeyboardState`・`GetAsyncKeyState`）がメモ帳の中で Ctrl を正しく返す | Ctrl を押したメモ帳での3つの値の比較と、`windows-sekka-tsf` ジョブの `[TSF-HOST] diag` の行、確認の表の SC3-1〜SC3-4・SC5-3 |  |  |  |

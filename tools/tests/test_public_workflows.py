@@ -349,3 +349,19 @@ def test_root_ci_nix_job():
         "nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'"
         in joined
     )
+
+
+def test_root_ci_windows_sekka_rejects_dynamic_crt():
+    """windows-sekka ジョブは release ビルドの後・artifact の upload の前に、sekka_tip.dll と
+    sekka-server.exe が動的な C ランタイム（VCRUNTIME*・api-ms-win-crt-*）を import していたら落ちる段を持つ。"""
+    job = _root_ci()["jobs"]["windows-sekka"]
+    steps = _steps(job)
+    names = [s.get("name", "") for s in steps]
+    release = names.index("Build (release)")
+    upload, _ = _find_step(job, "actions/upload-artifact@")
+    crt = [i for i, s in enumerate(steps) if "C runtime" in s.get("name", "")]
+    assert len(crt) == 1, names
+    assert release < crt[0] < upload
+    run = steps[crt[0]]["run"]
+    for needle in ("VCRUNTIME", "api-ms-win-crt", "sekka_tip.dll", "sekka-server.exe"):
+        assert needle in run, needle
