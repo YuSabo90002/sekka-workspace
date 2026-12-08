@@ -8,7 +8,8 @@
 mod store;
 
 use crate::script::{
-    key_lparam, run_line, script, summary_line, RunOutcome, Stroke, EXPECTED, RUNS,
+    ctrl_state_diag_line, failure_diag_line, key_lparam, run_line, script, sendinput_line,
+    summary_line, ForegroundSink, RunOutcome, Stroke, EXPECTED, RUNS, SENDINPUT_RUNS,
 };
 use sekka::dictionary::dict_format::write_dict;
 use sekka::dictionary::DictEntry;
@@ -31,8 +32,9 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, MapVirtualKeyW, SetKeyboardState, HKL, MAPVK_VK_TO_VSC, VK_CONTROL,
-    VK_LCONTROL, VK_LSHIFT, VK_SHIFT,
+    GetAsyncKeyState, GetKeyState, GetKeyboardState, MapVirtualKeyW, SendInput, SetFocus,
+    SetKeyboardState, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LSHIFT, VK_SHIFT,
 };
 use windows::Win32::UI::TextServices::{
     CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr, ITfContext, ITfContextComposition,
@@ -40,8 +42,9 @@ use windows::Win32::UI::TextServices::{
     TF_INPUTPROCESSORPROFILE, TF_IPPMF_FORPROCESS, TF_POPF_ALL, TF_PROFILETYPE_INPUTPROCESSOR,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, DispatchMessageW, PeekMessageW, TranslateMessage, MSG,
-    PM_REMOVE, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GetForegroundWindow, PeekMessageW,
+    SetForegroundWindow, ShowWindow, TranslateMessage, MSG, PM_REMOVE, SW_SHOW, WINDOW_EX_STYLE,
+    WS_OVERLAPPEDWINDOW,
 };
 
 /// How long the server may take to answer its first Hello
@@ -50,26 +53,25 @@ const SERVER_START: Duration = Duration::from_secs(15);
 /// How long one Hello may take
 const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long the message loop runs after each injected input
+const SETTLE: Duration = Duration::from_millis(100);
+
+/// The outcomes of the runs through `ITfKeystrokeMgr` and through `SendInput`
+type Outcomes = (Vec<RunOutcome>, Vec<RunOutcome>);
+
 pub fn main() -> ExitCode {
     let scratch = Scratch::new();
-    let outcomes = match scratch.and_then(|s| start_server(&s).map(|server| (s, server))) {
-        Ok((_scratch, server)) => {
-            let outcomes = run_all();
+    let (runs, sendinputs) = match scratch.and_then(|s| start_server(&s).map(|server| (s, server)))
+    {
+        Ok((_scratch, (server, endpoint))) => {
+            let outcomes = run_all(&server, &endpoint);
             server.terminate();
             outcomes
         }
-        Err(reason) => {
-            let outcome: RunOutcome = Err(format!("setup: {reason}"));
-            (1..=RUNS)
-                .map(|n| {
-                    println!("{}", run_line(n, &outcome));
-                    outcome.clone()
-                })
-                .collect()
-        }
+        Err(reason) => failed_runs(&format!("setup: {reason}")),
     };
-    println!("{}", summary_line(&outcomes));
-    if outcomes.iter().all(Result::is_ok) {
+    println!("{}", summary_line(&runs, &sendinputs));
+    if runs.iter().chain(&sendinputs).all(Result::is_ok) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -117,7 +119,7 @@ fn write_master_dict(path: &Path) -> Result<(), String> {
 
 /// Starts `sekka-server.exe` from this exe's folder on this user's endpoint
 /// and waits until it answers Hello without a notice
-fn start_server(scratch: &Scratch) -> Result<LaunchedServer, String> {
+fn start_server(scratch: &Scratch) -> Result<(LaunchedServer, Endpoint), String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("current_exe: {e}"))?
         .with_file_name("sekka-server.exe");
@@ -139,7 +141,7 @@ fn start_server(scratch: &Scratch) -> Result<LaunchedServer, String> {
             ));
         }
         match hello(&endpoint) {
-            Ok(None) => return Ok(server),
+            Ok(None) => return Ok((server, endpoint)),
             Ok(Some(notice)) => {
                 server.terminate();
                 return Err(format!("the server reports a problem: {notice}"));
@@ -166,9 +168,11 @@ fn hello(endpoint: &Endpoint) -> Result<Option<String>, String> {
     }
 }
 
-/// Runs the script [`RUNS`] times on a COM apartment of this thread and
-/// prints each run's line as it ends
-fn run_all() -> Vec<RunOutcome> {
+/// Runs the script [`RUNS`] times through `ITfKeystrokeMgr`, then
+/// [`SENDINPUT_RUNS`] times with `SendInput`, on a COM apartment of this
+/// thread; prints each run's line as it ends, and a diagnostic line after
+/// each failed run
+fn run_all(server: &LaunchedServer, endpoint: &Endpoint) -> Outcomes {
     // SAFETY: initialises COM on this thread as a single-threaded apartment,
     // which TSF needs; balanced by CoUninitialize below.
     let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
@@ -178,17 +182,36 @@ fn run_all() -> Vec<RunOutcome> {
         // Every COM object is released inside this block, before CoUninitialize.
         let outcomes = match Tsf::start() {
             Ok(tsf) => {
-                let outcomes = (1..=RUNS)
+                let diagnose = |outcome: &RunOutcome| {
+                    if outcome.is_err() {
+                        println!("{}", diagnosis(server, endpoint, &tsf.foreground_sink()));
+                    }
+                };
+                let runs = (1..=RUNS)
                     .map(|n| {
                         let outcome = tsf.run();
                         println!("{}", run_line(n, &outcome));
+                        diagnose(&outcome);
+                        outcome
+                    })
+                    .collect();
+                let sendinputs = (1..=SENDINPUT_RUNS)
+                    .map(|n| {
+                        let outcome = tsf.run_sendinput();
+                        println!("{}", sendinput_line(n, &outcome));
+                        diagnose(&outcome);
                         outcome
                     })
                     .collect();
                 tsf.stop();
+                (runs, sendinputs)
+            }
+            Err(reason) => {
+                let outcomes = failed_runs(&format!("setup: {reason}"));
+                let foreground = Err("TSF did not start".to_string());
+                println!("{}", diagnosis(server, endpoint, &foreground));
                 outcomes
             }
-            Err(reason) => failed_runs(&format!("setup: {reason}")),
         };
         // SAFETY: balances the successful CoInitializeEx above.
         unsafe { CoUninitialize() };
@@ -196,15 +219,33 @@ fn run_all() -> Vec<RunOutcome> {
     }
 }
 
+/// The diagnostic line after a failure: the server process, a Hello of the
+/// host's own on the same endpoint, and the foreground key sink
+fn diagnosis(
+    server: &LaunchedServer,
+    endpoint: &Endpoint,
+    foreground: &Result<ForegroundSink, String>,
+) -> String {
+    let alive = server.wait_exit(Duration::ZERO).is_none();
+    failure_diag_line(alive, &hello(endpoint), foreground)
+}
+
 /// Every run failed for `reason`; prints their lines
-fn failed_runs(reason: &str) -> Vec<RunOutcome> {
-    (1..=RUNS)
+fn failed_runs(reason: &str) -> Outcomes {
+    let outcome: RunOutcome = Err(reason.to_string());
+    let runs = (1..=RUNS)
         .map(|n| {
-            let outcome: RunOutcome = Err(reason.to_string());
             println!("{}", run_line(n, &outcome));
-            outcome
+            outcome.clone()
         })
-        .collect()
+        .collect();
+    let sendinputs = (1..=SENDINPUT_RUNS)
+        .map(|n| {
+            println!("{}", sendinput_line(n, &outcome));
+            outcome.clone()
+        })
+        .collect();
+    (runs, sendinputs)
 }
 
 /// Adds what was being done to a COM error
@@ -311,9 +352,37 @@ impl Tsf {
         let _ = unsafe { DestroyWindow(self.window) };
     }
 
-    /// One run: a fresh document gets the focus, the script is typed into it,
-    /// and the document is checked
+    /// Whose key sink is in front on this thread
+    fn foreground_sink(&self) -> Result<ForegroundSink, String> {
+        // SAFETY: the keystroke manager of the active thread manager.
+        let clsid = ctx(unsafe { self.keystrokes.GetForeground() }, "GetForeground")?;
+        Ok(if clsid == CLSID_TEXT_SERVICE {
+            ForegroundSink::Sekka
+        } else if clsid == windows::core::GUID::zeroed() {
+            ForegroundSink::Nothing
+        } else {
+            ForegroundSink::Other(format!("{clsid:?}"))
+        })
+    }
+
+    /// One run: a fresh document gets the focus, the script is typed into it
+    /// through `ITfKeystrokeMgr`, and the document is checked
     fn run(&self) -> RunOutcome {
+        self.with_document(|doc, context| self.type_script(doc, context))
+    }
+
+    /// One run with real input: the host window comes to the front, and the
+    /// script goes through `SendInput` and this thread's message loop (no
+    /// `SetKeyboardState`), as in an application
+    fn run_sendinput(&self) -> RunOutcome {
+        self.with_document(|doc, context| self.type_script_sendinput(doc, context))
+    }
+
+    /// A fresh document gets the focus while `typing` runs
+    fn with_document(
+        &self,
+        typing: impl FnOnce(&Rc<RefCell<Document>>, &ITfContext) -> RunOutcome,
+    ) -> RunOutcome {
         let doc = Rc::new(RefCell::new(Document::default()));
         let store = store::text_store(&doc, self.window);
         // SAFETY: the thread manager is active on this thread.
@@ -335,7 +404,7 @@ impl Tsf {
         ctx(unsafe { doc_mgr.Push(&context) }, "ITfDocumentMgr::Push")?;
         // SAFETY: focuses the document manager of this thread manager.
         let typed = ctx(unsafe { self.thread_mgr.SetFocus(&doc_mgr) }, "SetFocus")
-            .and_then(|()| self.type_script(&doc, &context));
+            .and_then(|()| typing(&doc, &context));
         // SAFETY: pops the context pushed above.
         let _ = unsafe { doc_mgr.Pop(TF_POPF_ALL) };
         pump();
@@ -360,27 +429,47 @@ impl Tsf {
                 ));
             }
             if stroke.ctrl {
-                let text = doc.borrow().text();
-                if text != EXPECTED {
-                    return Err(format!(
-                        "the document after Ctrl-J is {text:?}, not {EXPECTED:?}"
-                    ));
-                }
-                if !has_composition(context)? {
-                    return Err("no composition is open after Ctrl-J".into());
-                }
+                check_after_ctrl_j(doc, context)?;
             }
         }
-        let text = doc.borrow().text();
-        if text != EXPECTED {
-            return Err(format!(
-                "the document after Enter is {text:?}, not {EXPECTED:?}"
-            ));
+        check_after_enter(doc, context)
+    }
+
+    /// Types the script with `SendInput` and checks the preedit after Ctrl-J
+    /// and the document after Enter
+    fn type_script_sendinput(
+        &self,
+        doc: &Rc<RefCell<Document>>,
+        context: &ITfContext,
+    ) -> RunOutcome {
+        self.bring_to_front()?;
+        for stroke in script() {
+            send_input(stroke)?;
+            if stroke.ctrl {
+                check_after_ctrl_j(doc, context)?;
+            }
         }
-        if has_composition(context)? {
-            return Err("the composition is still open after Enter".into());
+        check_after_enter(doc, context)
+    }
+
+    /// Shows the host window and makes it the foreground window with the
+    /// keyboard focus, so that SendInput's keys come to this thread
+    fn bring_to_front(&self) -> RunOutcome {
+        // SAFETY: the window `start` created on this thread.
+        let _ = unsafe { ShowWindow(self.window, SW_SHOW) };
+        // SAFETY: as above.
+        let _ = unsafe { SetForegroundWindow(self.window) };
+        pump_for(SETTLE);
+        // SAFETY: a pure query.
+        if unsafe { GetForegroundWindow() } != self.window {
+            return Err(
+                "environment: the host window could not be brought to the foreground".into(),
+            );
         }
-        Ok(())
+        // SAFETY: the window `start` created on this thread.
+        unsafe { SetFocus(Some(self.window)) }
+            .map(|_| ())
+            .map_err(|e| format!("environment: SetFocus on the host window: {e}"))
     }
 
     /// Sends one press and release the way an application's message loop
@@ -421,6 +510,132 @@ impl Tsf {
 
         set_modifiers(false, false)?;
         Ok(!eaten)
+    }
+}
+
+/// The document holds 漢字 in an open composition (after Ctrl-J)
+fn check_after_ctrl_j(doc: &Rc<RefCell<Document>>, context: &ITfContext) -> RunOutcome {
+    let text = doc.borrow().text();
+    if text != EXPECTED {
+        return Err(format!(
+            "the document after Ctrl-J is {text:?}, not {EXPECTED:?}"
+        ));
+    }
+    if !has_composition(context)? {
+        return Err("no composition is open after Ctrl-J".into());
+    }
+    Ok(())
+}
+
+/// The document holds 漢字 and no composition is open (after Enter)
+fn check_after_enter(doc: &Rc<RefCell<Document>>, context: &ITfContext) -> RunOutcome {
+    let text = doc.borrow().text();
+    if text != EXPECTED {
+        return Err(format!(
+            "the document after Enter is {text:?}, not {EXPECTED:?}"
+        ));
+    }
+    if has_composition(context)? {
+        return Err("the composition is still open after Enter".into());
+    }
+    Ok(())
+}
+
+/// Presses and releases one stroke with real input: the modifiers go down,
+/// then the key goes down and up, then the modifiers go up, each followed by
+/// the message loop. While Ctrl is held, the three readings of VK_CONTROL go
+/// to a diagnostic line.
+fn send_input(stroke: Stroke) -> RunOutcome {
+    let mut modifiers = Vec::new();
+    if stroke.shift {
+        modifiers.push(VK_LSHIFT.0);
+    }
+    if stroke.ctrl {
+        modifiers.push(VK_LCONTROL.0);
+    }
+    let press: Vec<INPUT> = modifiers.iter().map(|&vk| key_input(vk, false)).collect();
+    inject(&press)?;
+    pump_for(SETTLE);
+    if stroke.ctrl {
+        println!("{}", ctrl_state_diag());
+    }
+    let key = inject(&[key_input(stroke.vk, false), key_input(stroke.vk, true)]);
+    pump_for(SETTLE);
+    // The modifiers go up even when the key failed, so no key stays held.
+    let release: Vec<INPUT> = modifiers
+        .iter()
+        .rev()
+        .map(|&vk| key_input(vk, true))
+        .collect();
+    let released = inject(&release);
+    pump_for(SETTLE);
+    key.and(released)
+}
+
+/// What GetKeyState, GetKeyboardState and GetAsyncKeyState say of VK_CONTROL
+fn ctrl_state_diag() -> String {
+    let vk = i32::from(VK_CONTROL.0);
+    // SAFETY: a pure query of this thread's key state.
+    let key_state = unsafe { GetKeyState(vk) };
+    let mut state = [0u8; 256];
+    // SAFETY: `state` is the 256-byte buffer the call fills; on failure it
+    // stays all zero, which the line shows.
+    let _ = unsafe { GetKeyboardState(&mut state) };
+    // SAFETY: a pure query of the physical key state.
+    let async_state = unsafe { GetAsyncKeyState(vk) };
+    ctrl_state_diag_line(key_state, state[usize::from(VK_CONTROL.0)], async_state)
+}
+
+/// One keyboard INPUT for `vk`, with its scan code
+fn key_input(vk: u16, is_release: bool) -> INPUT {
+    // SAFETY: a pure lookup in the current keyboard layout.
+    let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) };
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan as u16,
+                dwFlags: if is_release {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+/// Puts `inputs` into the system's input stream
+fn inject(inputs: &[INPUT]) -> RunOutcome {
+    if inputs.is_empty() {
+        return Ok(());
+    }
+    let size = i32::try_from(std::mem::size_of::<INPUT>()).map_err(|e| e.to_string())?;
+    // SAFETY: `inputs` is a valid slice of keyboard INPUTs of `size` bytes each.
+    let inserted = unsafe { SendInput(inputs, size) };
+    if inserted as usize == inputs.len() {
+        Ok(())
+    } else {
+        Err(format!(
+            "environment: SendInput inserted {inserted} of {} inputs (blocked by UIPI, or no interactive desktop?)",
+            inputs.len()
+        ))
+    }
+}
+
+/// Runs the message loop for `duration`, so that the injected input reaches
+/// this thread and TSF
+fn pump_for(duration: Duration) {
+    let end = Instant::now() + duration;
+    loop {
+        pump();
+        if Instant::now() >= end {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 

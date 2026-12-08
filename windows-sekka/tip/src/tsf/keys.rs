@@ -8,17 +8,12 @@
 //! modifiers and the characters `ToUnicodeEx` gives. Which keysym the key is
 //! decides the server (libsekka's `sekka_keysym_from_windows_key`).
 
+use crate::modifiers::{key_states, MODIFIER_KEYS};
 use sekka_protocol::KeyInput;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL,
-    VK_LMENU, VK_LWIN, VK_MENU, VK_PACKET, VK_RCONTROL, VK_RMENU, VK_RWIN, VK_SHIFT,
+    GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, VK_PACKET,
 };
-
-const SHIFT: u32 = 0x1;
-const CTRL: u32 = 0x4;
-const ALT: u32 = 0x8;
-const SUPER: u32 = 0x40;
 
 /// `ToUnicodeEx`'s flag that keeps the keyboard state (dead keys) unchanged
 const DO_NOT_CHANGE_KEYBOARD_STATE: u32 = 1 << 2;
@@ -30,24 +25,21 @@ pub(crate) fn collect(wparam: WPARAM, lparam: LPARAM, is_release: bool) -> KeyIn
     let scan_code = ((lparam >> 16) & 0xFF) as u32;
     let extended = (lparam >> 24) & 1 == 1;
 
-    let mut state = [0u8; 256];
-    // SAFETY: `state` is the 256-byte buffer GetKeyboardState fills. On
-    // failure it stays all up, as if no modifier were held.
-    let _ = unsafe { GetKeyboardState(&mut state) };
-    let down = |key: VIRTUAL_KEY| state[usize::from(key.0)] & 0x80 != 0;
-    let mut modifiers = 0;
-    if down(VK_SHIFT) {
-        modifiers |= SHIFT;
-    }
-    if down(VK_CONTROL) {
-        modifiers |= CTRL;
-    }
-    if down(VK_MENU) {
-        modifiers |= ALT;
-    }
-    if down(VK_LWIN) || down(VK_RWIN) {
-        modifiers |= SUPER;
-    }
+    // Each modifier is read with GetKeyState first: inside the key sink the
+    // array of GetKeyboardState may not know yet that Ctrl is held, and
+    // GetKeyState also brings this thread's keyboard state up to date.
+    let held = MODIFIER_KEYS.map(|key| {
+        // SAFETY: a pure query of this thread's key state; no buffer.
+        let state = unsafe { GetKeyState(i32::from(key)) };
+        (key, state < 0)
+    });
+    let mut base = [0u8; 256];
+    // SAFETY: `base` is the 256-byte buffer GetKeyboardState fills. On
+    // failure it stays all up; the modifiers still come from GetKeyState.
+    let _ = unsafe { GetKeyboardState(&mut base) };
+    let states = key_states(&base, |key| {
+        held.iter().any(|&(held_key, down)| held_key == key && down)
+    });
 
     let (ch, ch_plain) = if vk == u32::from(VK_PACKET.0) {
         // An injected character (SendInput with KEYEVENTF_UNICODE) comes in
@@ -56,19 +48,10 @@ pub(crate) fn collect(wparam: WPARAM, lparam: LPARAM, is_release: bool) -> KeyIn
         (c, c)
     } else {
         let scan = scan_code | if is_release { 0x8000 } else { 0 };
-        let ch = to_char(vk, scan, &state);
-        let mut plain = state;
-        for key in [
-            VK_CONTROL,
-            VK_LCONTROL,
-            VK_RCONTROL,
-            VK_MENU,
-            VK_LMENU,
-            VK_RMENU,
-        ] {
-            plain[usize::from(key.0)] = 0;
-        }
-        (ch, to_char(vk, scan, &plain))
+        (
+            to_char(vk, scan, &states.state),
+            to_char(vk, scan, &states.plain),
+        )
     };
 
     KeyInput {
@@ -76,7 +59,7 @@ pub(crate) fn collect(wparam: WPARAM, lparam: LPARAM, is_release: bool) -> KeyIn
         scan_code,
         extended,
         is_release,
-        modifiers,
+        modifiers: states.modifiers,
         ch,
         ch_plain,
     }

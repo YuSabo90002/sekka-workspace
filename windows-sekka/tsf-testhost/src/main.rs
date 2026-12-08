@@ -10,9 +10,16 @@
 //! own TSF thread manager and text store, activates the Sekka profile for
 //! this process, sends `Kanji` + Ctrl-J and Enter through
 //! `ITfKeystrokeMgr` and checks the document. It does this [`script::RUNS`]
-//! times, prints `[TSF-HOST] run <n>: ok` or `[TSF-HOST] run <n>: fail
-//! <reason>` for each run and `[TSF-HOST] summary ok=<n> fail=<m>` last, and
-//! exits with 0 only when every run passed.
+//! times and prints `[TSF-HOST] run <n>: ok` or `[TSF-HOST] run <n>: fail
+//! <reason>` for each run. Then it brings its window to the front and types
+//! the same keys [`script::SENDINPUT_RUNS`] times as real input (`SendInput`
+//! through its message loop, with a real Ctrl), printing `[TSF-HOST]
+//! sendinput <n>: ok|fail <reason>`. After a failed run it prints a
+//! `[TSF-HOST] diag` line (the server process, a Hello of its own, the
+//! foreground key sink); while the real Ctrl is held it prints the three
+//! readings of VK_CONTROL. `[TSF-HOST] summary ok=<n> fail=<m>` counts both
+//! kinds of runs and comes last, and the host exits with 0 only when every
+//! run passed.
 //!
 //! The TIP must be registered first (`regsvr32 sekka_tip.dll`), and no other
 //! Sekka server may be running for this user: a second server on the same
