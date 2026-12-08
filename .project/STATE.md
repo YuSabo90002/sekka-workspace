@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -345,3 +345,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — plan — patch plan approved
 - 2026-12-08 — build — build started
 - 2026-12-08 — build — wave 5 review cycle 1 pass
+- 2026-12-08 — ship — build done; final review pending
