@@ -70,6 +70,16 @@ Review depth: full
 |------|-------|------|-------|
 | T008 | Fix wave 2 cycle 1 review findings in T005 | T005 | windows-sekka/Cargo.lock, windows-sekka/Cargo.toml, windows-sekka/docs/manual-check.md, windows-sekka/tip, windows-sekka/tip/src/cursor.rs, windows-sekka/tip/src/start_policy.rs, windows-sekka/tip/tests/client.rs |
 
+## Wave 5 — final review の patch（TIP の修飾の読み取り・C ランタイムの静的リンク）
+
+Goal: final review（Reviewed HEAD 1917fe2）の `.project/review/PATCH-FINDINGS.md` の P001〜P005 を直す。P001・P004・P005（メモ帳で Ctrl が TIP に載らず Ctrl-J が `j`、Ctrl-S が横取りされる）は TIP の `keys::collect` の修飾の読み取りという1つの原因と同じファイルに帰着するので T009 にまとめ、P002・P003（動的な C ランタイムのため新しい Windows で `regsvr32` が失敗する。`Unblock-File` の段が無い）は cargo の設定・CI・手順書という同じファイルに帰着するので T010 にまとめた。利用者の裁定「最終レビューを始めて。crt-static は (a)」のとおり C ランタイムは静的にリンクする。署名は範囲外のまま（program SYNTHESIS 決定「署名」）。2つの task は files が重ならず、データも受け渡さないので並ぶ。
+Review depth: full
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T009 | TIP の修飾の読み取りを GetKeyState に替え、Linux の回帰テストとテスト用ホストの SendInput の Ctrl+J と失敗の診断を足す（P001・P004・P005） | T005, T006, T008 | windows-sekka/tip/Cargo.toml, windows-sekka/tip/src/lib.rs, windows-sekka/tip/src/modifiers.rs, windows-sekka/tip/src/tsf/keys.rs, windows-sekka/tsf-testhost/Cargo.toml, windows-sekka/tsf-testhost/src/main.rs, windows-sekka/tsf-testhost/src/script.rs, windows-sekka/tsf-testhost/src/host/mod.rs |
+| T010 | windows-sekka の C ランタイムを静的にリンクし、CI で動的な CRT の import を落とし、手順書に Unblock-File と SmartScreen の注記を足す（P002・P003） | T004, T005, T006, T008 | windows-sekka/.cargo/config.toml, .github/workflows/ci.yml, tools/tests/test_public_workflows.py, windows-sekka/docs/manual-check.md |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
@@ -85,6 +95,9 @@ Review depth: full
 | SC8 | T004 | AC1 |
 | SC9 | T003 | AC5 |
 | SC10 | T006 | AC1 |
+| SC2 | T010 | AC1 |
+| SC3 | T009 | AC1 |
+| SC5 | T009 | AC1 |
 
 ## Held-out checks
 
@@ -111,6 +124,11 @@ Review depth: full
 - T006 → T005（data と files の重なり）: テスト用ホストが T005 の `sekka_tip.dll`・`sekka_tip::CLSID_TEXT_SERVICE`・`GUID_PROFILE` を使い、手順書 `windows-sekka/docs/manual-check.md` に節を足す。`windows-sekka/Cargo.toml`・`Cargo.lock`、`ci.yml`・`test_public_workflows.py`（T002・T004 とも共有）を共有する。
 - T001・T002・T003 は互いに files が重ならず、データも受け渡さないので wave 1 の最初の層で並ぶ。
 - files を後の task と共有する task の Verify（T002・T004・T005）は、base の6つの job と `on:` の不変・自分の job の中身・手順書の行の id だけを見て、後の task が足すもの（job・members・節）では落ちないようにした（LESSONS 022）。`test_root_ci_jobs` の期待の並びは job を足す task がそのたびに足す。
+- T009 → T005・T008（data と files の重なり）: T005 が作り T008 が直した TIP の `tsf/keys.rs::collect`・`KeyInput` の組み立てと `lib.rs` のモジュールの並びを直す。T005 の Verify（`GetKeyboardState`・`ToUnicodeEx` の名前、`tip/src` に出力と `std::fs` が無いこと）を壊さない。
+- T009 → T006（data）: T006 のテスト用ホスト（`tsf-testhost` の `script.rs` の `[TSF-HOST]` の行・`host/mod.rs` の run）に SendInput の打鍵と `[TSF-HOST] diag` の行を足す。
+- T010 → T004・T006（data と files の重なり）: T004 が作った `windows-sekka` ジョブ（`Build (release)`・`Upload the Windows binaries`）の間に CRT の import の段を足し、T004・T006 の `ci.yml`・`test_public_workflows.py` の不変（base の6つの job・`on:`・job の並び・既存の段）を守る。
+- T010 → T005・T006・T008（files の重なり）: 手順書 `windows-sekka/docs/manual-check.md` の準備・記録欄・前提の記録の表（A1〜A8）に `Unblock-File`・再頒布可能パッケージの欄・行 `A9` を足す。手順書はこの wave では T010 だけが変える（T009 の修飾の比較の記録欄も T010 の A9）。
+- T009 と T010 は files が重ならず、データも受け渡さないので wave 5 で並ぶ。`windows-sekka/.cargo/config.toml`（T010）の crt-static は T009 の Windows のターゲットの clippy にも効くが、target で絞った rustflags でコードの形は変わらない。
 
 ## DOCS-AUDIT の吸収
 

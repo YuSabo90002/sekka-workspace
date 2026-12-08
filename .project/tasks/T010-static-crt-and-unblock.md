@@ -1,0 +1,84 @@
+---
+id: T010
+title: windows-sekka の C ランタイムを静的にリンクし、CI で動的な CRT の import を落とし、手順書に Unblock-File と SmartScreen の注記を足す
+wave: 5
+deps: [T004, T005, T006, T008]
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
+files:
+  - windows-sekka/.cargo/config.toml
+  - .github/workflows/ci.yml
+  - tools/tests/test_public_workflows.py
+  - windows-sekka/docs/manual-check.md
+---
+
+# T010 — windows-sekka の C ランタイムを静的にリンクし、CI で動的な CRT の import を落とし、手順書に Unblock-File と SmartScreen の注記を足す
+
+## Context
+
+final review（Reviewed HEAD 1917fe22a881ab8565488a99227e99c5f8fca450）の patch。この task は PATCH-FINDINGS.md の **P002**（final-gap-3.md）・**P003**（FINAL.md SC2）をまとめて直す。2つは同じ原因（CI がビルドした `sekka_tip.dll`・`sekka-server.exe` が MSVC の C ランタイムを動的にリンクし、再頒布可能パッケージの無い新しい Windows 11 で `regsvr32` が失敗する）と同じファイル（cargo の設定・`ci.yml`・手順書）に帰着するので1つの task にした。利用者の裁定は verbatim で「最終レビューを始めて。crt-static は (a)」— (a) は C ランタイムを静的にリンクする案。署名は範囲外（INTENT Scope out「公開ミラー・リリース・署名…（M006）」、program SYNTHESIS 決定「署名」: 最初は未署名で出し、SmartScreen の警告と回避の手順を書く）で、SmartScreen の警告は accept risk。手順書 `windows-sekka/docs/manual-check.md` はこの task だけが変える（T009 は触らない）ので、P001 の Fix direction (1) が求める修飾の読み取りの比較の記録欄もこの task が足す。
+
+各 finding の Evidence（verbatim）:
+
+- **P002**（`.project/review/final-gap-3.md`、Risk: CI がビルドした sekka_tip.dll と sekka-server.exe（artifact windows-sekka-x64）を、手順書の準備どおりに新しい Windows 11 x64 に置いて regsvr32 で登録し、起動できること）: CI がビルドした sekka_tip.dll と sekka-server.exe は MSVC の C ランタイム（`VCRUNTIME140.dll` と `api-ms-win-crt-*.dll`）を動的にリンクしている。そのため、手順書の準備どおりに新しい Windows 11 x64 に置くと `regsvr32` が「指定されたモジュールが見つかりません」で失敗する。作者の実環境で再現し、再頒布可能パッケージを入れると成功したことで原因が確かめられた。リポジトリには crt-static の設定も、CI で import を確かめる段も、手順書に再頒布可能パッケージの前提も無く、SC2 の「手順書どおり登録すると」は成り立たない。あわせて、未署名で Mark of the Web 付きの sekka-server.exe は SmartScreen に止められるが、手順書には `Unblock-File` の段が無い（A8 は記録欄だけ）。署名そのものは範囲外で、警告は accept risk。
+- **P003**（`.project/review/FINAL.md`、SC2）: 手順書どおりでは新しい Windows で登録が失敗する（gap 3 blocked）。E2・N5 の手確認の記録も無い。
+
+P002 の Fix direction（要約）: `[target.x86_64-pc-windows-msvc] rustflags = ["-C", "target-feature=+crt-static"]` を足す（公開ミラーの単独ビルドでも効かせるなら `windows-sekka/.cargo/config.toml` に）。CI の `windows-sekka` ジョブで release ビルドの後・upload の前に、release ビルドの `sekka_tip.dll` と `sekka-server.exe` の import を調べ、`VCRUNTIME*` か `api-ms-win-crt-*` があれば失敗させる段を足す。手順書の準備 2 か 4 に `Unblock-File`（`Get-ChildItem "C:\Program Files\Sekka" | Unblock-File`）を足し、未署名のため SmartScreen の警告が出うることを1行で注記する（署名は M006）。新しい VM で準備 1〜5 をやり直し、再頒布可能パッケージを入れずに `regsvr32` が通ることを記録欄に残す（作者の操作）。
+
+## Approach
+
+- crt-static の設定は `windows-sekka/.cargo/config.toml`（新規）に置く: `[target.x86_64-pc-windows-msvc]` の `rustflags = ["-C", "target-feature=+crt-static"]`。理由: windows-sekka は公開ミラーで単独でビルドされ（ルートの `.cargo/config.toml` はどの公開サブツリーにも入らない）、モノレポの中で `windows-sekka/` から cargo を走らせてもこのファイルとルートの `[patch]` の両方が読まれる。ルートの `.cargo/config.toml` は変えない（`[patch]` だけのまま）。target で絞るので、Linux の libsekka・fcitx5-sekka・windows-sekka のホストのビルドとテストには効かない。`[build]` の `rustflags` や環境変数 `RUSTFLAGS` を使わない（target の表を上書きしてしまう）。ファイルの先頭に英語のコメント（理由: 新しい Windows には VC++ の再頒布可能パッケージが無い）。
+- `.github/workflows/ci.yml` の `windows-sekka` ジョブで、`Build (release)` の後・`Upload the Windows binaries` の前に段（name に `C runtime` を含める）を足す: release ビルドの `sekka_tip.dll` と release ビルドの `sekka-server.exe` の import の一覧（`dumpbin /dependents`、または windows-latest にある `objdump -p` など、ランナーで確実に動くもの）を出し、大文字小文字を無視して `VCRUNTIME` か `api-ms-win-crt-` を import していたら 0 以外で終わる。ファイルが無いときも失敗にする。一覧はログに残す。他の段・他のジョブ・`on:`・job の並びは変えない（T002・T004・T006 の Verify が base の6つの job と `on:`、`windows-sekka` の既存の段の中身、job の並びを見ている）。`windows-sekka-tsf` ジョブの release ビルドも同じ `windows-sekka/.cargo/config.toml` で static になるが、そのジョブは変えない。
+- `tools/tests/test_public_workflows.py` に、ルート ci.yml の `windows-sekka` ジョブにこの段があり、`Build (release)` より後・upload より前に並び、run に `VCRUNTIME` と `api-ms-win-crt` と `sekka_tip.dll` と `sekka-server.exe` が出ることを確かめるテスト（名前 `test_root_ci_windows_sekka_rejects_dynamic_crt`）を足す。`test_root_ci_jobs` の並びは変えない（job を足さない）。既存のテストは変えない。
+- 手順書 `windows-sekka/docs/manual-check.md`:
+  - 準備 2 または 4 に、展開して置いたファイルに `Unblock-File` をかける手順（PowerShell の `Get-ChildItem "C:\Program Files\Sekka" | Unblock-File`）を足し、未署名のため SmartScreen（と Defender）の警告が出うること、署名は後の milestone（M006）であることを1行で注記する。VC++ の再頒布可能パッケージは要らない（C ランタイムを静的にリンクしている）ことも書き、確かめは再頒布可能パッケージを入れていない新しい VM で行うことを書く。
+  - 記録欄に `- VC++ 再頒布可能パッケージを入れていないこと（確かめた方法）:` の行を足す（P002 の「再頒布可能パッケージを入れずに regsvr32 が通ることを記録欄に残す」の欄）。
+  - 前提の記録の表に行 `A9` を足す: 前提「TIP の修飾の読み取り（`GetKeyState`・`GetKeyboardState`・`GetAsyncKeyState`）がメモ帳の中で Ctrl を正しく返す」、確かめ方「Ctrl を押したメモ帳での3つの値の比較と、`windows-sekka-tsf` ジョブの `[TSF-HOST] diag` の行、確認の表の SC3-1〜SC3-4・SC5-3」。結果などの欄は空（作者が書く。P001 の Fix direction (1) の記録の場所）。
+  - 既存の行（SC・E・N・A1〜A8）の id と中身、他の節は変えない（T005・T006 の Verify は行の id と語を見ている。作者の記入は作者の操作）。
+- `libsekka/`・`fcitx5-sekka/`・`e2e/`・`windows-sekka` の Rust のソースと `Cargo.toml`・`Cargo.lock`・ルートの `.cargo/config.toml` は触らない。署名・インストーラは足さない（範囲外）。
+
+## Interface contract
+
+- None
+
+## Intent coverage
+
+- SC2
+
+## Acceptance criteria
+
+1. （SC2、P002・P003）`windows-sekka/.cargo/config.toml` の `[target.x86_64-pc-windows-msvc]` の `rustflags` が `["-C", "target-feature=+crt-static"]` を含み、`[build]` の rustflags は無い。ルートの `.cargo/config.toml` は変わらない。CI の `windows-sekka` ジョブに、release ビルドの後・artifact の upload の前で、`sekka_tip.dll` と `sekka-server.exe` が `VCRUNTIME*` か `api-ms-win-crt-*` を import していたら失敗する段がある（`tools/tests/test_public_workflows.py::test_root_ci_windows_sekka_rejects_dynamic_crt` が縛る）。手順書の準備に `Unblock-File` の手順と SmartScreen の注記と再頒布可能パッケージが要らないことがあり、記録欄に再頒布可能パッケージを入れていないことの欄がある。新しい VM での SC2-1〜SC2-3・E2・N5 の取り直しは作者の手確認（記録欄、PR に貼る）が証拠で、CRT の import の段の合否は PR の CI の `windows-sekka` ジョブのログが証拠。
+2. 手順書の前提の記録に行 `A9`（修飾の読み取りの比較）がある。既存の行 SC2-1〜SC6-3・E2・E7・N5・A1〜A8 は残る。
+3. ルート ci.yml の job の並び・`on:`・base の6つの job・`windows-sekka` の既存の段・`windows-sekka-tsf` は変わらず、`python3 -m pytest tools/tests/test_public_workflows.py` が通る。`windows-sekka` の `cargo clippy --target x86_64-pc-windows-msvc` が新しい設定で通る。
+
+## Verify
+
+```bash
+set -e
+export LC_ALL=C && G=windows-sekka/docs/manual-check.md && C=windows-sekka/.cargo/config.toml && test -f "$C" && git diff --quiet 1917fe22a881ab8565488a99227e99c5f8fca450 -- .cargo/config.toml windows-sekka/Cargo.lock windows-sekka/Cargo.toml && for k in 'Unblock-File' 'SmartScreen' '再頒布可能パッケージ' 'M006'; do grep -qF "$k" "$G" || { echo "manual-check lacks $k"; exit 1; }; done && for id in SC2-1 SC2-2 SC2-3 E2 N5 SC3-1 SC3-4 SC5-3 E7 A1 A8 A9; do grep -qE "^\| $id \|" "$G" || { echo "manual-check lacks row $id"; exit 1; }; done && grep -qF 'test_root_ci_windows_sekka_rejects_dynamic_crt' tools/tests/test_public_workflows.py && nix develop --command python3 -c "
+import tomllib, yaml
+cfg = tomllib.load(open('windows-sekka/.cargo/config.toml', 'rb'))
+flags = cfg['target']['x86_64-pc-windows-msvc']['rustflags']
+assert any(flags[i] == '-C' and flags[i + 1] == 'target-feature=+crt-static' for i in range(len(flags) - 1)), flags
+assert 'rustflags' not in cfg.get('build', {}), cfg
+job = yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf-8'))['jobs']['windows-sekka']
+steps = job['steps']
+names = [s.get('name', '') for s in steps]
+rel = names.index('Build (release)')
+up = next(i for i, s in enumerate(steps) if s.get('uses', '').startswith('actions/upload-artifact@'))
+crt = [i for i, s in enumerate(steps) if 'VCRUNTIME' in s.get('run', '') and 'api-ms-win-crt' in s.get('run', '')]
+assert crt and all(rel < i < up for i in crt), (rel, crt, up)
+run = steps[crt[0]]['run']
+assert 'sekka_tip.dll' in run and 'sekka-server.exe' in run, run
+" && nix develop --command bash -c 'set -euo pipefail; export CARGO_NET_OFFLINE=true; python3 -m pytest -p no:cacheprovider -q tools/tests/test_public_workflows.py; cd windows-sekka; cargo clippy --offline --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings'
+```
+<!-- 修正を飛ばすと windows-sekka/.cargo/config.toml・CRT の段・テスト・手順書の語と A9 のどれかが無く落ちる。import の段が本当に動的な CRT を拾うか、static で import が消えたかは Linux では見られず、PR の CI の windows-sekka ジョブのログが証拠。 -->
+
+Heavy: yes
+
+## Log
+
+- 2026-12-08 — created by planner (final-review patch mode, findings P002・P003)

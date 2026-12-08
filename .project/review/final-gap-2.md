@@ -1,0 +1,17 @@
+# Gap Review — 2: TIP が集めた Windows のキー（修飾を含む）が、libsekka の sekka_keysym_from_windows_key と変換キーの判定を通って、メモ帳などの実アプリで Ctrl-J の変換として働くこと
+
+Reviewed HEAD: 1917fe22a881ab8565488a99227e99c5f8fca450
+Gap verdict: blocked
+Risk: TIP が集めた Windows のキー（修飾を含む）が、libsekka の sekka_keysym_from_windows_key と変換キーの判定を通って、メモ帳などの実アプリで Ctrl-J の変換として働くこと
+Waves checked: 1, 2, 3
+
+## Checked evidence
+
+- **Check**: `(cd libsekka && cargo test --offline -q windows_key_map)`（sidecar、Linux）
+- **Observed**: `test result: ok. 7 passed; 0 failed`。`capi::tests::windows_key_map_feeds_the_key_entry_point` は Shift+K a n j i を経て `(0x4A, ch=0x0A, ch_plain=b'j', KABI_CTRL)` を写像して変換に入ることを確かめている。libsekka 側の写像と変換キーの判定は、Ctrl の修飾が届けば Ctrl-J として働く。一方、作者の実環境の観察（オーケストレータが中継、author-evidence.md の 4〜7）では、HEAD 1917fe2 の CI 成果物（run 47939244866）を Windows 11 x64 の VM に入れ、サーバを動かした状態のメモ帳で、文字は preedit に入るが Ctrl-J は小文字の `j` を挿入し変換しない（osk でも同じ）。同じサーバに `sekka-pipe-probe.exe` で Ctrl 付きの Kanji + Ctrl-J を送ると `[PROBE] conversion ok`。Sekka を選んだメモ帳で Ctrl-S は `s` を挿入し保存ダイアログが出ない（Microsoft IME では出る）。コードの読み取りでは、TIP の `keys::collect` は修飾を `GetKeyboardState` の配列だけから作り（VK_SHIFT/VK_CONTROL/VK_MENU/VK_LWIN・VK_RWIN）、`ch` もその配列で `ToUnicodeEx` を呼ぶ。`GetKeyState` はリポジトリのどこにも無い（`grep -rn "GetKeyState\|GetKeyboardState" windows-sekka --include=*.rs`）。Ctrl が配列に立っていなければ `modifiers` に CTRL が入らず、`ch` も 0x0A ではなく `j` になり、観察どおり素の `j` として preedit に入る。この経路は `test_key`・`process_key` の両方で使われる。テスト用ホストは `SetKeyboardState` で自スレッドの Shift/Ctrl を立ててから `ITfKeystrokeMgr::TestKeyDown/KeyDown` を同じスレッドで直接呼ぶので、TIP の `GetKeyboardState` が必ず修飾を見て、実アプリの Ctrl の取りこぼしは原理的に再現しない。CI の spike（`windows-sekka-tsf`、continue-on-error: true）は `run 1..5: fail Shift-K went to the application instead of the TIP (no answer from the server?)`、`ok=0 fail=5`（約1秒以内）。作者の環境では修飾が落ちても文字は preedit に入るので、Shift が落ちただけなら `k` は食べられるはずで、この全失敗は Ctrl の取りこぼしと同じ原因とは言えない（サーバへの接続・キーシンクの登録・プロファイルの有効化のいずれかの見込み、ログから未確定）。
+- **Reference**: libsekka/src/capi.rs:10063-10073、libsekka/src/capi.rs:2402（`sekka_keysym_from_windows_key`）; windows-sekka/tip/src/tsf/keys.rs:33-50, 57-67; windows-sekka/tip/src/tsf/mod.rs:141-171（149, 163）; windows-sekka/tsf-testhost/src/host/mod.rs:350-360, 390-442; .github/workflows（`windows-sekka-tsf`）; /tmp/claude-1000/s/222339128926/scratchpad/author-evidence.md 4〜8
+
+## Finding
+
+- **Found**: リスクは実環境で顕在化している。TIP が集めたキーに Ctrl の修飾が載らず（windows-sekka/tip/src/tsf/keys.rs:33-50 が `GetKeyboardState` だけに頼る）、メモ帳で Ctrl-J が変換にならず `j` が入る。Ctrl-S などアプリのショートカットも TIP に食べられる。libsekka の写像と変換キーの判定（Ctrl 付きの入力なら変換する）とサーバは正しく、壊れているのは TIP の収集の段。ゲートの単体・パイプのテストとテスト用ホストは、修飾を最初から正しく渡す（またはスレッドの状態を `SetKeyboardState` で作る）ため、この不具合を通してしまった。TSF テスト用ホストの全失敗（Shift-K が素通し）は別の原因の見込みで、未診断。
+- **Fix direction**: (1) `keys::collect` の修飾の読み取りを、各修飾キーについて `GetKeyState`（上位ビット）で読む形に替える（`GetKeyboardState` を使い続ける場合も、先に `GetKeyState` を呼んでスレッドの状態を同期させ、得た Ctrl/Alt の状態で `ToUnicodeEx` 用の配列を作り直す）。原因の確定のため、Ctrl を押した Notepad で `GetKeyState`・`GetKeyboardState`・`GetAsyncKeyState` の値を比べた記録を手確認の記録に残す。(2) 回帰テスト: 修飾の読み取りを関数（例: `fn modifiers(read: impl Fn(VIRTUAL_KEY) -> bool) -> u32` と配列の組み立て）に分けて Linux でも走る単体テストを足し、「Ctrl が読み取り関数で立っているとき CTRL が入り、`ch_plain='j'`・`ch=0x0A` になる」ことを確かめる（現行の `GetKeyboardState` 配列だけの経路では表せない形にし、読み取りの差し替え前の実装では落ちること）。さらにテスト用ホストに、`SetKeyboardState` ではなく `SendInput` で実の Ctrl+J をメッセージループに流す打鍵を足し、Ctrl-J の後に preedit が変換されることを確かめる（これが今の実装で落ちることを Windows CI で確認する）。(3) テスト用ホストの Shift-K 素通しは、失敗時にクライアントの接続状態・キーシンクの登録の有無・サーバのプロセスの生死を `[TSF-HOST]` 行に出して原因を分け、同じ修正で直るか別の修正が要るかを記録する。(4) 修正の後、手確認の A 手順（メモ帳で Kanji + Ctrl-J → 漢字、Ctrl-S で保存ダイアログ）を取り直す。
