@@ -3,9 +3,9 @@ id: T001
 title: 憲章を PATCH 6.2.1 に改訂し（DOCS-AUDIT #3・#4）、CLAUDE.md の windows-sekka の行と言語の節を直す（#1・#2）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 481f293f70138c627af9cdce0537145878c37524
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,5 @@ Heavy: no
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T001: 憲章を 6.2.1 に改訂（同期影響レポートを 6.2.0 → 6.2.1 の PATCH の内容に書き換え、基本方針の windows-sekka の説明と構成図の windows-sekka/ の行を「公開ミラーはまだ無く M028 で立ち上げる予定」に、原則 IV の計測を M027 に、保留TODO を M027 に、Last Amended を 2026-12-09 に）。CLAUDE.md の構成表の windows-sekka/ の行を同じ旨に直し、「言語」の節に `windows-sekka/` を足した。ほかの規定・数値・品質ゲートの表は不変。Verify（dispatch_driver.py verify）: pass（exit 0）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0
