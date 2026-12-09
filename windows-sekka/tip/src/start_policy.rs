@@ -4,12 +4,16 @@
 
 //! When a TIP may start the dictionary server
 //!
-//! The server holds the user's dictionary, so it must run as the user at
-//! medium integrity. A TIP in an application run as administrator (high
-//! integrity) would start an elevated server; a TIP inside an AppContainer or
-//! at low integrity would start a server confined like itself (its child
-//! inherits the container at low integrity). Only a medium-integrity TIP
-//! outside any AppContainer starts it; the others wait for one to.
+//! The server holds the user's dictionary, so it must be able to write it. A
+//! TIP inside an AppContainer or at low integrity would start a server
+//! confined like itself (its child inherits the container or the low
+//! integrity) that cannot write the user dictionary, so such a TIP does not
+//! start it and waits for another one to. A TIP at medium integrity or above
+//! outside any AppContainer starts it. That includes high integrity: an
+//! application run as administrator, or any application where UAC is turned
+//! off. The server it starts runs elevated, but as the same user, so the user
+//! dictionary is kept in the same place. Normally the server starts at logon;
+//! a start from a TIP is the fallback when the server is not running.
 
 use std::time::{Duration, Instant};
 
@@ -23,9 +27,10 @@ pub const HIGH_RID: u32 = 0x3000;
 pub const START_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Whether a TIP whose token has the integrity RID `integrity_rid` and is (or
-/// is not) inside an AppContainer may start the server
+/// is not) inside an AppContainer may start the server: outside any
+/// AppContainer and at medium integrity or above (high and system included)
 pub fn may_start_server(integrity_rid: u32, is_app_container: bool) -> bool {
-    !is_app_container && (MEDIUM_RID..HIGH_RID).contains(&integrity_rid)
+    !is_app_container && integrity_rid >= MEDIUM_RID
 }
 
 /// Keeps one TIP from starting the server more often than once per interval
@@ -76,14 +81,22 @@ mod tests {
     }
 
     #[test]
-    fn e11_a_high_tip_run_as_administrator_does_not() {
-        assert!(!may_start_server(HIGH_RID, false));
-        assert!(!may_start_server(HIGH_RID + 0x100, false));
+    fn e11_a_high_tip_starts_the_server() {
+        // An application run as administrator, or any application where UAC
+        // is turned off, runs at this level.
+        assert!(may_start_server(HIGH_RID, false));
+        assert!(may_start_server(HIGH_RID + 0x100, false));
     }
 
     #[test]
-    fn e11_low_system_and_untrusted_tips_do_not() {
-        for rid in [UNTRUSTED, LOW, MEDIUM_RID - 1, SYSTEM, PROTECTED] {
+    fn e11_system_and_above_tips_start_the_server() {
+        assert!(may_start_server(SYSTEM, false));
+        assert!(may_start_server(PROTECTED, false));
+    }
+
+    #[test]
+    fn e11_low_and_untrusted_tips_do_not() {
+        for rid in [UNTRUSTED, LOW, MEDIUM_RID - 1] {
             assert!(!may_start_server(rid, false), "{rid:#x}");
         }
     }

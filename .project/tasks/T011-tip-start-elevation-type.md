@@ -3,9 +3,9 @@ id: T011
 title: TIP のサーバの起動判定を「AppContainer でなく整合性が Medium 以上」に改め、High（昇格したアプリを含む）の TIP からもサーバを起こす（P002、C3）
 wave: 6
 deps: [T005, T008]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T011
+base: caaa9c9dc8a3e23a5fe2d502581bf4bd14fc98ac
 worktree: null
 task_branch: null
 files:
@@ -70,3 +70,73 @@ Heavy: yes
 
 - 2026-12-09 — created by planner (final-review patch mode, finding P002)
 - 2026-12-09 — rewritten by planner (build-repair after INTENT C3: E11 は「AppContainer でなく整合性が Medium 以上」、昇格の種類は読まない)
+- 2026-12-09 — build_T011: start_policy.rs の may_start_server を `!is_app_container && integrity_rid >= MEDIUM_RID` に改め（..HIGH_RID の上限を外す）、モジュールと関数の doc を C3 の規則に合わせた。e11_a_high_tip_run_as_administrator_does_not を e11_a_high_tip_starts_the_server に置き換え、e11_system_and_above_tips_start_the_server を足し、e11_low_system_and_untrusted_tips_do_not を e11_low_and_untrusted_tips_do_not に直した。launch.rs は this_process_may_start_server の doc だけを直した（token_level・unsafe は不変、TokenElevationType は読まない）。dispatch_driver verify: pass（e11_ の6件緑、fmt・ホストと msvc の clippy 通過）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+     Compiling instant v0.1.13
+     Compiling crc32fast v1.5.6
+     Compiling lock_api v0.4.14
+     Compiling encoding_rs v0.8.44
+     Compiling fxhash v0.2.1
+     Compiling crossbeam-epoch v0.9.21
+     Compiling parking_lot_core v0.8.6
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.12
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tip)
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.38s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/5a0ed1a49bb1e716/out/sekka_tip-5a0ed1a49bb1e716)
+       Running tests/client.rs (target/debug/build/sekka-tip/9d443dbf8b923929/out/client-9d443dbf8b923929)
+  ```
+- 2026-12-09 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Compiling sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tsf-testhost)
+     Compiling sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/testsupport)
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/protocol)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/d20136a1da2a419b/out/sekka_server-d20136a1da2a419b)
+       Running unittests src/main.rs (target/debug/build/sekka-server/0923111f1eba545d/out/sekka_server-0923111f1eba545d)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/01149f3f8e08ea54/out/appcontainer-01149f3f8e08ea54)
+       Running tests/sessions.rs (target/debug/build/sekka-server/e6948856f7ce534c/out/sessions-e6948856f7ce534c)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/5a0ed1a49bb1e716/out/sekka_tip-5a0ed1a49bb1e716)
+       Running tests/client.rs (target/debug/build/sekka-tip/9d443dbf8b923929/out/client-9d443dbf8b923929)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  running 0 tests
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/d20136a1da2a419b/out/sekka_server-d20136a1da2a419b)
+       Running unittests src/main.rs (target/debug/build/sekka-server/0923111f1eba545d/out/sekka_server-0923111f1eba545d)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/01149f3f8e08ea54/out/appcontainer-01149f3f8e08ea54)
+       Running tests/sessions.rs (target/debug/build/sekka-server/e6948856f7ce534c/out/sessions-e6948856f7ce534c)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/5a0ed1a49bb1e716/out/sekka_tip-5a0ed1a49bb1e716)
+       Running tests/client.rs (target/debug/build/sekka-tip/9d443dbf8b923929/out/client-9d443dbf8b923929)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```

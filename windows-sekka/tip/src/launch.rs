@@ -33,8 +33,9 @@ pub fn server_exe() -> Option<PathBuf> {
     Some(module_path()?.parent()?.join(SERVER_EXE))
 }
 
-/// Whether this process may start the server: medium integrity and not in an
-/// AppContainer (see [`may_start_server`]); `false` when the token cannot be read
+/// Whether this process may start the server: not in an AppContainer and at
+/// medium integrity or above (see [`may_start_server`]); `false` when the
+/// token's integrity cannot be read
 pub fn this_process_may_start_server() -> bool {
     match token_level() {
         Some((rid, is_app_container)) => may_start_server(rid, is_app_container),
