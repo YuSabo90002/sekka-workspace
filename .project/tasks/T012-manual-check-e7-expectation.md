@@ -16,7 +16,7 @@ files:
 
 ## Context
 
-final review（Reviewed HEAD c46e51396da34024643d86868ad792d98e0781b1）の patch。この task は PATCH-FINDINGS.md の **P001**（`.project/review/FINAL.md` SC5）を直す。手順書 `windows-sekka/docs/manual-check.md` の行 E7 の期待（と INTENT の E7 の Detail）が「あいう の後に Tab」だが、libsekka は Ctrl-J を押さない限りローマ字のまま確定するので、実際の動き（`aiu` を確定してから Tab を転送）と食い違い、作者の観察（`aiu` の後に Tab、順序は正しい）を書かれた E7 の check の合とは判定できなかった。
+final review（Reviewed HEAD c46e51396da34024643d86868ad792d98e0781b1）の patch。この task は PATCH-FINDINGS.md の **P001**（`.project/plan/build-recovery-66a4e5974e0933fbd25f3e6449fffb62f01668bd/review/FINAL.md` SC5。build recovery で移った）を直す。手順書 `windows-sekka/docs/manual-check.md` の行 E7 の期待（と INTENT の E7 の Detail）が「あいう の後に Tab」だが、libsekka は Ctrl-J を押さない限りローマ字のまま確定するので、実際の動き（`aiu` を確定してから Tab を転送）と食い違い、作者の観察（`aiu` の後に Tab、順序は正しい）を書かれた E7 の check の合とは判定できなかった。
 
 **この task は INTENT の訂正 C4 が承認されるまで dispatch してはならない。** 利用者の裁定（verbatim、2026-12-09）は進め方について「(1)」— この patch の計画をまず承認し、build を始めてすぐ block し、build recovery で define に戻って INTENT に訂正 C3（E11 を「(b)」のとおりに）と C4（E7 の Detail: `aiu` が確定してから Tab）を入れ、plan の build-repair の再承認を経て build する。今の INTENT の E7 の Detail（「あいう の後に Tab が入り順序が入れ替わらない」）のままではこの task の期待の文は Detail と食い違うので、C4 が INTENT.md の `## Corrections` に載り define が承認された後にだけ走らせる。
 
