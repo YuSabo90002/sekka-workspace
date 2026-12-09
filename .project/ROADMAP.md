@@ -107,8 +107,8 @@ Open questions
 Goal: libsekka にページとラベルの組み立てと sticky・ヒントのキーの判断を移して fcitx5-sekka をそれと変換キーの判定込みの入口に乗り換えたうえで、Windows に表示属性と自前の候補ウィンドウとガイドを足し、選び直し・文字種の切り替え・取消・ヒントの絞り込みがメモ帳と Edge で Linux 版と同じ結果になる。
 Depends on: [M023]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/024-candidate-window
 Integrated: null
 
 Scope: in

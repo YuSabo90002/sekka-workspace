@@ -10,3 +10,8 @@
 - 023-tsf-walking-skeleton — 手順書の期待値（E7 の「あいう の後に Tab」）を libsekka の実際の動き（Ctrl-J なしではローマ字のまま確定）と突き合わせずに書くと、実機で正しく動いても合と判定できない。手順書の期待は libsekka の C ABI を一度呼んで確かめてから書く。
 - 023-tsf-walking-skeleton — gap reviewer の出力は `## Checked evidence` に Check・Observed・Reference を1つずつ、pass の Fix direction はちょうど `none` でなければ check_handoffs final が落ちる（検査は最初の誤りで止まるので複数の誤りは順に見つかる）。gap の brief にこの2つを最初から書く。
 - 023-tsf-walking-skeleton — 既に milestone の履歴があるリポジトリで program を roadmap にするときは、ROADMAP の milestone の番号をリポジトリの通し番号（bind するブランチ gsd-path/M### と同じ）で振る。M001 から振ると ship の record-shipment が「branch, archive, and roadmap milestone differ」で止まる（M023 の ship で M001〜M006 を M023〜M028 に振り直した。archive の INTENT・PLAN の「M002」「M005」などは古い番号のまま）。
+- 024-candidate-window — 打鍵の上限（KEY_BUDGET）がある owner スレッドの1本の列に、ディスクへの同期書き込みや辞書を開く待ちを積むと、Windows の CI で次の接続の最初の打鍵が上限を超える（wave 2 の cycle 2 が起動直後の辞書の open、cycle 3 が Close の sled の flush。T010・T011 で直し、cycle 4 で pass）。列に入る仕事を grep で洗い、保存は sled の背景の flush と Shutdown に任せる。
+- 024-candidate-window — wave review は Windows の CI の run が終わる前に判定しない。cycle 1 は run 48321535242 の結論の前に SC7 を pass にし、run は赤だった（利用者の裁定で cycle 1 を blocked に訂正）。CI の結論とジョブの id を引いてから pass にする。
+- 024-candidate-window — 手順書の確認の表を上から順に打つと、前の行の確定が学習されて第1候補が変わる（SC3-3 の「感動 に戻る」が 間道 になる）。打鍵の表の期待は、空のユーザー辞書の固定の語でなく「その時の第1候補」の相対の書き方で書き、学習の注を表の前に置く（T012）。
+- 024-candidate-window — 作者の手確認の記録が中継（会話）だけにあると final review は SC を unverifiable にする。手確認が成功基準の milestone では、final の前に手順書の記録欄と PR のコメントの両方に記録を載せる（M024 は patch の T013 と PR #26 のコメント 7562322916 で解消）。
+- 024-candidate-window — gap reviewer の brief で Risk の行に「N: 」の接頭辞を付けさせると check_handoffs final が落ちる。見出しは `# Gap Review — N: <risk>`、`Risk:` の行は接頭辞なしの同じ文、Check は1つ、pass の Fix direction はちょうど `none`、を brief の最初に書く。
