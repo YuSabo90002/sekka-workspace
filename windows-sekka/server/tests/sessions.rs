@@ -38,6 +38,7 @@ fn keystroke_table(mut connect: impl FnMut() -> Box<dyn Transport>) {
                 commit: expected.to_string(),
                 preedit: String::new(),
                 cursor: 0,
+                ..Output::default()
             },
             "{typed} + Ctrl-J, Enter"
         );

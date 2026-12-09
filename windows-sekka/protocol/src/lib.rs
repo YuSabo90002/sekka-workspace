@@ -28,7 +28,11 @@ pub use pipe_client::PipeClient;
 pub use sid::current_user_sid;
 
 /// The protocol version both sides exchange in [`Request::Hello`]
-pub const PROTOCOL_VERSION: u32 = 1;
+///
+/// Version 2 added the candidate window, the real-time guide and the preedit
+/// state to [`Output`], and [`Request::Click`]. The server answers any other
+/// version with [`Response::Error`].
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// One Windows key event, as the TIP collects it
 ///
@@ -68,6 +72,12 @@ pub enum Request {
     ProcessKey(KeyInput),
     /// Commits what is pending and empties the preedit (the composition ended)
     Reset,
+    /// Commits the candidate at absolute `index` (a click in the candidate
+    /// window: [`CandidatePage::first_index`] plus the position on the page)
+    Click {
+        /// The absolute index of the clicked candidate
+        index: u32,
+    },
 }
 
 /// What a key would do, the answer to [`Request::TestKey`]
@@ -85,7 +95,53 @@ pub enum Verdict {
     CommitThenForward,
 }
 
-/// The result of [`Request::ProcessKey`] or [`Request::Reset`]
+/// libsekka's preedit state (`sekka_context_get_preedit_state`)
+///
+/// One to one with libsekka's `SEKKA_PREEDIT_*` (Empty = 0, Input = 1,
+/// Converted = 2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PreeditState {
+    /// The preedit is empty
+    #[default]
+    Empty,
+    /// The preedit is being typed (romaji, kana, or a hint not yet converted)
+    Input,
+    /// The preedit is a conversion result (the staged first candidate, or the
+    /// selected candidate while reselecting)
+    Converted,
+}
+
+/// The shown page of the candidate window, exactly as libsekka built it
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CandidatePage {
+    /// The candidates of the page, in libsekka's order
+    pub candidates: Vec<String>,
+    /// One label per candidate, as libsekka gives it (for example `"a. "`)
+    pub labels: Vec<String>,
+    /// The position of libsekka's selected candidate on this page
+    pub selected: u32,
+    /// The page being shown, counted from 0
+    pub page: u32,
+    /// The number of pages
+    pub page_count: u32,
+    /// The absolute index of `candidates[0]`
+    pub first_index: u32,
+}
+
+/// The real-time guide and how long it stays
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Guide {
+    /// The guide text, as libsekka gives it (for example `"[漢字]"`)
+    pub text: String,
+    /// The milliseconds left until the guide goes away
+    pub remaining_ms: u32,
+}
+
+/// The result of [`Request::ProcessKey`], [`Request::Reset`] or
+/// [`Request::Click`]
+///
+/// Every output is the whole display after the request, not a difference
+/// from the last one. `candidates` and `guide` are never both `Some`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Output {
     /// Whether the key was consumed
@@ -98,6 +154,12 @@ pub struct Output {
     pub preedit: String,
     /// The cursor in `preedit`, as a UTF-8 byte offset
     pub cursor: u32,
+    /// Whether the preedit is empty, being typed, or a conversion result
+    pub state: PreeditState,
+    /// The shown page of the candidate window; `None` when it is closed
+    pub candidates: Option<CandidatePage>,
+    /// The real-time guide; `None` when there is none
+    pub guide: Option<Guide>,
 }
 
 /// A response from the server, one per request
@@ -113,7 +175,8 @@ pub enum Response {
     },
     /// The answer to [`Request::TestKey`]
     Verdict(Verdict),
-    /// The answer to [`Request::ProcessKey`] and [`Request::Reset`]
+    /// The answer to [`Request::ProcessKey`], [`Request::Reset`] and
+    /// [`Request::Click`]
     Output(Output),
     /// The request could not be handled
     Error(String),
@@ -246,6 +309,8 @@ mod tests {
                 ..key(0x4A, 0)
             }),
             Request::Reset,
+            Request::Click { index: 0 },
+            Request::Click { index: 8 },
         ];
         for request in requests {
             let bytes = encode_request(&request);
@@ -273,7 +338,31 @@ mod tests {
                 commit: "漢字".to_string(),
                 preedit: "𠮟る".to_string(),
                 cursor: 7,
+                state: PreeditState::Input,
+                candidates: None,
+                guide: Some(Guide {
+                    text: "[𠮟る]".to_string(),
+                    remaining_ms: 29_999,
+                }),
             }),
+            Response::Output(Output {
+                eaten: true,
+                forward: false,
+                commit: String::new(),
+                preedit: "幹事".to_string(),
+                cursor: 6,
+                state: PreeditState::Converted,
+                candidates: Some(CandidatePage {
+                    candidates: vec!["感じ".to_string(), "幹事".to_string()],
+                    labels: vec!["a. ".to_string(), "s. ".to_string()],
+                    selected: 1,
+                    page: 1,
+                    page_count: 2,
+                    first_index: 7,
+                }),
+                guide: None,
+            }),
+            Response::Output(Output::default()),
             Response::Error("bad".to_string()),
         ];
         for response in responses {

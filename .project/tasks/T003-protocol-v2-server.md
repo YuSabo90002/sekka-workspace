@@ -3,9 +3,9 @@ id: T003
 title: パイプのプロトコルを版 2 にして候補のページ・ガイド・プリエディットの状態・候補のクリックを運び、サーバがヒントのキー `;` を接続ごとに渡し、選び直し・文字種・ヒント・ページの打鍵列をサーバの統合テストに足す
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 8cd034ff7b53b6eb22692db46bfa18faac8efe45
 worktree: null
 task_branch: null
 files:
@@ -160,3 +160,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T003: プロトコルを版 2 に（`PROTOCOL_VERSION = 2`、`Request::Click`・`PreeditState`・`CandidatePage`・`Guide`、`Output` に `state`・`candidates`・`guide`。frame_ の往復テストに足した）。`session.rs` は `Output` を詰めるたびに `sekka_context_get_preedit_state`・`get_page_start`/`get_page_candidate_count`/`get_page_count`/`get_current_page`/`get_candidate_index`・`get_candidates`（offset = page_start）・`get_page_label`・`get_guide`/`guide_remaining_ms` の結果だけからスナップショットを作る（並べ替え・絞り込み・ログ・ファイル出力なし）。`Click` は `select_candidate` + `confirm_candidate`。`Session::new` で `sekka_context_set_hint_key_with_modifiers(ctx, 0x3B, 0)`（定数 `HINT_KEYSYM` は session.rs に1か所、libsekka は触らない）。テスト辞書に こう（15件）・ねこ（1件）・かんどう・あいだ を足し（既存の見出しは不変）、Ctrl＋英字・Esc・BackSpace・`;`・クリックの小道具を足した。sessions.rs は Enter の比べ方に `..Output::default()` を足しただけ。新しい candidates.rs に page_labels_・reselect_・hint_・e5_・e6_・e7_・e9_・guide_and_candidates_・click_・e14_version_ をプロセス内と `#[cfg(windows)]` の実のパイプの両方で置いた。期待は libsekka の実の結果で README・E2E と照合（同じサーバの中で確定すると学習で順が変わるため、Esc・Ctrl-G の戻り先は Ctrl-J 直後の第1候補を記録して比べる）。owner.rs・Cargo.lock は変更なし。Verify（dispatch_driver verify、--with-regressions も）: pass（exit 0）。実のパイプの版は Windows の CI でだけ走る。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/tip)
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/eb4ce29fd0dae340/out/sekka_server-eb4ce29fd0dae340)
+       Running unittests src/main.rs (target/debug/build/sekka-server/0aac1c9f870f5a98/out/sekka_server-0aac1c9f870f5a98)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/9353dd9c515ef03e/out/appcontainer-9353dd9c515ef03e)
+       Running tests/candidates.rs (target/debug/build/sekka-server/524e0f19af615db2/out/candidates-524e0f19af615db2)
+       Running tests/sessions.rs (target/debug/build/sekka-server/528d72880c9d58df/out/sessions-528d72880c9d58df)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/0e60cfc9c4a0a2d9/out/sekka_tip-0e60cfc9c4a0a2d9)
+       Running tests/client.rs (target/debug/build/sekka-tip/2a8c6fd8b69132d1/out/client-2a8c6fd8b69132d1)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
