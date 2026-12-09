@@ -7,7 +7,10 @@
     python3 tools/bump_version.py [--root DIR] fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--date YYYY-MM-DD]
 
 - libsekka: `libsekka/Cargo.toml` の `[package]` の `version` と、`libsekka/Cargo.lock` の
-  `name = "sekka"` の項の `version` を書き換える。メジャー・マイナーが変わって SONAME
+  `name = "sekka"` の項の `version` を書き換える。`windows-sekka/Cargo.lock` があれば、その
+  `name = "sekka"` の項の `version` も同じ版に書き換える（windows-sekka は root の
+  `.cargo/config.toml` の `[patch]` で手元の `libsekka/` を使い、`--locked` でビルドするため。
+  項が無ければ誤り、ファイルが無ければ飛ばす）。メジャー・マイナーが変わって SONAME
   （cargo-c の規則: メジャーが 0 なら `libsekka.so.0.<minor>`、1 以上なら
   `libsekka.so.<major>`）が変わるときだけ、SONAME を書いた箇所も書き換える。
 - fcitx5-sekka: 自分の版を指定すると `project(fcitx5-sekka VERSION …)` と、metainfo の
@@ -35,6 +38,7 @@ DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 CARGO_TOML = "libsekka/Cargo.toml"
 CARGO_LOCK = "libsekka/Cargo.lock"
+WINDOWS_CARGO_LOCK = "windows-sekka/Cargo.lock"
 # SONAME（libsekka.so.<接尾辞>）を書いた箇所。
 SONAME_FILES = [
     "libsekka/README.md",
@@ -154,6 +158,16 @@ def bump_libsekka(tree: Tree, version: str) -> None:
             f"{CARGO_LOCK} の sekka の版 {lm.group(2)} が {CARGO_TOML} の {current} と違う"
         )
     tree.write(CARGO_LOCK, lock[: lm.start(2)] + version + lock[lm.end(2) :])
+
+    # windows-sekka の lock は [patch] で手元の libsekka を指すので、同じ版にそろえる。
+    if (tree.root / WINDOWS_CARGO_LOCK).is_file():
+        wlock = tree.read(WINDOWS_CARGO_LOCK)
+        wm = one_match(lock_re, wlock, WINDOWS_CARGO_LOCK, 'name = "sekka" の項の version')
+        if wm.group(2) != current:
+            raise BumpError(
+                f"{WINDOWS_CARGO_LOCK} の sekka の版 {wm.group(2)} が {CARGO_TOML} の {current} と違う"
+            )
+        tree.write(WINDOWS_CARGO_LOCK, wlock[: wm.start(2)] + version + wlock[wm.end(2) :])
 
     old_suffix = soname_suffix(current)
     new_suffix = soname_suffix(version)
