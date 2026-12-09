@@ -172,6 +172,7 @@ Worst drift: ルートの CLAUDE.md と憲章が windows-sekka を「公開ミ�
 | "表示属性（下線）・候補ウィンドウ・ガイドはまだ無い（M002）" | status | stale | manual-check.md:9。機能が無いことは正しいが、M002 は取りやめた旧 program の番号。現在の ROADMAP では表示属性・候補ウィンドウ・ガイドは M024（candidate-window、pending） |
 | "Windows 版の辞書の生成と同梱は M005 の範囲" | status | stale | manual-check.md:34。現在の ROADMAP では辞書の生成と同梱は M027（installer-and-dictionary） |
 | "署名は後の milestone、M006" | status | stale | manual-check.md:69。現在の ROADMAP では署名は M028（publish-windows-sekka）。M027 の Scope out に「署名（M028…）」 |
+| M024 の確認の表の期待が特定の語を第1候補として書く（M024-SC3-3「Esc で …… 感動 に戻る」、M024-SC3-2・SC2-9 の「（感動）」「（漢字 の表示中）」、M024-SC1-1「先頭（漢字）」、M024-SC2-7「Ctrl-A で 漢字」、M024-SC4-1「Ctrl-J の後の 漢字」） | feature | stale | 2026-12-10 利用者の指摘。確定は学習する: libsekka/src/context.rs:956 `record_selection`、学習した語が先に並ぶ: libsekka/src/candidate.rs:159（`last_selected` を先に比べる）、ヒントでの確定も本体の読みで学習する: fcitx5-sekka/README.md:191。表の順に打つと M024-SC3-1・SC3-2 で 間道 を学習し、M024-SC3-3 の `Kandou` + Ctrl-J は 間道 を出すので期待「感動 に戻る」が外れる。M024-SC1-1・SC1-2 の確定も かんじ の並びを変える。生成したかな（Ctrl-U・Ctrl-I・Ctrl-K）は学習しない（fcitx5-sekka/README.md:75） |
 
 ## Descriptive docs
 
@@ -648,6 +649,7 @@ Worst drift: ルートの CLAUDE.md と憲章が windows-sekka を「公開ミ�
 | 6 | fix-doc | "#6 fix-doc" | T007 |
 | 7 | fix-doc | "#7 fix-doc" | T007 |
 | 8 | fix-doc | "#8 fix-doc" | T007 |
+| 9 | fix-doc | "1"（選択肢「手順書を直す (推奨)」への返答。提示した文言: 「1（手順書を直す patch を通す: 期待を「その時の第1候補」に書き換え、準備に学習の注を足す）」） | T012 |
 
 ## Remediation queue
 
@@ -661,3 +663,4 @@ Worst drift: ルートの CLAUDE.md と憲章が windows-sekka を「公開ミ�
 | 6 | windows-sekka/docs/manual-check.md | "表示属性（下線）・候補ウィンドウ・ガイドはまだ無い（M002）" | stale | fix-doc | M002 を M024 に直す |
 | 7 | windows-sekka/docs/manual-check.md | "Windows 版の辞書の生成と同梱は M005 の範囲" | stale | fix-doc | M005 を M027 に直す |
 | 8 | windows-sekka/docs/manual-check.md | "署名は後の milestone、M006" | stale | fix-doc | M006 を M028 に直す |
+| 9 | windows-sekka/docs/manual-check.md | M024 の確認の表の期待が学習の無いユーザー辞書を前提に特定の語を第1候補として書く（M024-SC3-3 ほか） | stale | fix-doc | 準備に「確定は学習し第1候補が変わる。表の語は空のユーザー辞書での例」の注を足し、期待を語でなく「その時の第1候補」「ヒントのキーを打つ前の表示」で書く。M024-SC3-3 は「Esc で `Kandou` + Ctrl-J で出た第1候補に戻る」 |

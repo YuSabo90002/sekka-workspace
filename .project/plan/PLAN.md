@@ -71,6 +71,15 @@ Review depth: full
 |------|-------|------|-------|
 | T011 | Fix wave 2 cycle 3 review findings in T003, T004 | T003, T004, T010 | windows-sekka/Cargo.lock, windows-sekka/Cargo.toml, windows-sekka/protocol/src/lib.rs, windows-sekka/server/src/owner.rs, windows-sekka/server/src/session.rs, windows-sekka/server/tests/candidates.rs, windows-sekka/server/tests/common/mod.rs, windows-sekka/server/tests/sessions.rs, windows-sekka/tip/Cargo.toml, windows-sekka/tip/src/client.rs, windows-sekka/tip/src/lib.rs, windows-sekka/tip/src/placement.rs, windows-sekka/tip/src/register.rs, windows-sekka/tip/src/tsf/candidate_ui.rs, windows-sekka/tip/src/tsf/edit.rs, windows-sekka/tip/src/tsf/mod.rs, windows-sekka/tip/src/tsf/notice.rs, windows-sekka/tip/src/tsf/popup.rs, windows-sekka/tip/tests/client.rs |
 
+## Wave 6 — 手順書の M024 の期待を学習に合わせる（DOCS-AUDIT #9、patch）
+
+Goal: docs-audit の patch mode で DOCS-AUDIT の Remediation queue #9（User rulings #9 の裁定「1」= 手順書を直す）を吸収する。手順書 `windows-sekka/docs/manual-check.md` の M024 の確認の表は、学習の無いユーザー辞書を前提に特定の語（感動・漢字）を第1候補として期待に書いているが、確定は学習して第1候補を変える（libsekka/src/context.rs:956 `record_selection`、libsekka/src/candidate.rs:159）ので、表を上から順に打つと M024-SC3-3 の「Esc で 感動 に戻る」などが外れる。T012 が M024 の表の前に学習の注を足し、期待を「その時の第1候補」「ヒントのキーを打つ前の表示」で書き直す。M023 の行と記録欄は変えない。手順書（文書）だけの変更で、認証・支払い・移行・並行性に触れず、Verify が主張の確かめ（注の有無・固定の語の期待が無いこと・M023 の部分と記録欄が HEAD のまま）を走らせるので verify-only。INTENT の success criterion の修理ではないので Intent coverage の行は足さない（T012 は `- None`）。T012 は T007 と files（手順書）を共有するので T007 に依る（T007 は done）。
+Review depth: verify-only
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T012 | 手順書の M024 の確認の表に学習の注を足し、期待を学習で変わらない書き方に直す（DOCS-AUDIT #9） | T007 | windows-sekka/docs/manual-check.md |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
@@ -125,6 +134,7 @@ Review depth: full
 - User rulings の #1（CLAUDE.md の windows-sekka「公開ミラーあり」）・#2（CLAUDE.md の英語のコメントの対象に windows-sekka）・#3（憲章の構成図の「公開ミラーあり」、6.2.1）・#4（憲章の「計測は M005」を M027 に、6.2.1）は T001 が吸収する。T001 の Verify が各主張の確かめ（CLAUDE.md の windows-sekka の行と「言語」の節、憲章の HTML コメントの外に「公開ミラーあり」が無く構成図の行が M028 を書くこと、原則 IV が M027 を書き M005 を書かないこと）を走らせる。
 - #6（手順書の「（M002）」）・#7（「M005 の範囲」）・#8（「M006」）は T007 が吸収する。T007 は手順書に M024 の確認の表を足す task で、#6 の行（表示属性・候補ウィンドウ・ガイドはまだ無い）はこの milestone で事実でなくなるので書き直す。T007 の Verify が手順書に `M002`・`M005`・`M006` が無く `M027`・`M028` があることを確かめる。
 - #5 は accept-drift で計画しない。
+- #9（手順書の M024 の期待が学習の無いユーザー辞書を前提にする、2026-12-10 の docs-audit で追加）は patch mode の wave 6 の T012 が吸収する。T012 の Verify が主張の確かめ（学習の注があり、M024-SC3-3・SC3-2 に 感動、SC1-1・SC2-7・SC2-9・SC4-1・SC4-2 に固定の 漢字 の期待が無く、M023 の部分と記録欄が e96f261 と同じ）を走らせる。DOCS-AUDIT.md の User rulings #9 の Planned は `T012`。
 - orchestrator は `.project/research/DOCS-AUDIT.md` の User rulings の Planned を #1・#2・#3・#4 → `T001`、#6・#7・#8 → `T007` にする（planner は DOCS-AUDIT.md を書かない）。
 
 ## 証拠の出どころ（Windows の CI と仮想環境）

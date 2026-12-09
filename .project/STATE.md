@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window
-phase: ship
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -392,3 +392,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — build — wave 2 cycle 4 review pass: T004/AC4 and SC7 met (Windows CI run 48338862272 windows-sekka job green 3x: 148427389780, 148437706822, 148441074614); wave 2/5 done, 4 review cycles
 - 2026-12-10 — build — user ruling 2026-12-10: 「1回目の判定を訂正する (recommended)」 — wave-2.cycle1.md corrected to blocked (T004/AC4, SC7): it judged before Windows CI run 48321535242 concluded, and that run was red
 - 2026-12-10 — ship — build done; final review pending
+- 2026-12-10 — ship — ship blocked before final review: user found windows-sekka/docs/manual-check.md M024 rows assume an unlearned user dictionary (SC3-3 expects 感動 after SC3-1/SC3-2 commit 間道 with the hint, which libsekka learns); user ruling 2026-12-10: 「1」 (fix the doc via a patch)
+- 2026-12-10 — plan — patch plan reopened
+- 2026-12-10 — plan — patch plan approved
+- 2026-12-10 — build — build started
