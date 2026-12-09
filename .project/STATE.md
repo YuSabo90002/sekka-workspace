@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: candidate-window
-phase: shipped
+milestone: word-registration-everywhere
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M024
+branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/024-candidate-window
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -407,3 +407,10 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — ship — build done; final review pending
 - 2026-12-10 — ship — final gate passed; shipping approval pending
 - 2026-12-10 — shipped — archive preflight passed; shipment recorded
+- 2026-12-10 — inspect — next milestone bound: gsd-path/M025 at base 1b25f3307bc63c315d7e5a6c95a96df44382f93e; previous archive .project/archive/024-candidate-window, ship ece36d13ae3587651c03aaa43e95ac6b115d9b47, integration 1b25f3307bc63c315d7e5a6c95a96df44382f93e (pull-request), build branch gsd-path/M024
+- 2026-12-10 — inspect — inspection artifacts passed
+- 2026-12-10 — define — definition started
+- 2026-12-10 — define — milestone intent approved
+- 2026-12-10 — plan — planning started
+- 2026-12-10 — plan — user ruling 2026-12-10: 「承認（Windows CI は wave ごとに wip/m025-ci で回す）」
+- 2026-12-10 — plan — plan approved
