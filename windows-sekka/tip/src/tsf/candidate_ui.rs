@@ -13,11 +13,18 @@
 //! the application reads the candidates through
 //! `ITfCandidateListUIElement`.
 //!
+//! While a word is being registered and the innermost step has a candidate
+//! page, this same element reports that page (libsekka's candidates as they
+//! came), and the popup draws the registration's prompt and word above the
+//! candidates; without a page the registration is reported by
+//! [`super::registration_ui`] instead.
+//!
 //! The element answers with the server's page as it came: one page, the
 //! candidates in libsekka's order, libsekka's selection. Its behaviour
 //! methods make no decision of their own: `Finalize` commits the selected
 //! candidate the way a click does, and the rest are not implemented.
 
+use crate::client::RegistrationView;
 use crate::dll::guard;
 use crate::placement::Rect;
 use crate::tsf::popup::{self, ClickHandler, Content};
@@ -42,6 +49,9 @@ const GUID_CANDIDATE_WINDOW: GUID = GUID::from_u128(0xf6900e42_bad6_425b_8c67_2c
 struct State {
     /// The shown page, `None` while the window is closed
     page: Option<CandidatePage>,
+    /// The registration's prompt and word drawn above the page, while a word
+    /// is being registered
+    registration: Option<RegistrationView>,
     /// Whether the popup may be drawn (`pbShow`, or the last `Show`)
     shown: bool,
     /// Where the popup goes and who owns it
@@ -99,7 +109,8 @@ impl CandidateWindow {
     }
 
     /// Opens the window on `page`, or shows `page` in the open window, near
-    /// `anchor` and owned by `owner`
+    /// `anchor` and owned by `owner`; with `registration`, the popup draws
+    /// its prompt and word above the page
     ///
     /// The popup is drawn only when TSF lets the text service draw it.
     pub(crate) fn present(
@@ -107,6 +118,7 @@ impl CandidateWindow {
         thread_mgr: &ITfThreadMgr,
         context: &ITfContext,
         page: CandidatePage,
+        registration: Option<RegistrationView>,
         anchor: Rect,
         owner: HWND,
     ) {
@@ -115,6 +127,7 @@ impl CandidateWindow {
             let mut state = self.state.borrow_mut();
             state.flags = changes(state.page.as_ref(), &page, opening);
             state.page = Some(page);
+            state.registration = registration;
             state.anchor = Some((anchor, owner));
             if opening || state.context.as_ref() != Some(context) {
                 // SAFETY: a live context of this thread.
@@ -197,13 +210,22 @@ fn changes(old: Option<&CandidatePage>, new: &CandidatePage, opening: bool) -> u
 /// otherwise
 fn redraw(state: &SharedState) {
     // The state is copied out so no borrow is held while Win32 runs.
-    let (page, anchor, shown) = {
+    let (page, registration, anchor, shown) = {
         let state = state.borrow();
-        (state.page.clone(), state.anchor, state.shown)
+        (
+            state.page.clone(),
+            state.registration.clone(),
+            state.anchor,
+            state.shown,
+        )
     };
     match (page, anchor) {
         (Some(page), Some((anchor, owner))) if shown => {
-            popup::show(&Content::Candidates(page), anchor, owner);
+            let content = match registration {
+                Some(lines) => Content::Registration(lines, Some(page)),
+                None => Content::Candidates(page),
+            };
+            popup::show(&content, anchor, owner);
         }
         _ => popup::hide(),
     }

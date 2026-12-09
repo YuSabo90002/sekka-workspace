@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The TIP's decisions against a real server: the key table, committing
-//! before a forwarded key, a slow server, a server that goes away, and (on
-//! Windows) servers started by two TIPs at once
+//! before a forwarded key, a slow server, a server that goes away, word
+//! registration, and (on Windows) servers started by two TIPs at once
 //!
 //! Every test drives [`Client`] the way TSF does: the test stage first, the
 //! real stage only when the test stage said so, and a key that is not eaten
@@ -23,7 +23,9 @@ use sekka_protocol::{
     CallError, KeyInput, Output, PreeditState, Request, Response, Transport, PROTOCOL_VERSION,
 };
 use sekka_server::{Server, ServerConfig};
-use sekka_tip::client::{Client, ClientConfig, Connector, View, SERVER_DOWN_NOTICE};
+use sekka_tip::client::{
+    Client, ClientConfig, Connector, RegistrationView, View, SERVER_DOWN_NOTICE,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -57,6 +59,11 @@ impl Fixture {
         let mut entries = BTreeMap::new();
         entries.insert("かんじ".to_string(), words(&["漢字", "感じ", "幹事"]));
         entries.insert("かんj".to_string(), words(&["感"]));
+        // Word registration, as the server's tests try it: `Sekka` Ctrl-J
+        // stages 赤化, and `Seki` Ctrl-J, `Ka` Ctrl-J assemble 石火.
+        entries.insert("せっか".to_string(), words(&["赤化"]));
+        entries.insert("せき".to_string(), words(&["石", "席"]));
+        entries.insert("か".to_string(), words(&["火"]));
         write_dict(&dir.join("master-dict.db"), &entries).expect("write the master dictionary");
         Fixture { dir }
     }
@@ -119,6 +126,39 @@ fn enter() -> KeyInput {
 
 fn tab() -> KeyInput {
     press(0x09, 0x09, 0x09, 0)
+}
+
+/// Ctrl+`c` as Windows reports it: the control character with Ctrl down
+fn ctrl(c: char) -> KeyInput {
+    press(
+        c.to_ascii_uppercase() as u32,
+        c as u32 & 0x1F,
+        c as u32,
+        CTRL,
+    )
+}
+
+/// Ctrl+R (word registration)
+fn ctrl_r() -> KeyInput {
+    ctrl('r')
+}
+
+/// Ctrl+G (cancel)
+fn ctrl_g() -> KeyInput {
+    ctrl('g')
+}
+
+fn escape() -> KeyInput {
+    press(0x1B, 0x1B, 0x1B, 0)
+}
+
+/// ← (VK_LEFT): an extended key with no character
+fn left() -> KeyInput {
+    KeyInput {
+        scan_code: 0x4B,
+        extended: true,
+        ..press(0x25, 0, 0, 0)
+    }
 }
 
 /// What the application ends up with: the text written into it (commits and
@@ -593,6 +633,7 @@ fn view_candidates_are_the_servers_page_in_process() {
         View {
             candidates: Some(expected_page.clone()),
             guide: expected.guide.clone(),
+            ..View::default()
         },
         "the server's snapshot, unchanged"
     );
@@ -814,6 +855,187 @@ fn e14_version_error_passes_keys_and_tells_once() {
     );
 }
 
+// --- word registration ---
+
+/// The popup's lines while registering: the prompt `登録 `, the word and its
+/// cursor in UTF-16 units
+fn lines(word: &str, cursor: u32) -> Option<RegistrationView> {
+    Some(RegistrationView {
+        prompt: "登録 ".to_string(),
+        word: word.to_string(),
+        cursor,
+    })
+}
+
+/// `Sekka` Ctrl-J stages 赤化, and Ctrl-R starts registering a word for せっか
+fn begin_registration<C: Connector>(client: &mut Client<C>, doc: &mut Document) {
+    begin_registration_of(client, doc, "Sekka", "赤化");
+}
+
+/// `typed` Ctrl-J stages `staged`, and Ctrl-R starts registering a word for
+/// its reading
+fn begin_registration_of<C: Connector>(
+    client: &mut Client<C>,
+    doc: &mut Document,
+    typed: &str,
+    staged: &str,
+) {
+    type_text(client, doc, typed);
+    tsf_key(client, doc, ctrl_j(), "^J");
+    assert_eq!(doc.preedit, staged);
+    assert!(!client.is_registering());
+    let (tested, eaten) = tsf_key(client, doc, ctrl_r(), "^R");
+    assert!(tested && eaten, "Ctrl-R is eaten");
+}
+
+/// Types `text` and presses Ctrl-J
+fn convert<C: Connector>(client: &mut Client<C>, doc: &mut Document, text: &str) {
+    type_text(client, doc, text);
+    tsf_key(client, doc, ctrl_j(), "^J");
+}
+
+/// E1: right after Ctrl-R the word is empty, yet the composition keeps the
+/// reading せっか, being typed, with the cursor at its end; the popup has the
+/// prompt and the empty word with the cursor at 0
+fn e1_body<C: Connector>(mut client: Client<C>) {
+    let mut doc = Document::default();
+    begin_registration(&mut client, &mut doc);
+    assert!(client.is_registering());
+    assert_eq!(doc.preedit, "せっか", "the composition is not ended");
+    assert_eq!(client.preedit(), "せっか");
+    assert_eq!(doc.cursor, 3, "the cursor at the end of the reading");
+    assert_eq!(doc.state, PreeditState::Input, "shown as being typed");
+    assert_eq!(doc.text, "", "nothing committed");
+    assert_eq!(doc.view.registration, lines("", 0));
+    assert_eq!(doc.view.candidates, None);
+    assert_eq!(doc.view.guide, None);
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+}
+
+/// SC1: the word and its cursor change in the popup while the composition
+/// keeps the reading; a click on the step's candidate window puts that
+/// candidate into the word; Enter commits the word in place of the reading
+/// and registers it; Esc and Ctrl-G go back to what was shown before Ctrl-R
+fn registration_body<C: Connector>(mut new_client: impl FnMut() -> Client<C>) {
+    let mut client = new_client();
+    let mut doc = Document::default();
+    begin_registration(&mut client, &mut doc);
+
+    type_text(&mut client, &mut doc, "Seki");
+    assert_eq!(
+        doc.view.registration,
+        lines("Seki", 4),
+        "romaji being typed"
+    );
+    assert_eq!(doc.preedit, "せっか", "the composition keeps the reading");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.view.registration, lines("石", 1));
+    convert(&mut client, &mut doc, "Ka");
+    assert_eq!(doc.view.registration, lines("石火", 2));
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, left(), "←");
+    assert!(tested && eaten, "← moves inside the word");
+    assert_eq!(doc.view.registration, lines("石火", 1), "UTF-16 cursor");
+    assert_eq!(doc.preedit, "せっか");
+    assert_eq!(doc.state, PreeditState::Input);
+    assert_eq!(doc.text, "");
+
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, enter(), "⏎");
+    assert!(tested && eaten, "Enter registers, and is eaten");
+    assert_eq!(doc.text, "石火", "the word replaces the reading");
+    assert_eq!(doc.preedit, "");
+    assert_eq!(doc.view, View::default(), "the popup goes");
+    assert!(!client.is_registering());
+
+    let mut again = Document::default();
+    convert(&mut client, &mut again, "Sekka");
+    assert_eq!(again.preedit, "石火", "the registered word comes first");
+    tsf_key(&mut client, &mut again, enter(), "⏎");
+
+    // The step's candidate window: the server's page below the lines, and a
+    // click puts the clicked candidate into the word.
+    let mut client = new_client();
+    let mut doc = Document::default();
+    begin_registration_of(&mut client, &mut doc, "Kanji", "漢字");
+    assert_eq!(doc.preedit, "かんじ");
+    convert(&mut client, &mut doc, "Seki");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    let page = doc.view.candidates.clone().expect("the step's window");
+    assert_eq!(page.candidates[..2], ["石", "席"]);
+    assert_eq!(page.labels[..2], ["a. ", "s. "]);
+    assert_eq!(doc.view.registration, lines("石", 1));
+    let action = client.click(page.first_index + 1);
+    assert!(!action.eaten);
+    assert_eq!(action.edit, None, "the composition keeps the reading");
+    assert_eq!(action.view.registration, lines("席", 1));
+    assert_eq!(action.view.candidates, None, "the window closes");
+    tsf_key(&mut client, &mut doc, escape(), "⎋");
+
+    for cancel in [escape(), ctrl_g()] {
+        let mut client = new_client();
+        let mut doc = Document::default();
+        convert(&mut client, &mut doc, "Kanji");
+        let before = (doc.preedit.clone(), doc.cursor, doc.state);
+        tsf_key(&mut client, &mut doc, ctrl_r(), "^R");
+        assert_eq!(doc.preedit, "かんじ", "{cancel:?}: the reading");
+        convert(&mut client, &mut doc, "Seki");
+        let (tested, eaten) = tsf_key(&mut client, &mut doc, cancel, "⎋");
+        assert!(tested && eaten, "{cancel:?} is eaten");
+        assert_eq!(
+            (doc.preedit.clone(), doc.cursor, doc.state),
+            before,
+            "{cancel:?}: back to 漢字"
+        );
+        assert_eq!(doc.view, View::default(), "{cancel:?}: the popup goes");
+        assert!(!client.is_registering());
+        assert_eq!(doc.text, "", "{cancel:?}: nothing committed");
+    }
+}
+
+/// A focus move while registering (`Client::reset`): nothing is written or
+/// committed, the registration ends, and the word being assembled is not
+/// registered
+fn registration_reset_body<C: Connector>(mut client: Client<C>) {
+    let mut doc = Document::default();
+    begin_registration(&mut client, &mut doc);
+    convert(&mut client, &mut doc, "Seki");
+    type_text(&mut client, &mut doc, "Ka");
+    assert!(client.is_registering());
+    client.reset();
+    assert!(!client.is_registering());
+    assert_eq!(client.preedit(), "");
+    assert_eq!(doc.text, "", "nothing committed");
+
+    let mut after = Document::default();
+    convert(&mut client, &mut after, "Sekka");
+    assert_eq!(after.text, "", "neither the reading nor the word");
+    assert_eq!(after.preedit, "赤化", "the word was not registered");
+    assert_eq!(after.view.registration, None);
+}
+
+#[test]
+fn e1_empty_word_keeps_the_reading_in_process() {
+    let fixture = Fixture::new("e1-registration");
+    let server = InProcess::start(fixture.config());
+    e1_body(in_process_client(&server));
+    server.stop();
+}
+
+#[test]
+fn registration_commits_clicks_and_cancels_in_process() {
+    let fixture = Fixture::new("registration");
+    let server = InProcess::start(fixture.config());
+    registration_body(|| in_process_client(&server));
+    server.stop();
+}
+
+#[test]
+fn registration_reset_registers_and_commits_nothing_in_process() {
+    let fixture = Fixture::new("registration-reset");
+    let server = InProcess::start(fixture.config());
+    registration_reset_body(in_process_client(&server));
+    server.stop();
+}
+
 // --- over the pipe of a real sekka-server.exe, on Windows ---
 
 /// `target/<profile>/`: the nearest folder above this test's exe that holds
@@ -932,6 +1154,27 @@ mod pipe {
         let server = RunningServer::start(&fixture, "e4-empty", 0);
         let raw = PipeClient::connect(&server.endpoint, Duration::from_secs(5)).unwrap();
         empty_preedit(|| server.client(), Box::new(raw));
+    }
+
+    #[test]
+    fn e1_empty_word_keeps_the_reading_over_the_pipe() {
+        let fixture = Fixture::new("e1-registration-pipe");
+        let server = RunningServer::start(&fixture, "e1-registration", 0);
+        e1_body(server.client());
+    }
+
+    #[test]
+    fn registration_commits_clicks_and_cancels_over_the_pipe() {
+        let fixture = Fixture::new("registration-pipe");
+        let server = RunningServer::start(&fixture, "registration", 0);
+        registration_body(|| server.client());
+    }
+
+    #[test]
+    fn registration_reset_registers_and_commits_nothing_over_the_pipe() {
+        let fixture = Fixture::new("registration-reset-pipe");
+        let server = RunningServer::start(&fixture, "registration-reset", 0);
+        registration_reset_body(server.client());
     }
 
     #[test]

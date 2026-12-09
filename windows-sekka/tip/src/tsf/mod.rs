@@ -13,8 +13,16 @@
 //!
 //! Besides the document, the service shows what the server's answer carries:
 //! the candidate window or the real-time guide, never both, in the same
-//! popup. The service is also the provider of the preedit's display
+//! popup. While a word is being registered, the composition holds the
+//! registration reading and the popup holds the prompt, the word and (when
+//! there is one) the innermost step's candidate page; the guide is not shown
+//! then. The service is also the provider of the preedit's display
 //! attributes.
+//!
+//! When the focus moves away while a word is being registered, the service
+//! takes the reading out of the composition it ends, and the server ends the
+//! registration with nothing registered or committed. A composition the
+//! application ends itself keeps its text, as always.
 
 mod candidate_ui;
 mod display_attr;
@@ -23,8 +31,9 @@ mod guide_ui;
 mod keys;
 mod notice;
 mod popup;
+mod registration_ui;
 
-use crate::client::{Client, ClientConfig, Edit, View};
+use crate::client::{Client, ClientConfig, Edit, RegistrationView, View};
 use crate::dll::{guard, InUse};
 use crate::launch::{this_process_may_start_server, PipeConnector};
 use crate::placement::Rect;
@@ -33,6 +42,7 @@ use display_attr::Atoms;
 use edit::{AnchorSlot, CompositionSlot, EditSession, Op};
 use guide_ui::GuideWindow;
 use popup::{ClickHandler, ExpireHandler};
+use registration_ui::RegistrationWindow;
 use sekka_protocol::{CandidatePage, Guide};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -77,6 +87,9 @@ pub(crate) struct TextService {
     candidates: RefCell<Option<Rc<CandidateWindow>>>,
     /// The real-time guide, while the service is active
     guide: RefCell<Option<Rc<GuideWindow>>>,
+    /// The word registration without a candidate page, while the service is
+    /// active
+    registration: RefCell<Option<Rc<RegistrationWindow>>>,
     /// The atoms of the display attributes, while the service is active
     atoms: Cell<Option<Atoms>>,
 }
@@ -90,6 +103,7 @@ impl TextService {
             composition: Rc::new(RefCell::new(None)),
             candidates: RefCell::new(None),
             guide: RefCell::new(None),
+            registration: RefCell::new(None),
             atoms: Cell::new(None),
         }
     }
@@ -118,6 +132,11 @@ impl TextService_Impl {
     /// The guide; the borrow ends before this returns
     fn guide_window(&self) -> Option<Rc<GuideWindow>> {
         self.guide.borrow().clone()
+    }
+
+    /// The registration window; the borrow ends before this returns
+    fn registration_window(&self) -> Option<Rc<RegistrationWindow>> {
+        self.registration.borrow().clone()
     }
 
     /// Runs an edit session on `context` with `flags`; with `anchor`, the
@@ -192,35 +211,54 @@ impl TextService_Impl {
             .ok()
     }
 
-    /// Ends the composition, leaving its text where it is, and makes the
-    /// server forget the preedit
+    /// Ends the composition and makes the server forget the preedit
+    ///
+    /// The composition's text stays where it is, except while a word is
+    /// being registered: then the text is the registration reading, which is
+    /// taken out before the composition ends (written as an empty preedit),
+    /// and the server ends the registration with nothing registered; what it
+    /// commits is thrown away by [`Client::reset`].
     fn finish_composition(&self) {
         self.close_views();
+        let registering = self.with_client(|c| c.is_registering()).unwrap_or(false);
         if let Some(context) = self.composition_context() {
-            let _ = self.edit(
-                &context,
-                Op::End,
-                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
-                None,
-            );
+            let op = if registering {
+                Op::Write(Edit::default())
+            } else {
+                Op::End
+            };
+            let _ = self.edit(&context, op, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, None);
         }
         self.with_client(Client::reset);
     }
 
-    /// Shows `view`: the candidate window, else the guide, else nothing
+    /// Shows `view`: a word registration (with the innermost step's
+    /// candidate page, if any), else the candidate window, else the guide,
+    /// else nothing
     ///
-    /// libsekka never sends both; should both come, the candidate window wins
-    /// and the guide is not shown. `measured` is the composition's rectangle
-    /// from the session that just wrote (`Some(None)` when that session could
-    /// not measure it); `None` measures it now.
+    /// libsekka never sends the candidates and the guide both; should both
+    /// come, the candidate window wins and the guide is not shown. While
+    /// registering, the guide is not shown either, as in fcitx5-sekka.
+    /// `measured` is the composition's rectangle from the session that just
+    /// wrote (`Some(None)` when that session could not measure it); `None`
+    /// measures it now.
     fn present(&self, context: Option<&ITfContext>, view: View, measured: Option<Option<Rect>>) {
         match view {
+            View {
+                registration: Some(lines),
+                candidates,
+                ..
+            } => {
+                self.close_guide();
+                self.present_registration(context, lines, candidates, measured);
+            }
             View {
                 candidates: Some(page),
                 ..
             } => {
                 self.close_guide();
-                self.present_candidates(context, page, measured);
+                self.close_registration();
+                self.present_candidates(context, page, None, measured);
             }
             View {
                 guide: Some(guide), ..
@@ -233,9 +271,74 @@ impl TextService_Impl {
                 {
                     self.close_candidates();
                 }
+                self.close_registration();
                 self.present_guide(context, guide, measured);
             }
             View { .. } => self.close_views(),
+        }
+    }
+
+    /// Shows a word registration: with a candidate page, in the candidate
+    /// window (its UI element reports the page, the popup draws the prompt
+    /// and the word above it); without one, in the registration window
+    fn present_registration(
+        &self,
+        context: Option<&ITfContext>,
+        lines: RegistrationView,
+        candidates: Option<CandidatePage>,
+        measured: Option<Option<Rect>>,
+    ) {
+        match candidates {
+            Some(page) => {
+                self.close_registration();
+                self.present_candidates(context, page, Some(lines), measured);
+            }
+            None => {
+                // Close only an open window: closing hides the popup the
+                // registration is about to use.
+                if self
+                    .candidate_window()
+                    .is_some_and(|w| w.context().is_some())
+                {
+                    self.close_candidates();
+                }
+                self.present_registration_lines(context, lines, measured);
+            }
+        }
+    }
+
+    /// Opens or updates the registration window on `lines`, near the
+    /// composition, else where it was last, else near the caret, the owner
+    /// window or the mouse
+    fn present_registration_lines(
+        &self,
+        context: Option<&ITfContext>,
+        lines: RegistrationView,
+        measured: Option<Option<Rect>>,
+    ) {
+        let (Some(window), Some(thread_mgr)) = (self.registration_window(), self.thread_mgr())
+        else {
+            return;
+        };
+        let context = context.cloned().or_else(|| self.composition_context());
+        let owner = match &context {
+            Some(context) => candidate_owner(context),
+            None => owner_window(None).unwrap_or_default(),
+        };
+        let anchor = measured
+            .unwrap_or_else(|| context.as_ref().and_then(|c| self.locate(c)))
+            .or_else(|| window.last_anchor())
+            .unwrap_or_else(|| notice::fallback_anchor((!owner.is_invalid()).then_some(owner)));
+        window.present(&thread_mgr, lines, anchor, owner);
+    }
+
+    /// Takes the registration window away and ends its UI element, when it
+    /// is open; writes nothing
+    fn close_registration(&self) {
+        if let (Some(window), Some(thread_mgr)) = (self.registration_window(), self.thread_mgr()) {
+            if window.is_open() {
+                window.close(&thread_mgr);
+            }
         }
     }
 
@@ -248,6 +351,7 @@ impl TextService_Impl {
         &self,
         context: Option<&ITfContext>,
         page: CandidatePage,
+        registration: Option<RegistrationView>,
         measured: Option<Option<Rect>>,
     ) {
         let (Some(window), Some(thread_mgr)) = (self.candidate_window(), self.thread_mgr()) else {
@@ -261,7 +365,7 @@ impl TextService_Impl {
             .unwrap_or_else(|| self.locate(&context))
             .or_else(|| window.last_anchor())
             .unwrap_or_else(|| notice::fallback_anchor((!owner.is_invalid()).then_some(owner)));
-        window.present(&thread_mgr, &context, page, anchor, owner);
+        window.present(&thread_mgr, &context, page, registration, anchor, owner);
     }
 
     /// Shows the server's guide as it came, until its remaining time is up
@@ -298,9 +402,11 @@ impl TextService_Impl {
         }
     }
 
-    /// Closes the candidate window and the guide; writes nothing
+    /// Closes the candidate window, the guide and the registration window;
+    /// writes nothing
     fn close_views(&self) {
         self.close_guide();
+        self.close_registration();
         self.close_candidates();
     }
 
@@ -381,7 +487,9 @@ impl TextService_Impl {
         if let Some(edit) = action.edit {
             // A failed write must not eat the key silently: the result goes
             // back as the error of the callback.
-            let locate = action.view.candidates.is_some() || action.view.guide.is_some();
+            let locate = action.view.candidates.is_some()
+                || action.view.guide.is_some()
+                || action.view.registration.is_some();
             measured = Some(self.write(context, edit, locate)?);
         }
         self.present(context, action.view, measured);
@@ -411,6 +519,7 @@ impl TextService_Impl {
         *self.client.borrow_mut() = None;
         *self.candidates.borrow_mut() = None;
         *self.guide.borrow_mut() = None;
+        *self.registration.borrow_mut() = None;
         self.atoms.set(None);
         popup::close();
         notice::close();
@@ -451,6 +560,12 @@ impl TextService_Impl {
         });
         *self.guide.borrow_mut() = Some(Rc::new(GuideWindow::new()?));
         popup::set_expire_handler(Some(on_expire));
+        Ok(())
+    }
+
+    /// Creates the registration window
+    fn open_registration(&self) -> windows::core::Result<()> {
+        *self.registration.borrow_mut() = Some(Rc::new(RegistrationWindow::new()?));
         Ok(())
     }
 }
@@ -528,6 +643,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             let advised = self
                 .open_candidate_window()
                 .and_then(|()| self.open_guide())
+                .and_then(|()| self.open_registration())
                 .and_then(|()| self.advise(&thread_mgr, tid));
             if advised.is_err() {
                 self.shut_down();
@@ -577,7 +693,8 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
     ) -> windows::core::Result<()> {
         guard(|| {
             // The focus moved to another document: what is left of the
-            // preedit stays where it was, and the server forgets it.
+            // preedit stays where it was (a registration reading is taken
+            // out), and the server forgets it.
             self.finish_composition();
             Ok(())
         })

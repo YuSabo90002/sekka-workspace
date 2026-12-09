@@ -3,9 +3,9 @@ id: T003
 title: TIP が単語登録中に composition へ読みを書き（語が空でも終えない）、自前のポップアップにプロンプト・組み立て中の語とカーソル・候補を出して UI 要素を届け出、登録中のフォーカスの移動では TIP が終える composition の読みを消す
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: be4de1137783976a13627488ffc19691e3add26b
 worktree: null
 task_branch: null
 files:
@@ -114,3 +114,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-10 — created by planner
+- 2026-12-10 — build_T003: client.rs に `RegistrationView`（prompt・word・UTF-16 の cursor、`utf8_to_utf16` で換算）と `View.registration`・`Client::is_registering` を足し、登録中は `Edit.preedit` を `registration.reading`（いちばん外側の読み）・cursor を読みの末尾・state を Input にする（語が空でも composition を終えない）。`reset` は登録の状態も消す。`fall_back` は登録中も見えている読みを確定する（M023 SC6、doc に記載）。cursor.rs に `e4_` の単体テストを3つ。tsf: popup.rs に `Content::Registration`（灰色のプロンプトの行・カーソル位置に縦線の語の行・任意の候補の行）、新しい registration_ui.rs（候補が無いときの `ITfToolTipUIElement`、GetString はプロンプト＋語をそのまま連結）、candidate_ui.rs は登録中に候補があるとき同じ `ITfCandidateListUIElement` で libsekka の候補を届け、popup にはプロンプトと語を上に描く。mod.rs の `present` は登録を最優先してガイドを閉じ、`finish_composition` は登録中なら `Op::Write(Edit::default())` で読みを消してから終える（登録中でなければ従来の `Op::End`）。guide_ui.rs は変更なし。tests/client.rs に辞書の見出し（せっか・せき・か）と `e1_`・`registration_`・`registration_reset_` の本体（プロセス内と Windows のパイプ版）を足し、既存の `View` のリテラルに `..View::default()` を足した（期待は不変）。Verify（dispatch_driver verify）: pass（exit 0、証拠ではない）。i686 の clippy（sekka-tip）も手元で緑。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.49s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/b93377d8359411c0/out/sekka_server-b93377d8359411c0)
+       Running unittests src/main.rs (target/debug/build/sekka-server/ce21b5ea0f65d247/out/sekka_server-ce21b5ea0f65d247)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/3ece1507933ebc28/out/appcontainer-3ece1507933ebc28)
+       Running tests/candidates.rs (target/debug/build/sekka-server/e2dc3f051ca2e3d4/out/candidates-e2dc3f051ca2e3d4)
+       Running tests/registration.rs (target/debug/build/sekka-server/24e7214df0103e79/out/registration-24e7214df0103e79)
+       Running tests/sessions.rs (target/debug/build/sekka-server/c8bac56583b5d591/out/sessions-c8bac56583b5d591)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/410fa98acb1fbab4/out/sekka_tip-410fa98acb1fbab4)
+       Running tests/client.rs (target/debug/build/sekka-tip/1d39c2774b5401cc/out/client-1d39c2774b5401cc)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```

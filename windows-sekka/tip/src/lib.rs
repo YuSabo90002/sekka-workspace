@@ -24,6 +24,16 @@
 //!   real-time guide with their UI elements, the notice popup, starting the
 //!   server, and registration.
 //!
+//! While a word is being registered (Ctrl-R), the composition shows
+//! libsekka's registration reading (the outermost step's), being typed, even
+//! while the word is still empty; the popup near it shows libsekka's prompt,
+//! the word being assembled with its cursor, and the innermost step's
+//! candidate page when it has one, each as the server sent it. Enter replaces
+//! the reading with the registered word, Esc and Ctrl-G go back to what was
+//! shown before Ctrl-R. When the focus moves away during a registration, the
+//! TIP takes the reading out of the composition it ends, and nothing is
+//! registered or committed.
+//!
 //! Nothing typed, previewed or committed goes anywhere but to the pipe and the
 //! document.
 
