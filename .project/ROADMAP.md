@@ -53,7 +53,7 @@ Depends on: []
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Windows の入力方式の一覧
 Status: shipped
 Archive: .project/archive/023-tsf-walking-skeleton
-Integrated: null
+Integrated: c7bb533020cae5bea93c90f9da203b9482d66161
 
 Scope: in
 - 憲章の改訂（MINOR、6.2.0）: SYNTHESIS「憲章改訂の中身」の (1)〜(8)。第3のサブツリー `windows-sekka/` と責務分離、原則 I（`unsafe` は COM・Win32 の FFI 境界に限り `// SAFETY:` を付ける、TIP の COM のメソッドはパニックを HRESULT に変える、libsekka の `#[cfg(windows)]` は安全な std の API に限る）、原則 II（Windows の単体テスト・サーバの統合テスト・手確認の手順書）、原則 III（自前で描く候補ウィンドウの条件付きの許可と、Windows でのエラーの伝え方の方針）、原則 IV（Windows の指標と 45MB・200ms・100ms）、FFI 境界規約（足すだけ）、品質ゲートの表の windows-sekka の列と libsekka の Windows の行。DOCS-AUDIT #1・#3 を同じ改訂で、#4 と `CLAUDE.md` の構成表への `windows-sekka/` の追加も同じ milestone で直す。`windows-sekka/` に触れる最初のコミットより前に landing させる
@@ -107,7 +107,7 @@ Open questions
 Goal: libsekka にページとラベルの組み立てと sticky・ヒントのキーの判断を移して fcitx5-sekka をそれと変換キーの判定込みの入口に乗り換えたうえで、Windows に表示属性と自前の候補ウィンドウとガイドを足し、選び直し・文字種の切り替え・取消・ヒントの絞り込みがメモ帳と Edge で Linux 版と同じ結果になる。
 Depends on: [M023]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 

@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: tsf-walking-skeleton
-phase: shipped
+milestone: candidate-window
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M023
+branch: gsd-path/M024
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/023-tsf-walking-skeleton
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -363,3 +363,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — ship — user ruling 2026-12-09 (verbatim): 「review_gap_4 の2回目の書き直しを許可」; resuming final review with a second corrective redispatch of review_gap_4
 - 2026-12-09 — ship — final gate passed; shipping approval pending
 - 2026-12-09 — shipped — archive preflight passed; shipment recorded
+- 2026-12-09 — inspect — next milestone M024 candidate-window bound: gsd-path/M024 at base c7bb533020cae5bea93c90f9da203b9482d66161; previous archive .project/archive/023-tsf-walking-skeleton, ship 2132d8c6c766e5794f10d41692efca9758e57588, integration c7bb533020cae5bea93c90f9da203b9482d66161 (PR #25), branch gsd-path/M023
+- 2026-12-09 — inspect — inspection artifacts passed
+- 2026-12-09 — define — definition started
+- 2026-12-09 — define — milestone intent approved
+- 2026-12-09 — research — research started
+- 2026-12-09 — research — research complete: .project/research/RESEARCH.md; dispatched domain, similar; skipped stack, pitfalls; 1 question
+- 2026-12-09 — decide — decision synthesis started
+- 2026-12-09 — decide — decision synthesis validated: .project/research/SYNTHESIS.md (7 decisions; ruling C2 recorded; no NEEDS-USER)
+- 2026-12-09 — plan — planning started
+- 2026-12-09 — plan — plan approved
