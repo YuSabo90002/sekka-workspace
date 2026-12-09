@@ -3,9 +3,9 @@ id: T013
 title: 手順書の「M024 の記録」欄と M024 の確認の表の「合否」列に作者の手確認の記録（2026-12-10・26200.8037・run 48338862272・20行すべて合）を書き写す（final review P001〜P005）
 wave: 7
 deps: [T012]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T013
+base: 6b4e50b321b3c58e807baf70d3fe8a28ec1b9ada
 worktree: null
 task_branch: null
 supersedes: [T012]
@@ -112,3 +112,32 @@ Criterion: Edge で候補ウィンドウがフォーカスを奪わず、候補�
 ## Log
 
 - 2026-12-10 — created by planner（final review patch mode、PATCH-FINDINGS P001〜P005、利用者の裁定「手順書と PR の両方 (recommended)」）
+- 2026-12-10 — build_T013: `windows-sekka/docs/manual-check.md` の M024 の確認の表の20行の合否を `合` に（備考は空のまま）、`### M024 の記録` の各項目に作者の記録（日付 2026-12-10、25H2・26200.8037、run 48338862272・head 32f4fec・同じ artifact、M024-E14 の間だけ M023 の版 run 47939244866・プロトコル版 1、表の版 c907897、PR #26 と統合で作る milestone の PR、20行すべて合、M023 の行は確かめ直していない、T012 の学習の注）を書いた。項目名と欄の説明の文は残した。Verify: ok（exit 0）。ガードが `git show ...:"$F"`・`$T/...` の変数の引数を拒むため、同じ手順を固定のパス（scratchpad）に置き換えて走らせた（中身の判定は同じ）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t013-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-09 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t013-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t013-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t013-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t013-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t013-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.48s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/e13644ba7c9ece0e/out/sekka_server-e13644ba7c9ece0e)
+       Running unittests src/main.rs (target/debug/build/sekka-server/fe60ccc9fb178048/out/sekka_server-fe60ccc9fb178048)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/e3728cb6e9b835d3/out/appcontainer-e3728cb6e9b835d3)
+       Running tests/candidates.rs (target/debug/build/sekka-server/f7bedbb4ce202913/out/candidates-f7bedbb4ce202913)
+       Running tests/sessions.rs (target/debug/build/sekka-server/e497be53fd0d4d12/out/sessions-e497be53fd0d4d12)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/7822bdc90ee21a94/out/sekka_tip-7822bdc90ee21a94)
+       Running tests/client.rs (target/debug/build/sekka-tip/af0b1360eaca2221/out/client-af0b1360eaca2221)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T012 retired: superseded by T013
