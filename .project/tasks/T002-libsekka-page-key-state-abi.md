@@ -3,9 +3,9 @@ id: T002
 title: libsekka の C ABI にページ・ラベル・UI のページ送り・SandS と sticky・ヒントのキーの設定・プリエディットの状態の関数を足し、capi.rs の単体テストで fcitx5-sekka の今の結果と同じことを固める
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 481f293f70138c627af9cdce0537145878c37524
 worktree: null
 task_branch: null
 files:
@@ -119,3 +119,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T002: `libsekka/src/capi.rs` に Interface contract の12関数と3定数（`SEKKA_PREEDIT_*`）を足した。既存の関数の形・意味は不変で、`sekka_context_set_hint_key`・`sekka_context_get_preedit`・`sekka_context_select_candidate` の本体を内部関数（`set_hint_keysym`・`preedit_text`・`select_candidate_at`）に括り出しただけ。ページは `page_view`（`active()` の候補数・選択位置・`page_size()`）から `sekkacandidatelist.cpp` の式で出し、UI のページ送りは `select_candidate_at` で新しいページの先頭を選ぶ（何も確定しない）。プリエディットの状態は `preedit_text` が空なら 0、`active()` が `has_staged_candidate()` か候補ありなら 2、それ以外 1（単語登録中は一番内側の段に従う旨を doc に書いた）。`libsekka/src/key_options.rs` に `KeyState::set_sands`・`set_sticky_keysym` と単体テストを足した。`context.rs` は変更なし。テスト: `e1_`（0件=未入力・入力中・第1候補、1件=`Kandou;aida` のヒントで 間道 のみ、7・8・14・15件と `1234567890`、最後のページ）・`page_`・`e13_`・`e12_`・`sands_trigger_order_`・`preedit_state_`（2本）・NULL の既定値と N7。Verify（dispatch_driver verify）: pass（exit 0、libsekka の test 617 通過ほか）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.74s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
