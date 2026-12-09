@@ -41,7 +41,7 @@ M023 の TIP（`windows-sekka/tip`）は `OnTestKeyDown` で `TestKey`、`OnKeyD
   - N4（judgment、SC1）: Must not「UILess のアプリ（`ITfCandidateListUIElement` で pbShow が FALSE）の上に自前の候補ウィンドウを重ねて描く」。Detail「pbShow が FALSE なら自前のウィンドウを描かないことを最終レビューがコードで確かめる（UILess のアプリが手元に無いため）」。
   - `windows-sekka/tip/src/tsf/edit.rs`: キー処理の同期 edit session（`Op::Write`）の中で、書いた後の composition の範囲に `ITfContextView::GetTextExt` を呼んで基準の矩形を取り、TextService に返す（失敗・`{0,0,0,0}` は上の代わりの順）。クリックの確定（キー処理の外）は `TF_ES_ASYNCDONTCARE | TF_ES_READWRITE` の edit session で書く（Settled「edit session の使い分け」）。
   - `windows-sekka/tip/src/tsf/mod.rs`: `process_key` と `click` の後に `KeyAction.view.candidates` をポップアップと UIElement に写す（`Some` なら開く・更新、`None` なら閉じる）。フォーカスが移った（`OnSetFocus` で別の文書・`OnKillThreadFocus`）・composition が終わった（`OnCompositionTerminated`・`finish_composition`）・`Deactivate` のときは候補ウィンドウを閉じて UIElement を終える（どの文脈も書き換えない）。`View.guide` の表示は T007（この task では無視してよいが、`View` から落とさない）。
-  - program SYNTHESIS Pitfalls (l): `RefCell` の借用を TSF の呼び返し（`BeginUIElement`・`RequestEditSession`・`NotifyWinEvent`・窓の手続き）をまたいで保たない（`tsf/mod.rs:6-9` の doc の規則）。
+  - program SYNTHESIS Pitfalls (l): `RefCell` の借用を TSF の呼び返し（`BeginUIElement`・`RequestEditSession`・`NotifyWinEvent`・窓の手続き）をまたいで保たない（`windows-sekka/tip/src/tsf/mod.rs` の6〜9行目の doc の規則）。
   - `windows-sekka/tip/src/register.rs`: カテゴリ `GUID_TFCAT_TIPCAP_UIELEMENTENABLED` の登録と削除を足す。既存の3つ（`GUID_TFCAT_TIP_KEYBOARD`・`TIPCAP_IMMERSIVESUPPORT`・`TIPCAP_SYSTRAYSUPPORT`）は変えない。
   - `unsafe` は COM・Win32 の呼び出しの境界だけで各ブロックに `// SAFETY:`、COM のメソッドはパニックを捕まえて HRESULT にする（M023 の `guard`、憲章 原則 I）。
 - N1（judgment、SC1）: Must not「候補ウィンドウが候補を並べ替える・絞り込む・省く（libsekka の結果を改変する）」。Detail「TIP とサーバが候補・ページ・ラベルを libsekka の関数の結果のまま写し、並べ替え・絞り込みのコードが無いことを最終レビューがコードで確かめる（憲章 III、CHARTER veto 3）」。
