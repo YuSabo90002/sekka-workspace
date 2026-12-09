@@ -5,7 +5,7 @@ milestone: tsf-walking-skeleton
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M023
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -350,3 +350,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — plan — patch plan reopened
 - 2026-12-09 — plan — patch plan approved
 - 2026-12-09 — build — build started
+- 2026-12-09 — build — build blocked before dispatch: user ruling 「(b)」 (2026-12-09) changes INTENT E11 (C3) and the author's E7 record changes E7 Detail (C4); user ruling 「(1)」 routes both through build intent corrections before T011/T012 dispatch
