@@ -47,6 +47,14 @@ jobs:
           # Running as root inside the container, so this installs straight into /usr.
           cargo cinstall --release --prefix=/usr --libdir=lib
           pkg-config --modversion sekka
+      - name: Check the installed C header
+        # Regression check for the cbindgen [export] prefix: the installed header must use the
+        # documented names (SekkaContextFfi, SEKKA_*), not SekkaSekkaContextFfi or SekkaSEKKA_*.
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsyntax-only libsekka/tests/c/header_check.c
+          if grep -n 'SekkaSekka' /usr/include/sekka/sekka.h; then exit 1; fi
+          if grep -nE '^#define Sekka[A-Z]' /usr/include/sekka/sekka.h; then exit 1; fi
+          if grep -E '^#define ' /usr/include/sekka/sekka.h | grep -vE '^#define SEKKA_'; then exit 1; fi
       - name: Build fcitx5-sekka
         working-directory: fcitx5-sekka
         run: |

@@ -3,9 +3,9 @@ id: T009
 title: cbindgen の設定を直し、インストールされるヘッダの不透明型を SekkaContextFfi・SekkaDictionaryFfi、公開の定数を SEKKA_ で始まる名前で出し、C でコンパイルできることを CI で確かめる
 wave: 3
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T009
+base: 5b6e53131cdfea8126959f1a32c800b5966b66e0
 worktree: null
 task_branch: null
 files:
@@ -62,3 +62,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-09 — created by orchestrator in plan build-repair (user ruling 「1（cbindgen の設定でヘッダの型名を SekkaContextFfi に直す task を M024 に足す）」)
+- 2026-12-09 — build_T009: `libsekka/cbindgen.toml` の `[export] prefix = "Sekka"` を外し、`[export] exclude` に内部の定数11個（`FORMAT_VERSION`・`HEADER_LEN`・`KEY_RECORD_LEN`・`ROMAN_RECORD_LEN`・`SYMSPELL_ROW_LEN`・`MOD_SHIFT`・`MOD_CTRL`・`MOD_ALT`・`MOD_SUPER`・`MAX_SELECTION_KEYS`・`MIN_INDEX_ROMAN_LEN`）を並べた（Context の8つに加え、前置を外して出てきた `MOD_CTRL`・`MOD_ALT`・`MOD_SUPER`）。`exclude` は定数にも効き、生成されたヘッダの `#define` は `SEKKA_H`・`SEKKA_MAJOR/MINOR/PATCH`・`SEKKA_DICT_*`・`SEKKA_KEY_*`・`SEKKA_PREEDIT_*` だけ。`[fn]` の注記の例を `SekkaContextFfi` に直し、`[export]` の前置も同じ理由で要らないと英語で書き足した。`libsekka/tests/c/header_check.c` を足し、`.github/workflows/ci.yml` の fcitx5-sekka（C++）のジョブの「Build and install libsekka」の直後に「Check the installed C header」の段（`cc -fsyntax-only` と `SekkaSekka`・`#define Sekka[A-Z]`・`SEKKA_` 以外の `#define` の不在の grep）を足した。注意: 手元の `libsekka/target` は cbindgen.toml の変更だけではヘッダを作り直さない（cargo-c の fingerprint に入らない）ので、確かめは新しい target（Verify の隔離 worktree）か単独の cbindgen で行った。Verify（dispatch_driver.py verify）: pass（exit 0）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t009-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.73s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
