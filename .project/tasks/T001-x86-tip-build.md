@@ -3,9 +3,9 @@ id: T001
 title: x86 の TIP（i686-pc-windows-msvc）をビルドする土台（rust-toolchain・開発環境の sha256・+crt-static・CI のビルドと clippy と C ランタイムの import の検査と artifact）を作り、x86 の TIP が %ProgramW6432%\Sekka\sekka-server.exe を起こすようにする
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 2dad6d100cce6e37986592528485de999037bab7
 worktree: null
 task_branch: null
 files:
@@ -98,3 +98,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-10 — created by planner
+- 2026-12-10 — build_T001: rust-toolchain.toml の targets に i686-pc-windows-msvc を足した。flake.nix の sha256 は fenix の channel マニフェスト（channel-rust-1.100.1.toml）の hash で targets に依らないことを fakeSha256 で確かめた（got が元の値と同じ）ので変えていない。nix develop の sysroot の lib/rustlib に i686-pc-windows-msvc が出る。windows-sekka/.cargo/config.toml に i686 の +crt-static の表を足しコメントを直した。start_policy.rs に SERVER_EXE と純粋な server_exe_path(is_32_bit, ProgramW6432, DLL のフォルダ) と e9_ のテスト4つを足し、launch.rs の server_exe() はそれに cfg!(target_pointer_width = "32")・var_os("ProgramW6432")・module_path() の親を渡すだけにした（SERVER_EXE は pub use で残す）。ci.yml の windows-sekka ジョブに toolchain の targets・i686 の --lib clippy・i686 の release ビルド・import の検査の引数・windows-sekka-x86 の artifact を足した。手元で fmt・i686 の clippy・e9_ のテストが通った。
+- 2026-12-10 — build_T001: dispatch_driver.py verify は status pass・exit 0（ci ok、fmt・ホストと x86_64 と i686 の clippy・cargo test --workspace が緑、e9_ のテスト4つ・e11_ のテストあり）。i686 のビルドと C ランタイムの import の検査の合否は Windows の CI でだけ出る。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.47s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/9b6ae5233b8c672a/out/sekka_server-9b6ae5233b8c672a)
+       Running unittests src/main.rs (target/debug/build/sekka-server/327eca9cd8949bd2/out/sekka_server-327eca9cd8949bd2)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/19575aa33fb990c8/out/appcontainer-19575aa33fb990c8)
+       Running tests/candidates.rs (target/debug/build/sekka-server/0bd63e0dac8c636a/out/candidates-0bd63e0dac8c636a)
+       Running tests/sessions.rs (target/debug/build/sekka-server/a8210873eed8af2f/out/sessions-a8210873eed8af2f)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/f48f5c58d05fc455/out/sekka_tip-f48f5c58d05fc455)
+       Running tests/client.rs (target/debug/build/sekka-tip/a56084a89d59c521/out/client-a56084a89d59c521)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
