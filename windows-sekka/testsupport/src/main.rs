@@ -12,6 +12,17 @@
 //! child's token: a record of what a process started from inside an
 //! AppContainer gets, not part of the result.
 //!
+//! `sekka-pipe-probe.exe --pipe <pipe name> --keys <keys> [--expect-preedit
+//! <text>] [--expect-commit <text>] [--keys ...]` connects and says Hello as
+//! above, then sends each `--keys` group in order on the one connection and
+//! checks the expectations that follow it: the preedit after the group's last
+//! key, and the text the group committed (every commit of the group, joined).
+//! `<keys>` is a space-separated list: `C-<letter>` is Ctrl and the letter,
+//! `Enter` and `Esc` are those keys, and any other word is typed letter by
+//! letter (Shift with an uppercase one). It prints one `[PROBE]` line per
+//! group and expectation (never the text itself), then `[PROBE] steps ok` and
+//! exits with 0 when all pass. It starts no child.
+//!
 //! `sekka-pipe-probe.exe --idle` is that child; it does nothing.
 
 use std::process::ExitCode;
@@ -67,15 +78,141 @@ mod probe {
                     ExitCode::FAILURE
                 }
             }
-            _ => {
-                println!("[PROBE] usage: sekka-pipe-probe --pipe <name> | --idle");
-                ExitCode::from(2)
-            }
+            ["--pipe", pipe, steps @ ..] if !steps.is_empty() => match parse_steps(steps) {
+                Some(steps) => {
+                    if run_steps(pipe, &steps) {
+                        println!("[PROBE] steps ok");
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                None => usage(),
+            },
+            _ => usage(),
         }
     }
 
-    /// Hello and `Kanji` + Ctrl-J over the pipe; true when both pass
-    fn probe_pipe(pipe: &str) -> bool {
+    fn usage() -> ExitCode {
+        println!(
+            "[PROBE] usage: sekka-pipe-probe --pipe <name> [--keys <keys> \
+             [--expect-preedit <text>] [--expect-commit <text>]]... | --idle"
+        );
+        ExitCode::from(2)
+    }
+
+    /// One `--keys` group and the expectations that follow it
+    struct Step {
+        keys: Vec<KeyInput>,
+        preedit: Option<String>,
+        commit: Option<String>,
+    }
+
+    /// The `--keys` groups of the command line, `None` when it is malformed
+    fn parse_steps(args: &[&str]) -> Option<Vec<Step>> {
+        let mut steps: Vec<Step> = Vec::new();
+        for pair in args.chunks(2) {
+            let [flag, value] = pair else {
+                return None;
+            };
+            match *flag {
+                "--keys" => steps.push(Step {
+                    keys: parse_keys(value)?,
+                    preedit: None,
+                    commit: None,
+                }),
+                "--expect-preedit" => steps.last_mut()?.preedit = Some(value.to_string()),
+                "--expect-commit" => steps.last_mut()?.commit = Some(value.to_string()),
+                _ => return None,
+            }
+        }
+        Some(steps)
+    }
+
+    /// The key presses of a `<keys>` list, `None` for a word it cannot type
+    fn parse_keys(list: &str) -> Option<Vec<KeyInput>> {
+        let mut keys = Vec::new();
+        for word in list.split_whitespace() {
+            match word {
+                "Enter" => keys.push(press(0x0D, 0x0D, 0x0D, 0)),
+                "Esc" => keys.push(press(0x1B, 0x1B, 0x1B, 0)),
+                _ => match word.strip_prefix("C-") {
+                    Some(letter) => {
+                        let mut chars = letter.chars();
+                        let (Some(c), None) = (chars.next(), chars.next()) else {
+                            return None;
+                        };
+                        if !c.is_ascii_alphabetic() {
+                            return None;
+                        }
+                        let lower = c.to_ascii_lowercase();
+                        keys.push(press(
+                            lower.to_ascii_uppercase() as u32,
+                            lower as u32 & 0x1F,
+                            lower as u32,
+                            0x4,
+                        ));
+                    }
+                    None => {
+                        for c in word.chars() {
+                            if !c.is_ascii_alphabetic() {
+                                return None;
+                            }
+                            keys.push(letter(c));
+                        }
+                    }
+                },
+            }
+        }
+        Some(keys)
+    }
+
+    /// Hello, then every step in order on one connection; true when all pass
+    fn run_steps(pipe: &str, steps: &[Step]) -> bool {
+        let Some(mut client) = connect_and_hello(pipe) else {
+            return false;
+        };
+        for (n, step) in steps.iter().enumerate() {
+            let n = n + 1;
+            let mut preedit = String::new();
+            let mut commit = String::new();
+            for key in &step.keys {
+                match client.call(&Request::ProcessKey(*key), TIMEOUT) {
+                    Ok(Response::Output(output)) => {
+                        commit.push_str(&output.commit);
+                        preedit = output.preedit;
+                    }
+                    Ok(_) => {
+                        println!("[PROBE] keys {n} failed: unexpected response");
+                        return false;
+                    }
+                    Err(e) => {
+                        println!("[PROBE] keys {n} failed: {e}");
+                        return false;
+                    }
+                }
+            }
+            println!("[PROBE] keys {n} ok");
+            if let Some(expected) = &step.preedit {
+                if *expected != preedit {
+                    println!("[PROBE] preedit {n} failed: another preedit");
+                    return false;
+                }
+                println!("[PROBE] preedit {n} ok");
+            }
+            if let Some(expected) = &step.commit {
+                if *expected != commit {
+                    println!("[PROBE] commit {n} failed: another commit");
+                    return false;
+                }
+                println!("[PROBE] commit {n} ok");
+            }
+        }
+        true
+    }
+
+    /// A connection that has said Hello, `None` (reported) when it fails
+    fn connect_and_hello(pipe: &str) -> Option<PipeClient> {
         let endpoint = Endpoint {
             pipe_name: pipe.to_string(),
             instance_name: String::new(),
@@ -84,7 +221,7 @@ mod probe {
             Ok(client) => client,
             Err(e) => {
                 println!("[PROBE] connect failed: {e}");
-                return false;
+                return None;
             }
         };
         match client.call(
@@ -95,16 +232,24 @@ mod probe {
         ) {
             Ok(Response::Hello { version, .. }) if version == PROTOCOL_VERSION => {
                 println!("[PROBE] hello ok");
+                Some(client)
             }
             Ok(_) => {
                 println!("[PROBE] hello failed: unexpected response");
-                return false;
+                None
             }
             Err(e) => {
                 println!("[PROBE] hello failed: {e}");
-                return false;
+                None
             }
         }
+    }
+
+    /// Hello and `Kanji` + Ctrl-J over the pipe; true when both pass
+    fn probe_pipe(pipe: &str) -> bool {
+        let Some(mut client) = connect_and_hello(pipe) else {
+            return false;
+        };
         let mut last = None;
         for key in kanji_ctrl_j() {
             match client.call(&Request::ProcessKey(key), TIMEOUT) {
@@ -128,9 +273,9 @@ mod probe {
         }
     }
 
-    /// `Kanji` (Shift with the K) and Ctrl+J, as Windows reports them
-    fn kanji_ctrl_j() -> Vec<KeyInput> {
-        let press = |vk: u32, ch: u32, ch_plain: u32, modifiers: u32| KeyInput {
+    /// A key press as Windows reports it
+    fn press(vk: u32, ch: u32, ch_plain: u32, modifiers: u32) -> KeyInput {
+        KeyInput {
             vk,
             scan_code: 0,
             extended: false,
@@ -138,14 +283,18 @@ mod probe {
             modifiers,
             ch,
             ch_plain,
-        };
-        let mut keys: Vec<KeyInput> = "Kanji"
-            .chars()
-            .map(|c| {
-                let shift = if c.is_ascii_uppercase() { 0x1 } else { 0 };
-                press(c.to_ascii_uppercase() as u32, c as u32, c as u32, shift)
-            })
-            .collect();
+        }
+    }
+
+    /// The press of one ASCII letter, with Shift when it is uppercase
+    fn letter(c: char) -> KeyInput {
+        let shift = if c.is_ascii_uppercase() { 0x1 } else { 0 };
+        press(c.to_ascii_uppercase() as u32, c as u32, c as u32, shift)
+    }
+
+    /// `Kanji` (Shift with the K) and Ctrl+J, as Windows reports them
+    fn kanji_ctrl_j() -> Vec<KeyInput> {
+        let mut keys: Vec<KeyInput> = "Kanji".chars().map(letter).collect();
         keys.push(press(0x4A, 0x0A, 'j' as u32, 0x4));
         keys
     }

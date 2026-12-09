@@ -9,12 +9,20 @@
 //! connects, says Hello and converts `Kanji` + Ctrl-J. It also reports the
 //! token of a child it starts from inside the AppContainer, which is recorded
 //! (printed) but not judged. Windows only; `cargo build --workspace` first.
+//!
+//! The sharing tests (E6) have the probe type keys inside the AppContainer
+//! while a connection from outside it talks to the same server: a word
+//! registered and a candidate learned on either side come out on the other.
+//! The probe reports only pass or fail, never the text.
 
 #![cfg(windows)]
 
 mod common;
 
-use common::{target_dir, Fixture, RunningServer};
+use common::{
+    ctrl_j, ctrl_r, enter, hello, key, keys, letter, target_dir, typing, Fixture, RunningServer,
+};
+use sekka_protocol::KeyInput;
 use std::ffi::c_void;
 use std::fs::File;
 use std::io::Read;
@@ -49,6 +57,95 @@ const PROBE_TIMEOUT_MS: u32 = 60_000;
 fn appcontainer_client_reaches_the_server() {
     let fixture = Fixture::new("appcontainer");
     let server = RunningServer::start(&fixture, "appcontainer");
+    let (exit_code, stdout) = run_probe(&server, "reach", &[]);
+    // The probe's report, [SPIKE] child-token line included, goes to the log.
+    println!("{stdout}");
+    assert!(stdout.contains("[PROBE] hello ok"), "{stdout}");
+    assert!(stdout.contains("[PROBE] conversion ok"), "{stdout}");
+    assert_eq!(exit_code, 0, "{stdout}");
+}
+
+/// E6, from outside in: a word registered (石火 for せっか) and a candidate
+/// learned (席 for せき) on a connection outside the AppContainer are the first
+/// candidates the probe inside it sees
+#[test]
+fn appcontainer_sees_what_outside_registered_and_learned() {
+    let fixture = Fixture::new("appcontainer-share-in");
+    let server = RunningServer::start(&fixture, "appcontainer-share-in");
+    let mut outside = server.connect();
+    hello(&mut outside);
+    let registered = keys(
+        &mut outside,
+        &[
+            converted("Sekka"),
+            vec![ctrl_r()],
+            converted("Seki"),
+            converted("Ka"),
+            vec![enter()],
+        ]
+        .concat(),
+    );
+    assert_eq!(registered.commit, "石火");
+    keys(&mut outside, &[converted("Seki"), vec![ctrl_j()]].concat());
+    assert_eq!(key(&mut outside, letter('s')).commit, "席");
+
+    let (exit_code, stdout) = run_probe(
+        &server,
+        "share-in",
+        &[
+            ("--keys", "Sekka C-j"),
+            ("--expect-preedit", "石火"),
+            ("--keys", "Enter"),
+            ("--keys", "Seki C-j"),
+            ("--expect-preedit", "席"),
+        ],
+    );
+    println!("{stdout}");
+    assert!(stdout.contains("[PROBE] preedit 1 ok"), "{stdout}");
+    assert!(stdout.contains("[PROBE] preedit 3 ok"), "{stdout}");
+    assert!(stdout.contains("[PROBE] steps ok"), "{stdout}");
+    assert_eq!(exit_code, 0, "{stdout}");
+}
+
+/// E6, from inside out: a word the probe registers (石火 for せっか) and a
+/// candidate it learns (席 for せき) inside the AppContainer are the first
+/// candidates a connection outside it sees
+#[test]
+fn appcontainer_registration_and_learning_reach_outside() {
+    let fixture = Fixture::new("appcontainer-share-out");
+    let server = RunningServer::start(&fixture, "appcontainer-share-out");
+    let (exit_code, stdout) = run_probe(
+        &server,
+        "share-out",
+        &[
+            ("--keys", "Sekka C-j C-r Seki C-j Ka C-j Enter"),
+            ("--expect-commit", "石火"),
+            ("--keys", "Seki C-j C-j s"),
+            ("--expect-commit", "席"),
+        ],
+    );
+    println!("{stdout}");
+    assert!(stdout.contains("[PROBE] commit 1 ok"), "{stdout}");
+    assert!(stdout.contains("[PROBE] commit 2 ok"), "{stdout}");
+    assert!(stdout.contains("[PROBE] steps ok"), "{stdout}");
+    assert_eq!(exit_code, 0, "{stdout}");
+
+    let mut outside = server.connect();
+    hello(&mut outside);
+    assert_eq!(keys(&mut outside, &converted("Sekka")).preedit, "石火");
+    key(&mut outside, enter());
+    assert_eq!(keys(&mut outside, &converted("Seki")).preedit, "席");
+}
+
+/// The keys that type `text` and then press Ctrl-J
+fn converted(text: &str) -> Vec<KeyInput> {
+    [typing(text), vec![ctrl_j()]].concat()
+}
+
+/// Runs the probe inside an AppContainer made for `name` against `server`,
+/// with `steps` (flag and value pairs) after `--pipe <name>`, and returns its
+/// exit code and what it wrote
+fn run_probe(server: &RunningServer, name: &str, steps: &[(&str, &str)]) -> (u32, String) {
     // Wait until the server is listening before the probe tries.
     drop(server.connect());
 
@@ -60,20 +157,17 @@ fn appcontainer_client_reaches_the_server() {
     );
     grant_app_packages(&target_dir(), &probe);
 
-    let profile = AppContainerProfile::create(&format!("sekka-test-probe-{}", std::process::id()));
-    let (exit_code, stdout) = run_in_app_container(
-        &profile,
-        &format!(
-            "\"{}\" --pipe {}",
-            probe.display(),
-            server.endpoint.pipe_name
-        ),
+    let profile =
+        AppContainerProfile::create(&format!("sekka-test-probe-{}-{name}", std::process::id()));
+    let mut command_line = format!(
+        "\"{}\" --pipe {}",
+        probe.display(),
+        server.endpoint.pipe_name
     );
-    // The probe's report, [SPIKE] child-token line included, goes to the log.
-    println!("{stdout}");
-    assert!(stdout.contains("[PROBE] hello ok"), "{stdout}");
-    assert!(stdout.contains("[PROBE] conversion ok"), "{stdout}");
-    assert_eq!(exit_code, 0, "{stdout}");
+    for (flag, value) in steps {
+        command_line.push_str(&format!(" {flag} \"{value}\""));
+    }
+    run_in_app_container(&profile, &command_line)
 }
 
 /// Lets AppContainer processes read and run the probe in `dir`

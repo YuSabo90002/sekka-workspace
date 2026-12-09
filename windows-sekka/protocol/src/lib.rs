@@ -30,9 +30,10 @@ pub use sid::current_user_sid;
 /// The protocol version both sides exchange in [`Request::Hello`]
 ///
 /// Version 2 added the candidate window, the real-time guide and the preedit
-/// state to [`Output`], and [`Request::Click`]. The server answers any other
-/// version with [`Response::Error`].
-pub const PROTOCOL_VERSION: u32 = 2;
+/// state to [`Output`], and [`Request::Click`]. Version 3 added word
+/// registration ([`Output::registration`], [`Registration`]). The server
+/// answers any other version with [`Response::Error`].
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// One Windows key event, as the TIP collects it
 ///
@@ -137,11 +138,36 @@ pub struct Guide {
     pub remaining_ms: u32,
 }
 
+/// Word registration as libsekka shows it
+///
+/// Every field is a libsekka function's result as it is; the server builds
+/// nothing of its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Registration {
+    /// sekka_context_get_registration_reading: the outermost step's reading,
+    /// for the application's own composition
+    pub reading: String,
+    /// sekka_context_get_registration_prompt: every nested step's reading
+    /// followed by "登録 ", as libsekka gives it
+    pub prompt: String,
+    /// sekka_context_get_preedit while registering: the word being assembled
+    /// in the innermost step
+    pub word: String,
+    /// sekka_context_get_preedit_cursor_pos: the cursor in `word`, as a UTF-8
+    /// byte offset
+    pub cursor: u32,
+}
+
 /// The result of [`Request::ProcessKey`], [`Request::Reset`] or
 /// [`Request::Click`]
 ///
 /// Every output is the whole display after the request, not a difference
 /// from the last one. `candidates` and `guide` are never both `Some`.
+///
+/// While `registration` is `Some`, `preedit`, `cursor`, `state`, `candidates`
+/// and `guide` are still libsekka's results as they are: the word being
+/// assembled (`preedit == registration.word`), the cursor in it, and the state
+/// and candidate page of the innermost step.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Output {
     /// Whether the key was consumed
@@ -160,9 +186,15 @@ pub struct Output {
     pub candidates: Option<CandidatePage>,
     /// The real-time guide; `None` when there is none
     pub guide: Option<Guide>,
+    /// new in version 3: Some while registering a word, None otherwise
+    pub registration: Option<Registration>,
 }
 
 /// A response from the server, one per request
+// Output is the common response and is moved once per request, so boxing it
+// would add an allocation per key for no gain; the shape also stays as the TIP
+// uses it.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
     /// The answer to [`Request::Hello`]
@@ -344,6 +376,7 @@ mod tests {
                     text: "[𠮟る]".to_string(),
                     remaining_ms: 29_999,
                 }),
+                registration: None,
             }),
             Response::Output(Output {
                 eaten: true,
@@ -361,6 +394,39 @@ mod tests {
                     first_index: 7,
                 }),
                 guide: None,
+                registration: None,
+            }),
+            Response::Output(Output {
+                eaten: true,
+                forward: false,
+                commit: String::new(),
+                preedit: "石𠮟".to_string(),
+                cursor: 3,
+                state: PreeditState::Converted,
+                candidates: Some(CandidatePage {
+                    candidates: vec!["石".to_string(), "席".to_string()],
+                    labels: vec!["a. ".to_string(), "s. ".to_string()],
+                    selected: 0,
+                    page: 0,
+                    page_count: 1,
+                    first_index: 0,
+                }),
+                guide: None,
+                registration: Some(Registration {
+                    reading: "せっか".to_string(),
+                    prompt: "せっか せき 登録 ".to_string(),
+                    word: "石𠮟".to_string(),
+                    cursor: 3,
+                }),
+            }),
+            Response::Output(Output {
+                eaten: true,
+                registration: Some(Registration {
+                    reading: "ねこ".to_string(),
+                    prompt: "ねこ 登録 ".to_string(),
+                    ..Registration::default()
+                }),
+                ..Output::default()
             }),
             Response::Output(Output::default()),
             Response::Error("bad".to_string()),

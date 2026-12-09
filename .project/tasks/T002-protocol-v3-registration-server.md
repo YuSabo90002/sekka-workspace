@@ -3,9 +3,9 @@ id: T002
 title: パイプのプロトコルを版 3 にして単語登録の状態・読み・プロンプト・組み立て中の語とカーソルを運び、単語登録・2つのクライアント（1つは AppContainer の中）の間の登録と学習の共有・起こし直した後の永続の打鍵列をサーバの統合テストに足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 2dad6d100cce6e37986592528485de999037bab7
 worktree: null
 task_branch: null
 files:
@@ -116,3 +116,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-10 — created by planner
+- 2026-12-10 — build_T002: プロトコルを版 3 にし `Registration`・`Output.registration` を足した（Interface contract のとおり。`Response` は形を変えず、clippy の large_enum_variant を理由付きの `#[allow]` で抑えた）。session.rs は `sekka_context_is_registering` が 1 のときだけ `_get_registration_reading`・`_get_registration_prompt`・preedit・preedit の cursor から `Registration` を作る（保存は呼ばない、owner.rs は不変）。テスト辞書に e2e と同じ登録用の見出し（せっか/赤化・せき/石/席・か/火・いし/石）を足し、registration.rs（registration_・e1_・e2_・e3_・e6_・e10_・focus_reset_、プロセス内と #[cfg(windows)] の実パイプ）、candidates.rs の e14_previous_version_is_refused（版 2 と 1 を拒否し同じ接続で版 3 に）、プローブの `--keys <keys> [--expect-preedit <text>] [--expect-commit <text>]`（結果は `[PROBE]` の行で合否だけ）と appcontainer.rs の両方向の共有テストを足した。登録に入る打鍵列（テスト辞書）: `Sekka C-j C-r Seki C-j Ka C-j Enter` で せっか=石火 を登録して確定、学習は `Seki C-j C-j s`（席）。入れ子は `Sekka C-j C-r Seki C-j C-r Ishi C-j Enter Ka C-j Enter`。
+- 2026-12-10 — build_T002: Verify（dispatch_driver verify）pass（exit 0）。実パイプ版と appcontainer.rs は Windows の CI でだけ走る（手元は windows ターゲットの clippy でコンパイルのみ確認）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.51s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/14826eef22ba7820/out/sekka_server-14826eef22ba7820)
+       Running unittests src/main.rs (target/debug/build/sekka-server/32e9fa6b61e0bba2/out/sekka_server-32e9fa6b61e0bba2)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/5765ad6181e5a3f7/out/appcontainer-5765ad6181e5a3f7)
+       Running tests/candidates.rs (target/debug/build/sekka-server/193185a8f2c54311/out/candidates-193185a8f2c54311)
+       Running tests/registration.rs (target/debug/build/sekka-server/18abc22bcd804273/out/registration-18abc22bcd804273)
+       Running tests/sessions.rs (target/debug/build/sekka-server/1d2b96a400300a0d/out/sessions-1d2b96a400300a0d)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/70e9d97507ab6976/out/sekka_tip-70e9d97507ab6976)
+       Running tests/client.rs (target/debug/build/sekka-tip/0ddbbb88d77c6190/out/client-0ddbbb88d77c6190)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
