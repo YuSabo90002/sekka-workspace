@@ -385,3 +385,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — plan — plan approved
 - 2026-12-09 — build — build started
 - 2026-12-09 — build — waves 1 and 2 re-reviewed after plan repair: pass
+- 2026-12-09 — build — wave 3 cycle 1 verify-only review passed with T009 (.project/review/wave-3.cycle1.md); Windows CI run 48321535242 failed TIP pipe test e10 (wave 2 scope) — under investigation
