@@ -59,11 +59,11 @@ libsekka の Windows でのテストなど、文書だけでは確かめられ�
 | E4 | SC3 | empty | held-out | プリエディットが無いときの Ctrl-J・Enter は Linux 版と同じ結果（libsekka の返す扱いのまま）。サーバの統合テストの打鍵表に入れる |
 | E5 | SC4 | ordering | criterion SC3 | 確定した語が先に入り、その後に Enter がアプリに届く（SC3 の「確定し、その後に改行が1つ」を Edge にも当てる。アドレスバーでは確定の後に移動が起きる） |
 | E6 | SC5 | ordering | criterion SC5 | プリエディットの確定がそのキーより先にアプリに入る（SC5 に明記） |
-| E7 | SC5 | concurrency | held-out | `aiu` に続けて間を置かずに Tab を押しても、あいう の後に Tab が入り順序が入れ替わらない。手順書の手確認の行で確かめる |
+| E7 | SC5 | concurrency | held-out | `aiu` に続けて間を置かずに Tab を押しても、`aiu` が確定してから Tab が入り、順序が入れ替わらない（Tab が aiu より前に入らない。Ctrl-J を押さないので libsekka はローマ字のまま確定する。C4）。手順書の手確認の行で確かめる |
 | E8 | SC6 | boundary | held-out | TIP のパイプの応答待ちは1打鍵 100ms（憲章 IV のエンドツーエンドの上限）で打ち切り、そのキーは食べずに素通しする。わざと遅いテスト用サーバで 100ms を超えたときの素通しを統合テストで縛る |
 | E9 | SC6 | concurrency | held-out | 変換の途中（プリエディットがある状態）でサーバが落ちたら、TIP はいまのプリエディットの文字をそのまま確定して composition を閉じ、以後のキーを素通しにして知らせる（打った文字を失わない）。統合テスト（サーバを途中で止める）で縛る |
 | E10 | SC6 | concurrency | held-out | 2つのアプリが同時にサーバを起こしても動くサーバは利用者ごとに1つで、遅れたほうは終わり、両方の TIP がつながる。サーバの統合テストで縛る |
-| E11 | SC6 | boundary | held-out | サーバを起こすのは Medium の整合性の TIP だけ。管理者として実行したアプリ（High）・AppContainer・Low の TIP は起こさない（High から起こすと管理者の権限のサーバがユーザー辞書を持つため）。TIP の起動判定の単体テストで縛る |
+| E11 | SC6 | boundary | held-out | サーバを起こすのは、AppContainer でなく整合性が Medium 以上の TIP（昇格したアプリの High も含む。C3）。AppContainer・Low の TIP と、整合性を読めないときは起こさない（そこから起こしたサーバは AppContainer・Low の中で動き、ユーザー辞書を書けないため。T003 の spike で子のトークンを確認）。昇格したアプリから起こしたサーバは管理者の権限で動くが、利用者は同じなのでユーザー辞書は同じ場所に保存される。ふだんのサーバの起動はログオン時（M005 の HKLM の Run）で、TIP からの起動は落ちたときの予備。TIP の起動判定の単体テストで縛る |
 | E12 | SC7 | boundary | criterion SC7 | 写像の表に VK 0x21〜0x2E（PageUp〜Delete）が記号に化けないことを含める（ROADMAP の範囲に明記。SC7 の「キーの写像の表」に含む） |
 | E13 | SC7 | ordering | criterion SC7 | 問い合わせと本番の一致は打鍵表の全キーと全状態、D-12 の flush の前後で確かめる（ROADMAP の範囲に明記） |
 | E14 | SC8 | concurrency | held-out | 2つのクライアントが同時につないで交互に打っても、プリエディットはクライアント（TIP の文脈）ごとに別で混ざらない。サーバの統合テストで縛る |
@@ -95,7 +95,7 @@ libsekka の Windows でのテストなど、文書だけでは確かめられ�
 - `windows-sekka/` の新設（Rust、windows crate 0.62 系に固定、`Cargo.lock` をコミット、GPL-3.0-or-later）: x64 の辞書サーバ（libsekka を rlib で静的にリンクし `sekka::capi::sekka_*` だけを呼ぶ、libsekka の状態は1本の所有スレッドだけが持つ、利用者ごとの名前と SDDL（AC・SY・BA・利用者 SID、Low の必須ラベル）の名前付きパイプ、ユーザー辞書の既定は `%APPDATA%\Sekka\user-dict.db`）と x64 の TIP（libsekka をリンクしない薄いクライアント、ファイルもレジストリも読み書きしない）
 - TIP の最小構成: `ITfTextInputProcessorEx`・スレッドとフォーカスのシンク・前面のキーシンク（Test 段は問い合わせ関数、本番段は新しい入口、KeyUp も渡す）・`ITfCompositionSink`・同期の edit session、composition の開始・更新・確定、プリエディットのカーソルの UTF-8 から UTF-16 への換算、`OnCompositionTerminated` での reset 相当の呼び出し。確定してから素通しするキーは、確定を書いた後に pfEaten=FALSE で返す
 - キーの状態を集める: `GetKeyboardState` と、キーボードの状態を変えないフラグ付きの `ToUnicodeEx` を2回（修飾そのままと、Ctrl・Alt を落としたもの）、VK_PACKET の文字。写像の判断はサーバ経由で libsekka の関数に任せる
-- 辞書サーバの起動のうち TIP の側: サーバが居ないとき、TIP が AppContainer でも Low でもなければ同じフォルダの exe を起こす。AppContainer・Low の TIP は起こさない（E11・C1 により、管理者として実行した High の TIP も起こさず、起こすのは Medium の TIP だけ）。サーバにつながらない・応答が時間内に来ないときはキーを食べずに素通しし、改訂した憲章の方針で利用者に知らせる
+- 辞書サーバの起動のうち TIP の側: サーバが居ないとき、TIP が AppContainer でも Low でもなければ同じフォルダの exe を起こす。AppContainer・Low の TIP は起こさない（E11・C3 により、管理者として実行した High の TIP も起こす。C1 の「Medium の TIP だけ」は C3 で改めた）。サーバにつながらない・応答が時間内に来ないときはキーを食べずに素通しし、改訂した憲章の方針で利用者に知らせる
 - 登録: `DllRegisterServer`・`DllUnregisterServer` から `RegisterProfile`（LANGID 0x0411、モードのアイコンは出さない）とカテゴリ。この milestone では手順書どおり `regsvr32` で手で登録し、マスター辞書は Linux で生成した `master-dict.db` を手で置く
 - windows-sekka の CI: ルート CI に `windows-latest` のジョブ（fmt・clippy・x64 のサーバと TIP の build・単体テスト・サーバの統合テスト）。統合テストは実のサーバにパイプで fcitx5-sekka の README の打鍵表を流し、同じクライアントを AppContainer の中に起こしても接続できることを確かめる。`windows-sekka/Cargo.toml` は公開 libsekka の版タグへの git 依存とし、ルートの `.cargo/config.toml` の `[patch]` で `libsekka/` に差し替えてビルドされることを CI で確かめる
 - この milestone の最初に実物で確かめる前提（結果は milestone の記録に残し、崩れたら該当の決定を作り直す）: libsekka（sled 0.34・memmap2）の `windows-latest` でのテスト、メモ帳と Edge への TIP の読み込みと composition、メモ帳・Edge・AppContainer のテスト用ホストの TIP から Medium のサーバへのパイプの接続と、AppContainer の TIP が起こした子のトークン、Test 段 TRUE・本番段 pfEaten=FALSE のキーがアプリに届くことと確定の後の順序、Ctrl 付き・Alt だけのキーが前面のキーシンクに届くこと、`ITfKeystrokeMgr::KeyDown` で流す TSF のテスト用ホストがホスト型ランナーで安定するか（安定しなければゲートに入れず記録だけ）、Defender・SmartScreen の反応
@@ -146,3 +146,5 @@ libsekka の Windows でのテストなど、文書だけでは確かめられ�
 
 - C1 2026-12-08: 「1. 推奨どおり」— Edge coverage E1〜E16 と Prohibitions N1〜N10 を推奨の裁定のとおり確定（E8 応答待ち 100ms、E9 サーバが落ちたらプリエディットを確定、E11 サーバを起こすのは Medium の TIP だけ、N6 InPrivate の学習は扱わない）。
 - C2 2026-12-08: 「2. (a)」— 仮想環境と PR の承認という検証者の届かない証拠は基準を言い直す: SC1 は作者が PR のコメントに承認を書く、SC2〜SC6 は作者が手順書の記録欄に結果（日付・Windows のビルド番号・各行の合否）を残し PR にも貼る。
+- C3 2026-12-09: 「(b)」の後に「1」— 最終レビューで SC6-3 が否（作者の仮想環境は UAC が切れていて普通に開いたアプリも High で動き、E11 の「Medium の TIP だけ」ではサーバが起きなかった）。いったん (b)「昇格の種類が既定なら High でも起こし、昇格した（Full）ときは起こさない」に決めたが、CorvusSKK（ログオン時に HKLM の Run でサーバを起こし、TIP からはどの整合性でも起こす）と比べたうえで、案 1「AppContainer と Low だけ起こさない。Medium と High は昇格の種類を問わず起こす」に決め直した。E11 をこのとおりに直す。
+- C4 2026-12-09: 「aiu が確定してから Tab が入った（順序は正しい）。手順書の期待「あいう」は誤りで、Ctrl-J を押さない限りローマ字のまま確定するのが libsekka の動き。」— E7 の Detail の期待を「`aiu` が確定してから Tab が入る」に直す。
