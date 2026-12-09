@@ -3,9 +3,9 @@ id: T012
 title: 手順書の M024 の確認の表に学習の注を足し、期待を学習で変わらない書き方（その時の第1候補・ヒントのキーを打つ前の表示）に直す（DOCS-AUDIT #9）
 wave: 6
 deps: [T007]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T012
+base: 059dd1ff51539a72db46b43ffa7f78fe29760b1a
 worktree: null
 task_branch: null
 files:
@@ -67,3 +67,31 @@ Heavy: no
 ## Log
 
 - 2026-12-10 — created by planner（docs-audit patch mode、DOCS-AUDIT #9）
+- 2026-12-10 — build_T012: `## M024 の確認の表` の説明の段落の後に学習の注（確定は学習し第1候補が変わる・ヒントでの確定も本体の読みで学習・表の語は空のユーザー辞書 `%APPDATA%\Sekka\user-dict.db` が無い状態での例・生成したかなは学習しない）を足した。M024-SC1-1・SC2-7・SC2-9・SC3-2・SC3-3・SC4-1・SC4-2 の固定の語（漢字・感動）を「その時の第1候補」「`Kandou` + Ctrl-J で出た第1候補」「確定した候補」に書き換えた。行の id・手順の打鍵・列は不変、SC2-8・SC2-9 の生成したかなの期待と SC3-1・SC3-2 の 間道 は残した。Verify（dispatch_driver verify）: pass（`ok`）。T007 の Verify の文書の部分（行 id・同じ artifact・M00[256] 無し・M027/M028・SC3-1）を手で確かめ ok（cargo の部分は未実行、文書だけの変更）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-09 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.88s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/d4589abc81e78628/out/sekka_server-d4589abc81e78628)
+       Running unittests src/main.rs (target/debug/build/sekka-server/333a6a3f3c327392/out/sekka_server-333a6a3f3c327392)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/ac49286aa8c6f0b7/out/appcontainer-ac49286aa8c6f0b7)
+       Running tests/candidates.rs (target/debug/build/sekka-server/28261e2385a127aa/out/candidates-28261e2385a127aa)
+       Running tests/sessions.rs (target/debug/build/sekka-server/527baa8e2b4cb758/out/sessions-527baa8e2b4cb758)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/1e9ce1176f5ddf05/out/sekka_tip-1e9ce1176f5ddf05)
+       Running tests/client.rs (target/debug/build/sekka-tip/66023eeb1f213094/out/client-66023eeb1f213094)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
