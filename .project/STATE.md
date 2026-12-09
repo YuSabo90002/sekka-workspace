@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M024
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -380,3 +380,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — build — wave 2 cycle 1 review passed (.project/review/wave-2.cycle1.md); warnings: README C ABI type name vs cbindgen SekkaSekkaContextFfi, Windows CI and manual check pending
 - 2026-12-09 — build — wave 3 cycle 1 verify-only review passed (.project/review/wave-3.cycle1.md)
 - 2026-12-09 — build — user ruling 2026-12-09: 「1（cbindgen の設定でヘッダの型名を SekkaContextFfi に直す task を M024 に足す）」 — task inventory repair needed
+- 2026-12-09 — plan — build plan repair requested
+- 2026-12-09 — plan — build recovery: {"base": "e22e39c4e145701f32e4523faa7c3381e1f4f0c7", "branch": "gsd-path/M024", "kind": "plan", "source": "build"}
+- 2026-12-09 — plan — plan approved

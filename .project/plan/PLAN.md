@@ -24,7 +24,7 @@ Review depth: full
 
 ## Wave 3 — 版上げ
 
-Goal: CLAUDE.md の「版上げは機能の milestone の最後の task」に従い、`tools/bump_version.py` に `windows-sekka/Cargo.lock` の `sekka` の版を合わせる処理を足したうえで、そのコマンドで libsekka と fcitx5-sekka を 0.14.0（C ABI に関数を足したのでマイナー）に上げ、fcitx5-sekka の libsekka の要求版を 0.14.0 に合わせる（T008、SC8・N9）。windows-sekka の git 依存のタグ `v0.13.0` は据え置く（Q3）。書き換えは決まった行の数字だけで、Verify が版・SONAME・`--locked`・ビルドを確かめるので verify-only。
+Goal: CLAUDE.md の「版上げは機能の milestone の最後の task」に従い、`tools/bump_version.py` に `windows-sekka/Cargo.lock` の `sekka` の版を合わせる処理を足したうえで、そのコマンドで libsekka と fcitx5-sekka を 0.14.0（C ABI に関数を足したのでマイナー）に上げ、fcitx5-sekka の libsekka の要求版を 0.14.0 に合わせる（T008、SC8・N9）。windows-sekka の git 依存のタグ `v0.13.0` は据え置く（Q3）。書き換えは決まった行の数字だけで、Verify が版・SONAME・`--locked`・ビルドを確かめるので verify-only。 build の途中の作者の裁定「1（cbindgen の設定でヘッダの型名を SekkaContextFfi に直す task を M024 に足す）」（2026-12-09、plan build-repair）で、`libsekka/cbindgen.toml` の前置を外してインストールされるヘッダの型名と定数名を憲章の FFI 境界規約・README の C ABI の節に合わせ、C でコンパイルできることを CI で確かめる T009 を足した（files は T008 と重ならない。ABI は変わらず、Verify がヘッダの名前・C の構文検査・ビルドとテストを確かめるので verify-only のまま）。
 Review depth: verify-only
 
 ## Surface contract
@@ -72,6 +72,7 @@ Walkthrough:
 | SC7 | T003 | AC1 |
 | SC8 | T006 | AC1 |
 | SC8 | T008 | AC1 |
+| SC8 | T009 | AC1 |
 
 ## Held-out checks
 
