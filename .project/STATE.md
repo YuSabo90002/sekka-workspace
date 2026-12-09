@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -391,3 +391,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — build — user ruling 2026-12-10 at the wave 2 cycle cap: 「上限を4に上げ直す (recommended)」; persistence ruling: 「sled の自動の書き出しに任せる (recommended)」 (no flush on Close; sled background flush + flush at Shutdown). PLAN Config max_review_cycles 3 -> 4.
 - 2026-12-10 — build — wave 2 cycle 4 review pass: T004/AC4 and SC7 met (Windows CI run 48338862272 windows-sekka job green 3x: 148427389780, 148437706822, 148441074614); wave 2/5 done, 4 review cycles
 - 2026-12-10 — build — user ruling 2026-12-10: 「1回目の判定を訂正する (recommended)」 — wave-2.cycle1.md corrected to blocked (T004/AC4, SC7): it judged before Windows CI run 48321535242 concluded, and that run was red
+- 2026-12-10 — ship — build done; final review pending
