@@ -34,7 +34,10 @@ enum Command {
         request: Request,
         reply: Sender<Response>,
     },
-    /// The connection closed: free its context and save the user dictionary
+    /// The connection closed: free its context
+    ///
+    /// The user dictionary is not saved here: a save flushes it to disk, and
+    /// every other connection's next answer would wait behind that flush.
     Close(u64),
     /// Free everything, save the user dictionary and stop
     Shutdown,
@@ -48,16 +51,45 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts the owner thread, which opens the dictionaries of `config`
+    /// Starts the owner thread, which opens the dictionaries of `config`, and
+    /// returns once they are open
+    ///
+    /// So a server that can be reached (the pipe is made after this returns)
+    /// can also answer: a client's first key does not wait for the
+    /// dictionaries to open, which can take longer than the key's time limit.
     ///
     /// A dictionary that cannot be opened does not stop the server: it keeps
     /// running without it and says so in every `Hello` response.
     pub fn start(config: ServerConfig) -> Server {
+        Server::spawn(move || Owner::open(&config))
+    }
+
+    /// [`Server::start`], with every save of the user dictionary taking
+    /// `save_delay` longer, as a slow disk would
+    #[cfg(test)]
+    fn start_with_save_delay(config: ServerConfig, save_delay: Duration) -> Server {
+        Server::spawn(move || Owner {
+            save_delay,
+            ..Owner::open(&config)
+        })
+    }
+
+    /// Starts the owner thread with the owner `open` makes, and returns once
+    /// it is made
+    fn spawn(open: impl FnOnce() -> Owner + Send + 'static) -> Server {
         let (commands, receiver) = mpsc::channel();
+        let (ready, opened) = mpsc::sync_channel(1);
         let owner = thread::Builder::new()
             .name("sekka-owner".to_string())
-            .spawn(move || Owner::open(&config).run(receiver))
+            .spawn(move || {
+                let owner = open();
+                let _ = ready.send(());
+                owner.run(receiver);
+            })
             .expect("the owner thread starts");
+        // An owner thread that died while opening drops `ready`; its server
+        // then answers every connection with `Disconnected`, as before.
+        let _ = opened.recv();
         Server {
             commands,
             next_conn: Arc::new(AtomicU64::new(1)),
@@ -145,11 +177,20 @@ impl Drop for InProcessConnection {
 }
 
 /// The state of the owner thread
+///
+/// The user dictionary is saved only when the server stops. What a connection
+/// learns reaches the disk by sled's own background flush (libsekka opens it
+/// with sled's default `flush_every_ms`, 500ms), so no answer waits for a
+/// flush. The trade-off: if the server process is killed or the power fails,
+/// about the last 500ms of learning can be lost.
 struct Owner {
     dicts: Dictionaries,
     sessions: HashMap<u64, Session>,
     notice: Option<String>,
     reply_delay: Duration,
+    /// How much longer each save of the user dictionary takes (tests only)
+    #[cfg(test)]
+    save_delay: Duration,
 }
 
 impl Owner {
@@ -160,7 +201,15 @@ impl Owner {
             sessions: HashMap::new(),
             notice,
             reply_delay: config.reply_delay,
+            #[cfg(test)]
+            save_delay: Duration::ZERO,
         }
+    }
+
+    fn save_user_dict(&self) {
+        #[cfg(test)]
+        thread::sleep(self.save_delay);
+        self.dicts.save_user_dict();
     }
 
     fn run(mut self, commands: Receiver<Command>) {
@@ -188,14 +237,13 @@ impl Owner {
                 }
                 Command::Close(conn) => {
                     self.sessions.remove(&conn);
-                    self.dicts.save_user_dict();
                 }
                 Command::Shutdown => break,
             }
         }
         // Contexts share the dictionaries, so they go first.
         self.sessions.clear();
-        self.dicts.save_user_dict();
+        self.save_user_dict();
     }
 }
 
@@ -298,8 +346,9 @@ fn open_user(path: &Path) -> *mut SekkaDictionaryFfi {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sekka_protocol::PROTOCOL_VERSION;
+    use sekka_protocol::{KeyInput, Output, PROTOCOL_VERSION};
     use std::path::PathBuf;
+    use std::time::Instant;
 
     /// A scratch folder of one test, removed on drop
     struct Scratch(PathBuf);
@@ -327,6 +376,102 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Regression: `start` used to return before the owner thread had opened
+    /// the dictionaries, so the pipe listened while the first key still had
+    /// to wait for them, past its 100ms limit
+    #[test]
+    fn start_returns_once_the_dictionaries_are_open() {
+        let scratch = Scratch::new("ready");
+        let user_dict = scratch.0.join("user").join("user-dict.db");
+        let server = Server::start(ServerConfig {
+            user_dict: Some(user_dict.clone()),
+            ..scratch.config()
+        });
+        assert!(
+            user_dict.exists(),
+            "the user dictionary is open when start returns"
+        );
+        server.shutdown();
+    }
+
+    /// The TIP's time limit of one key (`KEY_BUDGET` in `tip/src/client.rs`)
+    const KEY_BUDGET: Duration = Duration::from_millis(100);
+
+    /// The press of one ASCII letter, with Shift when it is uppercase
+    fn letter(c: char) -> KeyInput {
+        let shift = if c.is_ascii_uppercase() { 0x1 } else { 0 };
+        KeyInput {
+            vk: c.to_ascii_uppercase() as u32,
+            ch: c as u32,
+            ch_plain: c as u32,
+            modifiers: shift,
+            ..KeyInput::default()
+        }
+    }
+
+    /// Sends `request` within `deadline`, as the TIP does, and returns the output
+    fn output(conn: &mut InProcessConnection, request: &Request, deadline: Instant) -> Output {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match conn.call(request, left) {
+            Ok(Response::Output(output)) => output,
+            other => panic!("{request:?}: {other:?}"),
+        }
+    }
+
+    /// Regression: closing a connection that had learned used to save the
+    /// user dictionary on the owner thread, and the next connection's first
+    /// key waited behind that flush, past its 100ms limit (the `Kanji` row of
+    /// the TIP's key table lost its `Ka`)
+    #[test]
+    fn a_close_does_not_make_the_next_key_wait_for_a_save() {
+        let scratch = Scratch::new("close-save");
+        let server = Server::start_with_save_delay(scratch.config(), Duration::from_millis(300));
+
+        // Connection A types, converts and commits (libsekka learns), then closes.
+        let mut a = server.connect_in_process();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for c in "kanji".chars() {
+            output(&mut a, &Request::ProcessKey(letter(c)), deadline);
+        }
+        let ctrl_j = KeyInput {
+            vk: 0x4A,
+            ch: 0x0A,
+            ch_plain: 'j' as u32,
+            modifiers: 0x4,
+            ..KeyInput::default()
+        };
+        output(&mut a, &Request::ProcessKey(ctrl_j), deadline);
+        let enter = KeyInput {
+            vk: 0x0D,
+            ch: 0x0D,
+            ch_plain: 0x0D,
+            ..KeyInput::default()
+        };
+        output(&mut a, &Request::ProcessKey(enter), deadline);
+        drop(a);
+
+        // Connection B's first key, Hello included, as the TIP sends it.
+        let mut b = server.connect_in_process();
+        let deadline = Instant::now() + KEY_BUDGET;
+        let hello = b.call(
+            &Request::Hello {
+                version: PROTOCOL_VERSION,
+            },
+            deadline.saturating_duration_since(Instant::now()),
+        );
+        assert!(
+            matches!(hello, Ok(Response::Hello { .. })),
+            "Hello within the key budget: {hello:?}"
+        );
+        let mut last = output(&mut b, &Request::ProcessKey(letter('K')), deadline);
+        for c in "anji".chars() {
+            let deadline = Instant::now() + KEY_BUDGET;
+            last = output(&mut b, &Request::ProcessKey(letter(c)), deadline);
+        }
+        assert_eq!(last.preedit, "Kanji", "Kanji: the romaji is the preedit");
+        server.shutdown();
     }
 
     #[test]

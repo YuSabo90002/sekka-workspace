@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: tsf-walking-skeleton
+milestone: candidate-window
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M023
+branch: gsd-path/M024
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/023-tsf-walking-skeleton
+archive: .project/archive/024-candidate-window
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -363,3 +363,47 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — ship — user ruling 2026-12-09 (verbatim): 「review_gap_4 の2回目の書き直しを許可」; resuming final review with a second corrective redispatch of review_gap_4
 - 2026-12-09 — ship — final gate passed; shipping approval pending
 - 2026-12-09 — shipped — archive preflight passed; shipment recorded
+- 2026-12-09 — inspect — next milestone M024 candidate-window bound: gsd-path/M024 at base c7bb533020cae5bea93c90f9da203b9482d66161; previous archive .project/archive/023-tsf-walking-skeleton, ship 2132d8c6c766e5794f10d41692efca9758e57588, integration c7bb533020cae5bea93c90f9da203b9482d66161 (PR #25), branch gsd-path/M023
+- 2026-12-09 — inspect — inspection artifacts passed
+- 2026-12-09 — define — definition started
+- 2026-12-09 — define — milestone intent approved
+- 2026-12-09 — research — research started
+- 2026-12-09 — research — research complete: .project/research/RESEARCH.md; dispatched domain, similar; skipped stack, pitfalls; 1 question
+- 2026-12-09 — decide — decision synthesis started
+- 2026-12-09 — decide — decision synthesis validated: .project/research/SYNTHESIS.md (7 decisions; ruling C2 recorded; no NEEDS-USER)
+- 2026-12-09 — plan — planning started
+- 2026-12-09 — plan — plan approved
+- 2026-12-09 — build — build started
+- 2026-12-09 — build — plan defect repaired: T004 Approach shortened path tsf/mod.rs written in full (brief lint)
+- 2026-12-09 — build — plan defect repaired: T005/T006 Interface contract signature of sekka_keysym_from_windows_key corrected to capi.rs (8 args, int return; reported by T002 coder)
+- 2026-12-09 — build — wave 1 cycle 1 review passed (.project/review/wave-1.cycle1.md)
+- 2026-12-09 — build — wave 2 cycle 1 review passed (.project/review/wave-2.cycle1.md); warnings: README C ABI type name vs cbindgen SekkaSekkaContextFfi, Windows CI and manual check pending
+- 2026-12-09 — build — wave 3 cycle 1 verify-only review passed (.project/review/wave-3.cycle1.md)
+- 2026-12-09 — build — user ruling 2026-12-09: 「1（cbindgen の設定でヘッダの型名を SekkaContextFfi に直す task を M024 に足す）」 — task inventory repair needed
+- 2026-12-09 — plan — build plan repair requested
+- 2026-12-09 — plan — build recovery: {"base": "e22e39c4e145701f32e4523faa7c3381e1f4f0c7", "branch": "gsd-path/M024", "kind": "plan", "source": "build"}
+- 2026-12-09 — plan — plan approved
+- 2026-12-09 — build — build started
+- 2026-12-09 — build — waves 1 and 2 re-reviewed after plan repair: pass
+- 2026-12-09 — build — wave 3 cycle 1 verify-only review passed with T009 (.project/review/wave-3.cycle1.md); Windows CI run 48321535242 failed TIP pipe test e10 (wave 2 scope) — under investigation
+- 2026-12-09 — build — wave 2 cycle 2 review blocked: T004/AC4 and SC7 (Windows CI windows-sekka job red; first keys after server start exceed KEY_BUDGET; Server::start returns before dictionaries open)
+- 2026-12-10 — build — wave 2 review cycle cap (3) reached: T004/AC4 and SC7 still blocked. Attempts: cycle 2 cause = Server::start returned before dictionaries opened (fixed by T010, run 48333467781 shows those tests pass); cycle 3 cause = Close flushes the sled user dict on the owner thread and the next connection's first keys exceed KEY_BUDGET (e4_key_table_in_process). Awaiting user ruling.
+- 2026-12-10 — build — user ruling 2026-12-10 at the wave 2 cycle cap: 「上限を4に上げ直す (recommended)」; persistence ruling: 「sled の自動の書き出しに任せる (recommended)」 (no flush on Close; sled background flush + flush at Shutdown). PLAN Config max_review_cycles 3 -> 4.
+- 2026-12-10 — build — wave 2 cycle 4 review pass: T004/AC4 and SC7 met (Windows CI run 48338862272 windows-sekka job green 3x: 148427389780, 148437706822, 148441074614); wave 2/5 done, 4 review cycles
+- 2026-12-10 — build — user ruling 2026-12-10: 「1回目の判定を訂正する (recommended)」 — wave-2.cycle1.md corrected to blocked (T004/AC4, SC7): it judged before Windows CI run 48321535242 concluded, and that run was red
+- 2026-12-10 — ship — build done; final review pending
+- 2026-12-10 — ship — ship blocked before final review: user found windows-sekka/docs/manual-check.md M024 rows assume an unlearned user dictionary (SC3-3 expects 感動 after SC3-1/SC3-2 commit 間道 with the hint, which libsekka learns); user ruling 2026-12-10: 「1」 (fix the doc via a patch)
+- 2026-12-10 — plan — patch plan reopened
+- 2026-12-10 — plan — patch plan approved
+- 2026-12-10 — build — build started
+- 2026-12-10 — build — wave 6 cycle 1 verify-only review pass (T012)
+- 2026-12-10 — ship — build done; final review pending
+- 2026-12-10 — ship — final review blocked at 83f2bd3: SC1-SC5 unverifiable (author's M024 manual-check record is in neither the doc's 記録欄 nor a PR comment; relayed record says all 20 rows pass); SC6-SC8 met; gaps 1-4 pass; final-gap-4.md still fails the format gate after one corrective retry (pass must use 'Fix direction: none') — regenerate on the next final review. NEEDS-USER: how to record SC1-SC5 evidence
+- 2026-12-10 — plan — patch plan reopened
+- 2026-12-10 — plan — user ruling 2026-12-10 on PATCH-FINDINGS P001-P005: 「手順書と PR の両方 (recommended)」 — fill manual-check.md M024 記録 and 合否 column via a doc-only patch task; the author posts the record as a PR comment from their own account
+- 2026-12-10 — plan — patch plan approved
+- 2026-12-10 — build — build started
+- 2026-12-10 — build — wave 7 cycle 1 verify-only review pass (T013)
+- 2026-12-10 — ship — build done; final review pending
+- 2026-12-10 — ship — final gate passed; shipping approval pending
+- 2026-12-10 — shipped — archive preflight passed; shipment recorded

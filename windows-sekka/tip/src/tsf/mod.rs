@@ -5,29 +5,47 @@
 //! The TSF text service: receives TSF's callbacks and maps the client's
 //! decisions onto TSF
 //!
-//! The state lives in `RefCell`s. No borrow is held across a call into TSF,
-//! because TSF may call back into the service from inside it (a synchronous
-//! edit session, a terminated composition).
+//! The state lives in `RefCell`s. No borrow is held across a call into TSF
+//! or Win32, because TSF, the application or a window procedure may call back
+//! into the service from inside it (a synchronous edit session, a terminated
+//! composition, `BeginUIElement`, a click on the candidate window, the
+//! guide's timer).
+//!
+//! Besides the document, the service shows what the server's answer carries:
+//! the candidate window or the real-time guide, never both, in the same
+//! popup. The service is also the provider of the preedit's display
+//! attributes.
 
+mod candidate_ui;
+mod display_attr;
 mod edit;
+mod guide_ui;
 mod keys;
 mod notice;
+mod popup;
 
-use crate::client::{Client, ClientConfig, Edit};
+use crate::client::{Client, ClientConfig, Edit, View};
 use crate::dll::{guard, InUse};
 use crate::launch::{this_process_may_start_server, PipeConnector};
-use edit::{CompositionSlot, EditSession, Op};
-use std::cell::RefCell;
+use crate::placement::Rect;
+use candidate_ui::CandidateWindow;
+use display_attr::Atoms;
+use edit::{AnchorSlot, CompositionSlot, EditSession, Op};
+use guide_ui::GuideWindow;
+use popup::{ClickHandler, ExpireHandler};
+use sekka_protocol::{CandidatePage, Guide};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::core::{implement, IUnknown, IUnknownImpl, Interface, Ref, BOOL, GUID};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::TextServices::{
-    ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext, ITfDocumentMgr,
-    ITfEditSession, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfSource,
-    ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl,
-    ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink,
-    ITfThreadMgrEventSink_Impl, TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_ES_ASYNCDONTCARE,
-    TF_ES_READWRITE, TF_ES_SYNC,
+    ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
+    ITfDisplayAttributeProvider, ITfDocumentMgr, ITfEditSession, ITfKeyEventSink,
+    ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfSource, ITfTextInputProcessorEx,
+    ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
+    ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
+    TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -47,6 +65,7 @@ struct Active {
     ITfThreadFocusSink,
     ITfKeyEventSink,
     ITfCompositionSink,
+    ITfDisplayAttributeProvider,
     Agile = false
 )]
 pub(crate) struct TextService {
@@ -54,6 +73,12 @@ pub(crate) struct TextService {
     active: RefCell<Option<Active>>,
     client: RefCell<Option<Client<PipeConnector>>>,
     composition: CompositionSlot,
+    /// The candidate window, while the service is active
+    candidates: RefCell<Option<Rc<CandidateWindow>>>,
+    /// The real-time guide, while the service is active
+    guide: RefCell<Option<Rc<GuideWindow>>>,
+    /// The atoms of the display attributes, while the service is active
+    atoms: Cell<Option<Atoms>>,
 }
 
 impl TextService {
@@ -63,6 +88,9 @@ impl TextService {
             active: RefCell::new(None),
             client: RefCell::new(None),
             composition: Rc::new(RefCell::new(None)),
+            candidates: RefCell::new(None),
+            guide: RefCell::new(None),
+            atoms: Cell::new(None),
         }
     }
 }
@@ -78,12 +106,28 @@ impl TextService_Impl {
         self.active.borrow().as_ref().map(|a| a.client_id)
     }
 
-    /// Runs an edit session on `context`
+    fn thread_mgr(&self) -> Option<ITfThreadMgr> {
+        self.active.borrow().as_ref().map(|a| a.thread_mgr.clone())
+    }
+
+    /// The candidate window; the borrow ends before this returns
+    fn candidate_window(&self) -> Option<Rc<CandidateWindow>> {
+        self.candidates.borrow().clone()
+    }
+
+    /// The guide; the borrow ends before this returns
+    fn guide_window(&self) -> Option<Rc<GuideWindow>> {
+        self.guide.borrow().clone()
+    }
+
+    /// Runs an edit session on `context` with `flags`; with `anchor`, the
+    /// session also measures the composition afterwards
     fn edit(
         &self,
         context: &ITfContext,
         op: Op,
         flags: TF_CONTEXT_EDIT_CONTEXT_FLAGS,
+        anchor: Option<AnchorSlot>,
     ) -> windows::core::Result<()> {
         let Some(client_id) = self.client_id() else {
             return Ok(());
@@ -93,36 +137,207 @@ impl TextService_Impl {
             composition: self.composition.clone(),
             sink: self.to_interface::<ITfCompositionSink>(),
             op,
+            anchor,
+            atoms: self.atoms.get(),
         }
         .into();
         // SAFETY: `context` is a live context of this thread, the session a
         // live COM object; TSF calls it before returning (synchronous) or
         // later on this thread.
-        let result =
-            unsafe { context.RequestEditSession(client_id, &session, flags | TF_ES_READWRITE) }?;
+        let result = unsafe { context.RequestEditSession(client_id, &session, flags) }?;
         result.ok()
     }
 
-    /// Writes `edit` into `context` synchronously
-    fn write(&self, context: Option<&ITfContext>, edit: Edit) -> windows::core::Result<()> {
-        match context {
-            Some(context) => self.edit(context, Op::Write(edit), TF_ES_SYNC),
-            None => Ok(()),
-        }
+    /// Writes `edit` into `context` synchronously; with `locate`, returns
+    /// where the composition is on the screen afterwards
+    fn write(
+        &self,
+        context: Option<&ITfContext>,
+        edit: Edit,
+        locate: bool,
+    ) -> windows::core::Result<Option<Rect>> {
+        let Some(context) = context else {
+            return Ok(None);
+        };
+        let anchor = locate.then(AnchorSlot::default);
+        self.edit(
+            context,
+            Op::Write(edit),
+            TF_ES_SYNC | TF_ES_READWRITE,
+            anchor.clone(),
+        )?;
+        Ok(anchor.and_then(|a| a.get()))
+    }
+
+    /// Where the composition in `context` is on the screen, read in a
+    /// synchronous session; `None` when the document cannot tell
+    fn locate(&self, context: &ITfContext) -> Option<Rect> {
+        let anchor = AnchorSlot::default();
+        self.edit(
+            context,
+            Op::Locate,
+            TF_ES_SYNC | TF_ES_READ,
+            Some(anchor.clone()),
+        )
+        .ok()?;
+        anchor.get()
+    }
+
+    /// The context of the composition this service owns, if any
+    fn composition_context(&self) -> Option<ITfContext> {
+        let composition = self.composition.borrow().clone()?;
+        // SAFETY: a live composition owned by this service.
+        unsafe { composition.GetRange() }
+            .and_then(|r| unsafe { r.GetContext() })
+            .ok()
     }
 
     /// Ends the composition, leaving its text where it is, and makes the
     /// server forget the preedit
     fn finish_composition(&self) {
-        let composition = self.composition.borrow().clone();
-        if let Some(composition) = composition {
-            // SAFETY: a live composition owned by this service.
-            let context = unsafe { composition.GetRange() }.and_then(|r| unsafe { r.GetContext() });
-            if let Ok(context) = context {
-                let _ = self.edit(&context, Op::End, TF_ES_ASYNCDONTCARE);
-            }
+        self.close_views();
+        if let Some(context) = self.composition_context() {
+            let _ = self.edit(
+                &context,
+                Op::End,
+                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                None,
+            );
         }
         self.with_client(Client::reset);
+    }
+
+    /// Shows `view`: the candidate window, else the guide, else nothing
+    ///
+    /// libsekka never sends both; should both come, the candidate window wins
+    /// and the guide is not shown. `measured` is the composition's rectangle
+    /// from the session that just wrote (`Some(None)` when that session could
+    /// not measure it); `None` measures it now.
+    fn present(&self, context: Option<&ITfContext>, view: View, measured: Option<Option<Rect>>) {
+        match view {
+            View {
+                candidates: Some(page),
+                ..
+            } => {
+                self.close_guide();
+                self.present_candidates(context, page, measured);
+            }
+            View {
+                guide: Some(guide), ..
+            } => {
+                // Close only an open window: closing hides the popup the
+                // guide is about to use.
+                if self
+                    .candidate_window()
+                    .is_some_and(|w| w.context().is_some())
+                {
+                    self.close_candidates();
+                }
+                self.present_guide(context, guide, measured);
+            }
+            View { .. } => self.close_views(),
+        }
+    }
+
+    /// Opens or updates the candidate window on `page`
+    ///
+    /// When the document cannot tell where the composition is, the window
+    /// keeps its last place, or goes near the caret, the owner window or the
+    /// mouse.
+    fn present_candidates(
+        &self,
+        context: Option<&ITfContext>,
+        page: CandidatePage,
+        measured: Option<Option<Rect>>,
+    ) {
+        let (Some(window), Some(thread_mgr)) = (self.candidate_window(), self.thread_mgr()) else {
+            return;
+        };
+        let Some(context) = context.cloned().or_else(|| window.context()) else {
+            return;
+        };
+        let owner = candidate_owner(&context);
+        let anchor = measured
+            .unwrap_or_else(|| self.locate(&context))
+            .or_else(|| window.last_anchor())
+            .unwrap_or_else(|| notice::fallback_anchor((!owner.is_invalid()).then_some(owner)));
+        window.present(&thread_mgr, &context, page, anchor, owner);
+    }
+
+    /// Shows the server's guide as it came, until its remaining time is up
+    ///
+    /// It goes near the composition, else where the guide was last, else
+    /// near the caret, the owner window or the mouse.
+    fn present_guide(
+        &self,
+        context: Option<&ITfContext>,
+        guide: Guide,
+        measured: Option<Option<Rect>>,
+    ) {
+        let (Some(window), Some(thread_mgr)) = (self.guide_window(), self.thread_mgr()) else {
+            return;
+        };
+        let context = context.cloned().or_else(|| self.composition_context());
+        let owner = match &context {
+            Some(context) => candidate_owner(context),
+            None => owner_window(None).unwrap_or_default(),
+        };
+        let anchor = measured
+            .unwrap_or_else(|| context.as_ref().and_then(|c| self.locate(c)))
+            .or_else(|| window.last_anchor())
+            .unwrap_or_else(|| notice::fallback_anchor((!owner.is_invalid()).then_some(owner)));
+        window.present(&thread_mgr, guide.text, guide.remaining_ms, anchor, owner);
+    }
+
+    /// Takes the guide away and ends its UI element; writes nothing
+    fn close_guide(&self) {
+        if let (Some(window), Some(thread_mgr)) = (self.guide_window(), self.thread_mgr()) {
+            if window.is_open() {
+                window.close(&thread_mgr);
+            }
+        }
+    }
+
+    /// Closes the candidate window and the guide; writes nothing
+    fn close_views(&self) {
+        self.close_guide();
+        self.close_candidates();
+    }
+
+    /// The guide's time is up and the popup has hidden it: its UI element
+    /// ends. Nothing is written into any document.
+    fn guide_expired(&self) {
+        if let (Some(window), Some(thread_mgr)) = (self.guide_window(), self.thread_mgr()) {
+            window.expired(&thread_mgr);
+        }
+    }
+
+    /// Closes the candidate window and ends its UI element; writes nothing
+    fn close_candidates(&self) {
+        if let (Some(window), Some(thread_mgr)) = (self.candidate_window(), self.thread_mgr()) {
+            window.close(&thread_mgr);
+        }
+    }
+
+    /// A click on the candidate at absolute `index` (or the application's
+    /// `Finalize`): the server commits it, and the commit is written in an
+    /// asynchronous session, as it comes outside a key
+    fn click(&self, index: u32) -> windows::core::Result<()> {
+        let action = self.with_client(|c| c.click(index)).unwrap_or_default();
+        let context = self
+            .composition_context()
+            .or_else(|| self.candidate_window().and_then(|w| w.context()));
+        if let (Some(edit), Some(context)) = (action.edit, context.as_ref()) {
+            self.edit(
+                context,
+                Op::Write(edit),
+                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                None,
+            )?;
+        }
+        self.present(context.as_ref(), action.view, None);
+        self.show_notice(context.as_ref());
+        Ok(())
     }
 
     /// Shows the client's pending notice, near `context`'s window
@@ -162,11 +377,14 @@ impl TextService_Impl {
     ) -> windows::core::Result<BOOL> {
         let key = keys::collect(wparam, lparam, is_release);
         let action = self.with_client(|c| c.process_key(key)).unwrap_or_default();
+        let mut measured = None;
         if let Some(edit) = action.edit {
             // A failed write must not eat the key silently: the result goes
             // back as the error of the callback.
-            self.write(context, edit)?;
+            let locate = action.view.candidates.is_some() || action.view.guide.is_some();
+            measured = Some(self.write(context, edit, locate)?);
         }
+        self.present(context, action.view, measured);
         self.show_notice(context);
         Ok(action.eaten.into())
     }
@@ -191,8 +409,70 @@ impl TextService_Impl {
             }
         }
         *self.client.borrow_mut() = None;
+        *self.candidates.borrow_mut() = None;
+        *self.guide.borrow_mut() = None;
+        self.atoms.set(None);
+        popup::close();
         notice::close();
     }
+
+    /// Creates the candidate window; a click on it (or its `Finalize`) reaches
+    /// this service through a weak reference, so neither keeps the other alive
+    fn open_candidate_window(&self) -> windows::core::Result<()> {
+        let weak = self.to_interface::<IUnknown>().downgrade()?;
+        let on_click: ClickHandler = Rc::new(move |index| {
+            let service = weak
+                .upgrade()
+                .and_then(|unknown| unknown.cast_object::<TextService>().ok());
+            if let Some(service) = service {
+                let _ = guard(|| service.click(index));
+            }
+        });
+        let window = CandidateWindow::new(on_click.clone())?;
+        *self.candidates.borrow_mut() = Some(Rc::new(window));
+        popup::set_click_handler(Some(on_click));
+        Ok(())
+    }
+
+    /// Creates the guide; when the popup's timer hides it, this service
+    /// learns it through a weak reference and ends the guide's UI element
+    fn open_guide(&self) -> windows::core::Result<()> {
+        let weak = self.to_interface::<IUnknown>().downgrade()?;
+        let on_expire: ExpireHandler = Rc::new(move || {
+            let service = weak
+                .upgrade()
+                .and_then(|unknown| unknown.cast_object::<TextService>().ok());
+            if let Some(service) = service {
+                let _ = guard(|| {
+                    service.guide_expired();
+                    Ok(())
+                });
+            }
+        });
+        *self.guide.borrow_mut() = Some(Rc::new(GuideWindow::new()?));
+        popup::set_expire_handler(Some(on_expire));
+        Ok(())
+    }
+}
+
+/// The window that owns the candidate window: the context's view, else the
+/// window with the keyboard focus, else the foreground window
+fn candidate_owner(context: &ITfContext) -> HWND {
+    // SAFETY: a live context of this thread.
+    let from_view = unsafe { context.GetActiveView() }
+        .and_then(|view| unsafe { view.GetWnd() })
+        .ok()
+        .filter(|w| !w.is_invalid());
+    from_view.unwrap_or_else(|| {
+        // SAFETY: no arguments; each returns null when there is none.
+        let focus = unsafe { GetFocus() };
+        if focus.is_invalid() {
+            // SAFETY: as above.
+            unsafe { GetForegroundWindow() }
+        } else {
+            focus
+        }
+    })
 }
 
 /// The window that owns the notice: the context's view, else the foreground
@@ -242,8 +522,13 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 ..ClientConfig::default()
             };
             *self.client.borrow_mut() = Some(Client::new(PipeConnector::for_this_user(), config));
+            // Without the atoms the preedit is written with no attribute.
+            self.atoms.set(Atoms::register().ok());
 
-            let advised = self.advise(&thread_mgr, tid);
+            let advised = self
+                .open_candidate_window()
+                .and_then(|()| self.open_guide())
+                .and_then(|()| self.advise(&thread_mgr, tid));
             if advised.is_err() {
                 self.shut_down();
             }
@@ -313,7 +598,12 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
     }
 
     fn OnKillThreadFocus(&self) -> windows::core::Result<()> {
-        Ok(())
+        guard(|| {
+            // Another thread has the focus now: the window and the guide go,
+            // and no document is touched.
+            self.close_views();
+            Ok(())
+        })
     }
 }
 
@@ -382,6 +672,7 @@ impl ITfCompositionSink_Impl for TextService_Impl {
             // The application ended the composition and keeps its text; the
             // server only forgets the preedit, and nothing is written twice.
             *self.composition.borrow_mut() = None;
+            self.close_views();
             self.with_client(Client::reset);
             Ok(())
         })

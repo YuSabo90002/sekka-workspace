@@ -9,8 +9,17 @@
 //! its own.
 
 use sekka::capi::{self, SekkaContextFfi, SekkaDictionaryFfi};
-use sekka_protocol::{KeyInput, Output, Request, Response, Verdict, PROTOCOL_VERSION};
+use sekka_protocol::{
+    CandidatePage, Guide, KeyInput, Output, PreeditState, Request, Response, Verdict,
+    PROTOCOL_VERSION,
+};
 use std::ffi::{c_char, c_int, CStr};
+
+/// The hint key every connection gets: `;` (keysym `0x3B`) with no modifier
+///
+/// A server constant until the settings of M026 can change it. libsekka's own
+/// default for a new context (hints off) stays as it is.
+const HINT_KEYSYM: u32 = 0x3B;
 
 /// A libsekka input context, freed on drop
 pub(crate) struct Session {
@@ -34,6 +43,8 @@ impl Session {
         unsafe {
             capi::sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), dicts.len() as c_int)
         };
+        // SAFETY: `ctx` is a fresh, live context.
+        unsafe { capi::sekka_context_set_hint_key_with_modifiers(ctx, HINT_KEYSYM, 0) };
         Some(Session { ctx })
     }
 
@@ -53,6 +64,23 @@ impl Session {
             Request::TestKey(key) => Response::Verdict(self.test_key(key)),
             Request::ProcessKey(key) => Response::Output(self.process_key(key)),
             Request::Reset => Response::Output(self.reset()),
+            Request::Click { index } => Response::Output(self.click(*index)),
+        }
+    }
+
+    /// Commits the candidate at absolute `index`, as fcitx5-sekka does for a
+    /// click in its candidate window
+    fn click(&mut self, index: u32) -> Output {
+        if let Ok(index) = c_int::try_from(index) {
+            // SAFETY: `self.ctx` is a live context owned by this session.
+            unsafe { capi::sekka_context_select_candidate(self.ctx, index) };
+            // SAFETY: as above.
+            unsafe { capi::sekka_context_confirm_candidate(self.ctx) };
+        }
+        Output {
+            eaten: false,
+            forward: false,
+            ..self.output()
         }
     }
 
@@ -121,7 +149,93 @@ impl Session {
             commit,
             preedit,
             cursor: u32::try_from(cursor).unwrap_or(0),
+            state: self.preedit_state(),
+            candidates: self.candidate_page(),
+            guide: self.guide(),
         }
+    }
+
+    /// libsekka's preedit state
+    fn preedit_state(&self) -> PreeditState {
+        // SAFETY: `self.ctx` is a live context owned by this session.
+        match unsafe { capi::sekka_context_get_preedit_state(self.ctx) } {
+            capi::SEKKA_PREEDIT_INPUT => PreeditState::Input,
+            capi::SEKKA_PREEDIT_CONVERTED => PreeditState::Converted,
+            _ => PreeditState::Empty,
+        }
+    }
+
+    /// The shown page of the candidate window as libsekka builds it, `None`
+    /// when the window is closed
+    fn candidate_page(&self) -> Option<CandidatePage> {
+        // SAFETY: `self.ctx` is a live context owned by this session.
+        let start = unsafe { capi::sekka_context_get_page_start(self.ctx) };
+        let first_index = u32::try_from(start).ok()?;
+        // SAFETY: as above.
+        let count = unsafe { capi::sekka_context_get_page_candidate_count(self.ctx) };
+        // SAFETY: as above.
+        let page_count = unsafe { capi::sekka_context_get_page_count(self.ctx) };
+        // SAFETY: as above.
+        let page = unsafe { capi::sekka_context_get_current_page(self.ctx) };
+        // SAFETY: as above.
+        let index = unsafe { capi::sekka_context_get_candidate_index(self.ctx) };
+        let count = usize::try_from(count).unwrap_or(0);
+        let mut slots: Vec<*mut c_char> = vec![std::ptr::null_mut(); count];
+        let written = if count == 0 {
+            0
+        } else {
+            // SAFETY: `slots` has `count` writable entries, and `count` fits a
+            // c_int because libsekka returned it as one.
+            unsafe {
+                capi::sekka_context_get_candidates(
+                    self.ctx,
+                    slots.as_mut_ptr(),
+                    count as c_int,
+                    start,
+                )
+            }
+        };
+        let written = usize::try_from(written).unwrap_or(0).min(count);
+        let candidates = slots[..written]
+            .iter()
+            .map(|&slot| copy_string(slot))
+            .collect::<Vec<_>>();
+        // SAFETY: `slots` holds the `written` strings libsekka just wrote, freed
+        // here once and not used again.
+        unsafe { capi::sekka_free_candidate_list(slots.as_mut_ptr(), written as c_int) };
+        let labels = (0..written)
+            .map(|position| {
+                // SAFETY: `self.ctx` is a live context owned by this session;
+                // the label is freed by `take_string`.
+                let label =
+                    unsafe { capi::sekka_context_get_page_label(self.ctx, position as c_int) };
+                take_string(label)
+            })
+            .collect();
+        Some(CandidatePage {
+            candidates,
+            labels,
+            selected: u32::try_from(index - start).unwrap_or(0),
+            page: u32::try_from(page).unwrap_or(0),
+            page_count: u32::try_from(page_count).unwrap_or(0),
+            first_index,
+        })
+    }
+
+    /// The real-time guide and its remaining time, `None` when there is none
+    fn guide(&self) -> Option<Guide> {
+        // SAFETY: `self.ctx` is a live context owned by this session; the
+        // returned string is freed by `take_string`.
+        let text = take_string(unsafe { capi::sekka_context_get_guide(self.ctx) });
+        if text.is_empty() {
+            return None;
+        }
+        // SAFETY: as above.
+        let remaining = unsafe { capi::sekka_context_guide_remaining_ms(self.ctx) };
+        Some(Guide {
+            text,
+            remaining_ms: u32::try_from(remaining).unwrap_or(0),
+        })
     }
 
     /// Every committed string in the output queue, joined in order
@@ -168,15 +282,22 @@ fn map_key(key: &KeyInput) -> Option<(u32, u32)> {
 
 /// Copies a string libsekka returned and frees it; empty for NULL
 fn take_string(ptr: *mut c_char) -> String {
+    let text = copy_string(ptr);
+    if !ptr.is_null() {
+        // SAFETY: `ptr` came from libsekka and is freed exactly once.
+        unsafe { capi::sekka_free_string(ptr) };
+    }
+    text
+}
+
+/// Copies a string libsekka returned without freeing it; empty for NULL
+fn copy_string(ptr: *mut c_char) -> String {
     if ptr.is_null() {
         return String::new();
     }
     // SAFETY: a non-null string from libsekka is NUL-terminated and stays
-    // valid until it is freed with `sekka_free_string` right after the copy.
-    let text = unsafe { CStr::from_ptr(ptr) }
+    // valid until the caller frees it, after this copy.
+    unsafe { CStr::from_ptr(ptr) }
         .to_string_lossy()
-        .into_owned();
-    // SAFETY: `ptr` came from libsekka and is freed exactly once.
-    unsafe { capi::sekka_free_string(ptr) };
-    text
+        .into_owned()
 }

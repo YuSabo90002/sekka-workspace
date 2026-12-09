@@ -72,13 +72,26 @@ impl Drop for Fixture {
     }
 }
 
-/// Writes the headwords the README key table converts with
+/// The candidates of こう in the test dictionary, in order
+pub const KOU: [&str; 15] = [
+    "高", "後", "交", "公", "光", "口", "工", "功", "効", "好", "孝", "校", "構", "港", "項",
+];
+
+/// Writes the headwords the README key table converts with, and the ones the
+/// candidate window tests page, narrow and reselect with
 fn write_master_dict(path: &Path) {
     let words = |list: &[&str]| list.iter().map(|w| DictEntry::new(*w)).collect::<Vec<_>>();
     let mut entries = BTreeMap::new();
     entries.insert("かんじ".to_string(), words(&["漢字", "感じ", "幹事"]));
     entries.insert("かんj".to_string(), words(&["感"]));
     entries.insert("おこなu".to_string(), words(&["行"]));
+    // Two pages and a short last page with the default seven selection keys
+    entries.insert("こう".to_string(), words(&KOU));
+    // One candidate only
+    entries.insert("ねこ".to_string(), words(&["猫"]));
+    // Hint narrowing: かんどう narrowed by あいだ's 間 is 間道
+    entries.insert("かんどう".to_string(), words(&["感動", "間道", "勘当"]));
+    entries.insert("あいだ".to_string(), words(&["間"]));
     write_dict(path, &entries).expect("write the master dictionary");
 }
 
@@ -110,14 +123,31 @@ pub fn letter(c: char) -> KeyInput {
     press(c.to_ascii_uppercase() as u32, c as u32, c as u32, shift)
 }
 
-/// The presses and releases that type `text` (ASCII letters)
+/// The press of `;` (VK_OEM_1 on a US layout)
+pub fn semicolon() -> KeyInput {
+    press(0xBA, ';' as u32, ';' as u32, 0)
+}
+
+/// The presses and releases that type `text` (ASCII letters and `;`)
 pub fn typing(text: &str) -> Vec<KeyInput> {
     text.chars()
         .flat_map(|c| {
-            let key = letter(c);
+            let key = if c == ';' { semicolon() } else { letter(c) };
             [key, release(key)]
         })
         .collect()
+}
+
+/// Ctrl and a letter as Windows reports it: `ToUnicodeEx` gives the control
+/// character with Ctrl down (Ctrl+J is LF), the letter with Ctrl released
+pub fn ctrl(c: char) -> KeyInput {
+    let lower = c.to_ascii_lowercase();
+    press(
+        lower.to_ascii_uppercase() as u32,
+        lower as u32 & 0x1F,
+        lower as u32,
+        CTRL,
+    )
 }
 
 /// Ctrl+J as Windows reports it: `ToUnicodeEx` gives LF with Ctrl down
@@ -128,6 +158,24 @@ pub fn ctrl_j() -> KeyInput {
 /// Enter
 pub fn enter() -> KeyInput {
     press(0x0D, 0x0D, 0x0D, 0)
+}
+
+/// Esc
+pub fn escape() -> KeyInput {
+    press(0x1B, 0x1B, 0x1B, 0)
+}
+
+/// BackSpace
+pub fn backspace() -> KeyInput {
+    press(0x08, 0x08, 0x08, 0)
+}
+
+/// A click on the candidate at absolute `index`, returning the output
+pub fn click(conn: &mut dyn Transport, index: u32) -> Output {
+    match conn.call(&Request::Click { index }, CALL_TIMEOUT) {
+        Ok(Response::Output(output)) => output,
+        other => panic!("Click {index}: {other:?}"),
+    }
 }
 
 /// Says hello and checks the server speaks this protocol with no complaint

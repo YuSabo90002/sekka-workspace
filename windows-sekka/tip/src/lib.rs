@@ -16,11 +16,13 @@
 //! - the decisions, on any platform: [`client`] (what each key does, and what
 //!   happens when the server is missing, slow or gone), [`cursor`] (the
 //!   preedit cursor in UTF-16), [`modifiers`] (the modifier mask and the
-//!   keyboard states of one key event) and [`start_policy`] (which TIP may
-//!   start the server);
+//!   keyboard states of one key event), [`placement`] (where the candidate
+//!   window goes) and [`start_policy`] (which TIP may start the server);
 //! - on Windows, a thin COM and Win32 layer that receives TSF's callbacks and
 //!   maps those decisions onto TSF: the text service, the key sink, the
-//!   composition, the notice popup, starting the server, and registration.
+//!   composition and its display attributes, the candidate window and the
+//!   real-time guide with their UI elements, the notice popup, starting the
+//!   server, and registration.
 //!
 //! Nothing typed, previewed or committed goes anywhere but to the pipe and the
 //! document.
@@ -28,6 +30,7 @@
 pub mod client;
 pub mod cursor;
 pub mod modifiers;
+pub mod placement;
 pub mod start_policy;
 
 #[cfg(windows)]

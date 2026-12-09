@@ -1,31 +1,21 @@
 <!--
   同期影響レポート
   ==================
-  バージョン変更: 6.1.0 → 6.2.0（MINOR: 第3のサブツリー windows-sekka/ の追加と原則の拡張。
-  program「windows-sekka」の SYNTHESIS「憲章改訂の中身」(1)〜(8)、DOCS-AUDIT の裁定
-  「3. #1 fix-doc, #2 accept-drift, #3 fix-doc, #4 fix-doc」）
-  変更された原則:
-    - 基本方針・プロジェクト構成・責務分離: 第3のサブツリー windows-sekka/（Rust の TIP・
-      辞書サーバ、後に設定 exe とインストーラ、公開ミラーあり）を追加。TSF の実装・Windows の
-      OS の状態の収集・候補ウィンドウの描画・Windows の設定は windows-sekka、判断は libsekka。
-      README.en.md の例外を windows-sekka にも適用。構成図の tools/ に bump_version.py を明記（#1）
-    - 原則 I: Rust の規則を windows-sekka に適用。windows-sekka の unsafe は COM・Win32・libsekka の
-      C ABI の呼び出しの境界に限り // SAFETY: を必須とし、TIP の COM メソッドはパニックを HRESULT に
-      変える。libsekka の #[cfg(windows)] は安全な std の API に限定
-    - 原則 II: windows-sekka の単体テスト・辞書サーバの統合テスト（windows-latest）と、
-      仮想環境の手確認の手順書を追加
-    - 原則 III: Microsoft の IME 要件に従う自前の候補ウィンドウを条件付きで許可。Windows の設定と
-      エラーの伝え方（ポップアップ）を追加。fcitx5-sekka の既存の規定は不変
-    - 原則 IV: Windows の指標（WorkingSetSize・PrivateUsage、Activate から入力可能まで、Ctrl-J の
-      KeyDown から composition の更新まで）に 45MB・200ms・100ms を適用。5ms・1ms の文は不変（#2）
-    - FFI境界規約: 既存の関数の形と意味を変えず、足すだけとする規定を追加
-    - 開発ワークフロー: ブランチ保護が使えない間の CI 通過の確かめ方を追加（#3）
-    - 品質ゲート: windows-sekka の列と、libsekka の windows-latest のゲートを追加
-  追加セクション: なし（既存セクション内の追加のみ）
+  バージョン変更: 6.2.0 → 6.2.1（PATCH: 現状に合わせた明確化。M024 の inspect の DOCS-AUDIT の
+  裁定「#3 fix-doc（6.2.1）、#4 fix-doc（6.2.1）」（2026-12-09））
+  変更した箇所:
+    - 基本方針の windows-sekka の説明と、プロジェクト構成の構成図の windows-sekka/ の行: 公開
+      ミラーが既にあるかのような記述を、公開ミラーはまだ無く M028 で立ち上げる予定である旨に
+      直した（#3）。公開する前提の規定（基本方針の冒頭の将来の形、公開サブツリーのコメントを
+      英語にする規定）は変えない
+    - 原則 IV: Windows の指標を計測する milestone の番号を、取りやめた旧 program の番号から
+      現在の ROADMAP の番号（M027、installer-and-dictionary）に合わせた（#4）。数値と指標は不変
+  変更された原則: なし（規定・数値・品質ゲートの表は不変）
+  追加セクション: なし
   削除セクション: なし
-  テンプレート更新状況: .specify/templates/ は削除済み（対象なし）。CLAUDE.md の構成表と
-    tools/ 行を同じ task で更新（#4）
-  保留TODO: Windows の指標の計測は M005 で行う
+  テンプレート更新状況: .specify/templates/ は削除済み（対象なし）。CLAUDE.md の構成表の
+    windows-sekka/ の行と「言語」の節を同じ task で更新（DOCS-AUDIT #1・#2）
+  保留TODO: Windows の指標の計測は M027 で行う
 -->
 
 # sekka-fcitx5 憲章
@@ -45,7 +35,7 @@ windows-sekkaは公開ミラーで公開する）。
   libsekkaのC ABIを介してfcitx5フレームワークと統合する。
 - **windows-sekka/**: Rustで実装するWindows版。x64のTSFテキストサービス（TIP）と、
   利用者ごとに1つの辞書サーバ（libsekkaをrlibでリンクし、名前付きパイプでTIPと
-  つながる）からなる。後のmilestoneで設定exeとインストーラを加える。公開ミラーあり。
+  つながる）からなる。後のmilestoneで設定exeとインストーラを加える。公開ミラーはまだ無く、M028で立ち上げる予定。
 
 開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
 リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
@@ -81,7 +71,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 │   │   └── ...
 │   ├── test/                      # GoogleTest
 │   └── CMakeLists.txt
-└── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラーあり）
+└── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラーは M028 で立ち上げる予定）
 ```
 
 ### 責務分離
@@ -266,7 +256,7 @@ fcitx5の標準APIと設定機構に従うことで、ユーザーは他のfcitx
     （3回）で、上限はこれを5MB刻みで切り上げた値である。
 - 起動時間（fcitx5モジュール読み込みから入力可能状態まで）は200msを
   超えてはならない（MUST NOT）。辞書の遅延ロードを許容する（MAY）。
-- Windows（windows-sekka）では、上の数値を次の指標に当てる。計測はM005で行い、
+- Windows（windows-sekka）では、上の数値を次の指標に当てる。計測はM027で行い、
   初回の実測の後にLinuxと同じく5MB刻みで見直す。
   - メモリ: 辞書サーバのプロセスの`GetProcessMemoryInfo`の`WorkingSetSize`と、
     テスト用ホストでのSekka有りと無しの`WorkingSetSize`の差（TIPの増分）の和が
@@ -356,4 +346,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.2.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-08
+**Version**: 6.2.1 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-09
