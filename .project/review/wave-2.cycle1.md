@@ -1,6 +1,6 @@
 # Review — wave 2, cycle 1
 
-Wave verdict: pass
+Wave verdict: blocked
 Cycle: 1
 Depth: full
 Tasks reviewed: 5
@@ -38,12 +38,12 @@ Warnings (non-blocking):
 Contract violations (blocking):
 - none
 
-## T004 — TIP に自前の候補ウィンドウ（owned window・GDI・GetTextExt の近くに置く純粋関数・EVENT_OBJECT_IME_*・ITfCandidateListUIElement）とクリックでの確定を足し、プロトコル版 2 の表示のスナップショットを写す: pass
+## T004 — TIP に自前の候補ウィンドウ（owned window・GDI・GetTextExt の近くに置く純粋関数・EVENT_OBJECT_IME_*・ITfCandidateListUIElement）とクリックでの確定を足し、プロトコル版 2 の表示のスナップショットを写す: fail
 
 - ✅ T004/AC1 — verify.json（T004）に `view_candidates_are_the_servers_page_in_process`・`view_edit_carries_the_preedit_state_in_process`・`click_commits_the_clicked_candidate_in_process`・`click_without_the_server_keeps_the_preedit_in_process` が ok。`client.rs` の diff の `View` はサーバの `Output.candidates`・`guide` をそのまま入れ（`action`）、`Client::click` は `Request::Click` を1つ送る。TSF の層は `popup.rs` の `rows` が候補をサーバの順に `label + candidate` で縦に並べ、`candidate_ui.rs` の `present` → `redraw` → `popup::show`。E2（held-out）: `placement::tests::e2_*` 8本（右端・下端・右下・上下どちらにも入らない・幅超え・左と上のモニタの負の座標）が ok。メモ帳での見え方は手確認（`M024-SC1-1`）で未着（pending）。
 - ✅ T004/AC2 — `candidate_ui.rs` に `ITfCandidateListUIElement_Impl`・`ITfCandidateListUIElementBehavior_Impl`、`present` で `BeginUIElement`（借用を外して呼ぶ）・`UpdateUIElement`、`close` で `EndUIElement`。`Show(FALSE)`・`pbShow` FALSE は `state.shown = false` になり `redraw` が `popup::hide()`（N4）。`popup.rs` の `show`・`hide`・`destroy` が `EVENT_OBJECT_IME_SHOW`・`CHANGE`・`HIDE` を `NotifyWinEvent` で出す。Verify の grep で DPI の API 無し。`register.rs` に `GUID_TFCAT_TIPCAP_UIELEMENTENABLED`（既存の3つは不変）。`mod.rs` の diff でフォーカス移動・`OnKillThreadFocus`・`OnCompositionTerminated`・`finish_composition`・`Deactivate` が `close_views`/`close_candidates` を呼ぶ。
 - ✅ T004/AC3 — `popup.rs` の `create` が `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE` と owner 付きの `WS_POPUP`、`SetWindowPos(..., SWP_NOACTIVATE)`・`ShowWindow(SW_SHOWNOACTIVATE)`、`window_proc` が `WM_MOUSEACTIVATE` に `MA_NOACTIVATE`、`WM_LBUTTONDOWN` を食べて `WM_LBUTTONUP` でクリックを処理（N3）。Edge でのフォーカスの保持は手確認（`M024-SC5-1`）で未着（pending）。
-- ✅ T004/AC4 — `e14_version_error_passes_keys_and_tells_once` が ok（版 1 しか話さない偽のサーバで素通しと `SERVER_DOWN_NOTICE` 1回）。M023 の `e4_key_table_in_process`・`e4_empty_preedit_ctrl_j_and_enter_pass_in_process`・`e8_slow_server_key_passes_in_process`・`e9_server_lost_commits_the_preedit_in_process` が ok、`tip/tests/client.rs` の diff は既存の期待を変えていない（追加だけ）。
+- ❌ T004/AC4 — `e14_version_error_passes_keys_and_tells_once` が ok（版 1 しか話さない偽のサーバで素通しと `SERVER_DOWN_NOTICE` 1回）。M023 の `e4_key_table_in_process`・`e4_empty_preedit_ctrl_j_and_enter_pass_in_process`・`e8_slow_server_key_passes_in_process`・`e9_server_lost_commits_the_preedit_in_process` が ok、`tip/tests/client.rs` の diff は既存の期待を変えていない（追加だけ）。 （2026-12-10 訂正、利用者の裁定「1回目の判定を訂正する (recommended)」による: この回は Windows の CI の run 48321535242 の結果が出る前に判定していた。その run の `windows-sekka (Rust, Windows)` は attempt 1・2 とも赤（`pipe::e10_two_tips_starting_the_server_at_once_share_one`・`a_server_notice_is_shown_once`・`a_down_server_is_told_at_the_first_passed_key`）で、M023 の既存のテストが通らず、ジョブは緑でない。よってこの基準は満たしていなかった。原因と直しは wave-2.cycle2〜cycle4 と T010・T011 を見よ）
 - ✅ T004/AC5 — `client.rs`・`popup.rs`・`candidate_ui.rs` に並べ替え・絞り込みが無い（`sort`・`retain`・`filter` の grep で候補に掛かるものが無い、N1）。Verify の grep で `tip/src` に `println!`・`std::fs`・`OutputDebugString` が無い（N2）。Verify の fmt・ホストと `x86_64-pc-windows-msvc` の clippy・test が exit 0。`unsafe` はすべて直前8行以内に `// SAFETY:`（`tip/src` 全体を走査）、COM のメソッドは `guard` で包むか、包まないもの（`SetPageIndex`・`SetSelection`・`Abort` の `E_NOTIMPL`）はパニックしうる処理を持たない。`window_proc` は `catch_unwind`。`sekka_tip.dll` の Windows でのビルドの緑は未着（pending）。
 - ✅ T004/IF1 — TIP が使うプロトコルの型（`CandidatePage`・`Guide`・`PreeditState`・`Request::Click`・`Output` の新しい項目）は T003 が定義した形そのままで（`client.rs` の import と `action`）、ホストと Windows ターゲットでコンパイルが通る。
 - ✅ T004/IF2 — `client.rs` に `Edit.state: PreeditState`、`#[derive(Debug, Clone, Default, PartialEq, Eq)] pub struct View { candidates, guide }`、`KeyAction.view`、`pub fn click(&mut self, index: u32) -> KeyAction`。`placement.rs` に `Rect` と `pub fn popup_position(anchor, width, height, work_area) -> (i32, i32)`。`popup.rs` に `Content { Candidates, Text }`・`show(&Content, Rect, HWND)`・`hide()`（`show` は同じ窓の中身を入れ替え SHOW/CHANGE、`hide` は HIDE）。`Edit` は状態の変化でも出す（`apply` の条件に `output.state == self.state`）。
@@ -145,15 +145,15 @@ Contract violations (blocking):
 ### SC6 — fcitx5-sekka が新しい入口とページ・ラベル・sticky とヒントのキーの関数に乗り換えた後で、`fcitx5-sekka/src/` に次の判断が残っていない: 変換キーの集合との比較（変換キーの判定）、`space_is_trigger`、SandS の Space の先回し、sticky・ヒントのキーの修飾付きを 0 に落とす判断、候補のページの先頭・件数の計算とラベルの組み立て（最終レビューがこの5つを `fcitx5-sekka/src/` で探し、該当する処理が libsekka の関数の呼び出ししか無いことを確かめる）。そのうえで `e2e/` の既存のテストが期待値を変えずに全部通り、Linux の既存の CI のジョブが緑のまま。: pass
 - ✅ T005/AC1: `fcitx5-sekka/src/` の5つの判断（変換キーの集合との比較、`space_is_trigger`、SandS の Space の先回し、修飾付きの sticky・ヒントのキーを 0 に落とす判断、ページの先頭・件数の計算とラベルの組み立て）が libsekka の関数の呼び出しに置き換わった（Verify の否定の grep と diff）。`e2e/` は base c7bb533 から不変で 398 passed、ctest 127 passed（N5）。Linux の CI のジョブの緑は PR の CI で final に見る。
 
-### SC7 — `capi.rs` の単体テストが足したページ・ラベル・キー・プリエディットの状態の関数を確かめ、Windows の CI のジョブ（候補のページ・ラベル・選び直し・文字種・ヒントの打鍵列を含むサーバの統合テスト）が緑。: pass
-- ✅ wave 2 の持ち分（T003/AC1）: サーバの統合テスト（ページ・ラベル・選び直し・文字種・ヒント・E5・E6・E7・E9・クリック・E14）がプロセス内の接続で全部 ok、同じテストの `#[cfg(windows)]` の実のパイプの版がある。E12・E13（held-out）は wave 1 の `capi.rs` の `e12_`・`e13_` で ok（wave 1 のレビュー）。E14（held-out）: `e14_version_one_is_refused_in_process`（サーバの側）と `e14_version_error_passes_keys_and_tells_once`（TIP の側）が ok。N6（judgment）: wave 2 は `libsekka/src/capi.rs` を変えていない。Windows の CI のジョブの緑は、run 48321535242（head 09b33e2）で `windows-sekka (Rust, Windows)`・`libsekka (Rust, Windows)` が確認時 in_progress で未着（pending）。
+### SC7 — `capi.rs` の単体テストが足したページ・ラベル・キー・プリエディットの状態の関数を確かめ、Windows の CI のジョブ（候補のページ・ラベル・選び直し・文字種・ヒントの打鍵列を含むサーバの統合テスト）が緑。: fail
+- ❌ wave 2 の持ち分（T003/AC1）: サーバの統合テスト（ページ・ラベル・選び直し・文字種・ヒント・E5・E6・E7・E9・クリック・E14）がプロセス内の接続で全部 ok、同じテストの `#[cfg(windows)]` の実のパイプの版がある。E12・E13（held-out）は wave 1 の `capi.rs` の `e12_`・`e13_` で ok（wave 1 のレビュー）。E14（held-out）: `e14_version_one_is_refused_in_process`（サーバの側）と `e14_version_error_passes_keys_and_tells_once`（TIP の側）が ok。N6（judgment）: wave 2 は `libsekka/src/capi.rs` を変えていない。Windows の CI のジョブの緑は、run 48321535242（head 09b33e2）で `windows-sekka (Rust, Windows)`・`libsekka (Rust, Windows)` が確認時 in_progress で未着（pending）。 （2026-12-10 訂正、利用者の裁定「1回目の判定を訂正する (recommended)」による: この回は Windows の CI の run 48321535242 の結果が出る前に判定していた。その run の `windows-sekka (Rust, Windows)` は attempt 1・2 とも赤（`pipe::e10_two_tips_starting_the_server_at_once_share_one`・`a_server_notice_is_shown_once`・`a_down_server_is_told_at_the_first_passed_key`）で、M023 の既存のテストが通らず、ジョブは緑でない。よってこの基準は満たしていなかった。原因と直しは wave-2.cycle2〜cycle4 と T010・T011 を見よ）
 
 ### SC8 — libsekka と fcitx5-sekka の版が上がり、fcitx5-sekka の libsekka の要求版がそれに合い、`windows-sekka/Cargo.lock` の sekka の版も同じ版に合って Windows の CI が `--locked` で通る（`tools/bump_version.py` がこれを書き換える。windows-sekka の git 依存のタグ `v0.13.0` は M028 の公開まで据え置く）。libsekka の日英の README に C ABI の節があり、この milestone で足した関数と M023 で足した4関数（`sekka_context_set_trigger_keys`・`sekka_context_handle_key`・`sekka_context_query_key`・`sekka_keysym_from_windows_key`）が同じ内容で書かれている。: pass
 - ✅ wave 2 の持ち分（T006/AC1）: libsekka の日英の README に `## C ABI` があり、12関数と M023 の4関数が同じ内容で書かれている（Verify の集合比較 exit 0）。N9（judgment）: windows-sekka の git 依存のタグは `v0.13.0` のまま（`server/Cargo.toml:18`・`tip/Cargo.toml:36`・`tsf-testhost/Cargo.toml:16`）。版上げと `--locked` は wave 3（T008）、README の C ABI の節のとおりの型名でヘッダが C でコンパイルできることは wave 3（T009、build-repair で PLAN に足した `| SC8 | T009 | AC1 |`）の持ち分。review base 8bb10e5 で T008 が README に入れたのは Nix の節の `libsekka.so.0.14` の1行だけで、C ABI の節（日英の見出しと関数名の集合）は T006 の landing ff5c4bf のまま。
 
 ## Summary for orchestrator
 
-- blocked findings: none
+- blocked findings: T004/AC4 と SC7（Windows の CI の run 48321535242 が赤。2026-12-10 に訂正。上の各行の訂正の注を見よ）
 - repeat offenders: none
 - warnings worth a human eye:
   - Windows の CI は run 48321535242（draft PR #26、head 09b33e2 は wave 2 の全 landing を含む）が確認時 in_progress。`windows-sekka (Rust, Windows)`（実のパイプの `candidates.rs`・TIP のビルド）と `libsekka (Rust, Windows)` の結論が出るまで、SC7 の Windows の分と T004/AC5・T003/AC1 の Windows の緑は未着（pending）。完了した `Commit Message Lint`・`libsekka (Rust)`・`tools tests` は success。
