@@ -384,3 +384,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — plan — build recovery: {"base": "e22e39c4e145701f32e4523faa7c3381e1f4f0c7", "branch": "gsd-path/M024", "kind": "plan", "source": "build"}
 - 2026-12-09 — plan — plan approved
 - 2026-12-09 — build — build started
+- 2026-12-09 — build — waves 1 and 2 re-reviewed after plan repair: pass
