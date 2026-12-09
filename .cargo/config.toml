@@ -1,0 +1,9 @@
+# Cargo settings for the whole sekka-workspace checkout (not part of any public subtree).
+#
+# windows-sekka depends on the published libsekka by its release tag, so the
+# subtree builds on its own once it is mirrored. Inside this monorepo the patch
+# below swaps that dependency for the local libsekka/ checkout, so windows-sekka
+# always builds against the libsekka it is developed with. Cargo commands run in
+# libsekka/ itself may warn that the patch is unused; that is expected.
+[patch."https://github.com/YuSabo90002/libsekka"]
+sekka = { path = "libsekka" }

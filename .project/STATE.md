@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: release-process-0-13-0
+milestone: tsf-walking-skeleton
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M022
+branch: gsd-path/M023
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/022-release-process-0-13-0
+archive: .project/archive/023-tsf-walking-skeleton
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -313,3 +313,53 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-07 — ship — build done; final review pending
 - 2026-12-08 — ship — final gate passed; shipping approval pending
 - 2026-12-08 — shipped — archive preflight passed; shipment recorded
+- 2026-12-08 — inspect — next milestone bound: gsd-path/M023 at base 95da0edee163d3b5587f75db851a2e44dec2bf76; previous archive .project/archive/022-release-process-0-13-0, ship 87ea7937c4cdc993541599f341abecc6fccefc37, integration 95da0edee163d3b5587f75db851a2e44dec2bf76 (PR #22), branch gsd-path/M022 retired
+- 2026-12-08 — inspect — inspection artifacts passed
+- 2026-12-08 — define — definition started
+- 2026-12-08 — define — program charter approved
+- 2026-12-08 — research — research started
+- 2026-12-08 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar, capability-map; skipped none; 12 questions
+- 2026-12-08 — decide — decision synthesis started
+- 2026-12-08 — decide — decision synthesis validated: .project/SYNTHESIS.md (22 decisions; 署名・上限・UIA は user が (a) で裁定)
+- 2026-12-08 — roadmap — roadmap started
+- 2026-12-08 — roadmap — program roadmap approved
+- 2026-12-08 — define — definition started
+- 2026-12-08 — define — milestone intent approved
+- 2026-12-08 — plan — planning started
+- 2026-12-08 — plan — plan approved
+- 2026-12-08 — build — build started
+- 2026-12-08 — build — plan defect repaired: T003/T004 Interface contract rust block truncated; added 4 C ABI signatures (T003 NEEDS-ORCHESTRATOR answered A)
+- 2026-12-08 — build — wave 1 review cycle 1 pass
+- 2026-12-08 — build — plan defect repaired: T005 Verify pipe idiom (SIGPIPE) and T005/T006 sekka-server.exe lookup wording aligned with T004
+- 2026-12-08 — build — user ruling 1. (a): run Windows CI via scratch branch wip/m023-ci draft PR (gsd-path/M023 push blocked by guard)
+- 2026-12-08 — build — build blocked: PR #24 CI Commit Message Lint rejects GSD Path subject 'roadmap: program roadmap approved'; user ruling '(a)' (2026-12-08): add a wave-2 repair task so tools/commitlint.py accepts roadmap: and attest: (with constitution 6.2.0 / CLAUDE.md wording and tests)
+- 2026-12-08 — plan — build plan repair requested
+- 2026-12-08 — plan — build recovery: {"base": "29bb63b9fddd5577629be2cbb1d8aece4bbad02e", "branch": "gsd-path/M023", "kind": "plan", "source": "build"}
+- 2026-12-08 — plan — plan approved
+- 2026-12-08 — build — build started
+- 2026-12-08 — build — wave 2 review cycle 2 pass (T008 repaired cycle 1 finding)
+- 2026-12-08 — build — wave 3 review cycle 1 pass
+- 2026-12-08 — ship — build done; final review pending
+- 2026-12-08 — ship — final review blocked: SC2 SC3 SC5 not-met, SC1 SC4 SC6 SC10 unverifiable (author records pending), gaps 2 and 3 blocked; PATCH-FINDINGS P001-P005
+- 2026-12-08 — plan — patch plan reopened
+- 2026-12-08 — plan — patch plan approved
+- 2026-12-08 — build — build started
+- 2026-12-08 — build — wave 5 review cycle 1 pass
+- 2026-12-08 — ship — build done; final review pending
+- 2026-12-09 — ship — final review blocked: SC6 not-met (UAC-off VM, TIP at High never starts the server; user ruling (b) to correct E11), SC5 unverifiable (manual and INTENT E7 expect あいう, libsekka commits aiu); gaps 1-3 pass; PATCH-FINDINGS P001-P002
+- 2026-12-09 — plan — patch plan reopened
+- 2026-12-09 — plan — patch plan approved
+- 2026-12-09 — build — build started
+- 2026-12-09 — build — build blocked before dispatch: user ruling 「(b)」 (2026-12-09) changes INTENT E11 (C3) and the author's E7 record changes E7 Detail (C4); user ruling 「(1)」 routes both through build intent corrections before T011/T012 dispatch
+- 2026-12-09 — define — build intent corrections requested
+- 2026-12-09 — define — build recovery: {"base": "66a4e5974e0933fbd25f3e6449fffb62f01668bd", "branch": "gsd-path/M023", "kind": "define", "source": "build"}
+- 2026-12-09 — define — milestone intent approved
+- 2026-12-09 — plan — planning started
+- 2026-12-09 — plan — plan approved
+- 2026-12-09 — build — build started
+- 2026-12-09 — build — plan defect repaired: T012 Context path .project/review/FINAL.md moved by build recovery to .project/plan/build-recovery-66a4e5974e0933fbd25f3e6449fffb62f01668bd/review/FINAL.md (check_task_briefs failed at base caaa9c9)
+- 2026-12-09 — ship — build done; final review pending
+- 2026-12-09 — ship — final gate blocked (format): check_handoffs final rc=1 'final-gap-4.md pass must use Fix direction: none' after one corrective redispatch of review_gap_4 (first rejection 'final-gap-3.md repeats Check'; gap 3 corrected and valid). Verdicts all pass (FINAL Overall pass, gaps 1-4 pass); NEEDS-USER dispatch-failure: authorize a second corrective redispatch of review_gap_4 that moves the optional-improvement note from Fix direction into Found.
+- 2026-12-09 — ship — user ruling 2026-12-09 (verbatim): 「review_gap_4 の2回目の書き直しを許可」; resuming final review with a second corrective redispatch of review_gap_4
+- 2026-12-09 — ship — final gate passed; shipping approval pending
+- 2026-12-09 — shipped — archive preflight passed; shipment recorded

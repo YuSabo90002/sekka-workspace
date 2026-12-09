@@ -3,3 +3,10 @@
 - 016-release-binaries — 公開する手順（README・パッケージ）を足す milestone では、その手順が通る既存の経路（例: `-DSEKKA_BUILD_DICT=ON` の辞書の取得）を plan の前に一度通して確かめる。M016 では T003 の coder が `FetchSkkJisyo.cmake` の `CACHE STRING` 抜けを見つけ、build が止まって build recovery で T007 を足した。
 - 022-release-process-0-13-0 — 「旧い名前が残らない」を grep で確かめる成功基準は、その名前を書き換えの入力・期待値として扱うツールとテスト自身にも当たる。plan で除外を足すなら INTENT の文言と一致させる（さもなくばレビューで fail）。テストの旧い値は fixture の版から組み立てて字面を持たない。
 - 022-release-process-0-13-0 — task の Verify でファイル全体を `cmp` したり、base からの変わったファイルを自分の files に限ったりすると、同じファイルを後で触る task（同じ wave の後続も）の landing の後には必ず落ち、後の wave の fix task の regression として表に出る。全体比較は自分が書き換える行に絞るか、後続の task の files を許しておく。
+- 023-tsf-walking-skeleton — Windows のゲートが GitHub Actions にしかない milestone では、ガードが `gsd-path/M###` の push を止めるので、CI を回す使い捨てのブランチと draft PR（M023 は wip/m023-ci・PR #24）と push の許可の ref の手順を plan の前に決めておく。
+- 023-tsf-walking-skeleton — PR の CI に乗る commitlint は GSD Path が作る件名（`roadmap:`・`attest:` など）もすべて通す必要がある。新しい種類の pipeline コミットが出る program の最初の milestone で、commitlint の許可の一覧を先に確かめる。
+- 023-tsf-walking-skeleton — 実機の手確認が成功基準の milestone では、最終レビューの前に作者の記録（PR のコメントの表）が揃っていないと unverifiable が並んで blocked になる。手確認の artifact の取り方・Unblock-File・C ランタイムの有無を準備の手順に入れ、記録を揃えてから final に入る。
+- 023-tsf-walking-skeleton — 整合性で起動を絞る判定（E11 の「Medium だけ」）は、UAC が切れた環境ではアプリがすべて High で動くため実機で成り立たない。権限の条件を INTENT に書くときは、UAC 無効・管理者として実行・AppContainer の各環境での期待を define で先に並べる（CorvusSKK はログオン時に起こし、TIP の起動は予備）。
+- 023-tsf-walking-skeleton — 手順書の期待値（E7 の「あいう の後に Tab」）を libsekka の実際の動き（Ctrl-J なしではローマ字のまま確定）と突き合わせずに書くと、実機で正しく動いても合と判定できない。手順書の期待は libsekka の C ABI を一度呼んで確かめてから書く。
+- 023-tsf-walking-skeleton — gap reviewer の出力は `## Checked evidence` に Check・Observed・Reference を1つずつ、pass の Fix direction はちょうど `none` でなければ check_handoffs final が落ちる（検査は最初の誤りで止まるので複数の誤りは順に見つかる）。gap の brief にこの2つを最初から書く。
+- 023-tsf-walking-skeleton — 既に milestone の履歴があるリポジトリで program を roadmap にするときは、ROADMAP の milestone の番号をリポジトリの通し番号（bind するブランチ gsd-path/M### と同じ）で振る。M001 から振ると ship の record-shipment が「branch, archive, and roadmap milestone differ」で止まる（M023 の ship で M001〜M006 を M023〜M028 に振り直した。archive の INTENT・PLAN の「M002」「M005」などは古い番号のまま）。

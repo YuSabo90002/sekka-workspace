@@ -1,0 +1,149 @@
+# Evidence — capability-map
+
+<!-- Written by one researcher role. Consumed by the decider. -->
+
+Dimension: capability-map
+Questions assigned: Windows の仮想キーを libsekka の keysym に読み替える方法と、fcitx5-sekka から libsekka へ移す判断の範囲。; マスター辞書を Windows でどう生成・同梱するか（`sekka-dict-tool` の `#[cfg(unix)]` とマスター辞書の書き込み防止の扱いを含む）。; 公開ミラーとリリースの仕組み（`tools/mirror.sh`・`tools/bump_version.py`・リリースの CI）を3つ目のサブツリーにどう広げるか。
+
+<!-- 調べた版: HEAD 95da0edee163d3b5587f75db851a2e44dec2bf76（v0.13.0）。参考資料の旧 capability map（2026-12-03、base 9f597a2 = M014）の主張は、すべて HEAD のコードか今回開いた一次資料で確かめ直した。違いは各 Finding の Why に書いた。 -->
+
+## Finding: C ABI の関数は HEAD でも 33 個で、M014 から一つも増減していない。M015〜M022 の libsekka の変更は内部だけ
+
+- **Claim**: `libsekka/src/capi.rs` の `#[no_mangle]` の関数は 33 個（`sekka_context_new` … `sekka_context_trigger`、capi.rs:854-2104）。`git diff 9f597a2 HEAD -- libsekka/src/capi.rs` に `extern "C"` の行の増減は無い。M014 以降の libsekka の変更は、M019 のユーザー辞書の sled のロック待ち（d2598ef、`user_dict.rs:155-210`）と、M021 の変換後のヒント（0052a4a、`dispatch_input` の `begin_hint_after_conversion`・`cancel_hint`、capi.rs:407-424・534-542・702-706）だけで、どちらも既存の関数の中の振る舞いの追加。fcitx5-sekka の手書きの宣言（`fcitx5-sekka/src/sekka.h`）もこの 33 個に対応する。
+- **Source**: `grep -c 'pub unsafe extern "C" fn\|pub extern "C" fn' libsekka/src/capi.rs` → 33、`git diff 9f597a2 HEAD -- libsekka/src/capi.rs | grep '^[+-].*extern "C"'`（ヒット無し）、`git diff --stat 9f597a2 HEAD -- libsekka/src libsekka/bin fcitx5-sekka/src`、`git log -1 d2598ef`・`git log -1 0052a4a`
+- **Confidence**: high
+- **Why it matters here**: 旧 capability map の C ABI の地図（判断の移設の候補 B1〜B6）は関数の面ではそのまま通用する。evidence-codebase.md の「計 40 弱」は実数 33 に読み替える。ヒントの拡張（M021）は libsekka の中で完結しており、Windows 側は設定のヒントのキーを渡すだけでよい（CHARTER「ヒントによる候補の絞り込み」の Windows 側の作業は増えていない）。
+
+## Finding: libsekka が値を解釈する keysym は「印字可能 ASCII 0x20〜0x7E」と特殊キー約 20 個だけ。ほかの keysym は一括して「確定して転送」になる
+
+- **Claim**: HEAD の本番コードで keysym の値を見るのは `capi.rs` と `key_options.rs` だけ。解釈する値は、印字可能 ASCII `0x20..=0x7E`（`is_printable_ascii` capi.rs:112、ローマ字 `is_romaji_char` capi.rs:79-96、選択キー `is_selection_keysym` capi.rs:248、ヒント・sticky の検査 key_options.rs:40-50、Space 0x20、`/` 0x2F、`>` 0x3E）、BackSpace `0xFF08`、Return `0xFF0D`・KP_Enter `0xFF8D`、Escape `0xFF1B`、登録中のカーソル Left/Right/Home/End `0xFF51/0xFF53/0xFF50/0xFF57` とテンキー版 `0xFF96/0xFF98/0xFF95/0xFF9C`、Delete `0xFFFF`・KP_Delete `0xFF9F`（capi.rs:614-623）、修飾キー単独 `0xFFE1..=0xFFEE`・`0xFE01..=0xFE13`・`0xFF7E`・`0xFF7F`（capi.rs:52-57、押下は 0 を返して何も変えない）。これ以外（Tab・上下矢印・PageUp/Down・F キー・Latin-1 など）は `dispatch_input` の「Anything else」枝（capi.rs:492-510）か、登録中は `would_forward_outside_registration`（capi.rs:589-608）で同じに扱われる。修飾ビットは Shift `0x1`・Ctrl `0x4`・Alt `0x8`・Super `0x40`（capi.rs:39-44、key_options.rs:23-29）。Shift は SandS の Shift+Space 除外にだけ読む（capi.rs:1096-1097）。
+- **Source**: `libsekka/src/capi.rs:30-114,148-284,403,421,437,445,589-623,1087-1168`、`libsekka/src/key_options.rs:23-58,185-300`
+- **Confidence**: high
+- **Why it matters here**: VK→keysym の対応表は「印字可能文字は ASCII の値」「特殊キー約 10 種の固定表（KP_Enter・テンキー版は区別不要）」「その他の非印字キーは 0x20〜0x7E と上の特殊キーに当たらない任意の値（たとえば X11 の対応 keysym）」で足り、X11 の keysym 表を丸ごと移植しなくてよい。旧 map と同じ結論で、HEAD でも値の集合は変わっていない（M021 の追加は既存の値の範囲内）。
+
+## Finding: VK の数値をそのまま keysym として渡すと壊れる。VK 0x21〜0x2E は X11 の印字可能文字の値と重なる
+
+- **Claim**: Microsoft の Virtual-Key Codes 表では `VK_PRIOR`=0x21・`VK_NEXT`=0x22・`VK_END`=0x23・`VK_HOME`=0x24・`VK_LEFT`=0x25・`VK_UP`=0x26・`VK_RIGHT`=0x27・`VK_DOWN`=0x28・`VK_DELETE`=0x2E で、X11 keysym ではそれぞれ `!` `"` `#` `$` `%` `&` `'` `(` `.` に当たる（libsekka では `!` `'` `.` はローマ字の文字、`(` などは D-158 の「確定に足す文字」）。英字の VK は大文字の ASCII と同じ 0x41〜0x5A で小文字の値（0x61〜0x7A）は無く、記号キーは `VK_OEM_1`（0xBA）など「It can vary by keyboard」と書かれる配列依存の値。`VK_BACK`=0x08・`VK_RETURN`=0x0D・`VK_ESCAPE`=0x1B・`VK_SPACE`=0x20 は X11 の BackSpace 0xFF08・Return 0xFF0D・Escape 0xFF1B と違う値。
+- **Source**: https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes 、`libsekka/src/capi.rs:79-96,112-114`
+- **Confidence**: high
+- **Why it matters here**: Windows 側の写像は省略できない層で、特に矢印・Home・End・Delete は必ず 0xFFxx の keysym に置き換えないと、登録中のカーソル移動が「`%` を入力」などに化ける。写像は小さいが、単体テストで固めるべき箇所（どこに置くかは decide の判断）。
+
+## Finding: 印字可能文字は `ToUnicodeEx` で配列に追従して得られ、Windows 10 1607 以降は wFlags bit 2 でキーボードの状態を変えずに呼べる
+
+- **Claim**: `ToUnicodeEx(wVirtKey, wScanCode, lpKeyState, pwszBuff, cchBuff, wFlags, dwhkl)` は 256 バイトのキー状態（上位ビット＝押下、下位ビットは CAPS LOCK のトグルだけが意味を持つ）と HKL から UTF-16 を返す。戻り値は負＝デッドキー、0＝変換なし、正＝書いた UTF-16 の数。wFlags の bit 2 は「keyboard state is not changed (Windows 10, version 1607 and newer)」で、これを立てないとカーネルのキーボードバッファの状態（デッドキー・Alt+テンキー入力など）を変える副作用がある。要件欄は「desktop apps only」。TSF の `ITfKeyEventSink::OnTestKeyDown`/`OnKeyDown` は wParam に VK、lParam に WM_KEYDOWN と同じリピート回数・スキャンコード・拡張キーフラグ・直前の状態を渡す（要件欄は「desktop apps | UWP apps」）。
+- **Source**: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-tounicodeex 、https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfkeyeventsink-ontestkeydown
+- **Confidence**: medium
+- **Why it matters here**: JIS 配列の `@`・`:`・`;` などは ToUnicodeEx に任せれば fcitx5 の `rawKey()`（配列適用後）と同じ文字になる。ただし ToUnicodeEx が「desktop apps only」と書かれている点と、ストアアプリ（AppContainer）のプロセスに読み込まれた TIP からの呼び出しで同じに動くかは一次資料で確かめられず、基準 3（ストアアプリでも同じ結果）に関わる。domain・pitfalls の確認範囲と重なる。OS の API に依存するので、写像は Windows 側の層に置くのが自然（libsekka に置くと `#[cfg(windows)]` と user32 依存が入る）。
+
+## Finding: fcitx5-sekka は「Shift は rawKey から、Alt だけのときは rawKey の keysym、それ以外は normalize 後の keysym」を渡す。Windows の読み替えはこの規則を再現する必要がある
+
+- **Claim**: `SekkaState::keyEvent`（`fcitx5-sekka/src/sekka.cpp:78-215`）は、修飾キー単独を渡さず（:92）、Shift ビットを `event.rawKey()` から（:102）、Ctrl/Alt/Super を正規化後の `event.key()` から取り（:105-113）、Alt があり Ctrl・Super が無いときだけ keysym を `rawKey().sym()` に差し替える（:124-126、D-185/D-186）。fcitx5 の `Key::normalize()` は、Shift だけのときは英字の Shift ビットを落とし、Shift＋印字可能記号は Shift ビットを落として keysym はそのまま（呼び出し側が `!` などのシフト後の記号を渡す前提）、Shift 以外の修飾があると小文字英字を大文字にする。したがって libsekka に届くのは、Shift＋英字＝大文字の keysym（Shift ビット付き）、Ctrl＋英字＝大文字の keysym＋0x4（`ctrl_letter` が大小を受ける、capi.rs:30-37）、Alt＋d＝`d`＋0x8。
+- **Source**: `fcitx5-sekka/src/sekka.cpp:78-126`、`libsekka/src/capi.rs:30-37,1087-1097`、https://raw.githubusercontent.com/fcitx/fcitx5/master/src/lib/fcitx-utils/key.cpp （`Key::normalize`・`Key::check`・`Key::isModifier`）
+- **Confidence**: high
+- **Why it matters here**: Windows では VK の英字は Ctrl＋J でも 0x4A（大文字の値）で来るので、Ctrl 付きは VK の英字をそのまま渡せば `ctrl_letter` で同じになる。Shift＋英字・Alt だけのキーは ToUnicodeEx の文字（Alt だけのときは Alt/Ctrl のビットを落としたキー状態で呼んだ文字）を渡すと fcitx5 と同じになる（後者は実機未確認）。この「どの keysym を渡すか」は OS のキー表現への依存なので、libsekka へ移す判断ではなく各フロントエンドの読み替え層の仕事で、C ABI の追加は要らない。
+
+## Finding: fcitx5-sekka にあって Windows でも要る判断は、HEAD でも「変換キーの判定・SandS の Space の先回し・space_is_trigger・sticky/ヒントのキーの落とし方・候補のページとラベルの組み立て」で、M014 から変わっていない
+
+- **Claim**: HEAD の fcitx5-sekka の判断のうち、OS に依らず Windows でも同じものは次の 6 つ。B1 変換キーの判定: 設定の `KeyList`（既定 `Control+j`）と押されたキーを両側 `normalize()` して `checkKeyList`、一致なら `sekka_context_trigger`（sekka.cpp:166-167、852-860）。B2 SandS が ON のとき無修飾の Space を変換キー判定より先に `sekka_context_process_key_event` へ回す（sekka.cpp:163-165）。B3 `space_is_trigger` の算出（Space が変換キーの一つか、sekka.cpp:866-869）。B4 sticky・ヒントのキーを「修飾なしなら keysym、あれば 0」に落とす（sekka.cpp:874-885。受け付けるかの判断は既に libsekka の `is_valid_sticky_keysym`・`is_valid_hint_keysym`）。B5 候補ウィンドウのページ: 1 ページの件数＝選択キーの文字数、表示ページの先頭＝`(index / len) * len`、ラベル＝`"<キー>. "`、足りない分を空の候補で埋める、UI からのページ送りで `sekka_context_select_candidate(start)` を呼び libsekka の選択を先頭へ動かす、総ページ数・現在ページ（`fcitx5-sekka/src/sekkacandidatelist.cpp:31-97,171-217`）。B6 選択キーの文字列を設定から読み直してラベルに使う（libsekka に渡したものと同じ文字列の二重保持、sekka.cpp:314-330・886-890）。capi.rs:1011-1015 の doc はページの先頭の計算をフロントエンドに委ねると明記している。
+- **Source**: `fcitx5-sekka/src/sekka.cpp:128-171,305-332,852-891`、`fcitx5-sekka/src/sekkacandidatelist.cpp:31-217`、`fcitx5-sekka/src/sekkaconfig.h:23-95`、`libsekka/src/capi.rs:1005-1055`、`libsekka/src/key_options.rs:38-65`
+- **Confidence**: high
+- **Why it matters here**: CHARTER の「判断の libsekka への移設」の対象を具体的に決める材料。B4〜B6 は libsekka が既に持つ状態（選択キー・選ぶ位置・件数・`next_page`/`prev_page`）を読む関数を足すだけで移せる（例: ページの先頭・件数・総ページ・現在ページ、i 番目のラベル、UI からの次ページ・前ページ）。B1〜B3 は libsekka が変換キーを知らない設計（capi.rs:286-303「"is this the trigger key" is decided solely by the C++-side configuration」）なので、変換キーの (keysym, modifiers) の組を受ける設定関数と、判定を含む別名の入口を足す形になる。既存の `sekka_context_process_key_event` の意味（変換キーは来ない前提）を変えると E2E（`e2e/test_config_trigger_key.py` など）に触れるので、別名の追加が veto「既存の関数の形を変えない」に沿う。fcitx5-sekka を新しい入口へ乗り換えるかは別の判断（乗り換えなければ B1〜B3 は fcitx5 側と libsekka 側の二か所に残る）。
+
+## Finding: 変換キーを libsekka で判定するには、fcitx5 の `normalize()` 相当の大小・Shift の畳み方を libsekka が自分で定める必要がある
+
+- **Claim**: fcitx5 の判定は「設定側も押下側も `normalize()` してから `Key::check`（sym と修飾の完全一致）」で、設定ファイルの `Control+j`（小文字）と押下の `Control+J`（正規化で大文字）が一致するのは両側の正規化のおかげ（sekka.cpp:136-149 の実機ログの記録）。`Key::check` は修飾キー自身が変換キーのときの特例も持つ。また設定の値は fcitx5 のキー文字列（`Control+j`・`semicolon` のような keysym 名、sekkaconfig.h:67-84）で、Windows には fcitx5 の `Key` の文字列解釈が無い。
+- **Source**: `fcitx5-sekka/src/sekka.cpp:136-171`、`fcitx5-sekka/src/sekkaconfig.h:66-84`、https://raw.githubusercontent.com/fcitx/fcitx5/master/src/lib/fcitx-utils/key.cpp
+- **Confidence**: high
+- **Why it matters here**: B1〜B3 を libsekka に移すと、(a) 正規化の規則（Shift だけの英字は Shift を落とす、他の修飾付きの小文字は大文字にする、Shift＋記号は Shift を落とす）を libsekka に書く、(b) 設定ファイルのキーの書き方（fcitx5 の文字列を Windows でも使うか、keysym と修飾の数値か）を決める、の 2 点が伴う。Windows の設定ファイルを fcitx5 と同じ文字列にするなら、文字列→(keysym, modifiers) の解釈も libsekka に足す候補になる（fcitx5 側は既存の `Key` を使い続けられる）。
+
+## Finding: TSF にあって fcitx5 に無い「処理せずに食うかだけ答える」問いと「キーの送り直し」に、HEAD の C ABI は応えられない
+
+- **Claim**: TSF は `OnTestKeyDown`（pfEaten に「処理するなら TRUE」を返すだけ）を `OnKeyDown` と別に呼ぶ。libsekka の C ABI には副作用の無い「このキーを消費するか」の問い合わせが無く、消費の可否は `sekka_context_process_key_event` が状態を変えた結果として分かる（`dispatch_input` は D-12 の flush をしてから枝を選ぶ、capi.rs:426-430）。内部には純粋な述語 `would_forward_outside_registration`・`is_selecting_table_key`（capi.rs:262-284、589-608）があるが C ABI に出ていない。さらに libsekka の「確定して転送」（`sekka_context_take_forward_key`）は、fcitx5 では `ic_.forwardKey(event.rawKey())` で同じキーをアプリへ送り直し、SandS の Space タップは離したときに Space の押下と離しを合成して送る（sekka.cpp:198-209）。sticky のキーは libsekka が既に「転送の代わりに文字として確定」する（`type_sticky_key`、capi.rs:1201-1214）。
+- **Source**: https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfkeyeventsink-ontestkeydown 、`libsekka/src/capi.rs:262-284,426-430,589-608,1201-1298`、`fcitx5-sekka/src/sekka.cpp:198-209`
+- **Confidence**: medium
+- **Why it matters here**: 移設の範囲を「fcitx5-sekka にある判断」だけで決めると漏れる。Windows でだけ要る add-only の候補は「消費するかの純粋な問い合わせ」と「転送の代わりに文字として確定する（少なくとも SandS の Space タップ）」の 2 つ。TSF でどちらが要るか（OnTestKeyDown で常に TRUE を返して OnKeyDown で処理し、転送分は pfEaten=FALSE にできるか等）は domain の範囲で、ここでは C ABI に無いことの確認にとどまる。旧 map と同じ結論で、HEAD でも該当する関数は増えていない。
+
+## Finding: ガイドの時間・SandS・sticky・キーを離したことの判断は既に libsekka にあり、Windows 側に要るのはタイマーの器と OnKeyUp を渡すことだけ
+
+- **Claim**: リアルタイムのガイドは、表示するか・残り時間を libsekka が決め（`sekka_context_get_guide`・`sekka_context_guide_remaining_ms`、capi.rs:1976-2016）、fcitx5-sekka は残り ms でワンショットのタイマーを張って再描画するだけ（`syncGuideTimer`、sekka.cpp:334-380、`guideTimerDelayUsec` sekka.h:150-152）。SandS・sticky shift は `KeyState`（key_options.rs:134-300）が押下と離しを解釈し、オートリピートの Space も libsekka が飲み込む（テスト `sands_tap_and_auto_repeat_give_one_space` key_options.rs:378）。フロントエンドの約束は「修飾キー単独以外の押下と離しを全部 `is_release` 付きで渡す」（capi.rs:1098-1099）。
+- **Source**: `libsekka/src/capi.rs:1087-1168,1240-1272,1976-2016`、`libsekka/src/key_options.rs:134-300,378`、`fcitx5-sekka/src/sekka.cpp:83-86,157-162,334-380`、`fcitx5-sekka/src/sekka.h:133-152`
+- **Confidence**: high
+- **Why it matters here**: CHARTER の移設項目のうち「キーを離したことの扱い」「ガイドの時間の扱い」は判断として移すものが無い（既に libsekka）。Windows 側は OnKeyUp を渡すことと、`SetTimer` などで残り時間の再描画をすることだけ。roadmap で移設の milestone を小さく見積もれる根拠になる。
+
+## Finding: プリエディットのカーソルは UTF-8 のバイト位置で返り、Windows 側で UTF-16 への読み替えが要る
+
+- **Claim**: `sekka_context_get_preedit_cursor_pos` は `sekka_context_get_preedit` の文字列中の UTF-8 バイト位置を返す（capi.rs:1341-1352）。文字列はすべて NUL 終端の UTF-8（`char *`）。fcitx5-sekka は通常のプリエディットではカーソルを末尾に置き（sekka.cpp:277）、登録中の語でだけこの値を使う（sekka.cpp:411-418）。
+- **Source**: `libsekka/src/capi.rs:1300-1360`、`fcitx5-sekka/src/sekka.cpp:274-282,411-418`
+- **Confidence**: high
+- **Why it matters here**: TSF の範囲は UTF-16 の位置なので、Windows 側で UTF-8→UTF-16 と位置の換算が要る。libsekka に UTF-16 単位の関数を足すか Windows 側で換算するかの小さな判断で、後者でも veto には触れない。
+
+## Finding: libsekka 本体には OS 依存のパス・XDG・`#[cfg]` が無く、OS 依存は mmap・sled・`sekka-dict-tool` の `#[cfg(unix)]` 2 か所だけ
+
+- **Claim**: `libsekka/src`・`libsekka/bin` を `cfg(unix)`・`cfg(windows)`・`std::os::`・`XDG`・`HOME`・`/usr/share`・`PermissionsExt`・`Mmap::map`・`sled::open`・`fs::rename` で走査したヒットは、`capi.rs:15` の `std::os::raw`（全 OS 共通）、`sekka-dict-tool.rs:337,770` の `#[cfg(unix)]`、`immutable_dict.rs:63` の `Mmap::map`、`user_dict.rs:182` ほかの `sled::open`、`dict_format.rs:501` の `std::fs::rename` だけ。`context.rs:2519,5435` の `/tmp/...` はテスト用の偽パスで開かない。辞書のパスは全部フロントエンドから UTF-8 の `const char *` で受ける（`sekka_file_dict_new_with_error`・`sekka_user_dict_new`）。ユーザー辞書の既定パス（`$XDG_DATA_HOME/fcitx5/sekka/user-dict.db`）とマスター辞書の探索は fcitx5-sekka の `sekkadictpath` と `fcitx::StandardPaths` にある。fcitx5-sekka の辞書の読み込みは `path.c_str()` を libsekka に渡しており（sekka.cpp:717）、`std::filesystem::path::c_str()` は Windows では `wchar_t*` になるので、この C++ をそのまま Windows に持ち込むことはできない。
+- **Source**: `grep -rn 'cfg(unix)\|cfg(windows)\|cfg(target_os\|std::os::\|XDG\|"HOME"\|/usr/share\|PermissionsExt\|Mmap::map\|sled::open\|fs::rename\|set_readonly' libsekka/src libsekka/bin`、`libsekka/src/capi.rs:1440-1590`、`fcitx5-sekka/src/sekka.cpp:706-838`、`fcitx5-sekka/src/sekkadictpath.cpp:90-105`、`fcitx5-sekka/src/sekkaconfig.h:42-65`
+- **Confidence**: high
+- **Why it matters here**: CHARTER の「ユーザー辞書などの置き場所を `%APPDATA%` にする」は libsekka の変更ではなく、Windows 側が既定パスを決めて UTF-8 で渡すことで満たせる（libsekka に既定パスを足すかは別の判断）。AppContainer から `%APPDATA%` の実体に届くか、どのプロセスが辞書を開くかは pitfalls・domain の範囲。
+
+## Finding: M019 で入ったユーザー辞書のロック待ちは、Windows では効かず、その単体テストは Windows の `cargo test` で落ちる見込み
+
+- **Claim**: M019（d2598ef、2026-12-04）で `UserDict` は sled のロック競合を最大 1 秒待つようになった（`open_sled_waiting_for_lock`、user_dict.rs:155-197）。競合の判定 `is_lock_contention`（user_dict.rs:199-215）は、エラー文が `could not acquire lock on` で始まり `WouldBlock` を含むことを条件にする。sled 0.34.7 は Windows を含む `cfg(any(windows, target_os = "linux", target_os = "macos"))` で fs2 の `try_lock_exclusive()` を呼び、失敗を `format!("could not acquire lock on {:?}: {:?}", path, e)` の `ErrorKind::Other` に包む。fs2 0.4.3 の Windows 実装は `LockFileEx(LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY)` の失敗を `Error::last_os_error()` で返し、競合のエラーは `ERROR_LOCK_VIOLATION`。Rust std の Windows の `decode_error_kind` には `ERROR_LOCK_VIOLATION` の枝が無く `Uncategorized` になる（`WouldBlock` は `WSAEWOULDBLOCK` だけ）。したがって Windows では `e` の Debug 表記に `WouldBlock` が現れず、`is_lock_contention` は偽を返して待たない。単体テスト `is_lock_contention_recognises_only_a_held_lock`（user_dict.rs:1688-1708）は本物の競合エラーで真を表明するので Windows で落ち、`sekka-dict-tool.rs:815-838` のテスト用 `open_raw` も同じ条件で待たない。
+- **Source**: `libsekka/src/dictionary/user_dict.rs:155-215,1688-1708`、`libsekka/bin/sekka-dict-tool.rs:815-838`、https://docs.rs/crate/sled/0.34.7/source/src/config.rs 、https://docs.rs/crate/fs2/0.4.3/source/src/windows.rs 、https://raw.githubusercontent.com/rust-lang/rust/master/library/std/src/sys/io/error/windows.rs 確度の注記: コードと一次資料からの推論で、Windows で実行していない
+- **Confidence**: medium
+- **Why it matters here**: 旧 map（M014）の時点には無かった差分。CHARTER の「libsekka の Windows 対応: Windows でのビルドとテスト（ルート CI に Windows のジョブ）」で、`cargo test` を Windows で緑にするには、この判定に Windows のエラー（OS エラー 33）を足すか、テストを OS で分ける修正が要る。また Windows で閉じて開き直す（設定の保存時の再読み込み）ときのロック待ちも効かない。ユーザー辞書を複数プロセスから使う設計（pitfalls・domain）とも関わる。
+
+## Finding: マスター辞書の書き込み防止は Linux では「0444＋書き込める辞書を拒否」で、Windows ではどちらも働かない
+
+- **Claim**: `sekka-dict-tool convert` は `dict_format::write_dict` の後に `#[cfg(unix)]` の中で出力を `0o444` にし（sekka-dict-tool.rs:329-346）、その単体テスト `the_convert_output_is_read_only` も `#[cfg(unix)]`（sekka-dict-tool.rs:765-797）。Windows ではどちらもコンパイルされず、出力は書き込み可能なまま、テストも走らない。fcitx5-sekka は `::access(path, W_OK) == 0` の辞書を拒否する（`sekkadictpath.cpp:99`、`<unistd.h>`）。libsekka の `ImmutableFileDict::open` は `File::open` で開いて `Mmap::map` する（immutable_dict.rs:41-63）。Rust の Windows の `File::open` の既定の共有モードは `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE` で、開いている間もほかのプロセスが読み・書き・削除/改名できる。Rust の `Permissions::set_readonly` は Windows では読み取り専用の属性を立てるだけで、ユーザーが外せる。
+- **Source**: `libsekka/bin/sekka-dict-tool.rs:329-346,765-797`、`libsekka/src/dictionary/immutable_dict.rs:35-71`、`fcitx5-sekka/src/sekkadictpath.cpp:90-105`、https://doc.rust-lang.org/std/os/windows/fs/trait.OpenOptionsExt.html 、https://doc.rust-lang.org/std/fs/struct.Permissions.html
+- **Confidence**: high
+- **Why it matters here**: Windows 版の保護の選択肢は (a) インストール先（Program Files など、一般ユーザーが書けない場所）の ACL に任せる、(b) libsekka の `ImmutableFileDict::open` で Windows だけ共有モードから `FILE_SHARE_WRITE`・`FILE_SHARE_DELETE` を外して開く（安全な std の API で `unsafe` は増えず、C ABI も変わらない。ただし `#[cfg(windows)]` が libsekka 本体に初めて入る）、(c) `sekka-dict-tool` に `#[cfg(windows)]` の `set_readonly(true)` を足す（属性だけで保護にはならない）。Linux の「書き込めたら拒否」をそのまま写すと、Windows ではユーザーが置いた辞書がほぼ全部拒否されうる。どれを選ぶかは decide の判断で、(b) は実機（Windows CI）で、マップ中の辞書への上書き・置き換えが拒まれることを確かめる必要がある。
+
+## Finding: マスター辞書のファイル形式はリトルエンディアン固定で、Linux で生成した `master-dict.db` をそのまま Windows に同梱できる見込み。取得元の固定値は fcitx5-sekka のサブツリーの中にある
+
+- **Claim**: `dict_format.rs` は magic `SEKKADI1`・`FORMAT_VERSION = 2`（:66-68）で、書き出しの数値は全部 `to_le_bytes`（:435-490）、読み出しは `u32::from_le_bytes`（:95）、オフセットは `checked_*` で u32 に収まるか検査する（:253、369-397）。中間表現は `BTreeMap` でキー順が決まる。書き出しは一時ファイル＋`std::fs::rename`（:499-501）。SKK-JISYO.L の取得元は固定コミット `14a1df7e…` と SHA256 `c791f578…` で、`fcitx5-sekka/cmake/FetchSkkJisyo.cmake:30-36` が正、`fcitx5-sekka/flake.nix:28-36` が同じ値を写し、`fcitx5-sekka/packaging/build-packages.sh:160-186` は cmake ファイルから読む。生成物は GPL-2.0-or-later の SKK-JISYO.L の派生物として `DICTIONARY` の告知を同梱している（flake.nix:39-58）。生成と 0444 のインストールは `-DSEKKA_BUILD_DICT=ON` のときだけ（CMakeLists.txt:50-113）。
+- **Source**: `libsekka/src/dictionary/dict_format.rs:15,66-101,253,369-397,435-501`、`fcitx5-sekka/cmake/FetchSkkJisyo.cmake:12-62`、`fcitx5-sekka/flake.nix:28-58`、`fcitx5-sekka/packaging/build-packages.sh:149-186`、`fcitx5-sekka/CMakeLists.txt:50-113` 確度の注記: Windows で生成して同じバイト列になるかは比べていない
+- **Confidence**: medium
+- **Why it matters here**: 同梱の経路は (a) Linux の CI で生成して Windows のインストーラに入れる、(b) Windows の CI で `sekka-dict-tool` をビルドして生成する、の 2 つ。(a) なら `#[cfg(unix)]` は Windows の配布経路に影響しない。ただし公開ミラーは別リポジトリなので、`windows-sekka` の公開リリース CI は fcitx5-sekka の `FetchSkkJisyo.cmake` を参照できず、固定コミットと SHA256 の 4 か所目の写し（とその一致を確かめる `tools/tests/test_fetch_skkjisyo.py` 相当）と、`DICTIONARY` の告知の写しが要る。
+
+## Finding: Windows の cargo-c の出力は `sekka.dll`（版を名前に含まない）で、`bump_version.py` の SONAME の書き換えは Windows には当たらない
+
+- **Claim**: cargo-c の `build_targets.rs` は Windows MSVC で `{lib_name}.dll`・import library `{lib_name}.dll.lib`（meson の命名なら `{lib_name}.lib`）・`{lib_name}.def` を、GNU で `{lib_name}.dll`・`{lib_name}.dll.a` を作る。設定の `import_library` は「Windows などで追加の import library の生成を止める」キー。HEAD の `libsekka/Cargo.toml` は `crate-type = ["cdylib", "staticlib", "rlib"]` で `[package.metadata.capi.library] name = "sekka"`。`tools/bump_version.py` は libsekka の版上げでメジャー・マイナーが変わると `libsekka.so.0.<minor>` を `SONAME_FILES`（README 2 つ・`.github/ci/packages.sh`・`fcitx5-sekka/packaging/nfpm.yaml`）で書き換える（bump_version.py:38-44,158-170）。
+- **Source**: https://docs.rs/cargo-c/latest/src/cargo_c/build_targets.rs.html 、https://raw.githubusercontent.com/lu-zero/cargo-c/master/docs/configuration.md 、`libsekka/Cargo.toml:15,41-46`、`tools/bump_version.py:36-44,134-170`
+- **Confidence**: medium
+- **Why it matters here**: Windows 版が libsekka を DLL で配るなら、DLL の名前は版を持たないので、互換の範囲は「インストーラが同じ版の `sekka.dll` を TIP と並べて置く」ことで守ることになる（32 ビットと 64 ビットの 2 つ）。Rust で書いて rlib で静的に結ぶならこの問題自体が無い（実装言語の選択は stack の範囲）。`bump_version.py` に windows-sekka を足すとき、SONAME の規則は流用しない。
+
+## Finding: 公開ミラーに第3のサブツリーを足すには、`mirror.sh` の case に1行と、2つのサブツリーを列挙しているテスト・文書の更新が要る
+
+- **Claim**: `tools/mirror.sh` はプレフィックスから公開リモートを `case "$prefix" in libsekka) remote=libsekka-public ;; fcitx5-sekka) remote=fcitx5-sekka-public ;; *) unknown prefix` で決めるだけで（:54-58）、ほかの処理（`pub/<prefix>`・`mirror/<prefix>` タグを状態にした commit 単位の再生、日本語メッセージの検査、`git push "$remote" "pub/$prefix:refs/heads/master"`）はプレフィックスに依存しない（:65-148）。公開先の既定ブランチは `master` に固定されている（:143）。2 つのサブツリーを列挙しているのは、`tools/tests/test_public_workflows.py:25`（`SUBTREES = ["libsekka", "fcitx5-sekka"]`、nix.yml・release.yml の形を検査）、`tools/tests/test_readme_install.py:37`（同じ列挙で README のインストール節と release-notes を検査）、`tools/tests/test_mirror.py`（libsekka だけで試す）、`PUBLISHING.md`（表 :6-10、公開の順序 :131-200、`git push -f origin mirror/libsekka mirror/fcitx5-sekka` :198）。`tools/commitlint.py` はサブツリー名に依存しない（grep でヒット無し）。`PUBLISHING.md:93` は既に「libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分の版を持つ」と書いている。
+- **Source**: `tools/mirror.sh:1-148`、`tools/tests/test_public_workflows.py:1-30`、`tools/tests/test_readme_install.py:37-40`、`tools/tests/test_mirror.py:1-60`、`PUBLISHING.md:1-237`、`grep -n 'libsekka\|fcitx5' tools/commitlint.py`（ヒット無し）
+- **Confidence**: high
+- **Why it matters here**: CHARTER の「公開: `windows-sekka` の公開ミラー」の作業はスクリプト 1 行と、公開リモートの追加、初回の英語 initial commit（`git commit-tree HEAD:windows-sekka`、PUBLISHING.md:21-31 と同じ手順、人の操作）、文書とテストの更新で、小さい。旧 map と同じ結論だが、M015〜M022 で `test_public_workflows.py`・`test_readme_install.py` が増え、これらの `SUBTREES` に windows-sekka を足すか、Linux 専用の検査（Cachix・nfpm の 3 イメージ）から外すかの判断が新たに要る。
+
+## Finding: 版上げ・リリースの仕組みは 2 つのサブツリーと Linux のパッケージに作り込まれており、windows-sekka には新しい枝と新しいリリースの workflow が要る
+
+- **Claim**: `tools/bump_version.py` のサブコマンドは `libsekka` と `fcitx5-sekka` だけで（:234-240）、fcitx5-sekka の版上げは `project(fcitx5-sekka VERSION …)`・metainfo の `<release>`・`# GITHUB_ACTION_BUILD_SEKKA_VERSION=`・`pkg_check_modules` の下限・`flake.nix` の libsekka のタグ・`flake.lock` の削除という fcitx5-sekka 固有の行を書き換える（:45-58,173-220）。公開側の CI は各サブツリーの `.github/workflows/`（ci・nix・release）に置かれてミラーで公開され、全部 `runs-on: ubuntu-latest`（release は Ubuntu 26.04・Fedora 44・Fedora 45 のコンテナで deb/rpm、nix は Cachix）。fcitx5-sekka の release.yml・ci.yml は、`bin/sekka_version.sh` で読んだ版の公開 `YuSabo90002/libsekka` の `v<版>` を `actions/checkout` で取り、ソースからビルドする（release.yml:46-58、ci.yml:23-37）。ルート CI（`.github/workflows/ci.yml`）の 6 ジョブも全部 ubuntu-latest（libsekka・fcitx5-sekka は archlinux コンテナ）で、nix ジョブは `git archive HEAD libsekka fcitx5-sekka` で公開ミラーと同じ見え方のビルドを確かめる。
+- **Source**: `tools/bump_version.py:1-261`、`.github/workflows/ci.yml`、`libsekka/.github/workflows/{ci,nix,release}.yml`、`fcitx5-sekka/.github/workflows/{ci,nix,release}.yml`（runs-on 行）、`fcitx5-sekka/.github/workflows/release.yml:35-70`、`PUBLISHING.md:91-211`
+- **Confidence**: high
+- **Why it matters here**: windows-sekka の公開 CI は fcitx5-sekka の型（libsekka の公開タグを checkout してビルド）をそのまま Windows のランナーで写せる。依存の版を書く 1 か所（fcitx5-sekka の `GITHUB_ACTION_BUILD_SEKKA_VERSION` に相当する行）を決めれば、`bump_version.py` に `windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]` の枝を足す形で「版上げは機能の milestone の最後の task」（CLAUDE.md）に載る。リリースの添付（インストーラ、32/64 ビット）と Release の作り方は新規で、`test_public_workflows.py` の既存の検査（3 イメージ・Cachix）とは別の検査が要る。ルート CI の Windows ジョブ（CHARTER 基準 6）は既存ジョブに触れずに足せる。
+
+## Finding: CHARTER の Full scope の 13 項目について、HEAD で既にある物と作る物
+
+- **Claim**: (1) 憲章の改訂: 既にある＝憲章 6.1.0（サブディレクトリ 2 つ、品質ゲート表は 2 列、原則 III は「fcitx5 のテーマ機構を迂回する独自描画」を禁止）。作る＝第3列・Windows の命名とテストと CI ゲート・自前描画の候補ウィンドウの扱い、DOCS-AUDIT の #1・#3 の fix-doc。(2) libsekka の Windows 対応: 既にある＝OS 依存のほぼ無いコード、依存（sled 0.34 は fs2 で Windows を含む、memmap2）。作る＝Windows CI のジョブ、`is_lock_contention` の Windows 対応、`sekka-dict-tool` の `#[cfg(unix)]` の Windows の扱い、VK→keysym の読み替え層、`%APPDATA%` の既定パス（Windows 側）。(3) 判断の移設: 既にある＝SandS・sticky・ヒント・選択キー・ガイドの時間・キーを離したことの解釈は libsekka 済み。作る＝変換キーの判定（B1〜B3、正規化の規則と設定の表現を含む）、ページとラベル（B5・B6）、B4 の扱い、TSF 向けの追加（消費の問い合わせ・転送の代替）。(4) 変換と確定: 既にある＝`sekka_context_trigger`・`get_preedit`・`poll_output`・`finalize_for_reset`。作る＝TSF の composition と確定、UTF-16 の位置。(5) 候補ウィンドウ: 既にある＝候補の取得・選択・ページの意味。作る＝ウィンドウの表示（fcitx5 では fcitx5 が描く）。(6) 選び直し・文字種・取消: libsekka に全部ある（`handle_selecting_key`・`restage_*`）。作る＝キーが届くこと。(7) 単語登録: 既にある＝状態機械と読み・プロンプト・語・カーソルの取得関数。作る＝3 つを置く表示（fcitx5 では client preedit・auxUp・preedit）。(8) SandS・sticky: libsekka にある。作る＝OnKeyUp を `is_release=1` で渡すこと、Space タップの転送の代替。(9) ヒント（M021 を含む）: libsekka にある。作る＝設定からキーを渡すこと。(10) マスター辞書: 既にある＝`sekka-dict-tool`、固定コミット＋SHA256、移植できる形式。作る＝生成か同梱の経路、置き場所と書き込み防止、告知の同梱。(11) 設定: 既にある＝8 項目の意味（`sekkaconfig.h:40-95`）と libsekka への渡し方（`applyKeyOptions`）、変更の即時反映の型（`reloadConfig` が全コンテキストに再適用、sekka.cpp:540-553）。作る＝設定ファイル・ダイアログ・プロセスをまたいだ反映。(12) インストーラ: 既存物なし。(13) 公開: 既にある＝`mirror.sh` の再生の仕組み、公開 CI の型。作る＝case の 1 行・リモート・初回公開・文書・テスト・`bump_version.py` の枝・Windows のリリースの workflow・日英の README。
+- **Source**: `.project/CHARTER.md`（Full scope: in）、`.specify/memory/constitution.md`（プロジェクト構成・原則 III・品質ゲート）、`libsekka/src/capi.rs:148-2120`、`fcitx5-sekka/src/sekka.cpp:78-908`、`fcitx5-sekka/src/sekkaconfig.h:40-95`、`libsekka/bin/sekka-dict-tool.rs`、`fcitx5-sekka/cmake/FetchSkkJisyo.cmake`、`tools/mirror.sh:54-58`、`tools/bump_version.py:234-240` 確度の注記: 地図はコードの読みに基づく。TSF 側の作る物の粒度は domain・similar の結果で変わりうる
+- **Confidence**: medium
+- **Why it matters here**: roadmap が milestone を切るときに、libsekka 側で既に足りる項目（6・8・9）と、Windows 側で新規に作る項目（4・5・7 の表示、11・12・13）、両側にまたがる項目（2・3・10）を分ける材料になる。旧 map からの変化は (2) に `is_lock_contention` が、(13) に M015〜M022 の公開 CI の検査と版上げのコマンドが加わったこと。
+
+## Assigned questions — answers
+
+- Windows の仮想キーを libsekka の keysym に読み替える方法と、fcitx5-sekka から libsekka へ移す判断の範囲。 → 読み替え: libsekka が値を解釈するのは印字可能 ASCII 0x20〜0x7E と特殊キー約 20 個（BackSpace 0xFF08・Return 0xFF0D/KP_Enter 0xFF8D・Escape 0xFF1B・登録中の Left/Right/Home/End/Delete とテンキー版・修飾キー単独）だけで、ほかは一括して「確定して転送」になる（`libsekka/src/capi.rs:52-114,589-623`、`key_options.rs`）。VK の値は 0x21〜0x2E（PageUp〜Delete・矢印）が X11 の `!`〜`.` と重なるので、数値をそのまま渡してはならない（https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes ）。印字可能文字は `ToUnicodeEx`（配列に追従、wFlags bit 2 でキー状態を変えない、https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-tounicodeex ）で得た ASCII の値、特殊キーは VK からの 10 個前後の固定表、その他の非印字キーは上の集合に当たらない値（X11 の対応 keysym など）、修飾は Shift 0x1・Ctrl 0x4・Alt 0x8・Super 0x40 に写す。fcitx5-sekka の規則（Shift は raw、Alt だけのときは raw の keysym、Ctrl 付きの英字は大文字）を再現すれば同じ結果になる（`fcitx5-sekka/src/sekka.cpp:96-126`、fcitx5 `Key::normalize`）。読み替えは OS の API に依存するので Windows 側の層に置くのが自然で、C ABI の追加は要らない。ストアアプリ内で ToUnicodeEx が同じに動くかは未確認。移す判断の範囲: Windows でも同じ判断は B1 変換キーの判定・B2 SandS の Space を変換キー判定より先に回す・B3 `space_is_trigger` の算出・B4 sticky/ヒントのキーを修飾付きなら 0 にする・B5 候補のページとラベル（`(index/len)*len`、`"key. "`、空で埋める、UI のページ送りで選択を先頭へ、総ページ・現在ページ）・B6 選択キー文字列の二重保持で、M014 から変わっていない（`sekka.cpp:128-171,852-891`、`sekkacandidatelist.cpp:31-217`）。B4〜B6 は既存の状態を読む関数を足すだけで移せる。B1〜B3 は変換キーの (keysym, modifiers) の設定関数・正規化の規則・判定込みの別名の入口が要り、既存の `process_key_event` の意味は変えない。ガイドの時間・キーを離したこと・SandS/sticky の解釈は既に libsekka にあり移すものは無い。fcitx5 に無いが Windows で要る add-only の候補として「副作用なしで消費するかを答える関数」（OnTestKeyDown 用）と「転送の代わりに文字として確定する」扱い（少なくとも SandS の Space タップ）がある。
+- マスター辞書を Windows でどう生成・同梱するか（`sekka-dict-tool` の `#[cfg(unix)]` とマスター辞書の書き込み防止の扱いを含む）。 → `#[cfg(unix)]` は出力を 0444 にする 1 か所とその単体テスト 1 つだけで、Windows では両方が黙って飛ばされ出力は書き込み可能なままになる（`libsekka/bin/sekka-dict-tool.rs:329-346,765-797`）。形式はリトルエンディアン固定・キー順の決まった書き出しなので（`dict_format.rs:66-101,435-501`）、Linux の CI で生成した `master-dict.db` をそのまま Windows のインストーラに同梱できる見込み（未検証）。その場合 `#[cfg(unix)]` は配布経路に影響しない。取得元は `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` の固定コミット＋SHA256 だが、公開ミラーは別リポジトリなので windows-sekka の公開 CI には値の写しと一致の検査、GPL の派生物としての告知（`fcitx5-sekka/flake.nix:39-58` の `DICTIONARY`）の写しが要る。書き込み防止: Linux の仕組み（0444＋`access(W_OK)` で拒否、`sekkadictpath.cpp:99`）は Windows では働かず、Rust の `File::open` は既定で `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE` で開くので、マップ中も他のプロセスが書き換えられる（https://doc.rust-lang.org/std/os/windows/fs/trait.OpenOptionsExt.html ）。選択肢は (a) 一般ユーザーが書けないインストール先の ACL に任せる、(b) libsekka の `ImmutableFileDict::open` で Windows だけ共有モードから書き込み・削除を外す（std の安全な API で C ABI は変わらない、Windows CI で拒否を確かめる必要あり）、(c) `#[cfg(windows)]` で `set_readonly(true)`（属性だけで保護にはならない、https://doc.rust-lang.org/std/fs/struct.Permissions.html ）。Linux の「書き込めたら拒否」をそのまま写すことは勧められない。
+- 公開ミラーとリリースの仕組み（`tools/mirror.sh`・`tools/bump_version.py`・リリースの CI）を3つ目のサブツリーにどう広げるか。 → `mirror.sh` はプレフィックス→リモートの case（:54-58）だけがサブツリーに依存し、`windows-sekka) remote=windows-sekka-public ;;` の 1 行・`git remote add`・初回の英語 initial commit（`git commit-tree HEAD:windows-sekka`、PUBLISHING.md「初回公開」の手順、人の操作）で載る。push 先は公開リポジトリの `master` に固定（:143）。2 つを列挙しているのは `tools/tests/test_public_workflows.py:25`・`tools/tests/test_readme_install.py:37` の `SUBTREES`、`tools/tests/test_mirror.py`（libsekka だけ）、`PUBLISHING.md` の表・公開の順序・`mirror/*` タグの push で、ここに windows-sekka を足すか Linux 専用の検査から外すかを決める。`commitlint.py` は変更不要。`bump_version.py` は 2 つのサブコマンドだけで、windows-sekka の自分の版と依存する libsekka の版を書く行を決めて枝を足す形になる。Windows の DLL は cargo-c でも `sekka.dll`（版を名前に含まない、https://docs.rs/cargo-c/latest/src/cargo_c/build_targets.rs.html ）なので SONAME の書き換えは流用しない。リリースの CI は各サブツリーの `.github/workflows/` に置けばミラーで公開され、fcitx5-sekka の release.yml の型（公開 libsekka の `v<版>` を checkout してビルド、タグと版の一致を最初に検査）を Windows のランナーで写せる。公開の順序は「libsekka を先に出してタグ → windows-sekka」で fcitx5-sekka と同じ。ルート CI の Windows ジョブは既存ジョブに触れずに足せる。
+
+## Dead ends
+
+- `libsekka/c_tests/` — 空のディレクトリで、C から C ABI を呼ぶテストは無い（旧 map と同じ）。
+- `libsekka/src/context.rs` などで keysym を探した — `context.rs` は `char` を受けるだけで keysym を見ない。`/tmp/mock_dict`・`/tmp/always_failing_dict` はテスト用の偽パス。
+- cargo-c の README・`docs/configuration.md` で Windows の DLL の名前と版の扱いを探した — 記述が無く、`build_targets.rs` のソースでだけ確かめられた。Windows で `cargo cinstall` を実際に動かした確認は無い。
+- Rust の `std::fs::rename` が Windows で、マップ中の、または読み取り専用属性の付いた既存の辞書を置き換えられるか — 公式ドキュメントに記述が無く、no reliable source found。`dict_format.rs:499-501` の一時ファイル＋rename と `sekka-dict-tool` の `remove_file`（:278-282）の Windows での振る舞いは Windows CI で確かめるしかない。
+- `ToUnicodeEx` を AppContainer のプロセス内から呼んだときの振る舞い — Microsoft のページは要件に「desktop apps only」と書くだけで、TIP から呼ぶ場合の説明は見つからなかった。
+- Windows ターゲットでの `cargo check`/`cargo test` — この開発環境に Windows の Rust 標準ライブラリが無く実行できない（evidence-codebase.md の Blocked areas と同じ）。`is_lock_contention` の Windows での失敗は推論のまま。

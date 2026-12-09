@@ -1,0 +1,296 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7",
+            "commit": "e6cf4f897cb0ed98e2ed1056c69c4062fa90a271",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T001: \u61b2\u7ae0\u3092 6.2.0 \u306b\u6539\u8a02\u3057\uff08windows-sekka \u306e\u898f\u7d04\u30fbWindows \u306e\u30b2\u30fc\u30c8\u30fbDOCS-AUDIT"
+      },
+      "landed_commit": "e6cf4f897cb0ed98e2ed1056c69c4062fa90a271",
+      "reasons": [],
+      "task": {
+        "base": "4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-constitution-6-2-0.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7",
+            "commit": "585dde3ff5494f8b0e6129f398524a5bf3ea11c0",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T002: libsekka \u3092 Windows \u306b\u5bfe\u5fdc\u3055\u305b\u308b\uff08Windows \u306e\u30bf\u30fc\u30b2\u30c3\u30c8\u3001is_lock_contention \u306e ERROR_LOCK_VIOLATION\u3001\u30eb\u30fc\u30c8 CI \u306e libsekka-windows \u30b8\u30e7\u30d6\uff09"
+      },
+      "landed_commit": "585dde3ff5494f8b0e6129f398524a5bf3ea11c0",
+      "reasons": [],
+      "task": {
+        "base": "4d2cfc8cf13cb84158edb5f24ca42ec7c04314a7",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-libsekka-windows.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "e6cf4f897cb0ed98e2ed1056c69c4062fa90a271",
+            "commit": "e26b379c3acab6b9f8321c71dcb414bf2473ce17",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T003: libsekka \u306e C ABI \u306b\u5909\u63db\u30ad\u30fc\u306e\u96c6\u5408\u306e\u8a2d\u5b9a\u30fb\u5909\u63db\u30ad\u30fc\u306e\u5224\u5b9a\u8fbc\u307f\u306e\u5165\u53e3\u30fb\u72b6\u614b\u3092\u5909\u3048\u306a\u3044\u554f\u3044\u5408\u308f\u305b\u30fbWindows \u306e\u30ad\u30fc\u306e\u5199\u50cf\u3092\u8db3\u3059"
+      },
+      "landed_commit": "e26b379c3acab6b9f8321c71dcb414bf2473ce17",
+      "reasons": [],
+      "task": {
+        "base": "e6cf4f897cb0ed98e2ed1056c69c4062fa90a271",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-libsekka-key-abi.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "e26b379c3acab6b9f8321c71dcb414bf2473ce17",
+            "commit": "36a3dfb6f25e365c9c9c24dd304a749c30a10aa0",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T004: windows-sekka \u3092\u65b0\u8a2d\u3057\u3001x64 \u306e\u8f9e\u66f8\u30b5\u30fc\u30d0\uff08libsekka \u3092 rlib \u3067\u30ea\u30f3\u30af\u30fb\u6240\u6709\u30b9\u30ec\u30c3\u30c9\u30fb\u5229\u7528\u8005\u3054\u3068\u306e SDDL \u4ed8\u304d\u30d1\u30a4\u30d7\uff09\u3068\u30d7\u30ed\u30c8\u30b3\u30eb\u3001[patch]\u3001\u30eb\u30fc\u30c8 CI \u306e windows-sekka \u30b8\u30e7\u30d6\uff08\u6253\u9375\u8868\u3068 AppContainer \u306e\u63a5\u7d9a\uff09\u3092\u4f5c\u308b"
+      },
+      "landed_commit": "36a3dfb6f25e365c9c9c24dd304a749c30a10aa0",
+      "reasons": [],
+      "task": {
+        "base": "e26b379c3acab6b9f8321c71dcb414bf2473ce17",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-windows-sekka-server.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "24bde033e6bbf245041b6bbfc772780ad3d59453",
+            "commit": "7cd09fb7975c2f5aedb96b9ca1c0fa743cf65c2a",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T005: x64 \u306e TIP\uff08\u767b\u9332\u30fb2\u6bb5\u306e\u30ad\u30fc\u30fbcomposition\u30fb\u78ba\u5b9a\u3057\u3066\u304b\u3089\u7d20\u901a\u3057\u30fb\u30b5\u30fc\u30d0\u306e\u8d77\u52d5\u30fb\u6642\u9593\u5207\u308c\u3068\u5207\u65ad\u306e\u7d20\u901a\u3057\u3068\u77e5\u3089\u305b\uff09\u3068\u4eee\u60f3\u74b0\u5883\u306e\u624b\u78ba\u8a8d\u306e\u624b\u9806\u66f8\u3092\u4f5c\u308b"
+      },
+      "landed_commit": "7cd09fb7975c2f5aedb96b9ca1c0fa743cf65c2a",
+      "reasons": [],
+      "task": {
+        "base": "24bde033e6bbf245041b6bbfc772780ad3d59453",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-windows-sekka-tip.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "1c00c65c076ce15e7656ebab6949d66216f0965f",
+            "commit": "601bc08c4d9ff7b25755fcb2ebccfc0b8534535c",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T006: TSF \u3092\u901a\u3059\u30c6\u30b9\u30c8\u7528\u30db\u30b9\u30c8\u306e spike \u3092\u30b2\u30fc\u30c8\u306b\u5165\u308c\u306a\u3044 CI \u30b8\u30e7\u30d6\u3067\u56de\u3057\u3001\u624b\u9806\u66f8\u306b\u524d\u63d0\u306e\u8a18\u9332\u306e\u7bc0\u3092\u4f5c\u308b"
+      },
+      "landed_commit": "601bc08c4d9ff7b25755fcb2ebccfc0b8534535c",
+      "reasons": [],
+      "task": {
+        "base": "1c00c65c076ce15e7656ebab6949d66216f0965f",
+        "id": "T006",
+        "status": "done",
+        "task_file": ".project/tasks/T006-tsf-testhost-and-assumptions.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "24bde033e6bbf245041b6bbfc772780ad3d59453",
+            "commit": "9ee397c4dd4f6f9a6128809781546d37a956cb4b",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T007: commitlint \u304c GSD Path \u306e\u4ef6\u540d roadmap: \u3068 attest: \u3092\u901a\u3059\u3088\u3046\u306b\u3057\u3001\u61b2\u7ae0\u3068 CLAUDE.md \u306e\u4f8b\u5916\u306e\u5217\u6319\u3092\u63c3\u3048\u308b"
+      },
+      "landed_commit": "9ee397c4dd4f6f9a6128809781546d37a956cb4b",
+      "reasons": [],
+      "task": {
+        "base": "24bde033e6bbf245041b6bbfc772780ad3d59453",
+        "id": "T007",
+        "status": "done",
+        "task_file": ".project/tasks/T007-commitlint-roadmap-attest.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "747ff00d4ead6bccacd0196d2283eeff1a1ca7de",
+            "commit": "1c790a11bff44b69473de1b8ab926f23f6e2a3c9",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T008: Fix wave 2 cycle 1 review findings in T005"
+      },
+      "landed_commit": "1c790a11bff44b69473de1b8ab926f23f6e2a3c9",
+      "reasons": [],
+      "task": {
+        "base": "747ff00d4ead6bccacd0196d2283eeff1a1ca7de",
+        "id": "T008",
+        "status": "done",
+        "task_file": ".project/tasks/T008-fix-wave-2-cycle-1.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "1d3f03ce9389d558e2ee56fbbc9f0d5b3bc62a8d",
+            "commit": "d3ad3d07dba93a3ed2b32ebec3590b98aa67c290",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T009: TIP \u306e\u4fee\u98fe\u306e\u8aad\u307f\u53d6\u308a\u3092 GetKeyState \u306b\u66ff\u3048\u3001Linux \u306e\u56de\u5e30\u30c6\u30b9\u30c8\u3068\u30c6\u30b9\u30c8\u7528\u30db\u30b9\u30c8\u306e SendInput \u306e Ctrl+J \u3068\u5931\u6557\u306e\u8a3a\u65ad\u3092\u8db3\u3059"
+      },
+      "landed_commit": "d3ad3d07dba93a3ed2b32ebec3590b98aa67c290",
+      "reasons": [],
+      "task": {
+        "base": "1d3f03ce9389d558e2ee56fbbc9f0d5b3bc62a8d",
+        "id": "T009",
+        "status": "done",
+        "task_file": ".project/tasks/T009-tip-modifiers-getkeystate.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "35b8f21aaa9bdf382a730566e93c72a7766404ad",
+            "commit": "64219126e99a96c512aace95835e3c0d718f527d",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T010: windows-sekka \u306e C \u30e9\u30f3\u30bf\u30a4\u30e0\u3092\u9759\u7684\u306b\u30ea\u30f3\u30af\u3057\u3001CI \u3067\u52d5\u7684\u306a CRT \u306e import \u3092\u843d\u3068\u3057\u3001\u624b\u9806\u66f8\u306b Unblock-File \u3068 SmartScreen \u306e\u6ce8\u8a18\u3092\u8db3\u3059"
+      },
+      "landed_commit": "64219126e99a96c512aace95835e3c0d718f527d",
+      "reasons": [],
+      "task": {
+        "base": "35b8f21aaa9bdf382a730566e93c72a7766404ad",
+        "id": "T010",
+        "status": "done",
+        "task_file": ".project/tasks/T010-static-crt-and-unblock.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "caaa9c9dc8a3e23a5fe2d502581bf4bd14fc98ac",
+            "commit": "d5ad1048084e1ae300a430941e154af759add994",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T011: TIP \u306e\u30b5\u30fc\u30d0\u306e\u8d77\u52d5\u5224\u5b9a\u3092\u300cAppContainer \u3067\u306a\u304f\u6574\u5408\u6027\u304c Medium \u4ee5\u4e0a\u300d\u306b\u6539\u3081\u3001High\uff08\u6607\u683c\u3057\u305f\u30a2\u30d7\u30ea\u3092\u542b\u3080\uff09\u306e TIP \u304b\u3089\u3082\u30b5\u30fc\u30d0\u3092\u8d77\u3053\u3059\uff08P002\u3001C3\uff09"
+      },
+      "landed_commit": "d5ad1048084e1ae300a430941e154af759add994",
+      "reasons": [],
+      "task": {
+        "base": "caaa9c9dc8a3e23a5fe2d502581bf4bd14fc98ac",
+        "id": "T011",
+        "status": "done",
+        "task_file": ".project/tasks/T011-tip-start-elevation-type.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M023",
+        "candidates": [
+          {
+            "base": "81491960c74f390eade2d05fe664df93c1d0454e",
+            "commit": "524479247bbc8204d2370b937b5e6e51e26e13df",
+            "valid": true
+          }
+        ],
+        "head": "c1b5734be6fdf559b15adfec4c48d30f5cec397a",
+        "subject": "T012: \u624b\u9806\u66f8\u306e\u884c E7 \u306e\u671f\u5f85\u3092\u300caiu \u304c\u78ba\u5b9a\u3057\u3066\u304b\u3089 Tab\u300d\u306b\u76f4\u3057\u3001\u624b\u9806\u306b Ctrl-J \u3092\u62bc\u3055\u306a\u3044\u3053\u3068\u3092\u6dfb\u3048\u308b\uff08P001\uff09"
+      },
+      "landed_commit": "524479247bbc8204d2370b937b5e6e51e26e13df",
+      "reasons": [],
+      "task": {
+        "base": "81491960c74f390eade2d05fe664df93c1d0454e",
+        "id": "T012",
+        "status": "done",
+        "task_file": ".project/tasks/T012-manual-check-e7-expectation.md"
+      }
+    }
+  ]
+}

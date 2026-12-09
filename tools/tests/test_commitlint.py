@@ -41,6 +41,9 @@ ACCEPTED = [
     "ship: M001 — double-caps-and-cleanup",
     "integrate: M002 — merge gsd-path/M002 into master",
     "plan(patch): x",
+    "roadmap: program roadmap approved",
+    "roadmap(scope): x",
+    "attest: T004 — x",
     # T + 数字ちょうど3桁 + ": "
     "T001: 先頭2文字が大文字の入力を救う",
     "T999: x",
@@ -66,6 +69,8 @@ REJECTED = [
     "feature: x",
     "inspect: x",
     "T001(scope): x",
+    "Roadmap: x",
+    "attest x",
     "Merge pull request #1 from YuSabo90002/gsd-path/M001",
     "",
 ]
