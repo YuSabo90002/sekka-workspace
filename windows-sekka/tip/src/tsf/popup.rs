@@ -18,6 +18,12 @@
 //! as they came: nothing is reordered, filtered or left out. A click on a
 //! candidate hands its absolute index to the click handler (the text service);
 //! the popup itself decides nothing.
+//!
+//! A line of text (the real-time guide) goes away by itself: [`hide_after`]
+//! sets a timer on the popup's window, and when it fires the popup only hides
+//! and tells the expiry handler (the text service). No document is written
+//! and no edit session is opened from the timer, so it cannot touch the text
+//! of whatever application or field has the focus by then.
 
 use crate::dll::module_handle;
 use crate::placement::{popup_position, Rect};
@@ -37,13 +43,13 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, RegisterClassW, SetWindowPos,
-    ShowWindow, SystemParametersInfoW, UnregisterClassW, CHILDID_SELF, EVENT_OBJECT_IME_CHANGE,
-    EVENT_OBJECT_IME_HIDE, EVENT_OBJECT_IME_SHOW, HWND_TOPMOST, MA_NOACTIVATE, NONCLIENTMETRICSW,
-    OBJID_CLIENT, SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_NCDESTROY, WM_PAINT, WNDCLASSW, WS_BORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, KillTimer, RegisterClassW,
+    SetTimer, SetWindowPos, ShowWindow, SystemParametersInfoW, UnregisterClassW, CHILDID_SELF,
+    EVENT_OBJECT_IME_CHANGE, EVENT_OBJECT_IME_HIDE, EVENT_OBJECT_IME_SHOW, HWND_TOPMOST,
+    MA_NOACTIVATE, NONCLIENTMETRICSW, OBJID_CLIENT, SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE,
+    SW_HIDE, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_PAINT, WM_TIMER, WNDCLASSW, WS_BORDER, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// The window class of the popup
@@ -55,18 +61,22 @@ const PADDING: i32 = 4;
 /// Space above and below the text of a row, in pixels
 const ROW_GAP: i32 = 2;
 
+/// The id of the timer that hides a line of text
+const HIDE_TIMER: usize = 1;
+
 /// What the popup shows
 pub(crate) enum Content {
     /// The candidate window: one candidate per row, top to bottom
     Candidates(CandidatePage),
-    /// One line of text, as it is
-    // Nothing shows a line of text yet; the real-time guide will.
-    #[allow(dead_code)]
+    /// One line of text, as it is (the real-time guide)
     Text(String),
 }
 
 /// What a click on a candidate does: receives the candidate's absolute index
 pub(crate) type ClickHandler = Rc<dyn Fn(u32)>;
+
+/// What happens after the timer of [`hide_after`] hid the popup
+pub(crate) type ExpireHandler = Rc<dyn Fn()>;
 
 /// One row as it is drawn
 struct Row {
@@ -95,11 +105,52 @@ thread_local! {
     static FONT: Cell<Option<HFONT>> = const { Cell::new(None) };
     /// What a click on a candidate does
     static ON_CLICK: RefCell<Option<ClickHandler>> = const { RefCell::new(None) };
+    /// What happens when the hide timer fires
+    static ON_EXPIRE: RefCell<Option<ExpireHandler>> = const { RefCell::new(None) };
 }
 
 /// Sets what a click on a candidate does, `None` for nothing
 pub(crate) fn set_click_handler(handler: Option<ClickHandler>) {
     ON_CLICK.with(|h| *h.borrow_mut() = handler);
+}
+
+/// Sets what happens after the hide timer hid the popup, `None` for nothing
+pub(crate) fn set_expire_handler(handler: Option<ExpireHandler>) {
+    ON_EXPIRE.with(|h| *h.borrow_mut() = handler);
+}
+
+/// Hides the popup `ms` milliseconds from now, replacing an earlier
+/// [`hide_after`]; [`show`] with candidates and [`hide`] cancel it
+///
+/// The timer runs even when nothing is drawn (an application that draws the
+/// guide itself), so the expiry handler still learns when the time is up.
+/// The window is created hidden, owned by `owner`, when there is none yet.
+pub(crate) fn hide_after(ms: u32, owner: HWND) {
+    let hwnd = match POPUP.with(Cell::get) {
+        Some(hwnd) => hwnd,
+        None => {
+            let Some(module) = module_handle() else {
+                return;
+            };
+            let owner = (!owner.is_invalid()).then_some(owner);
+            match create(HINSTANCE(module.0), owner) {
+                Some(hwnd) => hwnd,
+                None => return,
+            }
+        }
+    };
+    // SAFETY: `hwnd` is this thread's live popup; the same id replaces the
+    // running timer, and WM_TIMER goes to the window procedure (no TIMERPROC).
+    unsafe { SetTimer(Some(hwnd), HIDE_TIMER, ms.max(1), None) };
+}
+
+/// Cancels the hide timer, if it runs
+fn stop_timer() {
+    if let Some(hwnd) = POPUP.with(Cell::get) {
+        // SAFETY: `hwnd` is this thread's live popup; killing a timer that is
+        // not set fails harmlessly.
+        let _ = unsafe { KillTimer(Some(hwnd), HIDE_TIMER) };
+    }
 }
 
 /// Shows `content` near `anchor` (the preedit, in screen coordinates), owned
@@ -110,6 +161,10 @@ pub(crate) fn show(content: &Content, anchor: Rect, owner: HWND) {
         return;
     };
     let instance = HINSTANCE(module.0);
+    if matches!(content, Content::Candidates(_)) {
+        // The candidate window stays until it is closed.
+        stop_timer();
+    }
     let rows = rows(content);
     let font = font();
     let (width, row_height) = measure(&rows, font);
@@ -157,8 +212,9 @@ pub(crate) fn show(content: &Content, anchor: Rect, owner: HWND) {
     }
 }
 
-/// Hides the popup, if it shows
+/// Hides the popup, if it shows, and cancels the hide timer
 pub(crate) fn hide() {
+    stop_timer();
     let Some(hwnd) = POPUP.with(Cell::get) else {
         return;
     };
@@ -175,6 +231,7 @@ pub(crate) fn close() {
     hide();
     destroy();
     set_click_handler(None);
+    set_expire_handler(None);
     ROWS.with(|r| r.borrow_mut().clear());
     if let Some(font) = FONT.with(Cell::take) {
         // SAFETY: the font was created by `font` and is no longer selected.
@@ -399,6 +456,19 @@ fn click(y: i32) {
     }
 }
 
+/// The hide timer fired: the popup hides, and the expiry handler learns it
+///
+/// Nothing else happens here: no document is written and no edit session is
+/// requested.
+fn expire() {
+    hide();
+    // The handler is taken out of the cell first, as for a click.
+    let handler = ON_EXPIRE.with(|h| h.borrow().clone());
+    if let Some(handler) = handler {
+        handler();
+    }
+}
+
 /// The popup's window procedure
 extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let handled = catch_unwind(AssertUnwindSafe(|| match msg {
@@ -412,6 +482,10 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
             // The y coordinate is the signed high word of the lParam.
             let y = i32::from((lparam.0 as u32 >> 16) as u16 as i16);
             click(y);
+            Some(LRESULT(0))
+        }
+        WM_TIMER if wparam.0 == HIDE_TIMER => {
+            expire();
             Some(LRESULT(0))
         }
         WM_NCDESTROY => {

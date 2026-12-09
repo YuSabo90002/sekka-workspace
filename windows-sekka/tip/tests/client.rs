@@ -636,6 +636,75 @@ fn view_edit_carries_the_preedit_state_in_process() {
     server.stop();
 }
 
+/// SC4: the preedit state of each edit is libsekka's: `kanji` being typed is
+/// input, Ctrl-J makes it a conversion result, and Enter's commit leaves no
+/// preedit
+#[test]
+fn state_follows_input_conversion_and_commit_in_process() {
+    let fixture = Fixture::new("state");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "kanji");
+    assert_eq!(doc.preedit, "kanji");
+    assert_eq!(doc.state, PreeditState::Input, "being typed");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.preedit, "かんじ");
+    assert_eq!(doc.state, PreeditState::Converted, "a conversion result");
+    tsf_key(&mut client, &mut doc, enter(), "\n");
+    assert_eq!(doc.text, "かんじ\n", "Enter commits, then reaches the app");
+    assert_eq!(doc.preedit, "");
+    assert_eq!(
+        doc.state,
+        PreeditState::Empty,
+        "no preedit after the commit"
+    );
+    server.stop();
+}
+
+/// SC4: after `Kanji` Ctrl-J, typing `nihongo` brings the server's guide as it
+/// is, with time left and no candidate window; Ctrl-J Ctrl-J then opens the
+/// candidate window, and the guide is gone (never both at once)
+#[test]
+fn guide_is_the_servers_and_gives_way_to_the_candidates_in_process() {
+    let fixture = Fixture::new("guide");
+    let server = InProcess::start(fixture.config());
+    let typed = [typing_keys("Kanji"), vec![ctrl_j()], typing_keys("nihongo")].concat();
+    let expected = server_output(&server, &typed)
+        .guide
+        .expect("the server shows a guide while typing after Ctrl-J");
+
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "Kanji");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    type_text(&mut client, &mut doc, "nihongo");
+    assert_eq!(doc.text, "漢字", "the next word commits the conversion");
+    let guide = doc.view.guide.clone().expect("a guide while typing");
+    assert_eq!(guide.text, expected.text, "the server's text, unchanged");
+    assert!(!guide.text.is_empty());
+    assert!(
+        guide.remaining_ms > 0 && guide.remaining_ms <= 30_000,
+        "{guide:?}"
+    );
+    assert_eq!(doc.view.candidates, None, "no candidate window with it");
+
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert!(tested && eaten);
+    assert_eq!(doc.view.guide, None, "the guide gives way");
+    assert!(doc.view.candidates.is_some(), "to the candidate window");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// The keys that type `text`, each letter pressed and released
+fn typing_keys(text: &str) -> Vec<KeyInput> {
+    text.chars()
+        .flat_map(|c| [letter(c), release(letter(c))])
+        .collect()
+}
+
 /// SC1: a click commits that candidate through `Request::Click`; the key is
 /// not involved, so nothing is eaten, and the window closes
 #[test]

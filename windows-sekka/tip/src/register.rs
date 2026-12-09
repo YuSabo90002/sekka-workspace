@@ -26,19 +26,22 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Input::KeyboardAndMouse::HKL;
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, ITfCategoryMgr,
-    ITfInputProcessorProfileMgr, GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT,
-    GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, GUID_TFCAT_TIP_KEYBOARD,
+    ITfInputProcessorProfileMgr, GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER,
+    GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT, GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT,
+    GUID_TFCAT_TIPCAP_UIELEMENTENABLED, GUID_TFCAT_TIP_KEYBOARD,
 };
 
 /// The categories the text service belongs to: a keyboard TIP that also
-/// works in immersive (packaged) applications, shows in the system tray, and
-/// reports its candidate window as a UI element (so a UI-less application
-/// can draw it itself)
-const CATEGORIES: [GUID; 4] = [
+/// works in immersive (packaged) applications, shows in the system tray,
+/// reports its candidate window and guide as UI elements (so a UI-less
+/// application can draw them itself), and provides the display attributes of
+/// its preedit
+const CATEGORIES: [GUID; 5] = [
     GUID_TFCAT_TIP_KEYBOARD,
     GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT,
     GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT,
     GUID_TFCAT_TIPCAP_UIELEMENTENABLED,
+    GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER,
 ];
 
 /// Registers the text service whose DLL is at `dll`

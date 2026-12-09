@@ -3,9 +3,9 @@ id: T007
 title: TIP に表示属性（入力中と変換対象）とリアルタイムのガイド（同じポップアップ・窓のタイマー・ITfToolTipUIElement）を足し、手順書に M024 の確認の表を書く（DOCS-AUDIT #6・#7・#8）
 wave: 2
 deps: [T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 50056ca7a022d3fea8a9f60332ffcbf1501d48fc
 worktree: null
 task_branch: null
 files:
@@ -162,3 +162,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T007: 表示属性は `tsf/display_attr.rs`（新）に `ITfDisplayAttributeProvider`（TextService が実装）・2つの `ITfDisplayAttributeInfo`（入力中 = `TF_ATTR_INPUT` 点線、変換対象 = `TF_ATTR_TARGET_CONVERTED` 太い実線、色は `TF_CT_NONE`）・`IEnumTfDisplayAttributeInfo` を置き、ActivateEx で `ITfCategoryMgr::RegisterGUID` のアトムを取る。`tsf/edit.rs` の `Op::Write` が書いたプリエディットの範囲全体に `GUID_PROP_ATTRIBUTE` を `Edit.state` だけで付け（Empty は付けない）、確定・`Op::End` では外す。`register.rs` に `GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER` を足した。ガイドは `tsf/guide_ui.rs`（新、`ITfToolTipUIElement`、Begin/Update/EndUIElement、pbShow FALSE なら描かない）と `tsf/popup.rs` の `hide_after`（HWND に `SetTimer`、`WM_TIMER` で `KillTimer` して隠し期限切れのハンドラを呼ぶだけ。候補を出すときと `hide` で `KillTimer`）。`tsf/mod.rs` は view を候補 > ガイド > 何も無し の順に写し、フォーカスの移動・composition の終わり・Deactivate でガイドも閉じる。タイマーは edit session を開かず文書を書かない（E8）。`Content::Text` の `#[allow(dead_code)]` を外した。`tip/Cargo.toml` に windows の feature `Win32_System_Ole`・`Win32_System_Variant`（`ITfProperty::SetValue` に要る。Cargo.lock は変わらない）。テスト `state_follows_input_conversion_and_commit_in_process`・`guide_is_the_servers_and_gives_way_to_the_candidates_in_process` を `tip/tests/client.rs` に足した。手順書に準備の「同じ artifact」、`## M024 の確認の表`（M024-SC1-1〜M024-E14）、M024 の記録欄を足し、M002・M005・M006 を直した（M023 の行と記録は残す）。Verify（dispatch_driver verify）: pass（ホストと x86_64-pc-windows-msvc の clippy・fmt・test 緑）。Windows での実行は CI が正。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify/windows-sekka/tip)
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.51s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/1685174b5f2beec3/out/sekka_server-1685174b5f2beec3)
+       Running unittests src/main.rs (target/debug/build/sekka-server/53a9aa1414172834/out/sekka_server-53a9aa1414172834)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/9aabf68d3342d2f2/out/appcontainer-9aabf68d3342d2f2)
+       Running tests/candidates.rs (target/debug/build/sekka-server/e44f50da0c9ac9fe/out/candidates-e44f50da0c9ac9fe)
+       Running tests/sessions.rs (target/debug/build/sekka-server/44ba6c5df11dfa04/out/sessions-44ba6c5df11dfa04)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/7659f05cca78f405/out/sekka_tip-7659f05cca78f405)
+       Running tests/client.rs (target/debug/build/sekka-tip/1b1dd32aa0a9e2b6/out/client-1b1dd32aa0a9e2b6)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```

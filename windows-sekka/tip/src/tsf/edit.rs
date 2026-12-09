@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The edit session that writes into the document: commit, then the preedit
-//! as a composition with the cursor in it; and where the composition is on
-//! the screen, for the candidate window
+//! as a composition with the cursor in it and the display attribute of its
+//! state; and where the composition is on the screen, for the popup
 
+use super::display_attr::Atoms;
 use crate::client::Edit;
 use crate::dll::guard;
 use crate::placement::Rect;
@@ -14,10 +15,12 @@ use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use windows::core::{implement, Interface, BOOL};
 use windows::Win32::Foundation::RECT;
+use windows::Win32::System::Variant::{VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_I4};
 use windows::Win32::UI::TextServices::{
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfEditSession,
-    ITfEditSession_Impl, ITfInsertAtSelection, ITfRange, INSERT_TEXT_AT_SELECTION_FLAGS,
-    TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
+    ITfEditSession_Impl, ITfInsertAtSelection, ITfRange, GUID_PROP_ATTRIBUTE,
+    INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START, TF_IAS_QUERYONLY,
+    TF_SELECTION, TF_SELECTIONSTYLE,
 };
 
 /// The composition the text service owns, if any (shared with the service)
@@ -47,6 +50,8 @@ pub(crate) struct EditSession {
     pub(crate) op: Op,
     /// When set, the composition's screen rectangle after `op`
     pub(crate) anchor: Option<AnchorSlot>,
+    /// The display attributes, `None` when they could not be registered
+    pub(crate) atoms: Option<Atoms>,
 }
 
 impl ITfEditSession_Impl for EditSession_Impl {
@@ -57,7 +62,7 @@ impl ITfEditSession_Impl for EditSession_Impl {
             let mut current = self.composition.borrow_mut().take();
             let result = match &self.op {
                 Op::Write(edit) => self.write(ec, edit, &mut current),
-                Op::End => end(ec, current.take()),
+                Op::End => self.end(ec, current.take()),
                 Op::Locate => Ok(()),
             };
             if let Some(anchor) = &self.anchor {
@@ -89,6 +94,8 @@ impl EditSession_Impl {
                     let range = unsafe { composition.GetRange() }?;
                     // SAFETY: as above; `text` outlives the call.
                     unsafe { range.SetText(ec, 0, &text) }?;
+                    // Committed text keeps no preedit attribute.
+                    self.set_attribute(ec, &range, None);
                     // SAFETY: as above.
                     unsafe { composition.EndComposition(ec) }?;
                     range
@@ -126,7 +133,64 @@ impl EditSession_Impl {
         let range = unsafe { composition.GetRange() }?;
         // SAFETY: as above; the text outlives the call.
         unsafe { range.SetText(ec, 0, &wide(&edit.preedit)) }?;
+        // The whole preedit gets the attribute of libsekka's state.
+        let atom = self.atoms.and_then(|atoms| atoms.for_state(edit.state));
+        self.set_attribute(ec, &range, atom);
         self.place_cursor(ec, &range, TF_ANCHOR_START, Some(edit.cursor))
+    }
+
+    /// Ends `composition`, keeping its text without the preedit attribute
+    fn end(&self, ec: u32, composition: Option<ITfComposition>) -> windows::core::Result<()> {
+        let Some(composition) = composition else {
+            return Ok(());
+        };
+        // SAFETY: a live composition, in a read-write session `ec`.
+        if let Ok(range) = unsafe { composition.GetRange() } {
+            self.set_attribute(ec, &range, None);
+        }
+        // SAFETY: as above.
+        unsafe { composition.EndComposition(ec) }
+    }
+
+    /// Puts the display attribute `atom` on all of `range`, or takes it off
+    /// with `None`
+    ///
+    /// The attribute only changes how the text looks: when the application
+    /// does not take it, the text is still written, so a failure is ignored.
+    fn set_attribute(&self, ec: u32, range: &ITfRange, atom: Option<u32>) {
+        if self.atoms.is_none() {
+            return;
+        }
+        // SAFETY: a live context of this thread, in session `ec`.
+        let Ok(property) = (unsafe { self.context.GetProperty(&GUID_PROP_ATTRIBUTE) }) else {
+            return;
+        };
+        match atom {
+            Some(atom) => {
+                // A VT_I4 holding the atom (a TfGuidAtom); it owns nothing,
+                // so it needs no VariantClear.
+                let value = VARIANT {
+                    Anonymous: VARIANT_0 {
+                        Anonymous: ManuallyDrop::new(VARIANT_0_0 {
+                            vt: VT_I4,
+                            wReserved1: 0,
+                            wReserved2: 0,
+                            wReserved3: 0,
+                            Anonymous: VARIANT_0_0_0 {
+                                lVal: i32::from_ne_bytes(atom.to_ne_bytes()),
+                            },
+                        }),
+                    },
+                };
+                // SAFETY: `range` belongs to this context, read-write session
+                // `ec`; the property copies the value during the call.
+                let _ = unsafe { property.SetValue(ec, range, &value) };
+            }
+            None => {
+                // SAFETY: as above.
+                let _ = unsafe { property.Clear(ec, range) };
+            }
+        }
     }
 
     /// The screen rectangle of `composition`'s text, from the active view
@@ -199,15 +263,6 @@ impl EditSession_Impl {
         // TF_SELECTION does not drop its range; release it here.
         drop(ManuallyDrop::into_inner(selection.range));
         result
-    }
-}
-
-/// Ends `composition`, keeping its text
-fn end(ec: u32, composition: Option<ITfComposition>) -> windows::core::Result<()> {
-    match composition {
-        // SAFETY: a live composition, in a read-write session `ec`.
-        Some(composition) => unsafe { composition.EndComposition(ec) },
-        None => Ok(()),
     }
 }
 
