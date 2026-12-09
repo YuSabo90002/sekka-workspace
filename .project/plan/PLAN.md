@@ -7,7 +7,7 @@ Project verify: `nix build ./libsekka --no-link && nix build ./fcitx5-sekka --ov
 
 ## Config
 
-- max_review_cycles: 3
+- max_review_cycles: 4
 - wave_budget: none
 - review_panel: off
 - finding_skeptics: off
