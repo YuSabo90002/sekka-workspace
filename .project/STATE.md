@@ -5,7 +5,7 @@ milestone: candidate-window
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M024
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -387,3 +387,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — build — waves 1 and 2 re-reviewed after plan repair: pass
 - 2026-12-09 — build — wave 3 cycle 1 verify-only review passed with T009 (.project/review/wave-3.cycle1.md); Windows CI run 48321535242 failed TIP pipe test e10 (wave 2 scope) — under investigation
 - 2026-12-09 — build — wave 2 cycle 2 review blocked: T004/AC4 and SC7 (Windows CI windows-sekka job red; first keys after server start exceed KEY_BUDGET; Server::start returns before dictionaries open)
+- 2026-12-10 — build — wave 2 review cycle cap (3) reached: T004/AC4 and SC7 still blocked. Attempts: cycle 2 cause = Server::start returned before dictionaries opened (fixed by T010, run 48333467781 shows those tests pass); cycle 3 cause = Close flushes the sled user dict on the owner thread and the next connection's first keys exceed KEY_BUDGET (e4_key_table_in_process). Awaiting user ruling.
