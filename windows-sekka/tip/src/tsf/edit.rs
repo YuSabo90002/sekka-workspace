@@ -3,14 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The edit session that writes into the document: commit, then the preedit
-//! as a composition with the cursor in it
+//! as a composition with the cursor in it; and where the composition is on
+//! the screen, for the candidate window
 
 use crate::client::Edit;
 use crate::dll::guard;
-use std::cell::RefCell;
+use crate::placement::Rect;
+use std::cell::{Cell, RefCell};
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use windows::core::{implement, Interface, BOOL};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::TextServices::{
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfEditSession,
     ITfEditSession_Impl, ITfInsertAtSelection, ITfRange, INSERT_TEXT_AT_SELECTION_FLAGS,
@@ -20,12 +23,19 @@ use windows::Win32::UI::TextServices::{
 /// The composition the text service owns, if any (shared with the service)
 pub(crate) type CompositionSlot = Rc<RefCell<Option<ITfComposition>>>;
 
+/// Where a session puts the composition's screen rectangle: `None` when there
+/// is no composition, the application has no layout yet (`TS_E_NOLAYOUT`),
+/// the session cannot read (`TF_E_NOLOCK`) or the rectangle is all zero
+pub(crate) type AnchorSlot = Rc<Cell<Option<Rect>>>;
+
 /// What an edit session does
 pub(crate) enum Op {
     /// Commit, then show the preedit (or end the composition when it is empty)
     Write(Edit),
     /// End the composition and leave its text in the document as it is
     End,
+    /// Change nothing; only measure the composition (with `anchor`)
+    Locate,
 }
 
 /// One edit session on one context
@@ -35,6 +45,8 @@ pub(crate) struct EditSession {
     pub(crate) composition: CompositionSlot,
     pub(crate) sink: ITfCompositionSink,
     pub(crate) op: Op,
+    /// When set, the composition's screen rectangle after `op`
+    pub(crate) anchor: Option<AnchorSlot>,
 }
 
 impl ITfEditSession_Impl for EditSession_Impl {
@@ -46,7 +58,15 @@ impl ITfEditSession_Impl for EditSession_Impl {
             let result = match &self.op {
                 Op::Write(edit) => self.write(ec, edit, &mut current),
                 Op::End => end(ec, current.take()),
+                Op::Locate => Ok(()),
             };
+            if let Some(anchor) = &self.anchor {
+                let measured = match (&result, &current) {
+                    (Ok(()), Some(composition)) => self.measure(ec, composition),
+                    _ => None,
+                };
+                anchor.set(measured);
+            }
             *self.composition.borrow_mut() = current;
             result
         })
@@ -107,6 +127,27 @@ impl EditSession_Impl {
         // SAFETY: as above; the text outlives the call.
         unsafe { range.SetText(ec, 0, &wide(&edit.preedit)) }?;
         self.place_cursor(ec, &range, TF_ANCHOR_START, Some(edit.cursor))
+    }
+
+    /// The screen rectangle of `composition`'s text, from the active view
+    /// (`ITfContextView::GetTextExt`)
+    fn measure(&self, ec: u32, composition: &ITfComposition) -> Option<Rect> {
+        // SAFETY: a live composition of this context, in session `ec`.
+        let range = unsafe { composition.GetRange() }.ok()?;
+        // SAFETY: a live context of this thread.
+        let view = unsafe { self.context.GetActiveView() }.ok()?;
+        let mut rect = RECT::default();
+        let mut clipped = BOOL(0);
+        // SAFETY: `range` belongs to this context; both out pointers are
+        // valid. TS_E_NOLAYOUT and TF_E_NOLOCK come back as errors.
+        unsafe { view.GetTextExt(ec, &range, &mut rect, &mut clipped) }.ok()?;
+        let rect = Rect {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+        };
+        (!rect.is_zero()).then_some(rect)
     }
 
     /// Starts a composition at the selection

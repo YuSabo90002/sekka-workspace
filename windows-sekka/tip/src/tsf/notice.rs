@@ -11,6 +11,7 @@
 //! module only draws it. Nothing is written anywhere else.
 
 use crate::dll::module_handle;
+use crate::placement::Rect;
 use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use windows::core::{w, PCWSTR};
@@ -194,9 +195,19 @@ fn measure(font: Option<HFONT>) -> (i32, i32) {
     )
 }
 
-/// Where the popup goes: under the caret, else under the owner window's
-/// top-left corner, else under the mouse pointer
+/// Where the popup goes: under the input position of [`fallback_anchor`]
 fn position(owner: Option<HWND>) -> (i32, i32) {
+    let anchor = fallback_anchor(owner);
+    (anchor.left, anchor.bottom + 4)
+}
+
+/// The input position when the document cannot tell it: the caret, else a
+/// point near the owner window's top-left corner, else a point near the
+/// mouse pointer (in screen coordinates)
+///
+/// A popup goes 4 pixels under its bottom edge (the notice) or right under it
+/// (the candidate window).
+pub(crate) fn fallback_anchor(owner: Option<HWND>) -> Rect {
     let mut info = GUITHREADINFO {
         cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
         ..Default::default()
@@ -205,26 +216,49 @@ fn position(owner: Option<HWND>) -> (i32, i32) {
     let caret = unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) }.is_ok()
         && !info.hwndCaret.is_invalid();
     if caret {
-        let mut point = POINT {
+        let mut top_left = POINT {
             x: info.rcCaret.left,
+            y: info.rcCaret.top,
+        };
+        let mut bottom_right = POINT {
+            x: info.rcCaret.right,
             y: info.rcCaret.bottom,
         };
-        // SAFETY: `hwndCaret` is a window of this thread; `point` is valid.
-        if unsafe { ClientToScreen(info.hwndCaret, &mut point) }.as_bool() {
-            return (point.x, point.y + 4);
+        // SAFETY: `hwndCaret` is a window of this thread; both points are valid.
+        let converted = unsafe {
+            ClientToScreen(info.hwndCaret, &mut top_left).as_bool()
+                && ClientToScreen(info.hwndCaret, &mut bottom_right).as_bool()
+        };
+        if converted {
+            return Rect {
+                left: top_left.x,
+                top: top_left.y,
+                right: bottom_right.x,
+                bottom: bottom_right.y,
+            };
         }
     }
     if let Some(owner) = owner {
         let mut rect = RECT::default();
         // SAFETY: `owner` is the application's window; `rect` is valid.
         if unsafe { GetWindowRect(owner, &mut rect) }.is_ok() {
-            return (rect.left + 16, rect.top + 48);
+            return point(rect.left + 16, rect.top + 44);
         }
     }
-    let mut point = POINT::default();
-    // SAFETY: `point` is valid.
-    let _ = unsafe { GetCursorPos(&mut point) };
-    (point.x, point.y + 20)
+    let mut cursor = POINT::default();
+    // SAFETY: `cursor` is valid.
+    let _ = unsafe { GetCursorPos(&mut cursor) };
+    point(cursor.x, cursor.y + 16)
+}
+
+/// An empty rectangle at (`x`, `y`)
+fn point(x: i32, y: i32) -> Rect {
+    Rect {
+        left: x,
+        top: y,
+        right: x,
+        bottom: y,
+    }
 }
 
 /// The popup's window procedure

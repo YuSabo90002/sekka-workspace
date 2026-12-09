@@ -19,9 +19,11 @@
 
 use sekka::dictionary::dict_format::write_dict;
 use sekka::dictionary::DictEntry;
-use sekka_protocol::{CallError, KeyInput, Output, Request, Response, Transport};
+use sekka_protocol::{
+    CallError, KeyInput, Output, PreeditState, Request, Response, Transport, PROTOCOL_VERSION,
+};
 use sekka_server::{Server, ServerConfig};
-use sekka_tip::client::{Client, ClientConfig, Connector, SERVER_DOWN_NOTICE};
+use sekka_tip::client::{Client, ClientConfig, Connector, View, SERVER_DOWN_NOTICE};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -120,14 +122,17 @@ fn tab() -> KeyInput {
 }
 
 /// What the application ends up with: the text written into it (commits and
-/// the keys that reached it, in order) and the composition it shows; and the
-/// notices popped up over it, in order
+/// the keys that reached it, in order) and the composition it shows; the
+/// notices popped up over it, in order; and what the candidate window and
+/// the guide show
 #[derive(Default)]
 struct Document {
     text: String,
     preedit: String,
     cursor: u32,
+    state: PreeditState,
     notices: Vec<String>,
+    view: View,
 }
 
 /// One key through the client the way TSF calls it, returning the test
@@ -148,7 +153,9 @@ fn tsf_key<C: Connector>(
             doc.text.push_str(&edit.commit);
             doc.preedit = edit.preedit;
             doc.cursor = edit.cursor;
+            doc.state = edit.state;
         }
+        doc.view = action.view;
         doc.notices.extend(client.take_notice());
         action.eaten
     } else {
@@ -517,6 +524,225 @@ fn a_down_server_is_told_at_the_first_passed_key() {
     );
     assert_eq!(client.take_notice(), None);
     server.stop();
+}
+
+/// The keys of `Kanji` Ctrl-J Ctrl-J, each letter pressed and released
+fn kanji_window_keys() -> Vec<KeyInput> {
+    let mut keys = Vec::new();
+    for c in "Kanji".chars() {
+        keys.push(letter(c));
+        keys.push(release(letter(c)));
+    }
+    keys.extend([ctrl_j(), ctrl_j()]);
+    keys
+}
+
+/// The server's own answer to `keys` on a fresh connection: the last output
+fn server_output(server: &InProcess, keys: &[KeyInput]) -> Output {
+    let timeout = Duration::from_secs(5);
+    let mut raw = server.clone().connect(timeout).unwrap();
+    let hello = raw.call(
+        &Request::Hello {
+            version: PROTOCOL_VERSION,
+        },
+        timeout,
+    );
+    assert!(matches!(hello, Ok(Response::Hello { .. })), "{hello:?}");
+    let mut last = Output::default();
+    for key in keys {
+        match raw.call(&Request::ProcessKey(*key), timeout) {
+            Ok(Response::Output(output)) => {
+                if !key.is_release {
+                    last = output;
+                }
+            }
+            other => panic!("{key:?}: {other:?}"),
+        }
+    }
+    last
+}
+
+/// `Kanji` Ctrl-J Ctrl-J through the client, the way TSF calls it
+fn open_window<C: Connector>(client: &mut Client<C>, doc: &mut Document) {
+    type_text(client, doc, "Kanji");
+    tsf_key(client, doc, ctrl_j(), "^J");
+    assert_eq!(doc.view, View::default(), "Ctrl-J alone opens no window");
+    let (tested, eaten) = tsf_key(client, doc, ctrl_j(), "^J");
+    assert!(tested && eaten, "the second Ctrl-J is eaten");
+}
+
+/// SC1: `Kanji` Ctrl-J Ctrl-J gives the server's page as it is (page 1 of
+/// seven candidates, the labels `a. ` to `l. `, the first selected); the
+/// preedit is a conversion result; the label key `s` commits the second
+/// candidate and closes the window
+#[test]
+fn view_candidates_are_the_servers_page_in_process() {
+    let fixture = Fixture::new("view");
+    let server = InProcess::start(fixture.config());
+    let expected = server_output(&server, &kanji_window_keys());
+    let expected_page = expected
+        .candidates
+        .clone()
+        .expect("the server opens a page");
+
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    assert_eq!(
+        doc.view,
+        View {
+            candidates: Some(expected_page.clone()),
+            guide: expected.guide.clone(),
+        },
+        "the server's snapshot, unchanged"
+    );
+    let page = doc.view.candidates.clone().unwrap();
+    assert_eq!(page.candidates.len(), 7, "{page:?}");
+    assert_eq!(page.candidates[..3], ["漢字", "感じ", "幹事"]);
+    assert_eq!(
+        page.labels,
+        ["a. ", "s. ", "d. ", "f. ", "j. ", "k. ", "l. "]
+    );
+    assert_eq!((page.selected, page.page, page.first_index), (0, 0, 0));
+    assert_eq!(doc.preedit, "漢字");
+    assert_eq!(doc.state, PreeditState::Converted, "a conversion result");
+    assert_eq!(doc.text, "");
+
+    // The label key `s` commits the second candidate, with no newline.
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, letter('s'), "s");
+    assert!(tested && eaten, "the label key is eaten");
+    assert_eq!(doc.text, "感じ");
+    assert_eq!(doc.preedit, "");
+    assert_eq!(doc.state, PreeditState::Empty);
+    assert_eq!(doc.view, View::default(), "the window closes");
+    tsf_key(&mut client, &mut doc, release(letter('s')), "");
+    assert_eq!(doc.text, "感じ", "nothing else reaches the document");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// Each edit carries libsekka's preedit state: typed romaji is being typed,
+/// and after Ctrl-J the preedit is a conversion result
+#[test]
+fn view_edit_carries_the_preedit_state_in_process() {
+    let fixture = Fixture::new("view-state");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "Kanji");
+    assert_eq!(doc.state, PreeditState::Input, "being typed");
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.state, PreeditState::Converted);
+    server.stop();
+}
+
+/// SC1: a click commits that candidate through `Request::Click`; the key is
+/// not involved, so nothing is eaten, and the window closes
+#[test]
+fn click_commits_the_clicked_candidate_in_process() {
+    let fixture = Fixture::new("click");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    let page = doc.view.candidates.clone().expect("the window is open");
+
+    let action = client.click(page.first_index + 1);
+    assert!(!action.eaten, "a click eats no key");
+    let edit = action.edit.expect("the click commits");
+    assert_eq!(edit.commit, page.candidates[1], "the second candidate");
+    assert_eq!(edit.commit, "感じ");
+    assert_eq!(edit.preedit, "");
+    assert_eq!(edit.state, PreeditState::Empty);
+    assert_eq!(action.view, View::default(), "the window closes");
+    assert_eq!(client.preedit(), "");
+    assert_eq!(client.take_notice(), None);
+
+    // The next word starts afresh.
+    let mut after = Document::default();
+    type_text(&mut client, &mut after, "ka");
+    assert_eq!(after.text, "");
+    assert_eq!(after.preedit, "ka");
+    server.stop();
+}
+
+/// Without a server a click commits the preedit as it is and closes the
+/// window, and the user is told once
+#[test]
+fn click_without_the_server_keeps_the_preedit_in_process() {
+    let fixture = Fixture::new("click-down");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    server.stop();
+
+    let action = client.click(1);
+    assert!(!action.eaten);
+    assert_eq!(action.edit.map(|e| e.commit).as_deref(), Some("漢字"));
+    assert_eq!(action.view, View::default());
+    assert_eq!(client.take_notice().as_deref(), Some(SERVER_DOWN_NOTICE));
+}
+
+/// A server that speaks version 1 only: it refuses the version 2 `Hello`
+struct VersionOneServer {
+    hellos: Rc<Cell<usize>>,
+}
+
+impl Transport for VersionOneServer {
+    fn call(&mut self, request: &Request, _timeout: Duration) -> Result<Response, CallError> {
+        match request {
+            Request::Hello { version } if *version == 1 => Ok(Response::Hello {
+                version: 1,
+                notice: None,
+            }),
+            Request::Hello { version } => {
+                self.hellos.set(self.hellos.get() + 1);
+                Ok(Response::Error(format!(
+                    "protocol version {version} is not supported (the server speaks 1)"
+                )))
+            }
+            _ => Err(CallError::Protocol("not connected yet".to_string())),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct VersionOneConnector {
+    hellos: Rc<Cell<usize>>,
+}
+
+impl Connector for VersionOneConnector {
+    fn connect(&mut self, _timeout: Duration) -> Result<Box<dyn Transport>, CallError> {
+        Ok(Box::new(VersionOneServer {
+            hellos: self.hellos.clone(),
+        }))
+    }
+
+    fn start_server(&mut self) {}
+}
+
+/// E14: a server that speaks version 1 only is a server the TIP cannot reach:
+/// the keys reach the application untouched, and the user is told once
+#[test]
+fn e14_version_error_passes_keys_and_tells_once() {
+    let connector = VersionOneConnector {
+        hellos: Rc::new(Cell::new(0)),
+    };
+    let mut client = Client::new(connector.clone(), ClientConfig::default());
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "Kanji");
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert!(!tested && !eaten, "Ctrl-J passes too");
+    assert_eq!(doc.text, "Kanji^J", "every key reaches the application");
+    assert_eq!(doc.preedit, "");
+    assert_eq!(doc.view, View::default(), "no window");
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE], "told once, not silent");
+    assert!(!client.is_connected());
+    assert!(
+        connector.hellos.get() > 0,
+        "the version 2 Hello was refused"
+    );
 }
 
 // --- over the pipe of a real sekka-server.exe, on Windows ---

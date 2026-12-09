@@ -11,12 +11,16 @@
 //! conversion decision: every key goes to the server, and libsekka decides.
 //!
 //! It runs on any platform over any [`Transport`]; the TSF layer (Windows only)
-//! only maps its results onto TSF.
+//! only maps its results onto TSF. What the user sees besides the document
+//! (the candidate window, the guide) is the server's snapshot in [`View`],
+//! passed on as it came: the client never reorders, filters or makes up a
+//! candidate, a label or a page.
 
 use crate::cursor::utf8_to_utf16;
 use crate::start_policy::{StartThrottle, START_INTERVAL};
 use sekka_protocol::{
-    CallError, KeyInput, Output, Request, Response, Transport, Verdict, PROTOCOL_VERSION,
+    CallError, CandidatePage, Guide, KeyInput, Output, PreeditState, Request, Response, Transport,
+    Verdict, PROTOCOL_VERSION,
 };
 use std::time::{Duration, Instant};
 
@@ -68,9 +72,25 @@ pub struct Edit {
     pub preedit: String,
     /// The cursor in `preedit`, in UTF-16 code units
     pub cursor: u32,
+    /// libsekka's state of `preedit`: being typed, or a conversion result
+    pub state: PreeditState,
 }
 
-/// What TSF must do with a key in the real stage
+/// What to show besides the document after a request: the server's snapshot,
+/// unchanged
+///
+/// The default (both `None`) shows nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct View {
+    /// The shown page of the candidate window, exactly as the server sent it;
+    /// `None` closes the window
+    pub candidates: Option<CandidatePage>,
+    /// The real-time guide, exactly as the server sent it; `None` when there
+    /// is none
+    pub guide: Option<Guide>,
+}
+
+/// What TSF must do with a key in the real stage (or with a click)
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeyAction {
     /// The answer to TSF (`pfEaten`): `false` lets the key reach the
@@ -78,6 +98,8 @@ pub struct KeyAction {
     pub eaten: bool,
     /// The change to write first, `None` when nothing changes
     pub edit: Option<Edit>,
+    /// What to show afterwards besides the document
+    pub view: View,
 }
 
 /// Whether the server is reachable, as far as this client knows
@@ -101,6 +123,8 @@ pub struct Client<C: Connector> {
     preedit: String,
     /// The cursor shown in `preedit` (UTF-16)
     cursor: u32,
+    /// libsekka's state of the shown preedit
+    state: PreeditState,
     /// The key the test stage last saw, so the real stage of the same key does
     /// not spend the budget again on reconnecting
     tested: Option<KeyInput>,
@@ -122,6 +146,7 @@ impl<C: Connector> Client<C> {
             link: Link::Unknown,
             preedit: String::new(),
             cursor: 0,
+            state: PreeditState::Empty,
             tested: None,
             throttle,
             notice: None,
@@ -185,10 +210,32 @@ impl<C: Connector> Client<C> {
         match self.call(&Request::ProcessKey(key), deadline) {
             Ok(Response::Output(output)) => {
                 self.link = Link::Up;
-                KeyAction {
-                    eaten: output.eaten && !output.forward,
-                    edit: self.apply(&output),
-                }
+                self.action(output, |output| output.eaten && !output.forward)
+            }
+            Ok(_) | Err(_) => {
+                self.lose_connection();
+                self.fall_back()
+            }
+        }
+    }
+
+    /// A click on the candidate at absolute `index`
+    /// ([`CandidatePage::first_index`] plus its position on the page): the
+    /// server commits it
+    ///
+    /// The answer has the shape of [`Client::process_key`]'s, never eaten (no
+    /// key is involved). Within the same time limit as one key; when the
+    /// server cannot answer, the preedit is committed as it is.
+    pub fn click(&mut self, index: u32) -> KeyAction {
+        let deadline = Instant::now() + self.config.key_budget;
+        self.tested = None;
+        if !self.ensure_connected(deadline) {
+            return self.fall_back();
+        }
+        match self.call(&Request::Click { index }, deadline) {
+            Ok(Response::Output(output)) => {
+                self.link = Link::Up;
+                self.action(output, |_| false)
             }
             Ok(_) | Err(_) => {
                 self.lose_connection();
@@ -206,6 +253,7 @@ impl<C: Connector> Client<C> {
         self.tested = None;
         self.preedit.clear();
         self.cursor = 0;
+        self.state = PreeditState::Empty;
         if self.conn.is_some() {
             let deadline = Instant::now() + self.config.key_budget;
             match self.call(&Request::Reset, deadline) {
@@ -295,13 +343,31 @@ impl<C: Connector> Client<C> {
         }
         let commit = std::mem::take(&mut self.preedit);
         self.cursor = 0;
+        self.state = PreeditState::Empty;
         KeyAction {
             eaten: false,
             edit: Some(Edit {
                 commit,
                 preedit: String::new(),
                 cursor: 0,
+                state: PreeditState::Empty,
             }),
+            view: View::default(),
+        }
+    }
+
+    /// The action for the server's `output`: the edit it needs and the view it
+    /// carries, with `eaten` deciding the answer to TSF
+    fn action(&mut self, output: Output, eaten: impl FnOnce(&Output) -> bool) -> KeyAction {
+        let eaten = eaten(&output);
+        let edit = self.apply(&output);
+        KeyAction {
+            eaten,
+            edit,
+            view: View {
+                candidates: output.candidates,
+                guide: output.guide,
+            },
         }
     }
 
@@ -309,15 +375,21 @@ impl<C: Connector> Client<C> {
     /// `None` when the document already shows it
     fn apply(&mut self, output: &Output) -> Option<Edit> {
         let cursor = utf8_to_utf16(&output.preedit, output.cursor);
-        if output.commit.is_empty() && output.preedit == self.preedit && cursor == self.cursor {
+        if output.commit.is_empty()
+            && output.preedit == self.preedit
+            && cursor == self.cursor
+            && output.state == self.state
+        {
             return None;
         }
         self.preedit.clone_from(&output.preedit);
         self.cursor = cursor;
+        self.state = output.state;
         Some(Edit {
             commit: output.commit.clone(),
             preedit: output.preedit.clone(),
             cursor,
+            state: output.state,
         })
     }
 }
