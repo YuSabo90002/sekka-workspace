@@ -375,3 +375,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — plan — plan approved
 - 2026-12-09 — build — build started
 - 2026-12-09 — build — plan defect repaired: T004 Approach shortened path tsf/mod.rs written in full (brief lint)
+- 2026-12-09 — build — plan defect repaired: T005/T006 Interface contract signature of sekka_keysym_from_windows_key corrected to capi.rs (8 args, int return; reported by T002 coder)
