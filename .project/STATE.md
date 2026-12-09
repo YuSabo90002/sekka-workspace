@@ -386,3 +386,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — build — build started
 - 2026-12-09 — build — waves 1 and 2 re-reviewed after plan repair: pass
 - 2026-12-09 — build — wave 3 cycle 1 verify-only review passed with T009 (.project/review/wave-3.cycle1.md); Windows CI run 48321535242 failed TIP pipe test e10 (wave 2 scope) — under investigation
+- 2026-12-09 — build — wave 2 cycle 2 review blocked: T004/AC4 and SC7 (Windows CI windows-sekka job red; first keys after server start exceed KEY_BUDGET; Server::start returns before dictionaries open)
