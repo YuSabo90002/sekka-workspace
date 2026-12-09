@@ -3,9 +3,9 @@ id: T004
 title: 手順書に x86 の TIP の置き方と 32 ビットの regsvr32・HKCU の Run への登録・ストアアプリの選び方と記録の欄・M025 の確認の表（単語登録・共有・32 ビット・ストアアプリ・永続）を足し、PUBLISHING.md の版上げの注に windows-sekka/Cargo.lock を足す
 wave: 2
 deps: [T001, T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 26de362057a211c5d122a93c57747d8f59c6750e
 worktree: null
 task_branch: null
 files:
@@ -85,3 +85,8 @@ Heavy: no
 ## Log
 
 - 2026-12-10 — created by planner
+- 2026-12-10 — build_T004: manual-check.md に準備（x64・x86 の artifact を同じ run から、プロトコル版 3、x86 の TIP を `C:\Program Files (x86)\Sekka\` に置き `%SystemRoot%\SysWOW64\regsvr32.exe` で登録・削除、`%ProgramW6432%\Sekka\sekka-server.exe` を起こすこと、準備 7 HKCU の Run の reg add／reg query／reg delete〔HKLM・サービス・タスクスケジューラ不使用、HKLM の Run は M027〕、準備 8 Notepad++ 8.9.9.1 32-bit x86 とストアアプリの選び方〔付箋 → フィードバック Hub → Microsoft Store、Process Explorer の Integrity 列 AppContainer・LPAC でない〕）と「## M025 の確認の表」（学習の注・前提・20行、合否と備考は空）・「### M025 の記録」（値は空）を足し、冒頭の説明を M025/M026/M027 に直した。M023・M024 の表と記録・前提の記録は不変。辞書に無い読みは SKK-JISYO.L（固定コミット、SHA256 一致）に見出しが無いことを確かめた いしび・いしか・いしいし・ひいし を使い、打鍵列は registration.rs（begin・入れ子・Esc の段戻り・空の Enter・OkonaU・focus reset）と libsekka の finish_registration／begin_registration に合わせた。PUBLISHING.md の版上げの注の行に windows-sekka/Cargo.lock の sekka の版を足した。Verify（dispatch_driver verify）: pass（ok）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
