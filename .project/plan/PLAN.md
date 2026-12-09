@@ -53,6 +53,15 @@ Walkthrough:
 3. 行 `M024-SC5-1`: Edge のテキスト欄で候補ウィンドウを出し、ラベルのキー・Ctrl-N・Ctrl-P・クリックで選ぶ間、入力欄のフォーカス（キャレット）が保たれ、Edge のウィンドウが非アクティブにならないことを見る。
 4. 各行の合否を記録欄に書き、PR に貼る。
 
+## Wave 4 — fix wave 2 cycle 2 review findings
+
+Goal: Repair the blocking findings of the wave 2 cycle 2 review without changing source task contracts.
+Review depth: full
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T010 | Fix wave 2 cycle 2 review findings in T003, T004 | T003, T004 | windows-sekka/Cargo.lock, windows-sekka/Cargo.toml, windows-sekka/protocol/src/lib.rs, windows-sekka/server/src/owner.rs, windows-sekka/server/src/session.rs, windows-sekka/server/tests/candidates.rs, windows-sekka/server/tests/common/mod.rs, windows-sekka/server/tests/sessions.rs, windows-sekka/tip/Cargo.toml, windows-sekka/tip/src/client.rs, windows-sekka/tip/src/lib.rs, windows-sekka/tip/src/placement.rs, windows-sekka/tip/src/register.rs, windows-sekka/tip/src/tsf/candidate_ui.rs, windows-sekka/tip/src/tsf/edit.rs, windows-sekka/tip/src/tsf/mod.rs, windows-sekka/tip/src/tsf/notice.rs, windows-sekka/tip/src/tsf/popup.rs, windows-sekka/tip/tests/client.rs |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
