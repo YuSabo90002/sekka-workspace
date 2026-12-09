@@ -869,12 +869,24 @@ mod pipe {
         exe
     }
 
-    /// Waits until the endpoint accepts a connection
+    /// Waits until the endpoint accepts a connection and answers `Hello`
+    ///
+    /// A readiness wait, with a long time limit of its own: the tests' keys
+    /// that come after it keep the 100ms limit of every key.
     fn wait_listening(endpoint: &Endpoint) {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             match PipeClient::connect(endpoint, Duration::from_secs(5)) {
-                Ok(_) => return,
+                Ok(mut probe) => {
+                    let hello = probe.call(
+                        &Request::Hello {
+                            version: PROTOCOL_VERSION,
+                        },
+                        Duration::from_secs(5),
+                    );
+                    assert!(matches!(hello, Ok(Response::Hello { .. })), "{hello:?}");
+                    return;
+                }
                 Err(CallError::Disconnected) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(50));
                 }

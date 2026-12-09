@@ -3,9 +3,9 @@ id: T010
 title: Fix wave 2 cycle 2 review findings in T003, T004
 wave: 4
 deps: [T003, T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T010
+base: 5a239070d6131e9d730b7523c7d3578f1ab9608d
 worktree: null
 task_branch: null
 files:
@@ -86,3 +86,73 @@ Criterion: 版 1 しか話さないサーバにつなぐと、キーは素通し
 ## Log
 
 - 2026-12-09 — created by dispatch_driver.py fix-tasks from wave 2 cycle 2
+- 2026-12-09 — build_T010（coder）: 原因: `Server::start`（`server/src/owner.rs`）が owner スレッドを起こしてすぐ返し、辞書を開く `Owner::open`（マスター辞書と sled のユーザー辞書）はそのスレッドの最初の仕事だった。`pipe_server::run` は `Server::start` の直後にパイプを作るので、パイプが待ち受けた時点（テストの `wait_listening` の後、`InProcess::start`/`restart` の後）でも辞書は開き終わっておらず、新しい接続の最初の `Open`・`Hello`・`TestKey` は辞書を開き終えるまで owner スレッドの列で待つ。Windows の CI では client.rs の 21 本が並行に走り、debug ビルドで sled を開く時間がこの待ちを 100ms（`KEY_BUDGET`）より長くし、最初の1〜2打鍵が素通しされた（`a_server_notice_is_shown_once` は `Hello` の時間切れで `SERVER_DOWN_NOTICE`）。さらに時間切れ・プローブの接続の `Close` が毎回 `save_user_dict`（sled の flush、ディスクへの書き込み）を owner スレッドに積み、次の打鍵を遅らせていた。修正: (1) `Server::start` が `sync_channel` の ready の合図を待ってから返す（owner スレッドは `Owner::open` の後に合図を送る）。これで `pipe_server::run` がパイプを作るのは辞書を開いた後になり「待ち受けている＝答えられる」になる。プロセス内のテストの `InProcess::start`/`restart` も同じ保証を得る。(2) owner が接続ごとに「ユーザー辞書を変えうる要求（ProcessKey・Click・Reset）を扱ったか」を持ち、`Close` で保存するのはそのときだけにした（`Hello`・`TestKey` だけの接続は何も変えていない。Shutdown は従来どおり必ず保存。sled も自身で定期的に flush する）。(3) テスト: `tip/tests/client.rs` の `wait_listening` が接続に加えて生の `Hello` を 5 秒の時間切れで1往復する準備の待ちにした（打鍵の判定・`KEY_BUDGET`・期待値は変えていない、`slow_server`・`a_missing_server_` もそのまま）。回帰テスト: `owner::tests::start_returns_once_the_dictionaries_are_open`（`start` が返った時点でユーザー辞書が開かれて在る）、`owner::tests::only_requests_that_may_learn_make_a_close_save`。`opt-level` は変えていない。変えたファイル: `windows-sekka/server/src/owner.rs`・`windows-sekka/tip/tests/client.rs`。Verify（`dispatch_driver.py verify --task-id T010`、fmt・ホストと `x86_64-pc-windows-msvc` の clippy・`cargo test --workspace` を含む）: pass（exit 0、証拠ではない）。Windows の実行は手元では未確認で、Windows の CI を3回以上回して確かめる必要がある。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/61c67fa7b220918d/out/sekka_server-61c67fa7b220918d)
+       Running unittests src/main.rs (target/debug/build/sekka-server/cb4201182590ccd3/out/sekka_server-cb4201182590ccd3)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/e741a87161fcf996/out/appcontainer-e741a87161fcf996)
+       Running tests/candidates.rs (target/debug/build/sekka-server/163084fc88a0c675/out/candidates-163084fc88a0c675)
+       Running tests/sessions.rs (target/debug/build/sekka-server/0ffb13dbb3c3f87b/out/sessions-0ffb13dbb3c3f87b)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/32b05c7e555212d6/out/sekka_tip-32b05c7e555212d6)
+       Running tests/client.rs (target/debug/build/sekka-tip/913aa12561de5215/out/client-913aa12561de5215)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/61c67fa7b220918d/out/sekka_server-61c67fa7b220918d)
+       Running unittests src/main.rs (target/debug/build/sekka-server/cb4201182590ccd3/out/sekka_server-cb4201182590ccd3)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/e741a87161fcf996/out/appcontainer-e741a87161fcf996)
+       Running tests/candidates.rs (target/debug/build/sekka-server/163084fc88a0c675/out/candidates-163084fc88a0c675)
+       Running tests/sessions.rs (target/debug/build/sekka-server/0ffb13dbb3c3f87b/out/sessions-0ffb13dbb3c3f87b)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/32b05c7e555212d6/out/sekka_tip-32b05c7e555212d6)
+       Running tests/client.rs (target/debug/build/sekka-tip/913aa12561de5215/out/client-913aa12561de5215)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.66s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```

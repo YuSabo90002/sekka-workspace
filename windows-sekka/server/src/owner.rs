@@ -48,16 +48,29 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts the owner thread, which opens the dictionaries of `config`
+    /// Starts the owner thread, which opens the dictionaries of `config`, and
+    /// returns once they are open
+    ///
+    /// So a server that can be reached (the pipe is made after this returns)
+    /// can also answer: a client's first key does not wait for the
+    /// dictionaries to open, which can take longer than the key's time limit.
     ///
     /// A dictionary that cannot be opened does not stop the server: it keeps
     /// running without it and says so in every `Hello` response.
     pub fn start(config: ServerConfig) -> Server {
         let (commands, receiver) = mpsc::channel();
+        let (ready, opened) = mpsc::sync_channel(1);
         let owner = thread::Builder::new()
             .name("sekka-owner".to_string())
-            .spawn(move || Owner::open(&config).run(receiver))
+            .spawn(move || {
+                let owner = Owner::open(&config);
+                let _ = ready.send(());
+                owner.run(receiver);
+            })
             .expect("the owner thread starts");
+        // An owner thread that died while opening drops `ready`; its server
+        // then answers every connection with `Disconnected`, as before.
+        let _ = opened.recv();
         Server {
             commands,
             next_conn: Arc::new(AtomicU64::new(1)),
@@ -144,10 +157,18 @@ impl Drop for InProcessConnection {
     }
 }
 
+/// One connection's context on the owner thread
+struct Connection {
+    session: Session,
+    /// Whether a request that may change the user dictionary (a key, a click,
+    /// a reset) was handled, so closing must save it
+    may_have_learned: bool,
+}
+
 /// The state of the owner thread
 struct Owner {
     dicts: Dictionaries,
-    sessions: HashMap<u64, Session>,
+    sessions: HashMap<u64, Connection>,
     notice: Option<String>,
     reply_delay: Duration,
 }
@@ -169,7 +190,11 @@ impl Owner {
             match command {
                 Command::Open(conn) => {
                     if let Some(session) = Session::new(&self.dicts.in_priority_order()) {
-                        self.sessions.insert(conn, session);
+                        let connection = Connection {
+                            session,
+                            may_have_learned: false,
+                        };
+                        self.sessions.insert(conn, connection);
                     }
                 }
                 Command::Call {
@@ -178,7 +203,10 @@ impl Owner {
                     reply,
                 } => {
                     let response = match self.sessions.get_mut(&conn) {
-                        Some(session) => session.respond(&request, self.notice.as_deref()),
+                        Some(connection) => {
+                            connection.may_have_learned |= may_change_user_dict(&request);
+                            connection.session.respond(&request, self.notice.as_deref())
+                        }
                         None => Response::Error("no input context for this connection".to_string()),
                     };
                     if !self.reply_delay.is_zero() && !matches!(request, Request::Hello { .. }) {
@@ -187,8 +215,14 @@ impl Owner {
                     let _ = reply.send(response);
                 }
                 Command::Close(conn) => {
-                    self.sessions.remove(&conn);
-                    self.dicts.save_user_dict();
+                    // A connection that only said `Hello` or tested keys (a
+                    // probe, or one that timed out at its first key) changed
+                    // nothing, and saving would only delay the other
+                    // connections' answers.
+                    let closed = self.sessions.remove(&conn);
+                    if closed.is_some_and(|c| c.may_have_learned) {
+                        self.dicts.save_user_dict();
+                    }
                 }
                 Command::Shutdown => break,
             }
@@ -197,6 +231,12 @@ impl Owner {
         self.sessions.clear();
         self.dicts.save_user_dict();
     }
+}
+
+/// Whether handling `request` may change the user dictionary (libsekka learns
+/// from what is committed)
+fn may_change_user_dict(request: &Request) -> bool {
+    !matches!(request, Request::Hello { .. } | Request::TestKey(_))
 }
 
 /// The dictionary handles, freed on drop
@@ -327,6 +367,37 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Regression: `start` used to return before the owner thread had opened
+    /// the dictionaries, so the pipe listened while the first key still had
+    /// to wait for them, past its 100ms limit
+    #[test]
+    fn start_returns_once_the_dictionaries_are_open() {
+        let scratch = Scratch::new("ready");
+        let user_dict = scratch.0.join("user").join("user-dict.db");
+        let server = Server::start(ServerConfig {
+            user_dict: Some(user_dict.clone()),
+            ..scratch.config()
+        });
+        assert!(
+            user_dict.exists(),
+            "the user dictionary is open when start returns"
+        );
+        server.shutdown();
+    }
+
+    #[test]
+    fn only_requests_that_may_learn_make_a_close_save() {
+        let key = sekka_protocol::KeyInput::default();
+        let hello = Request::Hello {
+            version: PROTOCOL_VERSION,
+        };
+        assert!(!may_change_user_dict(&hello));
+        assert!(!may_change_user_dict(&Request::TestKey(key)));
+        assert!(may_change_user_dict(&Request::ProcessKey(key)));
+        assert!(may_change_user_dict(&Request::Click { index: 0 }));
+        assert!(may_change_user_dict(&Request::Reset));
     }
 
     #[test]
