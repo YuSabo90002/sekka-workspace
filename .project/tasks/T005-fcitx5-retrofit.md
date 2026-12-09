@@ -3,9 +3,9 @@ id: T005
 title: fcitx5-sekka を libsekka の入口（sekka_context_handle_key・set_trigger_keys）と新しいページ・ラベル・キーの設定の関数に乗り換え、fcitx5-sekka/src/ から判断を除く（E2E は変えずに通す）
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 8cd034ff7b53b6eb22692db46bfa18faac8efe45
 worktree: null
 task_branch: null
 files:
@@ -96,3 +96,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T005: 実装。sekka.h に T002 の12関数・SEKKA_PREEDIT_* 3定数（enum SekkaPreeditState）・M023 の4関数の宣言を足し（既存の宣言は不変）、`normalizedTriggerKeys` の宣言を除いた。`SekkaState::keyEvent` は `sekka_context_handle_key` を1回呼ぶだけにした（isModifier の早期 return・SandS の Space の分岐・checkKeyList・trigger・process_key_event を除き、未消費の release だけ従来どおり return。SandS の Space の前送りは残す）。`applyKeyOptions` は triggerKey の (sym, states) を平らに `set_trigger_keys` → `set_sands` → `set_sticky_key` → `set_hint_key_with_modifiers` → `set_selection_keys` に写すだけにした。`SekkaCandidateList` はページの先頭・件数・総ページ・現在ページ・ラベルを libsekka から読み、next/prev/setPage は `sekka_context_next_page`/`prev_page`/`select_page` の後に作り直して呼び返し、next/prevCandidate は `sekka_context_select_candidate(今の index ± 1)` の後に作り直して呼び返す。コンストラクタから選択キーの引数を除いた。selection_keys_test.cpp はコンストラクタの引数だけを合わせた（期待値は不変）。新しい frontend_abi_test.cpp（7件）を CMakeLists に足した。clang-format は環境に無く未実行。
+- 2026-12-09 — build_T005: Verify（dispatch_driver.py verify）pass（exit 0。ctest 127 件すべて通過、e2e 398 passed）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.74s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
