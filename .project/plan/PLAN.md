@@ -80,6 +80,16 @@ Review depth: full
 | T009 | TIP の修飾の読み取りを GetKeyState に替え、Linux の回帰テストとテスト用ホストの SendInput の Ctrl+J と失敗の診断を足す（P001・P004・P005） | T005, T006, T008 | windows-sekka/tip/Cargo.toml, windows-sekka/tip/src/lib.rs, windows-sekka/tip/src/modifiers.rs, windows-sekka/tip/src/tsf/keys.rs, windows-sekka/tsf-testhost/Cargo.toml, windows-sekka/tsf-testhost/src/main.rs, windows-sekka/tsf-testhost/src/script.rs, windows-sekka/tsf-testhost/src/host/mod.rs |
 | T010 | windows-sekka の C ランタイムを静的にリンクし、CI で動的な CRT の import を落とし、手順書に Unblock-File と SmartScreen の注記を足す（P002・P003） | T004, T005, T006, T008 | windows-sekka/.cargo/config.toml, .github/workflows/ci.yml, tools/tests/test_public_workflows.py, windows-sekka/docs/manual-check.md |
 
+## Wave 6 — final review の patch（TIP の起動判定の昇格の種類・手順書の E7 の期待）
+
+Goal: final review（Reviewed HEAD c46e513）の `.project/review/PATCH-FINDINGS.md` の P001・P002 を直す。P002（FINAL.md SC6: UAC が切れた環境では普通に開いたアプリの TIP も High で動き、E11 の起動判定がサーバを起こさず SC6-3 が否）は T011 が、TIP の起動判定 `may_start_server` にトークンの昇格の種類を足して直す（High でも `TokenElevationTypeDefault` なら起こし、`TokenElevationTypeFull`・Low・AppContainer は起こさない）。P001（FINAL.md SC5: 手順書の行 E7 の期待「あいう の後に Tab」が libsekka の動き（Ctrl-J 無しでは `aiu` を確定してから Tab）と食い違う）は T012 が手順書の行 E7 を直す。進め方は利用者の裁定「(1)」のとおり: この patch の計画を承認し、build を始めてすぐ block し、build recovery で define に戻って INTENT に訂正 C3（E11 を裁定「(b)」のとおりに）と C4（E7 の Detail を「`aiu` が確定してから Tab」に）を入れ、plan の build-repair の再承認を経てから build する。T011 は C3、T012 は C4 が承認されるまで dispatch しない（今の INTENT の E11・E7 の Detail のままでは2つの task は E11・E7 に反する）。Surface contract の「Win11 仮想環境のメモ帳」の walkthrough の行 `E7` の文（「あいう の後に Tab」）も C4 に合わせる必要があり、build-repair の再承認で直す。2つの task は files が重ならず、データも受け渡さないので並ぶ。
+Review depth: full
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T011 | TIP のサーバの起動判定にトークンの昇格の種類を足し、UAC が切れた環境の High の TIP からもサーバを起こす（P002） | T005, T008 | windows-sekka/tip/src/start_policy.rs, windows-sekka/tip/src/launch.rs |
+| T012 | 手順書の行 E7 の期待を「aiu が確定してから Tab」に直し、手順に Ctrl-J を押さないことを添える（P001） | T005, T010 | windows-sekka/docs/manual-check.md |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
@@ -98,6 +108,8 @@ Review depth: full
 | SC2 | T010 | AC1 |
 | SC3 | T009 | AC1 |
 | SC5 | T009 | AC1 |
+| SC5 | T012 | AC1 |
+| SC6 | T011 | AC1 |
 
 ## Held-out checks
 
@@ -129,6 +141,9 @@ Review depth: full
 - T010 → T004・T006（data と files の重なり）: T004 が作った `windows-sekka` ジョブ（`Build (release)`・`Upload the Windows binaries`）の間に CRT の import の段を足し、T004・T006 の `ci.yml`・`test_public_workflows.py` の不変（base の6つの job・`on:`・job の並び・既存の段）を守る。
 - T010 → T005・T006・T008（files の重なり）: 手順書 `windows-sekka/docs/manual-check.md` の準備・記録欄・前提の記録の表（A1〜A8）に `Unblock-File`・再頒布可能パッケージの欄・行 `A9` を足す。手順書はこの wave では T010 だけが変える（T009 の修飾の比較の記録欄も T010 の A9）。
 - T009 と T010 は files が重ならず、データも受け渡さないので wave 5 で並ぶ。`windows-sekka/.cargo/config.toml`（T010）の crt-static は T009 の Windows のターゲットの clippy にも効くが、target で絞った rustflags でコードの形は変わらない。
+- T011 → T005・T008（data と files の重なり）: T005 が作り T008 が直した `windows-sekka/tip/src/start_policy.rs` の `may_start_server`・`e11_` のテストと、`windows-sekka/tip/src/launch.rs` の `token_level`・`this_process_may_start_server` を直す。T005・T008 の Verify（`fn e11_` があること、`cargo test --workspace`、`--list` の `e11_`、`tip/src` に出力と `std::fs` が無いこと）を壊さない。
+- T012 → T005・T010（files の重なり）: T005 が作り T010 が準備と A9 を足した手順書 `windows-sekka/docs/manual-check.md` の行 `E7` だけを直す。T005・T006・T008・T010 の Verify が見る行の id と語（`aiu`・`Tab` など）は残す。
+- T011 と T012 は files が重ならず、データも受け渡さないので wave 6 で並ぶ。どちらも INTENT の訂正（T011 は C3、T012 は C4）の承認という前提の効果を要るが、それは task ではなく define の gate で、build recovery が満たす（利用者の裁定「(1)」）。
 
 ## DOCS-AUDIT の吸収
 
@@ -154,3 +169,5 @@ Review depth: full
 
 - 2026-12-08「承認 / 1. (a) / 2. このまま」— 計画を承認。Windows の CI は上の 1.（wave 1 が land したら `gsd-path/M023` を push し、`master` への draft の PR を開く）。Windows でのエラーの伝え方は T001 の Interface contract のポップアップの方針のまま。
 - 2026-12-08「1. (a)」— 上の裁定の 1.（`gsd-path/M023` を push）は GSD Path のガード（出荷前の milestone のブランチはリモートに出さない）に止められたため選び直し。別名の一時ブランチ `wip/m023-ci` に同じコミットを push し、`YuSabo90002/sekka-workspace` の `master` への draft の PR で Windows の CI を回す。この PR は CI のためだけで、ship では使わず後で閉じる。ガードが止めたら「ship まで回さない」に替える。
+- 2026-12-09「(b)」— final review の SC6（PATCH-FINDINGS.md P002）について、E11 を直す案 (b) を選択: 昇格の種類が既定（`TokenElevationTypeDefault`）の High の TIP からはサーバを起こし、`TokenElevationTypeFull`（管理者として実行）・Low・AppContainer の TIP からは引き続き起こさない。define の訂正 C3 として INTENT の E11 に入れる（T011）。
+- 2026-12-09「(1)」— 進め方: この patch の計画（wave 6）をまず承認し、build を始めてすぐ block し、build recovery で define に戻って INTENT に訂正 C3（E11 を上の「(b)」のとおりに）と C4（E7 の Detail を「`aiu` が確定してから Tab が入り、順序が入れ替わらない」に）を入れ、plan の build-repair の再承認を経て build する。T011・T012 はそれぞれ C3・C4 の承認の前には dispatch しない。

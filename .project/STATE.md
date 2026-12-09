@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: ship
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -346,3 +346,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-08 — build — build started
 - 2026-12-08 — build — wave 5 review cycle 1 pass
 - 2026-12-08 — ship — build done; final review pending
+- 2026-12-09 — ship — final review blocked: SC6 not-met (UAC-off VM, TIP at High never starts the server; user ruling (b) to correct E11), SC5 unverifiable (manual and INTENT E7 expect あいう, libsekka commits aiu); gaps 1-3 pass; PATCH-FINDINGS P001-P002
+- 2026-12-09 — plan — patch plan reopened
+- 2026-12-09 — plan — patch plan approved
+- 2026-12-09 — build — build started
