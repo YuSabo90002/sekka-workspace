@@ -403,3 +403,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — plan — user ruling 2026-12-10 on PATCH-FINDINGS P001-P005: 「手順書と PR の両方 (recommended)」 — fill manual-check.md M024 記録 and 合否 column via a doc-only patch task; the author posts the record as a PR comment from their own account
 - 2026-12-10 — plan — patch plan approved
 - 2026-12-10 — build — build started
+- 2026-12-10 — build — wave 7 cycle 1 verify-only review pass (T013)
