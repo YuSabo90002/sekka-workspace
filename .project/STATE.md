@@ -396,3 +396,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — plan — patch plan reopened
 - 2026-12-10 — plan — patch plan approved
 - 2026-12-10 — build — build started
+- 2026-12-10 — build — wave 6 cycle 1 verify-only review pass (T012)
