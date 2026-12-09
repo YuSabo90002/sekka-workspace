@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -358,3 +358,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — plan — plan approved
 - 2026-12-09 — build — build started
 - 2026-12-09 — build — plan defect repaired: T012 Context path .project/review/FINAL.md moved by build recovery to .project/plan/build-recovery-66a4e5974e0933fbd25f3e6449fffb62f01668bd/review/FINAL.md (check_task_briefs failed at base caaa9c9)
+- 2026-12-09 — ship — build done; final review pending
