@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: tsf-walking-skeleton
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M023
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/023-tsf-walking-skeleton
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -359,3 +359,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-09 — build — build started
 - 2026-12-09 — build — plan defect repaired: T012 Context path .project/review/FINAL.md moved by build recovery to .project/plan/build-recovery-66a4e5974e0933fbd25f3e6449fffb62f01668bd/review/FINAL.md (check_task_briefs failed at base caaa9c9)
 - 2026-12-09 — ship — build done; final review pending
+- 2026-12-09 — ship — final gate blocked (format): check_handoffs final rc=1 'final-gap-4.md pass must use Fix direction: none' after one corrective redispatch of review_gap_4 (first rejection 'final-gap-3.md repeats Check'; gap 3 corrected and valid). Verdicts all pass (FINAL Overall pass, gaps 1-4 pass); NEEDS-USER dispatch-failure: authorize a second corrective redispatch of review_gap_4 that moves the optional-improvement note from Fix direction into Found.
+- 2026-12-09 — ship — user ruling 2026-12-09 (verbatim): 「review_gap_4 の2回目の書き直しを許可」; resuming final review with a second corrective redispatch of review_gap_4
+- 2026-12-09 — ship — final gate passed; shipping approval pending
+- 2026-12-09 — shipped — archive preflight passed; shipment recorded
