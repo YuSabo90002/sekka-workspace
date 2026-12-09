@@ -3,9 +3,9 @@ id: T012
 title: 手順書の行 E7 の期待を「aiu が確定してから Tab」に直し、手順に Ctrl-J を押さないことを添える（P001）
 wave: 6
 deps: [T005, T010]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T012
+base: 81491960c74f390eade2d05fe664df93c1d0454e
 worktree: null
 task_branch: null
 files:
@@ -57,3 +57,97 @@ Heavy: no
 ## Log
 
 - 2026-12-09 — created by planner (final-review patch mode, finding P001)
+- 2026-12-09 — build_T012: 手順書の行 E7 だけを直した（期待を「`aiu` が確定してから Tab が入り、順序が入れ替わらない（Tab が aiu より前に入らない）」に、手順に「Ctrl-J は押さない（押さないので `aiu` はローマ字のまま確定する）」を足した）。INTENT の C4 が `## Corrections` に載っていることを確かめた。Verify（dispatch_driver verify）: pass, exit 0。行 E7 の合否は作者が記録欄に書く。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t012-verify): pass, exit 0
+- 2026-12-09 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+     Compiling sled v0.34.7
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/tip)
+     Compiling sekka v0.13.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.38s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/94cf83e318cbea2c/out/sekka_server-94cf83e318cbea2c)
+       Running unittests src/main.rs (target/debug/build/sekka-server/eaaec41236b83bf9/out/sekka_server-eaaec41236b83bf9)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/d20d409493416ce6/out/appcontainer-d20d409493416ce6)
+       Running tests/sessions.rs (target/debug/build/sekka-server/320e62f9de2a6a60/out/sessions-320e62f9de2a6a60)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ccc6f6bc5db97e38/out/sekka_tip-ccc6f6bc5db97e38)
+       Running tests/client.rs (target/debug/build/sekka-tip/85f2d74ecb35c3c3/out/client-85f2d74ecb35c3c3)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T006 (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+  
+  .......................................                                  [100%]
+  39 passed in 0.13s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/94cf83e318cbea2c/out/sekka_server-94cf83e318cbea2c)
+       Running unittests src/main.rs (target/debug/build/sekka-server/eaaec41236b83bf9/out/sekka_server-eaaec41236b83bf9)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/d20d409493416ce6/out/appcontainer-d20d409493416ce6)
+       Running tests/sessions.rs (target/debug/build/sekka-server/320e62f9de2a6a60/out/sessions-320e62f9de2a6a60)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ccc6f6bc5db97e38/out/sekka_tip-ccc6f6bc5db97e38)
+       Running tests/client.rs (target/debug/build/sekka-tip/85f2d74ecb35c3c3/out/client-85f2d74ecb35c3c3)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+  running 0 tests
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/94cf83e318cbea2c/out/sekka_server-94cf83e318cbea2c)
+       Running unittests src/main.rs (target/debug/build/sekka-server/eaaec41236b83bf9/out/sekka_server-eaaec41236b83bf9)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/d20d409493416ce6/out/appcontainer-d20d409493416ce6)
+       Running tests/sessions.rs (target/debug/build/sekka-server/320e62f9de2a6a60/out/sessions-320e62f9de2a6a60)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ccc6f6bc5db97e38/out/sekka_tip-ccc6f6bc5db97e38)
+       Running tests/client.rs (target/debug/build/sekka-tip/85f2d74ecb35c3c3/out/client-85f2d74ecb35c3c3)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-09 — orchestrator regression Verify of T010 (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  .......................................                                  [100%]
+  39 passed in 0.11s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+  ```
