@@ -3,9 +3,9 @@ id: T006
 title: libsekka の日英の README に C ABI の節を作り、この milestone で足した関数と M023 の4関数を書く
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 8cd034ff7b53b6eb22692db46bfa18faac8efe45
 worktree: null
 task_branch: null
 files:
@@ -102,3 +102,5 @@ Heavy: no
 ## Log
 
 - 2026-12-09 — created by planner
+- 2026-12-09 — build_T006: libsekka/README.md の「構成」と「インストール」の間に `## C ABI`（ヘッダ・pkg-config・`sekka_free_string`・FFI 境界規約の1行、### キーの判定／キーの設定／候補のページとラベル／プリエディットの状態）を足し、README.en.md の同じ位置に同じ内容の英語版を足した。12関数・3定数と M023 の4関数を capi.rs の doc と Interface contract のとおりに書いた。SONAME の行と既存の行は不変（削除行 0）。dispatch_driver verify: pass（exit 0）。
+- 2026-12-09 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0
