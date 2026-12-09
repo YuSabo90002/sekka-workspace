@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window
-phase: ship
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -398,3 +398,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — build — build started
 - 2026-12-10 — build — wave 6 cycle 1 verify-only review pass (T012)
 - 2026-12-10 — ship — build done; final review pending
+- 2026-12-10 — ship — final review blocked at 83f2bd3: SC1-SC5 unverifiable (author's M024 manual-check record is in neither the doc's 記録欄 nor a PR comment; relayed record says all 20 rows pass); SC6-SC8 met; gaps 1-4 pass; final-gap-4.md still fails the format gate after one corrective retry (pass must use 'Fix direction: none') — regenerate on the next final review. NEEDS-USER: how to record SC1-SC5 evidence
+- 2026-12-10 — plan — patch plan reopened
+- 2026-12-10 — plan — user ruling 2026-12-10 on PATCH-FINDINGS P001-P005: 「手順書と PR の両方 (recommended)」 — fill manual-check.md M024 記録 and 合否 column via a doc-only patch task; the author posts the record as a PR comment from their own account
+- 2026-12-10 — plan — patch plan approved
+- 2026-12-10 — build — build started

@@ -80,6 +80,15 @@ Review depth: verify-only
 |------|-------|------|-------|
 | T012 | 手順書の M024 の確認の表に学習の注を足し、期待を学習で変わらない書き方に直す（DOCS-AUDIT #9） | T007 | windows-sekka/docs/manual-check.md |
 
+## Wave 7 — 手順書に作者の M024 の手確認の記録を書き写す（final review P001〜P005、patch）
+
+Goal: final review の patch mode で `.project/review/PATCH-FINDINGS.md` の P001〜P005（Locator SC1〜SC5「作者の記録が手順書と PR に無い」）を直す。利用者の裁定（2026-12-10、そのまま）「手順書と PR の両方 (recommended)」に従い、T013 が手順書 `windows-sekka/docs/manual-check.md` の「### M024 の記録」欄と M024 の確認の表の「合否」列に、作者の記録（2026-12-10・25H2 の OS ビルド 26200.8037・run 48338862272（head 32f4fec、M024-E14 のサーバだけ run 47939244866 の版 1）・表の版 c907897・20行すべて 合・確かめた PR #26）を書き写す。PR のコメントへの貼り付けは作者が自分のアカウントで行い、task にしない。5件の finding は1件ごとに1 task が原則だが、5件とも同じ1つの file の同じ2か所（記録欄と合否の列）を同じ1つの記録で埋める fix なので、5つの task に分けると同じ file を共有する task が5つ直列に並び、それぞれが同じ記録の一部を書くことになる（file scope が重なり並べられない）。そのため1つの task T013 にまとめ、P001〜P005 をそのまま Review findings に持たせ、SC1〜SC5 を Intent coverage に持たせた。文書（手順書の空欄を埋める）だけの変更で、認証・支払い・移行・並行性に触れず、Verify が20行の 合・記録の事実・欄の外のバイト単位の不変を確かめるので verify-only。T013 は T007・T012 と files（手順書）を共有するので T012 に依る（T007 は T012 の前で done）。T012 の Verify は記録欄が e96f261 のままであることを見るので、記録欄を埋めると通らない。INTENT の SC1〜SC5 が記録欄への記録を求めるので T013 は `supersedes: [T012]` とし、T013 の Verify が欄の外を T012 の land した c907897 と比べて T012 の確かめ（学習の注・相対の期待）を代わりに満たす。
+Review depth: verify-only
+
+| Task | Title | Deps | Files |
+|------|-------|------|-------|
+| T013 | 手順書の「M024 の記録」欄と M024 の確認の表の「合否」列に作者の手確認の記録を書き写す（final review P001〜P005） | T012 | windows-sekka/docs/manual-check.md |
+
 ## Intent coverage
 
 | Criterion | Task | Acceptance |
@@ -100,6 +109,11 @@ Review depth: verify-only
 | SC8 | T006 | AC1 |
 | SC8 | T008 | AC1 |
 | SC8 | T009 | AC1 |
+| SC1 | T013 | AC1 |
+| SC2 | T013 | AC1 |
+| SC3 | T013 | AC1 |
+| SC4 | T013 | AC2 |
+| SC5 | T013 | AC1 |
 
 ## Held-out checks
 
