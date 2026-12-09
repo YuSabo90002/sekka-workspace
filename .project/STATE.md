@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: candidate-window
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -404,3 +404,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — plan — patch plan approved
 - 2026-12-10 — build — build started
 - 2026-12-10 — build — wave 7 cycle 1 verify-only review pass (T013)
+- 2026-12-10 — ship — build done; final review pending
