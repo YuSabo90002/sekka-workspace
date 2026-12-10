@@ -5,7 +5,7 @@ milestone: word-registration-everywhere
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -415,3 +415,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — plan — user ruling 2026-12-10: 「承認（Windows CI は wave ごとに wip/m025-ci で回す）」
 - 2026-12-10 — plan — plan approved
 - 2026-12-10 — build — build started
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC1-4 は「(1)で良いと思う」（Alt+Tab でメモ帳が自分で composition を終えて読みを残すのは合、備考に記録。OnKillThreadFocus で読みを消す修正は後の milestone 向けに ship で LESSONS に残す）
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC4-2 は「(1) 遅延を受け入れ SC4・E11 の書き方を直す」（Run の起こし方の遅延の間はサーバが未起動で知らせが出る。待てば最初の打鍵から変換できる。INTENT の SC4・E11 の書き方を build の立て直しで直す。遅延の無い起こし方は M027 で決める）
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC3-1 は「(A) M025 の中で直す（まず原因を調べる）」。手確認の記録 PR #28 issuecomment-7566249631（合18・否2: SC3-1 Notepad++ で Enter の改行が入らない、SC4-2 Run の遅延）。build を止めて intent の直し（SC4・E11）と修正の計画へ
