@@ -2,8 +2,8 @@
 
 <!-- Written by the planner role (milestone mode, program windows-sekka). Executed wave-by-wave by /gsd-path-build. -->
 
-Project verify: `nix build ./libsekka --no-link && nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link && T="$(mktemp -d)" && git archive HEAD libsekka fcitx5-sekka | tar -x -C "$T" && nix build "path:$T/libsekka" --no-link && nix build "path:$T/fcitx5-sekka" --override-input libsekka "path:$T/libsekka" --no-write-lock-file --no-link && rm -rf "$T" && nix develop --command rustc --version | grep -qF 'rustc 1.100.1' && nix develop --command bash -c 'export CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && ls "$(rustc --print sysroot)/lib/rustlib" | grep -qx i686-pc-windows-msvc && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check && cargo clippy --offline --target x86_64-pc-windows-msvc --lib --bins --tests -- -D warnings) && (cd windows-sekka && cargo fmt --all --check && cargo clippy --offline --locked --workspace --all-targets -- -D warnings && cargo clippy --offline --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings && cargo clippy --offline --locked -p sekka-tip --lib --target i686-pc-windows-msvc -- -D warnings && cargo test --offline --locked --workspace) && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-final)' && git diff --quiet 1b25f3307bc63c315d7e5a6c95a96df44382f93e -- libsekka fcitx5-sekka e2e`
-<!-- M024 の project Verify（archive/024-candidate-window/plan/PLAN.md）の形をそのまま使い、(1) 開発環境の Rust に i686-pc-windows-msvc の標準ライブラリがあること（T001 が rust-toolchain.toml と flake.nix の sha256 を合わせた結果）、(2) x86 の TIP の i686 の clippy（--lib だけ。dev-dependency の libsekka・サーバは i686 でビルドしない、INTENT 問い 4 (a)）を足し、最後の確かめを「libsekka/・fcitx5-sekka/・e2e/ を milestone の base 1b25f33 から変えていない」（N5・CHARTER veto 1・2、Linux の挙動と E2E を壊さない）に替えた。worktree の根から一般ユーザーで実行する。E2E は e2e/conftest.py の隔離ハーネスだけを通る。Windows でのビルド・テスト（i686 のビルドと C ランタイムの import の検査、実のパイプと AppContainer の統合テスト）はこの環境では走らず、Windows の CI の run が証拠（下の「証拠の出どころ」）。 -->
+Project verify: `nix build ./libsekka --no-link && nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link && T="$(mktemp -d)" && git archive HEAD libsekka fcitx5-sekka | tar -x -C "$T" && nix build "path:$T/libsekka" --no-link && nix build "path:$T/fcitx5-sekka" --override-input libsekka "path:$T/libsekka" --no-write-lock-file --no-link && rm -rf "$T" && nix develop --command rustc --version | grep -qF 'rustc 1.100.1' && nix develop --command bash -c 'export CARGO_NET_OFFLINE=true SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && ls "$(rustc --print sysroot)/lib/rustlib" | grep -qx i686-pc-windows-msvc && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build --offline && cargo cinstall --offline --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings && cargo fmt --check && cargo clippy --offline --target x86_64-pc-windows-msvc --lib --bins --tests -- -D warnings) && (cd windows-sekka && cargo fmt --all --check && cargo clippy --offline --locked --workspace --all-targets -- -D warnings && cargo clippy --offline --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings && cargo clippy --offline --locked -p sekka-tip --lib --target i686-pc-windows-msvc -- -D warnings && cargo clippy --offline --locked -p sekka-imm-probe --bins --tests --target i686-pc-windows-msvc -- -D warnings && cargo test --offline --locked --workspace) && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-final)' && git diff --quiet 1b25f3307bc63c315d7e5a6c95a96df44382f93e -- libsekka fcitx5-sekka e2e`
+<!-- M024 の project Verify（archive/024-candidate-window/plan/PLAN.md）の形をそのまま使い、(1) 開発環境の Rust に i686-pc-windows-msvc の標準ライブラリがあること（T001 が rust-toolchain.toml と flake.nix の sha256 を合わせた結果）、(2) x86 の TIP の i686 の clippy（--lib だけ。dev-dependency の libsekka・サーバは i686 でビルドしない、INTENT 問い 4 (a)）を足し、最後の確かめを「libsekka/・fcitx5-sekka/・e2e/ を milestone の base 1b25f33 から変えていない」（N5・CHARTER veto 1・2、Linux の挙動と E2E を壊さない）に替えた。build-repair（INTENT C2〜C5）で、(3) IMM32 の診断アプリ（T006 の `sekka-imm-probe`、x86 で CI の artifact に入れる）の i686 の clippy を足した。worktree の根から一般ユーザーで実行する。E2E は e2e/conftest.py の隔離ハーネスだけを通る。Windows でのビルド・テスト（i686 のビルドと C ランタイムの import の検査、実のパイプと AppContainer の統合テスト）はこの環境では走らず、Windows の CI の run が証拠（下の「証拠の出どころ」）。 -->
 
 ## Config
 
@@ -22,14 +22,19 @@ Review depth: full
 Goal: SYNTHESIS「Walking skeleton」の一本道 — サーバが版 3 の `Output.registration` を返す（T002）→ TIP が composition に読みを書き（語が空でも composition を終えない、E1）、自前のポップアップにプロンプトの行・組み立て中の語とカーソルの行・（あれば）候補を出し、UI 要素の届け出を合わせ、登録中のフォーカスの移動では TIP が終える composition の読みを消す（T003）→ 手順書に x86 の TIP の置き方と 32 ビットの regsvr32、HKCU の Run への登録、ストアアプリの選び方と記録、単語登録・共有・32 ビット・ストアアプリ・永続の確認の表（4つの surface の walkthrough）を足し、`PUBLISHING.md:115` の注を直す（T004）。T003 → T004 は手順書の期待が T003 の表示と T002 のテストで確かめた値に依るので、この順の層で走る。TSF のフォーカスの移動と composition の終わらせ方（並行性）に触れるので full。
 Review depth: full
 
-## Wave 3 — 作者の手確認の記録を手順書に書き写す
+## Wave 3 — IMM32 互換の文脈の Enter を直し、診断アプリと手順書の直しを足す（build-repair、INTENT C2〜C5）
 
-Goal: LESSONS 024（作者の記録が会話だけにあると final review が unverifiable にする）に従い、作者が仮想環境で wave 2 の CI の artifact を入れて手順書の M025 の確認の表を打ち、PR のコメントに貼った記録（日付・Windows のビルド番号・CI の run・各行の合否・選んだストアアプリの名前と Integrity 列・Notepad++ が 32 ビットであること）を、T005 が手順書の「M025 の記録」欄と M025 の表の「合否」列に書き写す。作者の記録（PR のコメント）が無いうちは T005 を dispatch しない（Dependency notes）。手順書（文書）だけの変更で、認証・支払い・移行・並行性に触れず、Verify が全行の 合 と記録の事実を確かめるので verify-only。
+Goal: 作者の1回目の手確認（PR #28、2026-12-10、Windows 26200.10248、CI の run 48404473586）で否だった2行と見分け方の誤りを、INTENT の Corrections どおりに直す。(1) T005: Notepad++ 8.9.9.1 の 32 ビット版（IMM32 互換の層 CUAS の文脈）で、`Kanji` + Ctrl-J の後の Enter が確定はするが改行が入らない（M025-SC3-1 否、C3）のを、SYNTHESIS の Settled「IMM32 互換の文脈の素通し」どおりに直す — `ITfContext::GetStatus` の `TF_SS_TRANSITORY` と CUAS の文書の見分けで、その文脈でだけ libsekka が「確定してから素通し」と判定したキーを Test 段で本番の処理にかけ、確定を同期の edit session で書いて FALSE を返す。ほかの文脈（メモ帳・Edge・ストアアプリ）は従来どおり。判断は純粋な関数で単体テストし、Test 段で処理した後の Test・本番の答えが素通しになることを実のサーバ（プロセス内と、Windows では実のパイプ）で確かめる。(2) T006: IMM32 で動き、届いたキーと IME のメッセージを自分の窓に出すだけの診断アプリ `sekka-imm-probe.exe` を足し、Windows の CI で x86 にもビルドして artifact に入れる（案 A で直らなかったときに案 B を相談する材料、SYNTHESIS の同じ Settled 行）。(3) T007: 手順書の PowerShell の書き方（32 ビットの regsvr32・HKCU の Run）、LPAC の見分け方（C4）、M025-SC4-2 の期待（Run の遅延、C2）を直し、IMM32 の確認の表（Notepad++ の改行の順・Tab が二重にならない・診断アプリでの Enter と Tab の届き方・メモ帳・Edge・付箋が変わらないこと）を足す。T005 と T006 は files が重ならずデータも受け渡さないので並び、T007 は両方の land の後の層。TIP のキーの経路（Test 段と本番段、同期の edit session）に触れるので full。wave review は Windows の CI の run が結論を出してから判定する（LESSONS 024）。
+Review depth: full
+
+## Wave 4 — 作者の手確認の記録（1回目と、直しの後の再確認）を手順書に書き写す
+
+Goal: LESSONS 024（作者の記録が会話だけにあると final review が unverifiable にする）に従い、作者が wave 3 の land の後の Windows の CI の run の artifact を仮想環境に入れて、手順書の再確認の行（IMM32 の確認の表の全行と、M025-SC3-1・M025-SC3-3・M025-SC4-2・M025-SC5-1）を打ち、PR のコメントに貼った2回目の記録と、1回目の記録（PR #28 のコメント、事実は T008 の Context に写した）を、T008 が手順書の「M025 の確認の表」・「M025 の IMM32 の確認の表」の合否・備考の列と「M025 の記録」欄に書き写す。2回目の記録が無いうちは T008 を dispatch しない（Dependency notes）。手順書（文書）だけの変更で、認証・支払い・移行・並行性に触れず、Verify が全行の 合 と記録の事実を確かめるので verify-only。
 Review depth: verify-only
 
 ## Surface contract
 
-<!-- 4つの surface はどれも作者の Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか見られない（INTENT Users・Constraints）。証拠は作者が手順書 windows-sekka/docs/manual-check.md の M025 の確認の表と記録欄に残す結果（日付・Windows のビルド番号・各行の合否）で、PR のコメントにも貼る（INTENT の SC1〜SC5 の文、LESSONS 024）。final reviewer は walkthrough を自分では行えず、その記録（T005 が手順書に書き写したもの）と Windows の CI の run のログで判定する。各 criterion は1つの surface の block にだけ書く決まりなので、SC1 はメモ帳、SC2（メモ帳から他のアプリへの共有）は Edge、SC3（32 ビットのアプリの打鍵表とサーバの起こし）は Notepad++、SC4（サインインし直した直後の最初のストアアプリ）と SC5（選んだストアアプリの記録）はストアアプリの block に置いた。どの walkthrough も、手順書の表を上から順に、ほかのアプリの行も含めて歩く。手順書の期待は「その時の第1候補」の相対の書き方で書き、表の前に学習の注を置く（LESSONS 024）。 -->
+<!-- 4つの surface はどれも作者の Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか見られない（INTENT Users・Constraints）。証拠は作者が手順書 windows-sekka/docs/manual-check.md の M025 の確認の表と記録欄に残す結果（日付・Windows のビルド番号・各行の合否）で、PR のコメントにも貼る（INTENT の SC1〜SC5 の文、LESSONS 024）。final reviewer は walkthrough を自分では行えず、その記録（T008 が手順書に書き写したもの。1回目の記録と、wave 3 の直しの後の再確認の記録）と Windows の CI の run のログで判定する。各 criterion は1つの surface の block にだけ書く決まりなので、SC1 はメモ帳、SC2（メモ帳から他のアプリへの共有）は Edge、SC3（32 ビットのアプリの打鍵表とサーバの起こし）は Notepad++、SC4（サインインし直した直後の最初のストアアプリ）と SC5（選んだストアアプリの記録）はストアアプリの block に置いた。どの walkthrough も、手順書の表を上から順に、ほかのアプリの行も含めて歩く。手順書の期待は「その時の第1候補」の相対の書き方で書き、表の前に学習の注を置く（LESSONS 024）。メモ帳と Edge の block は T004 が届けたまま。Notepad++ と ストアアプリの block は、INTENT C2〜C4 で期待と確かめ方が変わり、wave 3 の直し（T005）とその手順書の行（T007）で届け直すので T007 に移した。 -->
 
 ### Win11 仮想環境のメモ帳 — T004
 
@@ -53,26 +58,27 @@ Walkthrough:
 3. 行 `M025-SC2-4`: ストアアプリと Notepad++ の 32 ビット版でそれぞれ別の語を登録し、メモ帳で同じ読みの Ctrl-J にその語が出ることを見る。
 4. 各行の合否を記録欄に書き、PR のコメントに貼る。
 
-### Notepad++ の 32 ビット版 — T004
+### Notepad++ の 32 ビット版 — T007
 
 Criteria: SC3
-Entry: 仮想環境に入れた Notepad++ 8.9.9.1 の 32-bit x86 版（タスクマネージャで 32 ビットと出るもの）で新しいタブを開き、Win+Space で Sekka を選ぶ（x86 の TIP は `C:\Program Files (x86)\Sekka\sekka_tip.dll` を `%SystemRoot%\SysWOW64\regsvr32.exe` で登録したもの）
-States: 空: プリエディットもポップアップも無い。読み込み中: サーバが居ないときの最初の打鍵は素通しされ、x86 の TIP が `%ProgramW6432%\Sekka\sekka-server.exe`（64 ビットのサーバ）を起こし、続く打鍵から変換できる（E9）。誤り: サーバに届かないときは英字がそのまま入り、M023 の知らせが1回出る。成功: M023 の成功基準 3 の打鍵表（`kanji`・`Kanji`・`kanJi`・`KAnji` + Ctrl-J、Enter で確定と改行。期待はその時の第1候補）がメモ帳と同じ結果になり、Test 段 TRUE・本番段 FALSE のキー（プリエディットがある状態の Tab、プリエディットが無い状態の Ctrl-S・Alt-F）が Notepad++ に届く
+Entry: 仮想環境に入れた Notepad++ 8.9.9.1 の 32-bit x86 版（タスクマネージャで 32 ビットと出るもの）で新しいタブを開き、Win+Space で Sekka を選ぶ（x86 の TIP は `C:\Program Files (x86)\Sekka\sekka_tip.dll` を管理者の PowerShell の `& "$env:SystemRoot\SysWOW64\regsvr32.exe" "C:\Program Files (x86)\Sekka\sekka_tip.dll"` で登録したもの）。比べるために、同じ run の artifact `windows-sekka-x86` の診断アプリ `sekka-imm-probe.exe`（IMM32 で動き、届いたキーと IME のメッセージを自分の窓に出す）
+States: 空: プリエディットもポップアップも無い。読み込み中: サーバが居ないときの最初の打鍵は素通しされ、x86 の TIP が `%ProgramW6432%\Sekka\sekka-server.exe`（64 ビットのサーバ）を起こし、続く打鍵から変換できる（E9）。誤り: サーバに届かないときは英字がそのまま入り、M023 の知らせが1回出る。成功: M023 の成功基準 3 の打鍵表（`kanji`・`Kanji`・`kanJi`・`KAnji` + Ctrl-J、Enter で確定と改行。期待はその時の第1候補）がメモ帳と同じ結果になり、Enter では確定した語の後に改行が1つだけ入る（C3 の直し、IMM32 互換の文脈で Test 段に確定してキーを素通し）。Test 段 TRUE・本番段 FALSE のキー（プリエディットがある状態の Tab、プリエディットが無い状態の Ctrl-S・Alt-F）が Notepad++ に届き、Tab は二重にならない。診断アプリでは、Enter・Tab の確定の文字のメッセージが元のキー（`VK_RETURN`・`VK_TAB` の `WM_KEYDOWN`）より先に出る
 Walkthrough:
-1. 行 `M025-SC3-1`: Notepad++ の 32 ビット版で M023 の打鍵表を打ち、メモ帳と同じ結果を見る。行 `M025-SC3-2`: 選んだストアアプリでも同じ打鍵表を打つ。
-2. 行 `M025-SC3-3`: Notepad++ でプリエディットがある状態の Tab（確定してから Tab が入る）と、プリエディットが無い状態の Ctrl-S（保存のダイアログ）・Alt-F（ファイルのメニュー）が届くことを見る。
+1. 行 `M025-SC3-1`: Notepad++ の 32 ビット版で M023 の打鍵表を打ち、メモ帳と同じ結果（Enter で確定の後に改行が1つ）を見る。行 `M025-SC3-2`: 選んだストアアプリでも同じ打鍵表を打つ。
+2. 行 `M025-SC3-3`: Notepad++ でプリエディットがある状態の Tab（確定してから Tab が1つ入る）と、プリエディットが無い状態の Ctrl-S（保存のダイアログ）・Alt-F（ファイルのメニュー）が届くことを見る。
 3. 行 `M025-E9`: タスクマネージャで `sekka-server.exe` を終了させ（HKCU の Run があってもサインインし直さない）、Notepad++ の 32 ビット版で最初に打つ。最初の打鍵が素通しされて知らせが出た後、`sekka-server.exe` が起き（タスクマネージャで 64 ビットのプロセス）、続く打鍵で変換できることを見る。
-4. 各行の合否を記録欄に書き、PR のコメントに貼る。
+4. 「M025 の IMM32 の確認の表」の行 `M025-IMM-1`〜`M025-IMM-7`: Notepad++ で `kanji`・`Kanji` + Ctrl-J、Enter の改行の順と数、`Kanji` + Ctrl-J、Tab が二重にならないこと、診断アプリで同じ Enter と Tab のメッセージの並び（`VK_PROCESSKEY` か元のキーか、確定の文字との前後）を記録し、メモ帳・Edge・付箋の Enter と Tab が変わらないことを見る。
+5. 各行の合否を記録欄に書き、PR のコメントに貼る（直しの後の再確認は「M025 の記録」の再確認の項目）。
 
-### AppContainer のストアアプリ — T004
+### AppContainer のストアアプリ — T007
 
 Criteria: SC4, SC5
-Entry: milestone の最初に手順書の手順で選んだストアアプリ（付箋 → フィードバック Hub の検索欄 → Microsoft Store の検索欄の順に試し、Process Explorer の Integrity 列が `AppContainer` で LPAC でなく、文字を自由に打てる最初のもの）の文字の欄
-States: 空: プリエディットもポップアップも無い。読み込み中: AppContainer の TIP はサーバを起こさない（M023 のまま）ので、サーバが居なければ打鍵は素通しされ知らせが1回出る。HKCU の Run に登録した環境では、サインインの後にサーバが起きているので最初の打鍵から変換できる。誤り: サーバが居ない・版が違うときは英字がそのまま入り、知らせが1回出る。成功: 打鍵表・単語登録・学習がメモ帳と同じに動き、サーバを止めて起こし直した後とサインインし直した後も、登録した語と学習した候補の順が残る
+Entry: milestone の最初に手順書の手順で選んだストアアプリ（付箋 → フィードバック Hub の検索欄 → Microsoft Store の検索欄の順に試し、Process Explorer の Integrity 列が `AppContainer` で、そのアプリで Sekka の変換ができる最初のもの。1回目の手確認では付箋 `Microsoft.Notes.exe`）の文字の欄
+States: 空: プリエディットもポップアップも無い。読み込み中: AppContainer の TIP はサーバを起こさない（M023 のまま）ので、サーバが居なければ打鍵は素通しされ知らせが1回出る。HKCU の Run に登録した環境では、サインインの後に Run でサーバが起きていれば最初の打鍵から変換でき、知らせは出ない。Run の起動の遅延の間（サーバが起きる前）に打った打鍵は英字のまま入り、知らせが1回出る（C2）。誤り: サーバが居ない・版が違うときは英字がそのまま入り、知らせが1回出る。成功: 打鍵表・単語登録・学習がメモ帳と同じに動き、サーバを止めて起こし直した後とサインインし直した後も、登録した語と学習した候補の順が残る。LPAC でないことは、サーバのパイプが AppContainer に ALL APPLICATION PACKAGES（AC）だけを許すので、そのアプリで変換できることで分かる（C4）
 Walkthrough:
-1. 行 `M025-SC5-1`: 手順書の選び方でストアアプリを選び、名前・Process Explorer の Integrity 列（`AppContainer`、LPAC でない）を記録欄に書く。行 `M025-SC5-2`: Notepad++ 8.9.9.1 の 32-bit x86 版がタスクマネージャで 32 ビットと出ることを記録欄に書く。
+1. 行 `M025-SC5-1`: 手順書の選び方でストアアプリを選び、名前・Process Explorer の Integrity 列（`AppContainer`）と、そのアプリで変換できたこと（LPAC でない確かめ）を記録欄に書く。行 `M025-SC5-2`: Notepad++ 8.9.9.1 の 32-bit x86 版がタスクマネージャで 32 ビットと出ることを記録欄に書く。
 2. 行 `M025-SC4-1`: 語を登録し候補を学習させ、確定から1秒以上待ってから、タスクマネージャで `sekka-server.exe` を終了させ、メモ帳から打ち始めてサーバを起こし直し、登録した語と学習した順が残っていることを見る。
-3. 行 `M025-SC4-2`・`M025-SC4-3`: サインアウトしてサインインし直し、最初にストアアプリで打って変換できること（HKCU の Run で起きたサーバ）と、登録した語と学習した順が残っていることを見る。
+3. 行 `M025-SC4-2`・`M025-SC4-3`: サインアウトしてサインインし直し、タスクマネージャで `sekka-server.exe` が起きたのを見てから最初にストアアプリで打って変換できること（知らせが出ない）、起きる前に打った打鍵は英字のまま入り知らせが1回出ること、登録した語と学習した順が残っていることを見る。
 4. 各行の合否と選んだアプリの記録を記録欄に書き、PR のコメントに貼る。
 
 ## Intent coverage
@@ -82,20 +88,25 @@ Walkthrough:
 | SC1 | T002 | AC1 |
 | SC1 | T003 | AC1 |
 | SC1 | T004 | AC1 |
-| SC1 | T005 | AC1 |
+| SC1 | T008 | AC1 |
 | SC2 | T002 | AC2 |
 | SC2 | T004 | AC2 |
-| SC2 | T005 | AC1 |
+| SC2 | T008 | AC1 |
 | SC3 | T001 | AC2 |
 | SC3 | T004 | AC3 |
 | SC3 | T005 | AC1 |
+| SC3 | T007 | AC1 |
+| SC3 | T008 | AC1 |
 | SC4 | T002 | AC3 |
 | SC4 | T004 | AC4 |
-| SC4 | T005 | AC1 |
+| SC4 | T007 | AC2 |
+| SC4 | T008 | AC1 |
 | SC5 | T004 | AC5 |
-| SC5 | T005 | AC2 |
+| SC5 | T007 | AC3 |
+| SC5 | T008 | AC2 |
 | SC6 | T001 | AC1 |
 | SC6 | T002 | AC1 |
+| SC6 | T006 | AC1 |
 
 ## Held-out checks
 
@@ -119,9 +130,14 @@ Walkthrough:
 - T004 → T001（data）: 手順書の x86 の TIP の置き方が T001 の Interface contract の artifact 名 `windows-sekka-x86`・置き場所 `C:\Program Files (x86)\Sekka\sekka_tip.dll`・`%SystemRoot%\SysWOW64\regsvr32.exe`・x86 の TIP が起こす `%ProgramW6432%\Sekka\sekka-server.exe` を書く。
 - T004 → T002（前提の効果）: 手順書の単語登録・共有・永続の行の打鍵と期待は、T002 の `server/tests/registration.rs` が libsekka の実の結果で確かめた打鍵列（辞書に無い読みで Ctrl-R に入れる打ち方、入れ子、空の語の Enter、送り仮名付きの Ctrl-R）から写す（LESSONS 023）。reviewer は手順書の行の打鍵が registration.rs の打鍵列と合うことで見る。
 - T004 → T003（前提の効果）: 手順書の期待（composition に読み、ポップアップにプロンプト・語とカーソル・候補、フォーカスの移動で読みが消える）は T003 が land した TIP の表示を書く。T003 は T004 と files を共有しない。
-- T005 → T004（files の重なりと前提の効果）: T005 は T004 が足した `windows-sekka/docs/manual-check.md` の「M025 の確認の表」の合否の列と「M025 の記録」欄を埋める。加えて、作者が wave 2 の land の後の Windows の CI の run の artifact を仮想環境に入れて表を打ち、記録を PR のコメントに貼ったこと（前提の効果）が要る。orchestrator はその PR のコメントの URL と本文を T005 の brief に渡し、無いうちは T005 を dispatch せず作者に頼む。
 - T001 と T002 は files を共有せず、データも受け渡さない（T001 は TIP の起こし方とビルドの土台、T002 はプロトコルとサーバ）。T002 の workspace の clippy は T001 の land の前後どちらでも通る。
-- files を後の task と共有する task（T004 → T005）の Verify は、自分が足した行・節・語の有無と、M023・M024 の部分が base 1b25f33 のままであることだけを見て、T005 が合否の列と記録欄を埋めても落ちないようにした（LESSONS 022）。ファイル全体の `cmp` や「base からの変更を自分の files に限る」確かめは置かない。
+- T005 は dep を持たない: 触る `tip/src/client.rs`・`tip/src/tsf/mod.rs`・`tip/src/lib.rs`・`tip/tests/client.rs` は wave 2 の T003（done）の files で、T003 の Verify も通して land する（その Verify が見る登録の表示・禁止の grep を壊さない）。T006 とは files もデータも共有しない（診断アプリは TIP も sekka-protocol も使わない）。
+- T006 は dep を持たない: 触る `.github/workflows/ci.yml` は wave 1 の T001（done）の files で、T001 の Verify（i686 のビルド・clippy・C ランタイムの import の検査・`windows-sekka-x86` の artifact の形、i686 でテストを回さない）も通して land する。
+- T007 → T006（data）: 手順書の準備と IMM32 の確認の表が、T006 の Interface contract の exe 名 `sekka-imm-probe.exe`・artifact `windows-sekka-x86`（と `windows-sekka-x64`）・窓のタイトル・行の書き方（`WM_KEYDOWN vk=0x0D VK_RETURN`・`VK_PROCESSKEY`・`WM_CHAR ch=U+000D` など）・`text:` の行を書く。reviewer は手順書の字面と T006 の `imm-probe/src` の書式が一致することで見る。
+- T007 → T005（前提の効果）: IMM32 の確認の表の期待（Notepad++ で確定の後に改行が1つ、Tab が1つ、診断アプリで確定の文字が元のキーより先、メモ帳・Edge・付箋は変わらない）は、T005 が land した TIP の振る舞い（IMM32 互換の文脈に限り Test 段で確定して FALSE）を書く。reviewer は T005 の `tip/src/transitory.rs` の判断と表の期待が合うことで見る。
+- T007 は wave 2 の T004（done）と `windows-sekka/docs/manual-check.md` を共有するので、T004 の Verify（M023・M024 の節と前提の記録が base 1b25f33 のまま、「## M025 の確認の表」がちょうど20行、HKCU の Run だけ、`SysWOW64\regsvr32`・`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` などの字面）も通して land する。そのため IMM32 の行は M025 の表に足さず、別の節「## M025 の IMM32 の確認の表」に置き、前提 A8 の記録は「前提の記録」でなく「M025 の記録」に置く。
+- T008 → T007（files の重なりと前提の効果）: T008 は T007 が形を決めた `windows-sekka/docs/manual-check.md` の「M025 の確認の表」・「M025 の IMM32 の確認の表」の合否・備考の列と「M025 の記録」欄（再確認の項目を含む）を埋める。加えて、作者が wave 3 の land の後の Windows の CI の run の artifact を仮想環境に入れて再確認の行を打ち、2回目の記録を PR のコメントに貼ったこと（前提の効果）が要る。orchestrator はその PR のコメントの URL と本文を T008 の brief に渡し、無いうちは T008 を dispatch せず作者に頼む。1回目の記録の事実は T008 の Context に写してある。
+- files を後の task と共有する task（T004 → T007 → T008）の Verify は、自分が足した・直した行・節・語の有無と、M023・M024 の部分が base 1b25f33 のままであることだけを見て、後の task が合否の列と記録欄を埋めても落ちないようにした（LESSONS 022）。ファイル全体の `cmp` や「base からの変更を自分の files に限る」確かめは置かない。
 
 ## 版上げ
 
@@ -136,8 +152,8 @@ Walkthrough:
 ## 証拠の出どころ（Windows の CI と仮想環境）
 
 - この環境（Linux・NixOS）で走るもの: 全 task の Verify と project Verify（windows-sekka の Linux の単体テストとプロセス内のサーバの統合テスト〔E1〜E3・E6・E10・E14 のプロセス内の版〕、x86_64 と i686 の Windows のターゲットの clippy、libsekka・fcitx5-sekka・E2E は不変の確かめ）。
-- Windows の CI（`windows-latest`）でだけ確かめられるもの: SC6 の Windows の分（i686 の `sekka_tip.dll` のビルドと C ランタイムの import の検査 E13、x86 の artifact、実のパイプの単語登録と共有の打鍵列、AppContainer のプローブとの登録と学習の共有 E6）。証拠は下の使い捨てのブランチの draft PR の CI の run と、ship の milestone の PR の CI の run のログ。wave review はその run が結論を出してから、その conclusion とジョブの id を引いて判定する（LESSONS 024）。
-- 作者の仮想環境でだけ確かめられるもの: SC1〜SC5（4つの surface）と E9・E1 の手確認の分。証拠は手順書の M025 の確認の表と記録欄（T005 が書き写す）と PR のコメント。手順書の期待値は T002 のサーバの統合テストで確かめた打鍵列から書く（LESSONS 023）。final review の前に作者の記録を揃える（LESSONS 023・024）。
+- Windows の CI（`windows-latest`）でだけ確かめられるもの: SC6 の Windows の分（i686 の `sekka_tip.dll` のビルドと C ランタイムの import の検査 E13、x86 の artifact、実のパイプの単語登録と共有の打鍵列、AppContainer のプローブとの登録と学習の共有 E6、wave 3 の IMM32 互換の文脈の打鍵列の実のパイプの版、x86 の診断アプリ `sekka-imm-probe.exe` のビルドと import の検査と artifact）。証拠は下の使い捨てのブランチの draft PR の CI の run と、ship の milestone の PR の CI の run のログ。wave review はその run が結論を出してから、その conclusion とジョブの id を引いて判定する（LESSONS 024）。
+- 作者の仮想環境でだけ確かめられるもの: SC1〜SC5（4つの surface）と E9・E1 の手確認の分。証拠は手順書の M025 の確認の表・M025 の IMM32 の確認の表と記録欄（T008 が書き写す）と PR のコメント。CUAS（IMM32 互換の層）のキーの経路はハードウェアの入力が `ImmProcessKey` を通る必要があり、CI では確かめられない。T005 の直しが効いたか（改行の順と数、Tab が二重にならないか）は作者の再確認と診断アプリの記録が唯一の証拠。手順書の期待値は T002 のサーバの統合テストで確かめた打鍵列から書く（LESSONS 023）。final review の前に作者の記録を揃える（LESSONS 023・024）。
 - ストアアプリが見つからないとき（付箋・フィードバック Hub・Microsoft Store のどれも AppContainer でないか LPAC、SYNTHESIS Still unknown）は、作者の記録で分かった時点で NEEDS-USER として止める（SC2〜SC5 の書き直しは define の仕事）。
 
 ## 利用者の判断が要る点
@@ -145,4 +161,6 @@ Walkthrough:
 - Windows の CI をいつ・どこで回すか（LESSONS 023）。ルート CI は `master`・`main`・`0*` への push と `master`・`main` への pull_request でしか走らず、GSD Path のガードは出荷前の `gsd-path/M025` の push を止める。
   1. （推奨）M023・M024 と同じく、各 wave が land したら同じコミットを使い捨てのブランチ `wip/m025-ci` に push し、`YuSabo90002/sekka-workspace` の `master` への draft PR で Windows の CI を回す（M024 の裁定「承認（Windows CI は wave ごとに wip/m024-ci で回す）」と同じ形で、2つの milestone で実際に通った手順。この PR は CI のためだけで、ship では使わず後で閉じる）。
   2. ship で milestone の PR を作るまで回さない — wave 1 の i686 のビルドとプロトコル版 3 のパイプのテストの崩れが final review で初めて見つかり、patch の wave で直すことになる。
-- 作者の手確認（wave 2 の land の後）: wave 2 の Windows の CI の run の artifact（`windows-sekka-x64`・`windows-sekka-x86`）を仮想環境に入れ、手順書の M025 の確認の表を打って、記録を PR のコメントに貼ってほしい。T005 はその記録を手順書に書き写す（作者のアカウントでの PR のコメントは task にしない）。
+- 作者の手確認の1回目（wave 2 の land の後）は済んでいる（PR #28 のコメント、2026-12-10）。18行が 合、M025-SC3-1 と M025-SC4-2 が 否で、INTENT の C2〜C5 と SYNTHESIS の User rulings で裁定した。
+- 作者の再確認（wave 3 の land の後）: wave 3 の Windows の CI の run の artifact（`windows-sekka-x64`・`windows-sekka-x86`、x86 には `sekka-imm-probe.exe` が入る）を仮想環境に入れ直し、手順書の再確認の行（「M025 の IMM32 の確認の表」の全行と、M025-SC3-1・M025-SC3-3・M025-SC4-2・M025-SC5-1）を打って、記録を PR のコメントに貼ってほしい。T008 は1回目と2回目の記録を手順書に書き写す（作者のアカウントでの PR のコメントは task にしない）。
+- 案 A（T005）で Notepad++ の改行が直らない、または順序が崩れる（改行が確定の前に入る）・Tab が二重になると再確認で分かったときは、T008 は否をそのまま書き写して止まる。そのときは診断アプリの記録をもとに案 B（本番段で食べて同じ窓へ PostMessage で返す、SYNTHESIS の「キーを送り返せないことへの対応」を改める）を作者と相談する（SYNTHESIS の Settled「IMM32 互換の文脈の素通し」）。この計画は案 B を含まない。

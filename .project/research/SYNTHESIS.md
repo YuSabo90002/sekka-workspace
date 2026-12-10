@@ -16,6 +16,7 @@
 - 自動テストの方法 — 実のサーバにパイプで打鍵列を流す統合テスト（in-process と over-the-pipe）と、AppContainer の中のクライアントからの接続のテスト。TSF のテスト用ホストはゲートに入れない（program SYNTHESIS「自動テストの方法」、憲章 II、M023 の前提 A7）
 - 手確認 — 手順書（`windows-sekka/docs/manual-check.md`）の打鍵と期待結果の表と記録欄。期待は「その時の第1候補」の書き方で書き、記録は手順書と PR のコメントの両方に残す（LESSONS 024、INTENT Constraints）
 - 成功基準 — ROADMAP M025 の基準 1〜6 を INTENT の SC1〜SC6 に写した（INTENT.md）
+- IMM32 互換の文脈の素通し — IMM32 互換の層（CUAS）の文脈（`ITfContext::GetStatus` の `TF_SS_TRANSITORY` と、CUAS の文書の見分け）に限り、libsekka が「確定してから素通し」と判定したキーは、Test 段で本番の処理を呼んで確定を書き、FALSE を返してキーをアプリへそのまま届ける。それ以外の文脈（メモ帳・Edge・ストアアプリ）は従来どおり Test 段 TRUE・本番段 FALSE。program SYNTHESIS「OnTestKeyDown への答え方」の決め（Test 段で実処理しない）を、この文脈に限って利用者の裁定で改める。キーの注入（SendInput・PostMessage）はしない（同「キーを送り返せないことへの対応」は変えない）。同時に、IMM32 で動き届いたキーのメッセージ（WM_KEYDOWN・WM_KEYUP・WM_CHAR・WM_IME_*）を自分の窓に出すだけの診断アプリを CI の artifact に足し、手確認1回で Enter の直りと Enter・Tab の届き方を記録する。案A で直らなければ、その記録をもとに案B（本番段で食べて同じ窓へ PostMessage）を相談する（利用者の裁定 2026-12-10、調べ: `.project/plan/enter-imm32-investigation.md`）
 - 文書の直し — `PUBLISHING.md:115` に `windows-sekka/Cargo.lock` が書き換わることを足す（DOCS-AUDIT #1 fix-doc、INTENT Scope: in）
 
 ## For the planner
@@ -28,6 +29,10 @@
 
 - define の問い 1〜11 → 「すべて推奨」（2026-12-10、INTENT の Current state に内訳）
 - Edge coverage・Prohibitions → 「承認（E1〜E14・N1〜N8 は推奨どおり）」（2026-12-10、INTENT C1）
+
+- 手確認の M025-SC1-4（Alt+Tab でメモ帳が読みを残す）→ 「(1)で良いと思う」（合・備考、OnKillThreadFocus の直しは後の milestone）
+- 手確認の M025-SC4-2（Run の遅延）→ 「(1) 遅延を受け入れ SC4・E11 の書き方を直す」（INTENT C2）
+- 手確認の M025-SC3-1（Notepad++ で Enter の改行が入らない）→ 「(A) M025 の中で直す（まず原因を調べる）」（INTENT C3）、続けて「(1) 案A を実装し診断アプリも足す（IMM32 互換の文脈に限り Test 段で確定して素通し）」（2026-12-10）
 
 ## Still unknown
 
