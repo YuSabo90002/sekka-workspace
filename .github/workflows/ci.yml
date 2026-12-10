@@ -181,6 +181,9 @@ jobs:
     # too: release build, --lib clippy and the C runtime import check only. Its tests do
     # not run on i686, so the dev-dependencies (libsekka, the server) are not built for it;
     # the server and libsekka are 64-bit only, and the x86 TIP talks to the same server.
+    # The IMM32 diagnostic window (sekka-imm-probe.exe) is built for both: the x64 one comes
+    # with the workspace release build, the x86 one is built, linted and import-checked on
+    # i686 and shipped next to the x86 TIP. Its tests run on x64 only.
     runs-on: windows-latest
     defaults:
       run:
@@ -198,6 +201,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Clippy (x86 TIP)
         run: cargo clippy -p sekka-tip --lib --locked --target i686-pc-windows-msvc -- -D warnings
+      - name: Clippy (x86 IMM32 probe)
+        run: cargo clippy -p sekka-imm-probe --bins --tests --locked --target i686-pc-windows-msvc -- -D warnings
       - name: Check that [patch] uses the local libsekka
         shell: bash
         run: |
@@ -215,12 +220,15 @@ jobs:
         run: cargo build --workspace --release --locked
       - name: Build the x86 TIP (release)
         run: cargo build -p sekka-tip --release --locked --target i686-pc-windows-msvc
+      - name: Build the x86 IMM32 probe (release)
+        run: cargo build -p sekka-imm-probe --release --locked --target i686-pc-windows-msvc
       - name: Check that the release binaries do not import the C runtime DLLs
         # windows-sekka/.cargo/config.toml links the C runtime statically, because a fresh
         # Windows has no Visual C++ Redistributable. Read the PE import tables (normal and
-        # delay-load) of the release sekka_tip.dll (x64 and x86) and sekka-server.exe, list
-        # them in the log, and fail on any VCRUNTIME*.dll or api-ms-win-crt-*.dll import or a
-        # missing file. The x86 DLL is PE32, whose data directories start 16 bytes earlier.
+        # delay-load) of the release sekka_tip.dll (x64 and x86), sekka-server.exe and the x86
+        # sekka-imm-probe.exe, list them in the log, and fail on any VCRUNTIME*.dll or
+        # api-ms-win-crt-*.dll import or a missing file. The x86 binaries are PE32, whose data
+        # directories start 16 bytes earlier.
         shell: bash
         run: |
           python -c '
@@ -261,7 +269,8 @@ jobs:
                   failed = True
           sys.exit(1 if failed else 0)
           ' target/release/sekka_tip.dll target/release/sekka-server.exe \
-            target/i686-pc-windows-msvc/release/sekka_tip.dll
+            target/i686-pc-windows-msvc/release/sekka_tip.dll \
+            target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
       - name: Test
         # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
         run: cargo test --workspace --locked -- --show-output
@@ -273,11 +282,13 @@ jobs:
             windows-sekka/target/release/*.exe
             windows-sekka/target/release/*.dll
           if-no-files-found: error
-      - name: Upload the x86 TIP
+      - name: Upload the x86 TIP and IMM32 probe
         uses: actions/upload-artifact@v4
         with:
           name: windows-sekka-x86
-          path: windows-sekka/target/i686-pc-windows-msvc/release/sekka_tip.dll
+          path: |
+            windows-sekka/target/i686-pc-windows-msvc/release/sekka_tip.dll
+            windows-sekka/target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
           if-no-files-found: error
 
   windows-sekka-tsf:

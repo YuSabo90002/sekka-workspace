@@ -3,9 +3,9 @@ id: T006
 title: IMM32 で動き、届いたキーと IME のメッセージ（WM_KEYDOWN・WM_KEYUP・WM_CHAR・WM_IME_*）を VK と文字のコードとともに自分の窓に出すだけの診断アプリ sekka-imm-probe を足し、Windows の CI で x64 と x86 にビルドして artifact に入れる
 wave: 3
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 9c517236ecfb718b5cc7ccf3ac6c595d0db1c8f2
 worktree: null
 task_branch: null
 files:
@@ -88,3 +88,50 @@ Heavy: no
 ## Log
 
 - 2026-12-10 — created by planner（build-repair、SYNTHESIS の Settled「IMM32 互換の文脈の素通し」の診断アプリ）
+- 2026-12-10 — build_T006: crate `windows-sekka/imm-probe`（`sekka-imm-probe`、describe.rs に行の組み立てと `describe_` のテスト5つ、main.rs に GDI の窓と GetMessageW/TranslateMessage/DispatchMessageW のループ、windows_subsystem = "windows"、窓のプロシージャは catch_unwind して DefWindowProcW）を workspace に足し Cargo.lock を offline で合わせた。ci.yml の windows-sekka ジョブに i686 の clippy・release build・import の検査・`windows-sekka-x86` の path を足した。coder Verify（dispatch_driver verify）: pass（ci ok、clippy 3 target 警告ゼロ、describe_ 5 件 ok）。
+- 2026-12-10 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+      Checking windows v0.62.2
+      Checking sekka-imm-probe v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/imm-probe)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.67s
+      Checking itoa v1.0.19
+      Checking memchr v2.8.4
+     Compiling serde_core v1.0.229
+     Compiling zmij v1.0.23
+     Compiling serde v1.0.229
+     Compiling serde_json v1.0.157
+      Checking windows-core v0.62.2
+      Checking windows-collections v0.3.2
+      Checking windows-future v0.3.2
+      Checking windows-numerics v0.3.1
+      Checking windows v0.62.2
+      Checking sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/protocol)
+      Checking sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/tip)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.99s
+     Compiling sekka-imm-probe v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/imm-probe)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+  ```
+- 2026-12-10 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/f00339edeaa0b642/out/sekka_server-f00339edeaa0b642)
+       Running unittests src/main.rs (target/debug/build/sekka-server/3646e3e9a4e51acb/out/sekka_server-3646e3e9a4e51acb)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/4c3ac5a9a831f5b2/out/appcontainer-4c3ac5a9a831f5b2)
+       Running tests/candidates.rs (target/debug/build/sekka-server/878c463d4274e077/out/candidates-878c463d4274e077)
+       Running tests/registration.rs (target/debug/build/sekka-server/a19277b88e5c8f72/out/registration-a19277b88e5c8f72)
+       Running tests/sessions.rs (target/debug/build/sekka-server/268c1652726077c9/out/sessions-268c1652726077c9)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/0712f2e57cd4f26c/out/sekka_tip-0712f2e57cd4f26c)
+       Running tests/client.rs (target/debug/build/sekka-tip/4d689485dd9691f2/out/client-4d689485dd9691f2)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
