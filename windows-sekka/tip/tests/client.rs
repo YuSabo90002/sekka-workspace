@@ -24,7 +24,8 @@ use sekka_protocol::{
 };
 use sekka_server::{Server, ServerConfig};
 use sekka_tip::client::{
-    Client, ClientConfig, Connector, RegistrationView, View, SERVER_DOWN_NOTICE,
+    Client, ClientConfig, Connector, KeyAction, RegistrationView, TestOutcome, View,
+    SERVER_DOWN_NOTICE,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -1036,6 +1037,394 @@ fn registration_reset_registers_and_commits_nothing_in_process() {
     server.stop();
 }
 
+// --- the IMM32 compatibility layer (CUAS) ---
+
+/// Whether the text service's synchronous write in the test stage succeeds
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TestWrite {
+    Succeeds,
+    /// `RequestEditSession` fails (`TF_E_SYNCHRONOUS` and the like)
+    Fails,
+}
+
+/// Writes `action` into the document model, as the text service does
+fn write_action(doc: &mut Document, action: KeyAction) {
+    if let Some(edit) = action.edit {
+        doc.text.push_str(&edit.commit);
+        doc.preedit = edit.preedit;
+        doc.cursor = edit.cursor;
+        doc.state = edit.state;
+    }
+    doc.view = action.view;
+}
+
+/// The test stage of `key` the way the text service runs it, in a context
+/// that is CUAS's (`cuas`) or not: the test stage's answer to TSF, and
+/// whether it processed the key itself
+fn cuas_test_stage<C: Connector>(
+    client: &mut Client<C>,
+    doc: &mut Document,
+    key: KeyInput,
+    cuas: bool,
+    write: TestWrite,
+) -> (bool, bool) {
+    // The text service reads the context only for a key-down.
+    let outcome = client.test_key_in(key, cuas && !key.is_release);
+    let answer = match outcome {
+        TestOutcome::Pass => (false, false),
+        TestOutcome::Eat => (true, false),
+        TestOutcome::Processed(action) => match write {
+            TestWrite::Succeeds => {
+                assert!(!action.eaten, "a processed key goes on: {action:?}");
+                write_action(doc, *action);
+                (false, true)
+            }
+            TestWrite::Fails => {
+                client.defer(key, *action);
+                (true, true)
+            }
+        },
+    };
+    doc.notices.extend(client.take_notice());
+    answer
+}
+
+/// One key through the client the way TSF calls it in a CUAS context (or
+/// not): the test stage, the real stage only when the test stage said TRUE,
+/// and the key reaching the application when it is not eaten
+///
+/// Returns the test stage's answer, whether the test stage processed the key,
+/// and whether the real stage ate it.
+fn cuas_key<C: Connector>(
+    client: &mut Client<C>,
+    doc: &mut Document,
+    key: KeyInput,
+    shown: &str,
+    cuas: bool,
+    write: TestWrite,
+) -> (bool, bool, bool) {
+    let (tested, processed) = cuas_test_stage(client, doc, key, cuas, write);
+    let eaten = if tested {
+        let action = client.process_key(key);
+        let eaten = action.eaten;
+        write_action(doc, action);
+        doc.notices.extend(client.take_notice());
+        eaten
+    } else {
+        false
+    };
+    if !eaten && !key.is_release {
+        doc.text.push_str(shown);
+    }
+    (tested, processed, eaten)
+}
+
+/// Types ASCII letters in a CUAS context, presses and releases
+fn cuas_type<C: Connector>(client: &mut Client<C>, doc: &mut Document, text: &str) {
+    for c in text.chars() {
+        let key = letter(c);
+        cuas_key(client, doc, key, &c.to_string(), true, TestWrite::Succeeds);
+        cuas_key(client, doc, release(key), "", true, TestWrite::Succeeds);
+    }
+}
+
+/// `Kanji` Ctrl-J in a CUAS context: 漢字 staged, Ctrl-J eaten as always
+fn cuas_stage_kanji<C: Connector>(client: &mut Client<C>, doc: &mut Document) {
+    cuas_type(client, doc, "Kanji");
+    let (tested, processed, eaten) =
+        cuas_key(client, doc, ctrl_j(), "^J", true, TestWrite::Succeeds);
+    assert!(
+        tested && !processed && eaten,
+        "Ctrl-J is eaten in the real stage, as in every context"
+    );
+    assert_eq!(doc.preedit, "漢字");
+    assert_eq!(doc.text, "");
+}
+
+/// Enter and Tab after a staged candidate in a CUAS context: the test stage
+/// writes 漢字 and lets the key through, so the key comes after the word
+fn cuas_commit_then_forward<C: Connector>(mut new_client: impl FnMut() -> Client<C>) {
+    for (key, shown) in [(enter(), "⏎"), (tab(), "⇥")] {
+        let mut client = new_client();
+        let mut doc = Document::default();
+        cuas_stage_kanji(&mut client, &mut doc);
+        let (tested, processed, eaten) =
+            cuas_key(&mut client, &mut doc, key, shown, true, TestWrite::Succeeds);
+        assert!(processed, "{shown}: processed in the test stage");
+        assert!(!tested, "{shown}: the test stage answers FALSE");
+        assert!(!eaten, "{shown}: the real stage does not come");
+        assert_eq!(
+            doc.text,
+            format!("漢字{shown}"),
+            "the word first, then {shown}"
+        );
+        assert_eq!(doc.preedit, "", "the composition is closed");
+        assert_eq!(doc.view, View::default(), "nothing else is shown");
+        assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+
+        let (tested, processed, _) = cuas_key(
+            &mut client,
+            &mut doc,
+            release(key),
+            "",
+            true,
+            TestWrite::Succeeds,
+        );
+        assert!(!processed, "{shown}: a key-up is never processed early");
+        assert!(!tested, "{shown}: its key-up passes");
+        assert_eq!(doc.text, format!("漢字{shown}"));
+    }
+}
+
+/// After the test stage processed Enter, a second test stage and a real
+/// stage of the same key find nothing left: no second commit
+fn cuas_following<C: Connector>(mut client: Client<C>) {
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc);
+    let (tested, processed) =
+        cuas_test_stage(&mut client, &mut doc, enter(), true, TestWrite::Succeeds);
+    assert!(processed && !tested, "processed now, FALSE");
+    assert_eq!(doc.text, "漢字");
+
+    let (tested, processed) =
+        cuas_test_stage(&mut client, &mut doc, enter(), true, TestWrite::Succeeds);
+    assert!(
+        !tested && !processed,
+        "a second test stage of the same Enter passes"
+    );
+    let action = client.process_key(enter());
+    assert!(
+        !action.eaten && action.edit.is_none(),
+        "a real stage that comes anyway neither eats nor writes: {action:?}"
+    );
+    write_action(&mut doc, action);
+    assert_eq!(doc.text, "漢字", "committed once");
+    assert_eq!(doc.preedit, "");
+
+    // Typing goes on as usual afterwards.
+    cuas_type(&mut client, &mut doc, "ka");
+    assert_eq!(doc.preedit, "ka");
+    assert_eq!(doc.text, "漢字");
+}
+
+/// The test stage's synchronous write fails: the test stage answers TRUE and
+/// the real stage writes the same commit without asking the server, so the
+/// document ends up as in any other context; a deferred commit whose real
+/// stage never comes is written before the next key, or taken before the
+/// composition ends
+fn cuas_write_failure<C: Connector>(mut new_client: impl FnMut() -> Client<C>) {
+    // The real stage of the same key comes, as TSF calls it after TRUE.
+    let mut client = new_client();
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc);
+    let (tested, processed, eaten) =
+        cuas_key(&mut client, &mut doc, enter(), "⏎", true, TestWrite::Fails);
+    assert!(processed, "the test stage tried to write");
+    assert!(tested, "the write failed: the test stage answers TRUE");
+    assert!(!eaten, "the real stage writes the commit and lets Enter go");
+    assert_eq!(doc.text, "漢字⏎", "nothing lost, the order holds");
+    assert_eq!(doc.preedit, "");
+    assert!(client.take_deferred().is_none(), "nothing is left waiting");
+
+    // The real stage never comes; the next key writes the commit first.
+    let mut client = new_client();
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc);
+    let (tested, _) = cuas_test_stage(&mut client, &mut doc, enter(), true, TestWrite::Fails);
+    assert!(tested);
+    let (tested, processed, eaten) = cuas_key(
+        &mut client,
+        &mut doc,
+        letter('a'),
+        "a",
+        true,
+        TestWrite::Succeeds,
+    );
+    assert!(
+        tested && !processed,
+        "the next key goes to the real stage to write the commit"
+    );
+    assert!(eaten, "a starts a new preedit");
+    assert_eq!(doc.text, "漢字", "the deferred commit is written");
+    assert_eq!(doc.preedit, "a");
+
+    // The real stage never comes; the composition ends instead.
+    let mut client = new_client();
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc);
+    cuas_test_stage(&mut client, &mut doc, enter(), true, TestWrite::Fails);
+    let edit = client
+        .take_deferred()
+        .expect("the text service writes the deferred commit before it ends");
+    assert_eq!(edit.commit, "漢字");
+    assert_eq!(edit.preedit, "");
+    client.reset();
+    assert!(client.take_deferred().is_none());
+}
+
+/// Outside CUAS everything is as before (the test stage takes Enter, the
+/// real stage commits and lets it go), and in CUAS a key the server eats
+/// (Ctrl-J, letters) or passes (Enter with nothing shown) is as before too
+fn cuas_other_contexts<C: Connector>(mut new_client: impl FnMut() -> Client<C>) {
+    for (key, shown) in [(enter(), "⏎"), (tab(), "⇥")] {
+        let mut client = new_client();
+        let mut doc = Document::default();
+        for c in "Kanji".chars() {
+            let key = letter(c);
+            let (_, processed, _) = cuas_key(
+                &mut client,
+                &mut doc,
+                key,
+                &c.to_string(),
+                false,
+                TestWrite::Succeeds,
+            );
+            assert!(!processed);
+            cuas_key(
+                &mut client,
+                &mut doc,
+                release(key),
+                "",
+                false,
+                TestWrite::Succeeds,
+            );
+        }
+        cuas_key(
+            &mut client,
+            &mut doc,
+            ctrl_j(),
+            "^J",
+            false,
+            TestWrite::Succeeds,
+        );
+        assert_eq!(doc.preedit, "漢字");
+        let (tested, processed, eaten) = cuas_key(
+            &mut client,
+            &mut doc,
+            key,
+            shown,
+            false,
+            TestWrite::Succeeds,
+        );
+        assert!(tested, "{shown}: TRUE in the test stage");
+        assert!(!processed, "{shown}: not processed early outside CUAS");
+        assert!(!eaten, "{shown}: pfEaten=FALSE in the real stage");
+        assert_eq!(doc.text, format!("漢字{shown}"));
+    }
+
+    // In CUAS: letters and Ctrl-J are eaten in the real stage, and Enter
+    // with nothing shown passes in the test stage.
+    let mut client = new_client();
+    let mut doc = Document::default();
+    for c in "Kanji".chars() {
+        let (tested, processed, eaten) = cuas_key(
+            &mut client,
+            &mut doc,
+            letter(c),
+            &c.to_string(),
+            true,
+            TestWrite::Succeeds,
+        );
+        assert!(
+            tested && !processed && eaten,
+            "{c}: eaten in the real stage"
+        );
+        cuas_key(
+            &mut client,
+            &mut doc,
+            release(letter(c)),
+            "",
+            true,
+            TestWrite::Succeeds,
+        );
+    }
+    let (tested, processed, eaten) = cuas_key(
+        &mut client,
+        &mut doc,
+        ctrl_j(),
+        "^J",
+        true,
+        TestWrite::Succeeds,
+    );
+    assert!(
+        tested && !processed && eaten,
+        "Ctrl-J: eaten in the real stage"
+    );
+    assert_eq!(doc.preedit, "漢字");
+    assert_eq!(doc.text, "");
+
+    let mut client = new_client();
+    let mut doc = Document::default();
+    let (tested, processed, eaten) = cuas_key(
+        &mut client,
+        &mut doc,
+        enter(),
+        "⏎",
+        true,
+        TestWrite::Succeeds,
+    );
+    assert!(
+        !tested && !processed && !eaten,
+        "Enter with nothing shown passes"
+    );
+    assert_eq!(doc.text, "⏎");
+}
+
+#[test]
+fn cuas_commit_then_forward_enter_and_tab_come_after_the_word_in_process() {
+    let fixture = Fixture::new("cuas-forward");
+    let server = InProcess::start(fixture.config());
+    cuas_commit_then_forward(|| in_process_client(&server));
+    server.stop();
+}
+
+#[test]
+fn cuas_following_stages_pass_and_commit_once_in_process() {
+    let fixture = Fixture::new("cuas-following");
+    let server = InProcess::start(fixture.config());
+    cuas_following(in_process_client(&server));
+    server.stop();
+}
+
+#[test]
+fn cuas_write_failure_falls_back_to_the_real_stage_in_process() {
+    let fixture = Fixture::new("cuas-write-failure");
+    let server = InProcess::start(fixture.config());
+    cuas_write_failure(|| in_process_client(&server));
+    server.stop();
+}
+
+#[test]
+fn cuas_other_contexts_and_eaten_keys_are_unchanged_in_process() {
+    let fixture = Fixture::new("cuas-other");
+    let server = InProcess::start(fixture.config());
+    cuas_other_contexts(|| in_process_client(&server));
+    server.stop();
+}
+
+/// Without the server, a CUAS context answers as any other: TRUE while a
+/// preedit shows, and the real stage commits it as it is
+#[test]
+fn cuas_server_lost_keeps_the_usual_answers_in_process() {
+    let fixture = Fixture::new("cuas-lost");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc);
+    server.stop();
+    let (tested, processed, eaten) = cuas_key(
+        &mut client,
+        &mut doc,
+        enter(),
+        "⏎",
+        true,
+        TestWrite::Succeeds,
+    );
+    assert!(tested && !processed && !eaten);
+    assert_eq!(doc.text, "漢字⏎");
+    assert_eq!(doc.notices, [SERVER_DOWN_NOTICE]);
+}
+
 // --- over the pipe of a real sekka-server.exe, on Windows ---
 
 /// `target/<profile>/`: the nearest folder above this test's exe that holds
@@ -1175,6 +1564,34 @@ mod pipe {
         let fixture = Fixture::new("registration-reset-pipe");
         let server = RunningServer::start(&fixture, "registration-reset", 0);
         registration_reset_body(server.client());
+    }
+
+    #[test]
+    fn cuas_commit_then_forward_enter_and_tab_come_after_the_word_over_the_pipe() {
+        let fixture = Fixture::new("cuas-forward-pipe");
+        let server = RunningServer::start(&fixture, "cuas-forward", 0);
+        cuas_commit_then_forward(|| server.client());
+    }
+
+    #[test]
+    fn cuas_following_stages_pass_and_commit_once_over_the_pipe() {
+        let fixture = Fixture::new("cuas-following-pipe");
+        let server = RunningServer::start(&fixture, "cuas-following", 0);
+        cuas_following(server.client());
+    }
+
+    #[test]
+    fn cuas_write_failure_falls_back_to_the_real_stage_over_the_pipe() {
+        let fixture = Fixture::new("cuas-write-failure-pipe");
+        let server = RunningServer::start(&fixture, "cuas-write-failure", 0);
+        cuas_write_failure(|| server.client());
+    }
+
+    #[test]
+    fn cuas_other_contexts_and_eaten_keys_are_unchanged_over_the_pipe() {
+        let fixture = Fixture::new("cuas-other-pipe");
+        let server = RunningServer::start(&fixture, "cuas-other", 0);
+        cuas_other_contexts(|| server.client());
     }
 
     #[test]

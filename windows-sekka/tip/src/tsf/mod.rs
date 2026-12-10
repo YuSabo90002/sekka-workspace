@@ -23,6 +23,14 @@
 //! takes the reading out of the composition it ends, and the server ends the
 //! registration with nothing registered or committed. A composition the
 //! application ends itself keeps its text, as always.
+//!
+//! In a context of the IMM32 compatibility layer (CUAS, see
+//! [`crate::transitory`]), a key-down the server commits and then forwards is
+//! processed in the test stage: the commit is written there in a synchronous
+//! session and the test stage answers FALSE, so the key reaches the
+//! application as it was typed. When that session fails, the test stage
+//! answers TRUE and the real stage writes the same commit, as in every other
+//! context.
 
 mod candidate_ui;
 mod display_attr;
@@ -33,31 +41,37 @@ mod notice;
 mod popup;
 mod registration_ui;
 
-use crate::client::{Client, ClientConfig, Edit, RegistrationView, View};
+use crate::client::{Client, ClientConfig, Edit, KeyAction, RegistrationView, TestOutcome, View};
 use crate::dll::{guard, InUse};
 use crate::launch::{this_process_may_start_server, PipeConnector};
 use crate::placement::Rect;
+use crate::transitory::{self, CompartmentValue};
 use candidate_ui::CandidateWindow;
 use display_attr::Atoms;
 use edit::{AnchorSlot, CompositionSlot, EditSession, Op};
 use guide_ui::GuideWindow;
 use popup::{ClickHandler, ExpireHandler};
 use registration_ui::RegistrationWindow;
-use sekka_protocol::{CandidatePage, Guide};
+use sekka_protocol::{CandidatePage, Guide, KeyInput};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::core::{implement, IUnknown, IUnknownImpl, Interface, Ref, BOOL, GUID};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Variant::{VariantClear, VT_EMPTY, VT_I4};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::TextServices::{
-    ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
+    ITfCompartmentMgr, ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
     ITfDisplayAttributeProvider, ITfDocumentMgr, ITfEditSession, ITfKeyEventSink,
     ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfSource, ITfTextInputProcessorEx,
     ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
     ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
     TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
+    TF_SS_TRANSITORY,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+// The pure decision tests the same bit TSF defines.
+const _: () = assert!(transitory::TF_SS_TRANSITORY == TF_SS_TRANSITORY);
 
 /// What the service holds while it is active on a thread
 struct Active {
@@ -217,11 +231,21 @@ impl TextService_Impl {
     /// being registered: then the text is the registration reading, which is
     /// taken out before the composition ends (written as an empty preedit),
     /// and the server ends the registration with nothing registered; what it
-    /// commits is thrown away by [`Client::reset`].
+    /// commits is thrown away by [`Client::reset`]. A commit the test stage
+    /// could not write and whose real stage never came is written first.
     fn finish_composition(&self) {
         self.close_views();
+        let deferred = self.with_client(Client::take_deferred).flatten();
         let registering = self.with_client(|c| c.is_registering()).unwrap_or(false);
         if let Some(context) = self.composition_context() {
+            if let Some(edit) = deferred {
+                let _ = self.edit(
+                    &context,
+                    Op::Write(edit),
+                    TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                    None,
+                );
+            }
             let op = if registering {
                 Op::Write(Edit::default())
             } else {
@@ -460,6 +484,10 @@ impl TextService_Impl {
     /// reaches the real stage, and with no preedit an unreachable server
     /// makes the test stage pass every key, so the user would not be told
     /// until the server is back.
+    ///
+    /// In a CUAS context, a key-down the server commits and then forwards is
+    /// processed here ([`TestOutcome::Processed`]); see
+    /// [`TextService_Impl::process_now`].
     fn test_key(
         &self,
         context: Option<&ITfContext>,
@@ -468,9 +496,42 @@ impl TextService_Impl {
         is_release: bool,
     ) -> BOOL {
         let key = keys::collect(wparam, lparam, is_release);
-        let eat = self.with_client(|c| c.test_key(key)).unwrap_or(false);
+        // Read before the client is borrowed: the reads call into TSF.
+        let cuas = !is_release && context.is_some_and(is_cuas_context);
+        let outcome = self
+            .with_client(|c| c.test_key_in(key, cuas))
+            .unwrap_or(TestOutcome::Pass);
+        let eat = match outcome {
+            TestOutcome::Pass => false,
+            TestOutcome::Eat => true,
+            TestOutcome::Processed(action) => self.process_now(context, key, *action),
+        };
         self.show_notice(context);
         eat.into()
+    }
+
+    /// The test stage processed `key` (a CUAS context): writes its commit
+    /// synchronously, shows its view and lets the key through (FALSE)
+    ///
+    /// When the synchronous session fails (`TF_E_SYNCHRONOUS` among others),
+    /// nothing is lost: the action goes back to the client, the test stage
+    /// answers TRUE, and the real stage writes the same commit.
+    fn process_now(&self, context: Option<&ITfContext>, key: KeyInput, action: KeyAction) -> bool {
+        let mut measured = None;
+        if let Some(edit) = action.edit.clone() {
+            let locate = action.view.candidates.is_some()
+                || action.view.guide.is_some()
+                || action.view.registration.is_some();
+            match self.write(context, edit, locate) {
+                Ok(rect) => measured = Some(rect),
+                Err(_) => {
+                    self.with_client(|c| c.defer(key, action));
+                    return true;
+                }
+            }
+        }
+        self.present(context, action.view, measured);
+        action.eaten
     }
 
     /// The real stage of a key
@@ -568,6 +629,58 @@ impl TextService_Impl {
         *self.registration.borrow_mut() = Some(Rc::new(RegistrationWindow::new()?));
         Ok(())
     }
+}
+
+/// Whether `context` is one of the IMM32 compatibility layer's (CUAS): the
+/// transitory flag and the emulated document manager's compartment, read
+/// through TSF only (see [`transitory::is_cuas`])
+fn is_cuas_context(context: &ITfContext) -> bool {
+    // SAFETY: a live context of this thread; GetStatus only fills the
+    // returned structure.
+    let flags = unsafe { context.GetStatus() }
+        .ok()
+        .map(|status| status.dwStaticFlags);
+    if !transitory::is_transitory(flags) {
+        return false;
+    }
+    transitory::is_cuas(flags, emulated_document(context))
+}
+
+/// The value of the emulated document manager's compartment on `context`'s
+/// document manager
+fn emulated_document(context: &ITfContext) -> CompartmentValue {
+    // SAFETY: a live context of this thread.
+    let Ok(document) = (unsafe { context.GetDocumentMgr() }) else {
+        return CompartmentValue::Missing;
+    };
+    let Ok(compartments) = document.cast::<ITfCompartmentMgr>() else {
+        return CompartmentValue::Missing;
+    };
+    let guid = GUID::from_u128(transitory::GUID_COMPARTMENT_EMULATED_DOCUMENTMGR);
+    // SAFETY: a live compartment manager; `guid` outlives the call.
+    let Ok(compartment) = (unsafe { compartments.GetCompartment(&guid) }) else {
+        return CompartmentValue::Missing;
+    };
+    // SAFETY: a live compartment; the returned VARIANT is owned here.
+    let Ok(mut value) = (unsafe { compartment.GetValue() }) else {
+        return CompartmentValue::Missing;
+    };
+    // SAFETY: GetValue returned an initialized VARIANT; its tag says which
+    // member is valid, and `lVal` is read only for VT_I4.
+    let read = unsafe {
+        let inner = &value.Anonymous.Anonymous;
+        if inner.vt == VT_I4 {
+            CompartmentValue::I4(inner.Anonymous.lVal)
+        } else if inner.vt == VT_EMPTY {
+            CompartmentValue::Missing
+        } else {
+            CompartmentValue::Other
+        }
+    };
+    // SAFETY: `value` is an initialized VARIANT owned here; clearing frees
+    // whatever it holds (nothing for VT_I4).
+    let _ = unsafe { VariantClear(&mut value) };
+    read
 }
 
 /// The window that owns the candidate window: the context's view, else the

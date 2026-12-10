@@ -3,9 +3,9 @@ id: T005
 title: IMM32 互換の層（CUAS）の文脈に限り、libsekka が「確定してから素通し」と判定したキーを Test 段で本番の処理にかけて確定を同期で書き、FALSE を返してキーをアプリへ届ける
 wave: 3
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 9c517236ecfb718b5cc7ccf3ac6c595d0db1c8f2
 worktree: null
 task_branch: null
 files:
@@ -83,3 +83,51 @@ Heavy: no
 ## Log
 
 - 2026-12-10 — created by planner（build-repair、INTENT C3・SYNTHESIS の Settled「IMM32 互換の文脈の素通し」）
+- 2026-12-10 — build_T005: 実装。`tip/src/transitory.rs`（新規、`pub mod transitory`）に純粋な判断 `is_transitory`・`is_cuas(static_flags, CompartmentValue)`（`TF_SS_TRANSITORY` かつ compartment `{A94C5FD2-…}` の `VT_I4` の bit 0x01）・`test_answer(verdict, cuas, is_release) -> Pass|Eat|ProcessNow` と `cuas_` の単体テスト6つ。`client.rs` に `TestOutcome`・`test_key_in(key, cuas)`（CUAS の CommitThenForward の key down は同じ期限で `ProcessKey` を呼び `Processed(action)`）・`defer`（同期の書き込みの失敗で預かり、同じキーの本番段はサーバに問い合わせずその action を返す）・`take_deferred`（composition を終える前に書く）を足し、預かった確定は次のキー・クリックの edit の commit の前に付ける（素通しになるキーは TRUE にして本番段で書く）。`test_key` は `test_key_in(key, false)` の包み。`tsf/mod.rs` の `test_key` は key down でだけ `GetStatus`・`GetDocumentMgr`→`ITfCompartmentMgr::GetCompartment`→`GetValue`（`VariantClear`）を読み、`Processed` なら `TF_ES_SYNC | TF_ES_READWRITE` で書いて `present` し FALSE、書き込みの `Err` なら `defer` して TRUE。`finish_composition` は預かった確定を先に書く。`tests/client.rs` に `cuas_` のテスト（プロセス内5つ、`_over_the_pipe` 4つ）。`edit.rs`・`Cargo.toml` は変更なし。
+- 2026-12-10 — build_T005: Verify（dispatch_driver verify）pass、exit 0（証拠ではない、landing で再実行）。
+- 2026-12-10 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling crc32fast v1.5.6
+     Compiling lock_api v0.4.14
+     Compiling encoding_rs v0.8.44
+     Compiling fxhash v0.2.1
+     Compiling crossbeam-epoch v0.9.21
+     Compiling parking_lot_core v0.8.6
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.12
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.47s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ae70a39dcb787bd1/out/sekka_tip-ae70a39dcb787bd1)
+       Running tests/client.rs (target/debug/build/sekka-tip/bcf2d28f5b5cb255/out/client-bcf2d28f5b5cb255)
+     Doc-tests sekka_tip
+  ```
+- 2026-12-10 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Compiling sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/testsupport)
+     Compiling sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/tsf-testhost)
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/protocol)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/5be5e80255baa598/out/sekka_server-5be5e80255baa598)
+       Running unittests src/main.rs (target/debug/build/sekka-server/c9ae52b0a6dfa931/out/sekka_server-c9ae52b0a6dfa931)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/ab3fd1327ac18166/out/appcontainer-ab3fd1327ac18166)
+       Running tests/candidates.rs (target/debug/build/sekka-server/7ac54c2ec2567bdf/out/candidates-7ac54c2ec2567bdf)
+       Running tests/registration.rs (target/debug/build/sekka-server/42d3ea64157e069f/out/registration-42d3ea64157e069f)
+       Running tests/sessions.rs (target/debug/build/sekka-server/6c1c5a8aea62bf01/out/sessions-6c1c5a8aea62bf01)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ae70a39dcb787bd1/out/sekka_tip-ae70a39dcb787bd1)
+       Running tests/client.rs (target/debug/build/sekka-tip/bcf2d28f5b5cb255/out/client-bcf2d28f5b5cb255)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```

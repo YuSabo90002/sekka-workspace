@@ -17,7 +17,9 @@
 //!   happens when the server is missing, slow or gone), [`cursor`] (the
 //!   preedit cursor in UTF-16), [`modifiers`] (the modifier mask and the
 //!   keyboard states of one key event), [`placement`] (where the candidate
-//!   window goes) and [`start_policy`] (which TIP may start the server);
+//!   window goes), [`start_policy`] (which TIP may start the server) and
+//!   [`transitory`] (how to tell a context of the IMM32 compatibility layer,
+//!   CUAS, apart, and how the test stage answers a key in one);
 //! - on Windows, a thin COM and Win32 layer that receives TSF's callbacks and
 //!   maps those decisions onto TSF: the text service, the key sink, the
 //!   composition and its display attributes, the candidate window and the
@@ -34,6 +36,13 @@
 //! TIP takes the reading out of the composition it ends, and nothing is
 //! registered or committed.
 //!
+//! In a CUAS context (a legacy IMM32 application), a key-down that libsekka
+//! commits and then forwards (Enter or Tab after a staged candidate) is
+//! processed in the test stage: its commit is written there and the test
+//! stage lets the key through, because CUAS would turn a key the test stage
+//! takes into `VK_PROCESSKEY` and never give it back. Everywhere else the
+//! real stage processes it, as before.
+//!
 //! Nothing typed, previewed or committed goes anywhere but to the pipe and the
 //! document.
 
@@ -42,6 +51,7 @@ pub mod cursor;
 pub mod modifiers;
 pub mod placement;
 pub mod start_policy;
+pub mod transitory;
 
 #[cfg(windows)]
 mod dll;
