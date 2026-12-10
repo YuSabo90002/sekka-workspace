@@ -3,9 +3,9 @@ id: T007
 title: 手順書の32ビットの regsvr32・HKCU の Run を PowerShell の書き方に直し、LPAC の見分け方（C4）と M025-SC4-2 の期待（C2）を直し、診断アプリの準備と「M025 の IMM32 の確認の表」・再確認の記録の欄を足す
 wave: 3
 deps: [T005, T006]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 0081ba2264bf4b16fedd22cdca4a8283ad590e23
 worktree: null
 task_branch: null
 files:
@@ -84,3 +84,12 @@ Heavy: no
 ## Log
 
 - 2026-12-10 — created by planner（build-repair、INTENT C2〜C4 と SYNTHESIS の Settled「IMM32 互換の文脈の素通し」）
+- 2026-12-10 — build_T007: windows-sekka/docs/manual-check.md を直した。冒頭に M025 の IMM32 の直しと診断アプリの文、準備 2 に `sekka-imm-probe.exe` の取り出し、準備 4 に M025 の A8 の書き先と `Unblock-File` は管理者の PowerShell が要る注、準備 5 を管理者の PowerShell（x86 は `& "$env:SystemRoot\SysWOW64\regsvr32.exe" …`、削除は `/u`）、準備 7 を `Set-ItemProperty`・`Get-ItemProperty | Select-Object -ExpandProperty Sekka`・`Remove-ItemProperty`（HKCU: だけ）と Run の起動の遅延の注（C2）、準備 8 の LPAC の見分けを Integrity 列 AppContainer と変換できること（C4、Security のタブを消した）、新しい準備 9（診断アプリの取り方と窓の読み方）。M025 の表の前書き・M025-SC4-2（遅延・知らせが1回）・M025-SC5-1（AppContainer・変換）と注を直し、「## M025 の IMM32 の確認の表」（M025-IMM-1〜7、合否・備考は空、否のときの書き写しの注、再確認の範囲）を記録欄の前に足し、「### M025 の記録」に A8・再確認の項目を足した（値は空）。Verify（dispatch_driver verify --with-regressions、T004 の regression を含む）: pass（evidence ではない）。
+- 2026-12-10 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-10 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
