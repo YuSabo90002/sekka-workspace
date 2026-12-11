@@ -7,11 +7,16 @@ PR にも貼る。
 
 この段階にはインストーラが無い。登録は `regsvr32` で手で行い、マスター辞書は Linux で作った
 `master-dict.db` を手で置く。表示属性（入力中と変換対象で違う下線）・候補ウィンドウ・リアルタイムの
-ガイドは M024 で足した（確かめるのは「M024 の確認の表」）。単語登録の表示・設定・インストーラは
-まだ無い。
+ガイドは M024 で足した（確かめるのは「M024 の確認の表」）。単語登録（Ctrl-R）の表示と、32 ビットの
+アプリのための x86 の TIP は M025 で足した（確かめるのは「M025 の確認の表」）。M025 の途中で、
+IMM32 互換の層（CUAS）で動く 32 ビットのアプリ（Notepad++ など）で Enter の確定の後の改行が届かない
+不具合を直し、確かめに使う IMM32 の診断アプリ（準備 9）を足した（確かめるのは「M025 の IMM32 の確認の
+表」）。今の直し（案B）は、CUAS の文脈でだけ、確定してから素通しするキーを本番段で食べて確定を書き、
+元のキーを確定の結果の後ろに届くようアプリの窓へ返す。設定は M026、インストーラは M027 で足す。
 
 確認の表は milestone ごとに分けてある。「確認の表」（M023）の行は M024 でも同じ期待のまま残す
-（M024 の変更で壊れていないことを確かめるときに使う）。
+（M024 の変更で壊れていないことを確かめるときに使う）。M023・M024 の表は M025 でも同じ期待のまま
+残す。
 
 ## 準備
 
@@ -26,12 +31,16 @@ PR にも貼る。
 
 - 確かめる PR の GitHub Actions の run を開き、`windows-sekka (Rust, Windows)` ジョブが緑で
   あることを確かめる。
-- その run の artifact `windows-sekka-x64` をダウンロードして展開し、`sekka_tip.dll` と
+- その run の artifact `windows-sekka-x64` をダウンロードして展開し、`sekka_tip.dll`（x64 の TIP）と
   `sekka-server.exe` を取り出す（ほかの exe はテスト用で、使わない）。
-- TIP とサーバは、必ず同じ CI の run の同じ artifact から両方を取り、両方を入れ替える。M024 で
-  パイプのプロトコルが版 2 になり、版 1 の TIP やサーバとは話せない（版が違うと、つながらないときと
-  同じ知らせが出て英字がそのまま入る。`M024-E14` の行）。入れ替える前に、タスク マネージャーで
-  `sekka-server.exe` を終了させ、TIP を読み込んでいるアプリ（メモ帳・Edge）を閉じておく。
+- 同じ run の artifact `windows-sekka-x86` もダウンロードして展開し、`sekka_tip.dll`（x86 の TIP、
+  32 ビットのアプリ用）と `sekka-imm-probe.exe`（IMM32 の診断アプリ、準備 9）を取り出す。x64 の TIP と
+  同じファイル名なので、別のフォルダに展開する。
+- TIP（x64 と x86 の2つ）とサーバは、必ず同じ CI の run から3つとも取り、3つとも入れ替える。M024 で
+  パイプのプロトコルが版 2 になり、M025 で版 3 になった。版の違う TIP とサーバは話せない（版が違うと、
+  つながらないときと同じ知らせが出て英字がそのまま入る。`M024-E14` の行）。入れ替える前に、タスク
+  マネージャーで `sekka-server.exe` を終了させ、TIP を読み込んでいるアプリ（メモ帳・Edge・Notepad++・
+  ストアアプリ）を閉じておく。
 - run の URL を控える。記録欄に書く。
 - VC++ の再頒布可能パッケージ（Visual C++ Redistributable）は要らない。`sekka_tip.dll` と
   `sekka-server.exe` は C ランタイムを静的にリンクしている（CI の `windows-sekka` ジョブが、
@@ -67,33 +76,63 @@ libsekka/target/release/sekka-dict-tool convert SKK-JISYO.L --output master-dict
 - 3つ（`sekka_tip.dll`・`sekka-server.exe`・`master-dict.db`）を `C:\Program Files\Sekka\` に置く。
   サーバは自分と同じフォルダの `master-dict.db` を開き、TIP は自分と同じフォルダの
   `sekka-server.exe` を起こす。
+- x86 の TIP（artifact `windows-sekka-x86` の `sekka_tip.dll`）は `C:\Program Files (x86)\Sekka\` に置く
+  （フォルダは作る）。サーバと辞書はここには置かない。x86 の TIP はサーバに届かないとき、自分のフォルダ
+  でなく `%ProgramW6432%\Sekka\sekka-server.exe`（64 ビットの Program Files、通常
+  `C:\Program Files\Sekka\sekka-server.exe`）を起こす。サーバは 64 ビットの1つだけで、32 ビットの
+  アプリの TIP も同じサーバにつながる。
 - ユーザー辞書は `%APPDATA%\Sekka\user-dict.db` にサーバが作る。
 - ダウンロードしたファイルに付く印（Mark of the Web）を外す。PowerShell で:
 
   ```powershell
   Get-ChildItem "C:\Program Files\Sekka" | Unblock-File
+  Get-ChildItem "C:\Program Files (x86)\Sekka" | Unblock-File
   ```
 
 - 未署名のため、ダウンロード・展開・登録・初めての起動で SmartScreen（と Defender）の警告が出うる
-  （署名は後の milestone、M028）。出た警告は前提の記録の `A8` の行にそのまま書く。
+  （署名は後の milestone、M028）。出た警告は前提の記録の `A8` の行にそのまま書く。M025 の置き方
+  （x86 の TIP と診断アプリ）・登録・初めての起動で出た警告や隔離（出なければ「出ない」）は、「M025 の
+  記録」の前提 A8 の項目に書く（前提の記録の表は M023 の記録のまま変えない）。
+- `Unblock-File` で `C:\Program Files` の下のファイルの印を外すには、管理者の PowerShell が要る
+  （一般ユーザーの PowerShell では書き込みが拒まれる）。
 
 ### 5. 登録と削除
 
-管理者のコマンドプロンプト（スタート → `cmd` → 管理者として実行）で:
+管理者の PowerShell（スタート → `PowerShell` → 管理者として実行）で:
 
-```bat
+```powershell
 regsvr32 "C:\Program Files\Sekka\sekka_tip.dll"
 ```
 
 成功のダイアログが出る。削除は:
 
-```bat
+```powershell
 regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
 ```
+
+x64 の TIP のこの2つは、PowerShell でもコマンドプロンプトでも同じ形で打てる（管理者のコマンドプロンプト
+でもよい）。
 
 登録が書くのは、Sekka の COM のクラスのキー（`HKLM\SOFTWARE\Classes\CLSID\{E33736E7-1F00-45E5-A275-BA13BCDBD607}`）と、
 日本語（LANGID 0x0411）の入力方式のプロファイル「Sekka」と、そのカテゴリだけ。既定の入力方式は
 変えず、ほかの入力方式には触れない。
+
+x86 の TIP（32 ビットのアプリ用）は、同じ管理者の PowerShell で 32 ビットの `regsvr32`
+（`SysWOW64` の下のもの）を使って登録する。PowerShell では、引用符で囲んだパスの exe を `&` で呼ぶ:
+
+```powershell
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" "C:\Program Files (x86)\Sekka\sekka_tip.dll"
+```
+
+削除は:
+
+```powershell
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" /u "C:\Program Files (x86)\Sekka\sekka_tip.dll"
+```
+
+x86 の TIP は x64 の TIP と同じ CLSID・同じプロファイルなので、両方を登録しても入力方式の一覧の Sekka は
+1つのまま（32 ビットのアプリでは x86 の TIP が、64 ビットのアプリでは x64 の TIP が読み込まれる）。
+M025 の手確認は両方を登録した状態で行う。削除するときは両方とも `/u` で外す。
 
 ### 6. 入力の確かめ方
 
@@ -104,6 +143,107 @@ regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
   振る舞いでも見分ける。
 - `Ctrl-J` は変換キー（既定）。`kanji` などはそのとおりの大文字小文字で打つ（大文字は Shift を
   押しながら）。
+
+### 7. ログオン時の起動（HKCU の Run）
+
+辞書サーバは、サインインのときに起きているのが本筋である（ストアアプリの TIP はサーバを起こさない
+ので、サインインの直後に最初にストアアプリで打つときに要る）。インストーラ（M027）が来るまでは、
+自分の利用者の `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に手で登録する。M025 の手確認は
+この登録をした状態で行う。
+
+一般ユーザーの PowerShell（管理者として実行しない）で:
+
+```powershell
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -Value '"C:\Program Files\Sekka\sekka-server.exe"'
+```
+
+値は、パスを二重引用符で囲んだ文字列（`"C:\Program Files\Sekka\sekka-server.exe"`）にする（外側の単引用符は
+PowerShell の文字列の区切り）。登録できたことは次で確かめる:
+
+```powershell
+Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka | Select-Object -ExpandProperty Sekka
+```
+
+出力が `"C:\Program Files\Sekka\sekka-server.exe"`（二重引用符を含む）であればよい。外すときは:
+
+```powershell
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka
+```
+
+- 書くのは自分の利用者の HKCU の Run の値1つだけ。管理者の権限・HKLM・サービス・タスクスケジューラは
+  使わず、ほかの利用者の設定には触れない。
+- サインインし直すと、サーバが引数なしで起き、ウィンドウは出ない（タスク マネージャーの詳細に
+  `sekka-server.exe` が出る）。
+- サインインの直後は、Windows が Run の起動を遅らせることがある。サーバが起きる前（タスク マネージャーの
+  詳細に `sekka-server.exe` が出る前）に打った打鍵は、英字のまま入り、入力位置の近くに知らせが1回出る
+  （黙って失敗しない）。`sekka-server.exe` が出てから打てば、最初の打鍵から変換できる。遅延の無い
+  起こし方は M027 のインストーラで決める。
+- サーバは利用者ごとに1つだけ動く。TIP が起こしたサーバと Run で起きたサーバが重なっても、後から
+  起きた方はすぐ終わり、1つのまま。
+- HKLM の Run への登録は M027 のインストーラが行う。そのときはこの HKCU の値を `Remove-ItemProperty` で
+  外す。
+
+### 8. 32 ビットのアプリとストアアプリを用意する
+
+- **Notepad++ の 32 ビット版**: Notepad++ 8.9.9.1 の 32-bit x86 版のインストーラを Notepad++ の公式の
+  ダウンロードのページから取って入れる（64 ビット版や ARM64 版でなく、32-bit x86 の方）。起動して、
+  タスク マネージャーの詳細のタブで、列の見出しを右クリック → 列の選択 で「プラットフォーム」
+  （Windows のビルドによっては「アーキテクチャ」）の列を足し、`notepad++.exe` の行が 32 ビット
+  （`x86`）と出ることを確かめる。結果を `M025-SC5-2` の行と記録欄に書く。
+  続けて、Notepad++ の 設定 → 環境設定 → 入力補完 で「入力補完を有効にする」を外す（入力補完を切る）。
+  有効だと、確定した語が先に入った後に補完の一覧が出て、続く Tab・Enter が補完の一覧の選択に使われ、
+  タブ文字・改行が入らない。英字を直接打っても同じ Notepad++ の動きで、Sekka の不具合ではない。
+- **ストアアプリ**: 次の順に試し、条件に当てはまる最初のものを「選んだストアアプリ」として M025 の表で
+  使う。
+  1. 付箋（Sticky Notes）のメモの本文
+  2. フィードバック Hub の検索欄
+  3. Microsoft Store の検索欄
+
+  条件: Process Explorer（Sysinternals、Microsoft の Sysinternals のページから取る）を開き、列の見出しを
+  右クリック → Select Columns → Process Image の `Integrity Level` を足して、そのアプリのプロセス
+  （文字を打つウィンドウのプロセス）の `Integrity Level` 列が `AppContainer` と出ること。かつ、そのアプリで
+  Sekka の変換ができる（打鍵表の `Kanji` + Ctrl-J・Enter で、その時の第1候補が入る）こと。この2つで
+  LPAC（Less Privileged AppContainer）でないことも分かる: サーバのパイプは AppContainer には
+  ALL APPLICATION PACKAGES（AC）だけを許すので、LPAC のアプリは TIP がサーバにつながれず、変換できない
+  （英字のまま入り知らせが出る）。
+  - 注: `ALL APPLICATION PACKAGES` はパイプの許可の側（ACL）の SID で、プロセスのトークンのグループには
+    出ない。LPAC かどうかもトークンの属性で、Process Explorer のプロパティのグループの一覧では見分け
+    られない。見分けは上の「`Integrity Level` 列と変換できること」で行う。
+
+  選んだアプリの名前と `Integrity Level` 列の値、変換できたこと、試した順と、当てはまらなかったものの理由を
+  記録欄に書く。どれも当てはまらなければ、その結果を記録欄に書いて止める（作者が先の進め方を判断する）。
+
+### 9. IMM32 の診断アプリ
+
+「M025 の IMM32 の確認の表」で、IMM32 で動く窓がどのキーと IME のメッセージを受けたかを見るのに使う。
+
+- 準備 2 の artifact `windows-sekka-x86` に、`sekka_tip.dll` と並んで `sekka-imm-probe.exe`（x86 版）が
+  入っている。登録・インストールは要らない。好きなフォルダ（例: デスクトップの下に作ったフォルダ）に
+  置いて、PowerShell で `Unblock-File` で印を外し（`Program Files` の外に置けば一般ユーザーの
+  PowerShell でよい）、ダブルクリックで起こす。窓のタイトルは `Sekka IMM probe (x86)`。
+- 同じアプリの x64 版が artifact `windows-sekka-x64` にもある（窓のタイトル `Sekka IMM probe (x64)`）。
+  表で使うのは x86 版（32 ビットのアプリで Sekka の x86 の TIP が読み込まれる）。
+- 窓を前面にして `Win+Space` で Sekka を選んでから打つ。
+- 窓の読み方:
+  - 1行目の `text: ` の後は、窓が受けた `WM_CHAR` の文字を受けた順に並べたもの。`<CR>` は Enter の
+    改行（U+000D）、`<TAB>` は Tab（U+0009）、そのほかの制御文字は `<U+XXXX>`。
+  - 2行目から下は、受けたメッセージの行で、新しいものが下（最後の40行）。1行の形は
+    `<通し番号> <メッセージ名> <中身>`。
+  - キーのメッセージは `vk=0xHH <VK の名前> scan=0xHH` で、離したときは後ろに ` up`、押し続けの
+    繰り返しは ` repeat` が付く。`WM_KEYDOWN vk=0x0D VK_RETURN` は Enter が窓に届いたこと、
+    `WM_KEYDOWN vk=0x09 VK_TAB` は Tab が届いたこと。`WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` は、IME が
+    Test 段でそのキーを取った（キーが `VK_PROCESSKEY` に置き換わり、窓にはそのキーとして届かない）こと。
+    CUAS の文脈で Sekka が確定してから素通しするキー（プリエディットがあるときの Enter・Tab など）の
+    押下にもこれが出る。案B ではその後に、確定の結果に続けて、Sekka が返した元のキーの `WM_KEYDOWN` と
+    `WM_KEYUP` が1つずつ届く（`scan=` は押したキーと同じ値）。離したときの `WM_KEYUP vk=0xE5
+    VK_PROCESSKEY … up` が出ることもある。
+  - `WM_IME_COMPOSITION lparam=0x… GCS_RESULTSTR|…` のように `GCS_RESULTSTR` が立った行が確定の結果。
+    その後に確定した文字の `WM_IME_CHAR ch=U+XXXX` と `WM_CHAR ch=U+XXXX` が続く。`GCS_COMPSTR` は
+    未確定の文字の更新。
+  - 文字のメッセージ（`WM_CHAR`・`WM_SYSCHAR`・`WM_IME_CHAR`）は `ch=U+XXXX` と、表示できればその文字。
+    そのほかの `WM_IME_*` は `wparam=0x… lparam=0x…`。
+- 診断アプリは受けたものを窓に出すだけで、ファイル・レジストリ・ネットワークには何も書かない。メッセージは
+  すべて既定の処理（`DefWindowProcW`）に渡すので、IME の振る舞いは普通の IMM32 の窓と同じ。
 
 ## 確認の表
 
@@ -180,6 +320,129 @@ autofocus></textarea>`）のテキスト欄で確かめる。「メモ帳と Edg
 | M024-E9 | メモ帳で `Kanji` + Ctrl-J の後に `Kou` と打ち、ガイドを見ながら数秒おきに1文字ずつ打ち足す（`Kous` → `Kousi` など）。その後は何も押さずに待つ | 打つたびにガイドが新しい第1候補に置き換わる（重ならない）。打ち足しても時間は延びず、最初の Ctrl-J から約30秒でガイドが消える | 合 |  |
 | M024-E14 | わざと違う版の組を置く: 準備 2 で取った `sekka_tip.dll` と、M023 の run の artifact の `sekka-server.exe`（版 1）を置いてメモ帳で `Kanji` + Ctrl-J と打つ。確かめたら、同じ artifact の2つに戻す | 英字 `Kanji` がそのまま入り、Ctrl-J もそのままメモ帳に届く（メモ帳が固まらない）、入力位置の近くに知らせ「Sekka: 辞書サーバにつながりません（英字をそのまま入力しています）」が1回出る。黙って何も起きないことは無い | 合 |  |
 
+## M025 の確認の表
+
+単語登録（Ctrl-R）の表示、登録と学習の共有（メモ帳・Edge・Notepad++ の 32 ビット版・選んだストアアプリ）、
+32 ビットのアプリ、ストアアプリ、サーバを起こし直した後とサインインし直した後の永続の確かめ。準備 1〜8
+（x64 と x86 の TIP の登録、HKCU の Run への登録、Notepad++ の 32 ビット版と選んだストアアプリ）を
+済ませてから、表を上から順に打つ（準備 9 の診断アプリは、この表でなく「M025 の IMM32 の確認の表」で
+使う）。各行は、前の行の確定が終わった空のプリエディットから始める。
+Edge の行は SC4-5 のページ（`data:text/html,<textarea autofocus></textarea>`）のテキスト欄で、ストアアプリの
+行は準備 8 で選んだストアアプリの文字の欄で確かめる。
+
+学習の注: 確定（Enter・ラベルのキー・クリック・次の打鍵での確定）はユーザー辞書に学習され、同じ読みの
+第1候補が変わる。登録（Ctrl-R から Enter）した語は、次にその読みを変換したときの第1候補になる。表を
+上から順に打つと、前の行の確定・登録が後の行の第1候補を変える（M023・M024 の表を先に打った後でも
+変わる）。そのため期待は特定の語でなく「その時の第1候補」「Ctrl-R を押す直前の表示」に対して判定する。
+表や説明に書いた語（石・席・漢字 など）は、空のユーザー辞書（`%APPDATA%\Sekka\user-dict.db` が無い
+状態）とフル辞書（SKK-JISYO.L 由来、準備 3）での例である。組み立て中の語を作る段の確定も学習されうる。
+
+登録に入る打ち方と前提: 期待は fcitx5-sekka の README の単語登録の節と、サーバの統合テスト
+（`server/tests/registration.rs`。テスト用の辞書で `Sekka` + Ctrl-J + Ctrl-R、`Seki` + Ctrl-J、`Ka` +
+Ctrl-J、Enter で 石火 を登録する打鍵列など）で確かめた値から書いた。手確認はフル辞書なので、次を前提に
+する。
+
+- 「辞書に無い読み」には、SKK-JISYO.L（準備 3 の固定コミット）に見出しが無いことを確かめた読み
+  `いしび`（`Ishibi`）・`いしか`（`Ishika`）・`いしいし`（`Ishiishi`）・`ひいし`（`Hiishi`）を使う。辞書に
+  無い読みの Ctrl-J の第1候補は、あいまい検索で近い読みの語か、読みのひらがな（例: いしび）になる。
+  どちらでも Ctrl-R で登録に入れる（変換中であればよい）。
+- 組み立てる語は Sekka 自身の変換で作る。空のユーザー辞書なら `Ishi` + Ctrl-J は 石、`Seki` + Ctrl-J
+  は 席、`Hi` + Ctrl-J + Ctrl-J の2つ目（ラベル `s`）は 火 になる（フル辞書の並び）。学習の後は
+  その時の第1候補・その時の2つ目になる。
+- 表示: 登録中は、アプリの入力位置（composition）に読み（いちばん外側の段の読み、入力中の点線の下線、
+  カーソルは末尾）が出る。プリエディットの近くのポップアップ（候補ウィンドウと同じ場所・同じ見た目の
+  窓）の1行目に灰色のプロンプト（libsekka のまま。いちばん外側の段は `登録 `、入れ子の段は
+  `<その段の読み> 登録 `）、2行目に組み立て中の語と縦棒のカーソルが出る。組み立て中に Ctrl-J を
+  もう一度押すと、同じポップアップにプロンプト・語・ラベル付きの候補（libsekka の順のまま）とページの
+  行が出る。
+- 登録中にサーバに届かなくなったときは、見えている読みが確定する（`SC6-1` と同じく英字がそのまま入り、
+  知らせが1回出る）。この表では確かめない。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|----|------|------|------|------|
+| M025-E1 | メモ帳で `Kanji` + Ctrl-J（その時の第1候補の表示）を見てから Ctrl-R を押す。ポップアップと composition を見たら Esc | Ctrl-R の直後（語が空）も composition は終わらず、読み かんじ が入力中の下線で残る。ポップアップの1行目に灰色の `登録 `、2行目は空で左端に縦棒のカーソル。何も確定しない。Esc でポップアップが消え、Ctrl-R を押す直前の表示（その時の第1候補、変換対象の下線）に戻る | 合 |  |
+| M025-SC1-1 | メモ帳で `Ishibi` + Ctrl-J（その時の第1候補を控える）、Ctrl-R。続けて `Ishi` + Ctrl-J、`Hi` + Ctrl-J + Ctrl-J を打ち、ポップアップの候補から 火（空のユーザー辞書なら2つ目、ラベル `s`）をラベルのキーで選ぶ。Enter。続けて `Ishibi` + Ctrl-J、Enter | Ctrl-R で composition に いしび（入力中の下線）、ポップアップに `登録 ` と空の語（カーソル）が出る。`Ishi` を打つ間は語の行が いし（カーソルは末尾）、Ctrl-J で その時の第1候補（例: 石）になる。`Hi` + Ctrl-J + Ctrl-J でポップアップにプロンプト・語・ラベル付きの候補とページの行が出て、ラベルのキーで選んだ候補が語の末尾に入る（例: 石火）。この間 composition は いしび のまま。Enter で composition が組み立てた語（例: 石火）に替わって確定し、ポップアップが消え、改行は入らない（Enter はアプリに届かない）。次の `Ishibi` + Ctrl-J では、その語がその時の第1候補に出る（Ctrl-R の前に控えた候補ではない）。Enter でその語が確定する | 合 |  |
+| M025-SC1-2 | メモ帳で `Kanji` + Ctrl-J（その時の第1候補を控える）、Ctrl-R、`Seki` + Ctrl-J、Esc。続けて Enter | Esc でポップアップが消え、composition が Ctrl-R を押す直前の表示（控えたその時の第1候補、変換対象の下線）に戻る。何も確定・登録されない。Enter でその候補が確定して改行が入る | 合 |  |
+| M025-SC1-3 | M025-SC1-2 を Esc の代わりに Ctrl-G で行う | M025-SC1-2 と同じ（Ctrl-R を押す直前の表示に戻り、何も確定・登録されない。Enter でその候補が確定して改行が入る） | 合 |  |
+| M025-SC1-4 | メモ帳で `Ishika` + Ctrl-J（その時の第1候補を控える）、Ctrl-R、`Kanji` + Ctrl-J（語の行にその時の第1候補）を打ち、Alt+Tab で別のアプリ（Edge）へ移り、数秒してメモ帳へ戻る。続けて `Ishika` + Ctrl-J | 別のアプリへ移った時点でポップアップが消え、メモ帳には何も確定されない（読み いしか も、組み立てていた語も、Ctrl-R の前の候補も残らない）。戻った後の `Ishika` + Ctrl-J は控えた候補と同じで、組み立てていた語が第1候補にならない（何も登録されていない）。アプリが自分で composition を終えた場合に読みが残るのは許す（備考に書く） | 合 | 1回目（2026-12-10、run 48404473586）: 合 — 「Alt+Tab で Edge へ移ると、メモ帳が自分で composition を終え、Ctrl-R で composition に出ていた読み いしか（平仮名）を確定して残した。戻った後の `Ishika` + Ctrl-J は控えた候補と同じで、登録はされていない。裁定（2026-12-10）『(1)で良いと思う』: 合・備考に記録。登録中の OnKillThreadFocus で読みを消す直しは後の milestone へ」 |
+| M025-E2 | メモ帳で `Kanji` + Ctrl-J（その時の第1候補を控える）、Ctrl-R、`Seki` + Ctrl-J、Ctrl-R（入れ子）。続けて `Ishi` + Ctrl-J、Enter、Esc、Enter。次に、もう一度 `Kanji` + Ctrl-J、Ctrl-R、`Seki` + Ctrl-J、Ctrl-R、`Ishi`、Esc、Esc、Enter | 2回目の Ctrl-R で composition は かんじ のまま、ポップアップの1行目が `せき 登録 `、語は空になる。`Ishi` + Ctrl-J で語が その時の第1候補（例: 石）、プロンプトは `せき 登録 ` のまま。Enter で内側の段が終わり（その語を せき に登録、何も確定しない）、1行目が `登録 `、語が内側で登録した語に戻る。Esc で外側の段も取り消され、Ctrl-R を押す直前の表示（控えた候補）に戻り、Enter でそれが確定する（かんじ には何も登録されない）。2回目の手順では、最初の Esc で `せき 登録 ` の段だけが取り消され、1行目が `登録 `、語が `Seki` + Ctrl-J で出た候補に戻る。次の Esc で Ctrl-R を押す直前の表示に戻り、Enter でそれが確定する | 合 |  |
+| M025-E3 | メモ帳で `Kanji` + Ctrl-J、Ctrl-R の後に、語が空のまま Enter。続けて Esc、Enter。次に `OkonaU` + Ctrl-J、Ctrl-R、Enter | 語が空の Enter は何もしない（登録のまま、ポップアップと composition の かんじ はそのまま、何も確定せず改行も入らない）。Esc で Ctrl-R の前の表示に戻り、Enter でその候補が確定する。`OkonaU` + Ctrl-J（送り仮名付きの変換、その時の第1候補。空のユーザー辞書なら 行う）の Ctrl-R は何もしない（ポップアップが出ず、表示は変わらず、何も確定しない）。Enter でその候補が確定して改行が入る（fcitx5-sekka の README と同じ） | 合 |  |
+| M025-SC2-1 | メモ帳で `Kou` + Ctrl-J + Ctrl-J を打ち、候補ウィンドウの2つ目をラベル `s` で確定する（その語を控える）。1秒以上待ってから Edge のテキスト欄で `Ishibi` + Ctrl-J、Enter、`Kou` + Ctrl-J + Ctrl-J を見て Esc、Enter | Edge の `Ishibi` + Ctrl-J のその時の第1候補が M025-SC1-1 でメモ帳で登録した語。`Kou` の候補ウィンドウの先頭（その時の第1候補）がメモ帳で控えた語で、並びがメモ帳で次に `Kou` + Ctrl-J + Ctrl-J を打ったときと同じ | 合 |  |
+| M025-SC2-2 | M025-SC2-1 の Edge の手順を Notepad++ の 32 ビット版で行う | Edge と同じ（登録した語と、学習した語がその時の第1候補に出て、並びがメモ帳と同じ） | 合 |  |
+| M025-SC2-3 | M025-SC2-1 の Edge の手順を選んだストアアプリで行う | Edge と同じ | 合 |  |
+| M025-SC2-4 | 選んだストアアプリで `Hiishi` + Ctrl-J、Ctrl-R、`Hi` + Ctrl-J、`Ishi` + Ctrl-J、Enter（組み立てた語を控える）。Notepad++ の 32 ビット版で `Ishiishi` + Ctrl-J、Ctrl-R、`Ishi` + Ctrl-J、`Ishi` + Ctrl-J、Enter（組み立てた語を控える）。1秒以上待ってからメモ帳で `Hiishi` + Ctrl-J、Enter、`Ishiishi` + Ctrl-J、Enter | ストアアプリと Notepad++ でそれぞれ控えた語が確定する。メモ帳の `Hiishi` + Ctrl-J のその時の第1候補がストアアプリで登録した語、`Ishiishi` + Ctrl-J のその時の第1候補が Notepad++ で登録した語 | 合 |  |
+| M025-SC3-1 | Notepad++ の 32 ビット版の新しいタブで、`kanji` + Ctrl-J、Enter、`Kanji` + Ctrl-J、Enter、`kanJi` + Ctrl-J、Enter、`KAnji` + Ctrl-J、Enter（「確認の表」の SC3-1〜SC3-4 と同じ打鍵） | メモ帳と同じ結果: `kanji` は かんじ、`Kanji`・`KAnji` は その時の第1候補（空のユーザー辞書なら 漢字）、`kanJi` は その時の第1候補（空のユーザー辞書なら 感じ）がプリエディットに出て、Enter でそれが確定し、その後に改行が1つ入る | 合 | 1回目（2026-12-10、run 48404473586）: 否 — 「Enter で候補は確定するが、改行が入らない（Notepad++ 32 ビット版）。M025-SC3-3 の Tab は確定の後に届いた」。INTENT C3 で M025 の中で直すと裁定。2回目（2026-12-11、run 48564363146、案A）: 否 — 「Enter を押すと変換後の文字が下へずれるように見える」（改行が確定した語の前に入った）。3回目（2026-12-11、run 48785436791、案B）: 合 — 入力補完を切った状態。1回目は否（改行が入らない）、2回目（案A）は否（改行が語の前に入る） |
+| M025-SC3-2 | M025-SC3-1 と同じ打鍵を選んだストアアプリで行う（1行の欄なら改行の代わりに、そのアプリの Enter の働きが起きる） | メモ帳と同じ候補がプリエディットに出て、Enter でそれが確定し、その後に Enter がアプリに届く | 合 |  |
+| M025-SC3-3 | Notepad++ の 32 ビット版で `Kanji` + Ctrl-J（プリエディットがある状態）の後に Tab。続けて、プリエディットが無いときに Ctrl-S と Alt-F を押す | Tab: プリエディットのその時の第1候補が確定してから Tab が届く（候補の後にタブ文字）。Ctrl-S・Alt-F: Sekka を使わないときと同じに届く（Ctrl-S で保存のダイアログ、Alt-F でファイルのメニュー） | 合 | 1回目（2026-12-10、run 48404473586）: 合。2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 — 入力補完を切った状態 |
+| M025-E9 | タスク マネージャーの詳細で `sekka-server.exe` を終了させる（サインインし直さない）。すぐに Notepad++ の 32 ビット版で `kanji` と打ち、5秒ほど空けて数文字打ち、`Kanji` + Ctrl-J、Enter | 最初の打鍵は英字 `kanji` がそのまま入り、Notepad++ が固まらず、入力位置の近くに知らせ「Sekka: 辞書サーバにつながりません（英字をそのまま入力しています）」が1回出る。x86 の TIP が 64 ビットのサーバを起こし、タスク マネージャーの詳細に `sekka-server.exe` が戻る（プラットフォームの列が 64 ビット）。続く `Kanji` + Ctrl-J でその時の第1候補に変換でき、Enter で確定する | 合 |  |
+| M025-SC4-1 | ここまでの登録と学習の後、最後の確定から1秒以上待ってから、タスク マネージャーの詳細で `sekka-server.exe` を終了させる。メモ帳で数文字打ってサーバを起こし（最初の打鍵は英字のまま入り知らせが出る）、5秒ほど空けて `Ishibi` + Ctrl-J、Enter、`Kou` + Ctrl-J + Ctrl-J を見て Esc、Enter | サーバが起き直り、`Ishibi` + Ctrl-J のその時の第1候補が M025-SC1-1 で登録した語、`Kou` の候補ウィンドウの先頭が M025-SC2-1 で学習した語で、並びが止める前と同じ（登録と学習が残っている） | 合 |  |
+| M025-SC4-2 | サインアウトしてサインインし直す。ほかのアプリで何も打たずに、タスク マネージャーの詳細に `sekka-server.exe` が出た（HKCU の Run でサーバが起きた）のを見てから、最初に選んだストアアプリを開いて `Kanji` + Ctrl-J、Enter | 最初の打鍵から変換できる（Run で起きたサーバにつながる。英字がそのまま入らず、知らせも出ない）。その時の第1候補が確定する。サインインの直後の Run の起動の遅延の間（`sekka-server.exe` が出る前）に打った打鍵は、英字のまま入り知らせが1回出る（黙って失敗しない。遅延の間に打ってしまったときは備考に書く） | 合 | 1回目（2026-12-10、run 48404473586）: 否 — 「サインインの直後は Run の起こし方の遅延でサーバが未起動で、最初の打鍵で『辞書サーバにつながりません』の知らせが出た（その後すぐ変換できた）。`sekka-server.exe` が起きるまで待てば知らせは出ず、最初の打鍵から変換できた。裁定（2026-12-10）『(1) 遅延を受け入れ SC4・E11 の書き方を直す』」（INTENT C2 で期待を直した）。2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 — 1回目は否（遅延の間に打って知らせが出た。INTENT C2 で書き方を直した） |
+| M025-SC4-3 | M025-SC4-2 の後、メモ帳で `Ishibi` + Ctrl-J、Enter、`Hiishi` + Ctrl-J、Enter、`Ishiishi` + Ctrl-J、Enter、`Kou` + Ctrl-J + Ctrl-J を見て Esc、Enter | サインインし直す前に登録した語（M025-SC1-1・M025-SC2-4）がそれぞれの読みのその時の第1候補に出て、`Kou` の候補ウィンドウの先頭と並びがサインインし直す前と同じ | 合 |  |
+| M025-SC5-1 | 準備 8 の選び方で選んだストアアプリについて、Process Explorer の `Integrity Level` 列を見て、そのアプリで `Kanji` + Ctrl-J、Enter と打ち、Sekka で変換できることを確かめる | 選んだストアアプリの名前と、`Integrity Level` 列が `AppContainer` であること、そのアプリで変換できた（その時の第1候補が確定した）こと（サーバのパイプは AppContainer に AC だけを許すので、変換できれば LPAC でない）を記録欄に書いてある | 合 | 1回目（2026-12-10、run 48404473586）: 合 — 「付箋（`Microsoft.Notes.exe`）。Integrity 列は AppContainer。…。サーバのパイプは AC だけを許すので、付箋で変換できたことから LPAC でない」（中略は、手順書の旧い見分け方〔プロパティのグループの一覧〕が誤りだったという指摘で、INTENT C4 で見分け方を直した。全文は PR #28 の1回目の記録）。2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 — Process Explorer の列の名前は `Integrity Level`（View → Select Columns → Process Image）。付箋（Microsoft.Notes.exe）は AppContainer で、変換できた |
+| M025-SC5-2 | Notepad++ を起動した状態で、タスク マネージャーの詳細のプラットフォーム（またはアーキテクチャ）の列を見る | Notepad++ の版（8.9.9.1 の 32-bit x86 版）と、`notepad++.exe` が 32 ビットと出ることを記録欄に書いてある | 合 |  |
+
+注:
+
+- `M025-SC1-4`: TIP が composition を終えたときは、TIP が composition の読みを消してから終えるので、
+  何も残らない。アプリが自分で composition を終えた場合（フォーカスの移り方による）は、読みが文書に
+  残ることがある。そのときも登録はされない。
+- `M025-SC4-1`・`M025-SC4-3`: 学習と登録は、確定のたびに sled の背景の書き出し（約 500ms）で
+  `user-dict.db` に書かれる。サーバを止める直前（約 500ms）の学習と登録は失われうる（受け入れた
+  制約）。そのため確定から1秒以上待ってから止める。
+- `M025-E9`: HKCU の Run は、サインインのときにだけ働く。この行はサインインし直さずに、x86 の TIP が
+  サーバを起こすことを確かめる。ストアアプリの TIP はサーバを起こさないので、ストアアプリで最初に打つ
+  確かめはサインインし直した直後（`M025-SC4-2`）だけで行う。
+- `M025-SC4-2`: サインインの直後は Windows が Run の起動を遅らせることがある（準備 7）。この行は
+  サーバが起きたのを見てから打つ。遅延の無い起こし方は M027 のインストーラで決める。
+
+## M025 の IMM32 の確認の表
+
+1回目の手確認で `M025-SC3-1` が否だった（Notepad++ の 32 ビット版で、Enter で確定はするが改行が入らない。
+`M025-SC3-3` の Tab は届いた）。直しは2回あった。
+
+- 1回目の直し（案A）: TIP は CUAS の文脈でだけ、libsekka が「確定してから素通し」と判定したキー
+  （プリエディットがあるときの Enter・Tab など）を Test 段で確定して、キーをアプリへ素通しした。2回目の
+  手確認（2026-12-11、CI の run 48564363146 の artifact）で `M025-IMM-1`・`M025-SC3-1` が否だった:
+  Notepad++ で改行が確定した語の**前**に入り、診断アプリでは元のキー（`WM_KEYDOWN vk=0x09 VK_TAB`）が
+  確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`・`WM_IME_CHAR`・`WM_IME_ENDCOMPOSITION`）より先に出た。
+- 今の直し（案B）: TIP は CUAS の文脈でだけ、確定してから素通しするキーを Test 段・本番段とも食べ、
+  本番段で確定を書いた後、元のキー（押下の `WM_KEYDOWN` と、離したときの `WM_KEYUP`）を同じスレッドの
+  フォーカスのある窓へ post で返す。Test 段で食べるので押下は `VK_PROCESSKEY` に置き換わり、返したキーは
+  確定の結果の後に届く。メモ帳・Edge・ストアアプリなどの普通の TSF の文脈では何も変わらない（キーを
+  食べず、返しもしない）。
+
+この表は、案B の直しの入った同じ CI の run の artifact から、x64 と x86 の TIP・サーバ・診断アプリ
+（`sekka-imm-probe.exe`、準備 9）を取り、準備 2・4 のとおり入れ替えてから打つ（入れ替えの前にサーバを
+終了させ、TIP を読み込んでいるアプリを閉じる。登録はそのままでよい）。Notepad++ の行は、Notepad++ の
+32 ビット版の新しい空のタブで、行の頭から打つ（準備 8 で入力補完を切ってある）。期待は「その時の第1候補」
+に対して判定する（「M025 の確認の表」の学習の注）。
+
+再確認の範囲（3回目、案B の直しの後）: 打ち直すのは、この表の7行と、「M025 の確認の表」の `M025-SC3-1`・
+`M025-SC3-3`（直しが効く行）・`M025-SC4-2`・`M025-SC5-1`（2回目に報告が無かった、期待を直した行）の4行。
+「M025 の確認の表」のほかの行は1回目の記録のまま。再確認した行の1回目・2回目の否は備考に残す。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|----|------|------|------|------|
+| M025-IMM-1 | Notepad++ の 32 ビット版で `kanji` + Ctrl-J、Enter、`Kanji` + Ctrl-J、Enter | それぞれ確定した語（かんじ、その時の第1候補）の後に改行が1つ入り、次の語は次の行の頭に入る（改行が語の前に入らない、改行が抜けない・二重にならない） | 合 | 2回目（2026-12-11、run 48564363146、案A）: 否 — 「Enter を押すと変換後の文字が下へずれるように見える」（Notepad++ の 32 ビット版で、Enter の改行が確定した語の前に入った）。3回目（2026-12-11、run 48785436791、案B）: 合 — 入力補完を切った状態。2回目（案A）は否（改行が語の前に入った） |
+| M025-IMM-2 | Notepad++ の 32 ビット版で `Kanji` + Ctrl-J、Tab | その時の第1候補の後にタブ文字が1つだけ入る（タブ文字が語の前に入らない、抜けない・二重にならない） | 合 | 2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 — 入力補完を切った状態で、語の後にタブが1つ入った。入力補完が有効なときは、語が先に入って補完の一覧が出るので、その Tab は補完の選択に使われタブ文字は入らない（英字を直接打ったときと同じ Notepad++ の動き。診断アプリでは語の後に Tab が1つ届くことを M025-IMM-4 で確かめた）。作者の判断で合とし、手順書の Notepad++ の準備に「入力補完を切る」を足す。利用者の裁定（2026-12-11）「(1) IMM-2 は合、手順書に入力補完を切るを足す」 |
+| M025-IMM-3 | 診断アプリ（x86、`Sekka IMM probe (x86)`）の窓で Sekka を選び、`Kanji` + Ctrl-J、Enter | `text:` の行が、その時の第1候補の後に `<CR>` が1つ。Enter の押下では、まず `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出て、続いて確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`、その語の `WM_IME_CHAR`、`WM_IME_ENDCOMPOSITION`）が出て、その後に返したキーの `WM_KEYDOWN vk=0x0D VK_RETURN scan=0x1C` がちょうど1つ出る。`WM_CHAR ch=U+000D` はその語の `WM_CHAR` の後に1つ。最後に `WM_KEYUP vk=0x0D VK_RETURN scan=0x1C up` がちょうど1つ（返した `WM_KEYDOWN` の後）出る。その前に離したときの `WM_KEYUP vk=0xE5 VK_PROCESSKEY … up` が出てもよい。備考に Enter の押下から後のメッセージの行をそのまま書き写す | 合 | 2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 — `text:` の行は `漢字<CR>…`（画面写しの1行目） |
+| M025-IMM-4 | 診断アプリ（x86）で `Kanji` + Ctrl-J、Tab | `text:` の行が、その時の第1候補の後に `<TAB>` が1つ。Tab の押下では、まず `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出て、続いて確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`、その語の `WM_IME_CHAR`、`WM_IME_ENDCOMPOSITION`）が出て、その後に返したキーの `WM_KEYDOWN vk=0x09 VK_TAB scan=0x0F` がちょうど1つ出る。`WM_CHAR ch=U+0009` はその語の `WM_CHAR` の後に1つ。最後に `WM_KEYUP vk=0x09 VK_TAB scan=0x0F up` がちょうど1つ（返した `WM_KEYDOWN` の後）出る。その前に離したときの `WM_KEYUP vk=0xE5 VK_PROCESSKEY … up` が出てもよい。備考に Tab の押下から後の行をそのまま書き写す | 合 | 2回目（2026-12-11、run 48564363146、案A）: 合否の報告なし。診断アプリの `Kanji` + Ctrl-J、Tab の記録（作者の画面写しから書き写したもの）: `106 WM_KEYDOWN vk=0x09 VK_TAB scan=0x0F` / `107 WM_IME_COMPOSITION lparam=0x1C00 GCS_RESULTREADCLAUSE\|GCS_RESULTSTR\|GCS_RESULTCLAUSE` / `108 WM_IME_CHAR ch=U+6F22 漢` / `109 WM_IME_CHAR ch=U+5B57 字` / `110 WM_IME_ENDCOMPOSITION wparam=0x0 lparam=0x0` / `111 WM_IME_NOTIFY wparam=0xF lparam=0x1404F7` / `112 WM_IME_NOTIFY wparam=0x10E lparam=0x0` / `113 WM_CHAR ch=U+0009` / `114 WM_CHAR ch=U+6F22 漢` / `115 WM_CHAR ch=U+5B57 字` / `116 WM_KEYUP vk=0x09 VK_TAB scan=0x0F up`。3回目（2026-12-11、run 48785436791、案B）: 合 — Tab の押下から後の行: `487 WM_KEYDOWN vk=0xE5 VK_PROCESSKEY scan=0x0F` / `488 WM_IME_COMPOSITION lparam=0x1C00 GCS_RESULTREADCLAUSE\|GCS_RESULTSTR\|GCS_RESULTCLAUSE` / `489 WM_IME_CHAR ch=U+6F22 漢` / `490 WM_IME_CHAR ch=U+5B57 字` / `491 WM_IME_ENDCOMPOSITION wparam=0x0 lparam=0x0` / `492 WM_IME_NOTIFY wparam=0xF lparam=0x1506AD` / `493 WM_IME_NOTIFY wparam=0x10E lparam=0x0` / `494 WM_CHAR ch=U+6F22 漢` / `495 WM_CHAR ch=U+5B57 字` / `496 WM_KEYDOWN vk=0x09 VK_TAB scan=0x0F` / `497 WM_CHAR ch=U+0009` / `498 WM_KEYUP vk=0xE5 VK_PROCESSKEY scan=0x0F up` / `499 WM_KEYUP vk=0x09 VK_TAB scan=0x0F up` |
+| M025-IMM-5 | メモ帳で `Kanji` + Ctrl-J、Enter と `Kanji` + Ctrl-J、Tab | 直しの前と同じ（その時の第1候補が確定し、その後に改行が1つ、タブ文字が1つ入る） | 合 | 2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 |
+| M025-IMM-6 | Edge（SC4-5 のページのテキスト欄）で M025-IMM-5 と同じ打鍵 | M025-IMM-5 と同じ | 合 | 2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 |
+| M025-IMM-7 | 選んだストアアプリ（付箋）で M025-IMM-5 と同じ打鍵 | M025-IMM-5 と同じ（1行の欄なら、改行の代わりにそのアプリの Enter の働きが起きる） | 合 | 2回目: 報告なし。3回目（2026-12-11、run 48785436791、案B）: 合 |
+
+注:
+
+- 次のどれかに当たるときは否とし、診断アプリの窓の行（`text:` の行と、押下から後のメッセージの行）を
+  備考にそのまま書き写す: 改行・タブが語の前に入る・抜ける・二重になる。返したキー（`WM_KEYDOWN vk=0x0D`・
+  `WM_KEYDOWN vk=0x09`）が確定の結果より先に出る・2つ出る・出ない。返したキーの `WM_KEYUP`
+  （`WM_KEYUP vk=0x0D`・`WM_KEYUP vk=0x09`）が無い・2つ出る・返した `WM_KEYDOWN` より先に出る。
+- 押下に `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出るのは案B の期待どおりで、否としない（案A の期待とは
+  違う）。
+- 診断アプリの行の並びは、窓が受けた順のまま。並びも見る。
+- 続けて速く打ったとき、Enter を押し続けたとき、Ctrl+Enter など修飾つきのキーで気づいたことがあれば、
+  記録の「気づいたこと」に書く。
+
 ## 記録欄
 
 ### M023 の記録
@@ -205,6 +468,32 @@ autofocus></textarea>`）のテキスト欄で確かめる。「メモ帳と Edg
 - 各行の合否: 上の「M024 の確認の表」の「合否」の欄に書く（表ごと PR に貼る）。確かめた表の版は c907897 で、20行すべて 合
 - 「確認の表」（M023）の行を確かめ直したなら、その合否: 確かめ直していない
 - 気づいたこと: 表を上から順に打つと、前の行の確定が学習されて第1候補が変わる。そのため表の期待を「その時の第1候補」で書くように直した（T012 の学習の注）
+
+### M025 の記録
+
+作者が記入する。同じ内容を PR のコメントにも貼る。M023・M024 の記録は消さずに残す。
+
+- 日付: 2026-12-10
+- Windows のビルド番号（`winver`）: 26200.10248
+- CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86` を同じ run から取ったこと）: https://github.com/YuSabo90002/sekka-workspace/actions/runs/48404473586 （`windows-sekka-x64` と `windows-sekka-x86` を同じ run から取った）
+- 選んだストアアプリ（名前と Process Explorer の `Integrity Level` 列の値、そのアプリで変換できたこと〔LPAC でないことの確かめ〕。試した順と、当てはまらなかったものの理由）: 付箋（`Microsoft.Notes.exe`、1番目に試して条件に当てはまった）。Integrity 列は AppContainer。LPAC でないことは、サーバのパイプが AC（ALL APPLICATION PACKAGES）だけを許すのに付箋で変換できたことで確かめた。3回目の確認で、Process Explorer の列の名前が `Integrity Level`（View → Select Columns → Process Image）で、付箋は AppContainer で変換できたことを確かめた
+- Notepad++（版と、タスク マネージャーのプラットフォームの列で 32 ビットと出たこと）: 8.9.9.1 の 32-bit x86 版。タスク マネージャーの詳細で `notepad++.exe` が 32 ビットと出た
+- HKCU の Run に登録したこと（`Get-ItemProperty` の結果）: PowerShell の `Set-ItemProperty` で登録し、`Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka | Select-Object -ExpandProperty Sekka` の出力が `"C:\Program Files\Sekka\sekka-server.exe"`
+- 前提 A8（Defender・SmartScreen の反応、M025 の置き方・登録・初めての起動で）: 出ない（x86 の TIP を足した M025 の置き方・登録・初めての起動で、警告も隔離も出なかった）
+- 確かめた PR: PR #28（1回目の記録は https://github.com/YuSabo90002/sekka-workspace/pull/28#issuecomment-7566249631 ）
+- 各行の合否: 上の「M025 の確認の表」の「合否」の欄に書く（表ごと PR に貼る）。1回目は20行のうち18行が 合、`M025-SC3-1`・`M025-SC4-2` が否（備考に残す）。再確認の4行は3回目の値で、20行すべて 合
+- 気づいたこと: 連絡した3行（SC1-4・SC3-1・SC4-2）以外はすべて合。手順書の `%SystemRoot%\SysWOW64\regsvr32.exe` と `reg add` はコマンドプロンプトの書き方で PowerShell ではそのまま打てない（`& "$env:SystemRoot\SysWOW64\regsvr32.exe" ...`・`Set-ItemProperty` で行った）。準備 8 の LPAC の見分け方は誤り（いずれも手順書を直した）
+- 再確認（IMM32 の直しの後、案A）の日付: 2026-12-11
+- 再確認（案A）の CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取ったこと）: https://github.com/YuSabo90002/sekka-workspace/actions/runs/48564363146 の artifact（案A の直しと診断アプリ）
+- 再確認（案A）の Windows のビルド番号（`winver`）: 報告なし
+- 再確認（案A）した行と合否: 「M025 の IMM32 の確認の表」の合否の欄と、「M025 の確認の表」の再確認の行の合否・備考に書く（1回目の否は備考に残す）。`M025-IMM-1` 否・`M025-SC3-1` 否（「Enter を押すと変換後の文字が下へずれるように見える」。Notepad++ の 32 ビット版で、Enter の改行が確定した語の前に入った）。ほかの行（`M025-IMM-2`〜`M025-IMM-7`、`M025-SC3-3`・`M025-SC4-2`・`M025-SC5-1`）は報告なし。裁定（2026-12-11）「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」で案B に直した
+- 診断アプリの記録（案A）: M025-IMM-4 の備考に書いた（`Kanji` + Ctrl-J、Tab の記録、行 106〜116）。M025-IMM-3 の場面の記録は報告なし
+- 3回目の確認（案B の直しの後）の日付: 2026-12-11
+- 3回目の確認の CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取ったこと）: https://github.com/YuSabo90002/sekka-workspace/actions/runs/48785436791 （#83、head af18308。`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取った）
+- 3回目の確認の Windows のビルド番号（`winver`）: 26200.10248
+- 3回目の確認した行と合否: 「M025 の IMM32 の確認の表」の合否の欄と、「M025 の確認の表」の再確認の行の合否・備考に書く（1回目・2回目の否は備考に残す）。IMM32 の表の7行と、再確認の4行（`M025-SC3-1`・`M025-SC3-3`・`M025-SC4-2`・`M025-SC5-1`）の11行すべて 合
+- 3回目の診断アプリの記録: M025-IMM-3・M025-IMM-4 の備考に書く（2回目〔案A〕の記録と並べる）。M025-IMM-3 は `text:` の行（`漢字<CR>…`）、M025-IMM-4 は Tab の押下から後の行（487〜499）
+- 3回目の確認の気づいたこと: 診断アプリでは返したキーが確定の結果の後にちょうど1組届いた（M025-IMM-4）。Notepad++ は入力補完が有効だと、語が先に入った後の Tab・Enter を補完の選択に使う。手順書の Process Explorer の列の名前は「Integrity」ではなく「Integrity Level」（手順書の準備 8 に入力補完を切る手順を足し、列の名前を `Integrity Level` に直した）。3回目の確認の後に、CUAS の文脈で確定の書き込みが失敗したときに、返すと決めたキーの記録が残る不具合を直した。書き込みが成功する通常の経路は変わらないので、3回目の記録はそのまま有効で、4回目の確認はしない
 
 ## 前提の記録
 

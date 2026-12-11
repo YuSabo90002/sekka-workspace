@@ -217,6 +217,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sekka-imm-probe"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "sekka-protocol"
 version = "0.1.0"
 dependencies = [

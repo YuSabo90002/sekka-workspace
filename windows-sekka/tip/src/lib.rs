@@ -17,12 +17,37 @@
 //!   happens when the server is missing, slow or gone), [`cursor`] (the
 //!   preedit cursor in UTF-16), [`modifiers`] (the modifier mask and the
 //!   keyboard states of one key event), [`placement`] (where the candidate
-//!   window goes) and [`start_policy`] (which TIP may start the server);
+//!   window goes), [`start_policy`] (which TIP may start the server),
+//!   [`transitory`] (how to tell a context of the IMM32 compatibility layer,
+//!   CUAS, apart, and how the real stage answers a key in one) and [`replay`]
+//!   (the message that gives a key back to the application in a CUAS
+//!   context, and telling such a key apart when it comes round again);
 //! - on Windows, a thin COM and Win32 layer that receives TSF's callbacks and
 //!   maps those decisions onto TSF: the text service, the key sink, the
 //!   composition and its display attributes, the candidate window and the
-//!   real-time guide with their UI elements, the notice popup, starting the
-//!   server, and registration.
+//!   real-time guide with their UI elements, the notice popup, giving keys
+//!   back through a message-only window, starting the server, and
+//!   registration.
+//!
+//! While a word is being registered (Ctrl-R), the composition shows
+//! libsekka's registration reading (the outermost step's), being typed, even
+//! while the word is still empty; the popup near it shows libsekka's prompt,
+//! the word being assembled with its cursor, and the innermost step's
+//! candidate page when it has one, each as the server sent it. Enter replaces
+//! the reading with the registered word, Esc and Ctrl-G go back to what was
+//! shown before Ctrl-R. When the focus moves away during a registration, the
+//! TIP takes the reading out of the composition it ends, and nothing is
+//! registered or committed.
+//!
+//! In a CUAS context (a legacy IMM32 application), a key-down that libsekka
+//! commits and then forwards (Enter or Tab after a staged candidate) is eaten
+//! in the real stage after its commit is written, and the original key is
+//! posted back to the focus window of the same thread, behind the commit's
+//! result messages, because CUAS turns a key the test stage takes into
+//! `VK_PROCESSKEY` and never gives it back. Its key-up follows the same way.
+//! Everywhere else the real stage writes the commit and lets the key go on,
+//! as before. The keys go back only as posted messages to a window of the
+//! same thread; nothing is injected into the input stream.
 //!
 //! Nothing typed, previewed or committed goes anywhere but to the pipe and the
 //! document.
@@ -31,7 +56,9 @@ pub mod client;
 pub mod cursor;
 pub mod modifiers;
 pub mod placement;
+pub mod replay;
 pub mod start_policy;
+pub mod transitory;
 
 #[cfg(windows)]
 mod dll;

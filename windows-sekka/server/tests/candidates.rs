@@ -427,20 +427,23 @@ fn click_commits(connect: Connect<'_>) {
     assert_eq!(clicked.preedit, "");
 }
 
-/// E14: a version 1 client gets an error, and the same connection can say
-/// hello again in version 2 and go on
-fn e14_version_one_is_refused(connect: Connect<'_>) {
-    assert_eq!(PROTOCOL_VERSION, 2);
+/// E14: the server speaks version 3 only; a client of the version before
+/// (2) gets an error, and the same connection can say hello again in version 3
+/// and go on
+fn e14_previous_version_is_refused(connect: Connect<'_>) {
+    assert_eq!(PROTOCOL_VERSION, 3);
     let mut conn = connect();
-    let refused = conn
-        .call(&Request::Hello { version: 1 }, CALL_TIMEOUT)
-        .expect("Hello is answered");
-    assert!(matches!(refused, Response::Error(_)), "{refused:?}");
+    for old in [PROTOCOL_VERSION - 1, 1] {
+        let refused = conn
+            .call(&Request::Hello { version: old }, CALL_TIMEOUT)
+            .expect("Hello is answered");
+        assert!(matches!(refused, Response::Error(_)), "{old}: {refused:?}");
+    }
     hello(conn.as_mut());
     let converted = keys(conn.as_mut(), &converted("Kanji", 1));
     assert_eq!(converted.preedit, "漢字");
 
-    // A new connection speaks version 2 from the start.
+    // A new connection speaks version 3 from the start.
     let mut fresh = open(connect);
     assert_eq!(keys(fresh.as_mut(), &typing("ka")).preedit, "ka");
 }
@@ -498,8 +501,8 @@ fn click_commits_in_process() {
 }
 
 #[test]
-fn e14_version_one_is_refused_in_process() {
-    in_process("e14-version-in-process", e14_version_one_is_refused);
+fn e14_previous_version_is_refused_in_process() {
+    in_process("e14-version-in-process", e14_previous_version_is_refused);
 }
 
 #[cfg(windows)]
@@ -559,7 +562,7 @@ mod pipe {
     }
 
     #[test]
-    fn e14_version_one_is_refused_over_the_pipe() {
-        over_the_pipe("e14-version-pipe", e14_version_one_is_refused);
+    fn e14_previous_version_is_refused_over_the_pipe() {
+        over_the_pipe("e14-version-pipe", e14_previous_version_is_refused);
     }
 }

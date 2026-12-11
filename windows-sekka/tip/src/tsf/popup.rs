@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The popup near the preedit: the candidate window, or one line of text
+//! The popup near the preedit: the candidate window, one line of text, or
+//! the lines of a word registration
 //!
 //! One window class and one window per thread. It is an owned window of the
 //! application's window (`WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
@@ -19,12 +20,19 @@
 //! candidate hands its absolute index to the click handler (the text service);
 //! the popup itself decides nothing.
 //!
+//! While a word is being registered, the popup shows libsekka's prompt (grey)
+//! on one row, the word being assembled with a vertical bar at its cursor on
+//! the next, and, when the innermost step has a candidate page, that page
+//! below them, drawn and clicked like the candidate window. The prompt and the
+//! word are the server's strings as they came.
+//!
 //! A line of text (the real-time guide) goes away by itself: [`hide_after`]
 //! sets a timer on the popup's window, and when it fires the popup only hides
 //! and tells the expiry handler (the text service). No document is written
 //! and no edit session is opened from the timer, so it cannot touch the text
 //! of whatever application or field has the focus by then.
 
+use crate::client::RegistrationView;
 use crate::dll::module_handle;
 use crate::placement::{popup_position, Rect};
 use sekka_protocol::CandidatePage;
@@ -32,14 +40,14 @@ use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateFontIndirectW, DeleteObject, DrawTextW, EndPaint, FillRect, GetDC,
-    GetMonitorInfoW, GetSysColor, GetSysColorBrush, InvalidateRect, MonitorFromRect, ReleaseDC,
-    SelectObject, SetBkMode, SetTextColor, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
-    COLOR_WINDOW, COLOR_WINDOWTEXT, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_NOPREFIX, DT_RIGHT,
-    DT_SINGLELINE, DT_VCENTER, HFONT, HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
-    TRANSPARENT,
+    GetMonitorInfoW, GetSysColor, GetSysColorBrush, GetTextExtentPoint32W, InvalidateRect,
+    MonitorFromRect, ReleaseDC, SelectObject, SetBkMode, SetTextColor, COLOR_GRAYTEXT,
+    COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, DRAW_TEXT_FORMAT,
+    DT_CALCRECT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, HFONT, HGDIOBJ, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, TRANSPARENT,
 };
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -70,6 +78,9 @@ pub(crate) enum Content {
     Candidates(CandidatePage),
     /// One line of text, as it is (the real-time guide)
     Text(String),
+    /// A word registration: the prompt, the word with its cursor, and the
+    /// innermost step's candidate page when it has one
+    Registration(RegistrationView, Option<CandidatePage>),
 }
 
 /// What a click on a candidate does: receives the candidate's absolute index
@@ -79,6 +90,7 @@ pub(crate) type ClickHandler = Rc<dyn Fn(u32)>;
 pub(crate) type ExpireHandler = Rc<dyn Fn()>;
 
 /// One row as it is drawn
+#[derive(Clone)]
 struct Row {
     /// The text (UTF-16)
     text: Vec<u16>,
@@ -88,6 +100,25 @@ struct Row {
     index: Option<u32>,
     /// Whether it is the page counter, drawn right-aligned and grey
     counter: bool,
+    /// Whether it is a registration prompt, drawn grey
+    prompt: bool,
+    /// The cursor in `text` (UTF-16 units) for the word being registered,
+    /// drawn as a vertical bar
+    cursor: Option<u32>,
+}
+
+impl Row {
+    /// A row that is not a candidate, drawn plain
+    fn plain(text: &str) -> Row {
+        Row {
+            text: text.encode_utf16().collect(),
+            selected: false,
+            index: None,
+            counter: false,
+            prompt: false,
+            cursor: None,
+        }
+    }
 }
 
 thread_local! {
@@ -161,8 +192,8 @@ pub(crate) fn show(content: &Content, anchor: Rect, owner: HWND) {
         return;
     };
     let instance = HINSTANCE(module.0);
-    if matches!(content, Content::Candidates(_)) {
-        // The candidate window stays until it is closed.
+    if matches!(content, Content::Candidates(_) | Content::Registration(..)) {
+        // The candidate window and a registration stay until they are closed.
         stop_timer();
     }
     let rows = rows(content);
@@ -301,39 +332,53 @@ fn notify(event: u32, hwnd: HWND) {
 /// label in the server's order, then the page counter
 fn rows(content: &Content) -> Vec<Row> {
     match content {
-        Content::Candidates(page) => {
-            let mut rows: Vec<Row> = page
-                .candidates
-                .iter()
-                .enumerate()
-                .map(|(position, candidate)| {
-                    let label = page.labels.get(position).map_or("", String::as_str);
-                    let position = u32::try_from(position).unwrap_or(u32::MAX);
-                    Row {
-                        text: format!("{label}{candidate}").encode_utf16().collect(),
-                        selected: position == page.selected,
-                        index: Some(page.first_index.saturating_add(position)),
-                        counter: false,
-                    }
-                })
-                .collect();
-            rows.push(Row {
-                text: format!("{}/{}", page.page.saturating_add(1), page.page_count)
-                    .encode_utf16()
-                    .collect(),
-                selected: false,
-                index: None,
-                counter: true,
-            });
+        Content::Candidates(page) => candidate_rows(page),
+        Content::Text(text) => vec![Row::plain(text)],
+        Content::Registration(lines, page) => {
+            let mut rows = vec![
+                Row {
+                    prompt: true,
+                    ..Row::plain(&lines.prompt)
+                },
+                Row {
+                    cursor: Some(lines.cursor),
+                    ..Row::plain(&lines.word)
+                },
+            ];
+            if let Some(page) = page {
+                rows.extend(candidate_rows(page));
+            }
             rows
         }
-        Content::Text(text) => vec![Row {
-            text: text.encode_utf16().collect(),
-            selected: false,
-            index: None,
-            counter: false,
-        }],
     }
+}
+
+/// The rows of a candidate page: each candidate after its label in the
+/// server's order, then the page counter
+fn candidate_rows(page: &CandidatePage) -> Vec<Row> {
+    let mut rows: Vec<Row> = page
+        .candidates
+        .iter()
+        .enumerate()
+        .map(|(position, candidate)| {
+            let label = page.labels.get(position).map_or("", String::as_str);
+            let position = u32::try_from(position).unwrap_or(u32::MAX);
+            Row {
+                selected: position == page.selected,
+                index: Some(page.first_index.saturating_add(position)),
+                ..Row::plain(&format!("{label}{candidate}"))
+            }
+        })
+        .collect();
+    rows.push(Row {
+        counter: true,
+        ..Row::plain(&format!(
+            "{}/{}",
+            page.page.saturating_add(1),
+            page.page_count
+        ))
+    });
+    rows
 }
 
 /// The width of the widest row and the height of one row
@@ -359,7 +404,9 @@ fn measure(rows: &[Row], font: Option<HFONT>) -> (i32, i32) {
                 &mut rect,
                 DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
             );
-            width = width.max(rect.right - rect.left);
+            // Room for the cursor bar after the last character of a word.
+            let bar = if row.cursor.is_some() { 3 } else { 0 };
+            width = width.max(rect.right - rect.left + bar);
             height = height.max(rect.bottom - rect.top);
         }
         if let Some(previous) = previous {
@@ -507,17 +554,13 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-/// Draws the rows on the window colours, the selected one highlighted
+/// Draws the rows on the window colours, the selected one highlighted, a
+/// prompt grey and a word's cursor as a vertical bar
 fn paint(hwnd: HWND) {
     let font = FONT.with(Cell::get);
     let row_height = ROW_HEIGHT.with(Cell::get);
     // The rows are copied out so no borrow is held while GDI runs.
-    let rows: Vec<(Vec<u16>, bool, bool)> = ROWS.with(|r| {
-        r.borrow()
-            .iter()
-            .map(|row| (row.text.clone(), row.selected, row.counter))
-            .collect()
-    });
+    let rows: Vec<Row> = ROWS.with(|r| r.borrow().clone());
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: a WM_PAINT of `hwnd`; BeginPaint and EndPaint pair up, and the
     // font is restored before the DC goes back.
@@ -529,7 +572,15 @@ fn paint(hwnd: HWND) {
         SetBkMode(dc, TRANSPARENT);
         let previous = font.map(|f| SelectObject(dc, HGDIOBJ(f.0)));
         let mut top = client.top + PADDING;
-        for (mut text, selected, counter) in rows {
+        for Row {
+            mut text,
+            selected,
+            counter,
+            prompt,
+            cursor,
+            ..
+        } in rows
+        {
             let row = RECT {
                 left: client.left + PADDING,
                 top,
@@ -539,7 +590,7 @@ fn paint(hwnd: HWND) {
             let colour = if selected {
                 FillRect(dc, &row, GetSysColorBrush(COLOR_HIGHLIGHT));
                 COLOR_HIGHLIGHTTEXT
-            } else if counter {
+            } else if counter || prompt {
                 COLOR_GRAYTEXT
             } else {
                 COLOR_WINDOWTEXT
@@ -555,12 +606,31 @@ fn paint(hwnd: HWND) {
             } else {
                 DRAW_TEXT_FORMAT(0)
             };
-            DrawTextW(
-                dc,
-                &mut text,
-                &mut inner,
-                DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | align,
-            );
+            if !text.is_empty() {
+                DrawTextW(
+                    dc,
+                    &mut text,
+                    &mut inner,
+                    DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | align,
+                );
+            }
+            if let Some(cursor) = cursor {
+                let units = usize::try_from(cursor)
+                    .unwrap_or(usize::MAX)
+                    .min(text.len());
+                let mut extent = SIZE::default();
+                if units > 0 {
+                    let _ = GetTextExtentPoint32W(dc, &text[..units], &mut extent);
+                }
+                let x = (inner.left + extent.cx).min(row.right - 1);
+                let bar = RECT {
+                    left: x,
+                    top: row.top + ROW_GAP,
+                    right: x + 1,
+                    bottom: row.bottom - ROW_GAP,
+                };
+                FillRect(dc, &bar, GetSysColorBrush(COLOR_WINDOWTEXT));
+            }
             top += row_height;
         }
         if let Some(previous) = previous {

@@ -109,7 +109,7 @@ Depends on: [M023]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
 Status: shipped
 Archive: .project/archive/024-candidate-window
-Integrated: null
+Integrated: 1b25f3307bc63c315d7e5a6c95a96df44382f93e
 
 Scope: in
 - libsekka の C ABI に足す関数: 候補のページの先頭・件数・総ページ・現在ページ・i 番目のラベル、UI からの次ページ・前ページ（B5・B6、選択キーの文字列は libsekka に渡したものだけを使う）、sticky・ヒントのキーを (keysym, modifiers) で受ける設定関数（B4、修飾付きを無効にする判断を含む）。`capi.rs` の単体テストを付ける。既存の関数の形と意味は変えない
@@ -154,8 +154,8 @@ Open questions
 Goal: Ctrl-R の単語登録を Windows で使えるようにし、x86 の TIP とストアアプリでの動作を整えて、メモ帳・Edge・32 ビットのアプリ・ストアアプリの間で登録した語と学習が1つのユーザー辞書で共有されることを確かめる。
 Depends on: [M024]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/025-word-registration-everywhere
 Integrated: null
 
 Scope: in

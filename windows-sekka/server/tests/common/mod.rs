@@ -77,8 +77,20 @@ pub const KOU: [&str; 15] = [
     "高", "後", "交", "公", "光", "口", "工", "功", "効", "好", "孝", "校", "構", "港", "項",
 ];
 
-/// Writes the headwords the README key table converts with, and the ones the
-/// candidate window tests page, narrow and reselect with
+/// The headwords word registration is tried with, as fcitx5-sekka's end-to-end
+/// tests (`e2e/test_word_registration.py`) use them: `Sekka` Ctrl-J stages
+/// 赤化, Ctrl-R registers a word for せっか, and `Seki` Ctrl-J, `Ka` Ctrl-J
+/// assemble 石火 (`Ishi` Ctrl-J for a nested step)
+pub const REGISTRATION_HEADWORDS: [(&str, &[&str]); 4] = [
+    ("せっか", &["赤化"]),
+    ("せき", &["石", "席"]),
+    ("か", &["火"]),
+    ("いし", &["石"]),
+];
+
+/// Writes the headwords the README key table converts with, the ones the
+/// candidate window tests page, narrow and reselect with, and the ones word
+/// registration is tried with
 fn write_master_dict(path: &Path) {
     let words = |list: &[&str]| list.iter().map(|w| DictEntry::new(*w)).collect::<Vec<_>>();
     let mut entries = BTreeMap::new();
@@ -92,6 +104,9 @@ fn write_master_dict(path: &Path) {
     // Hint narrowing: かんどう narrowed by あいだ's 間 is 間道
     entries.insert("かんどう".to_string(), words(&["感動", "間道", "勘当"]));
     entries.insert("あいだ".to_string(), words(&["間"]));
+    for (reading, list) in REGISTRATION_HEADWORDS {
+        entries.insert(reading.to_string(), words(list));
+    }
     write_dict(path, &entries).expect("write the master dictionary");
 }
 
@@ -168,6 +183,50 @@ pub fn escape() -> KeyInput {
 /// BackSpace
 pub fn backspace() -> KeyInput {
     press(0x08, 0x08, 0x08, 0)
+}
+
+/// Ctrl+R (word registration) as Windows reports it
+pub fn ctrl_r() -> KeyInput {
+    ctrl('r')
+}
+
+/// Ctrl+G (cancel) as Windows reports it
+pub fn ctrl_g() -> KeyInput {
+    ctrl('g')
+}
+
+/// A navigation key as Windows reports it: an extended key with no character
+fn navigation(vk: u32, scan_code: u32) -> KeyInput {
+    KeyInput {
+        scan_code,
+        extended: true,
+        ..press(vk, 0, 0, 0)
+    }
+}
+
+/// ← (VK_LEFT)
+pub fn left() -> KeyInput {
+    navigation(0x25, 0x4B)
+}
+
+/// → (VK_RIGHT)
+pub fn right() -> KeyInput {
+    navigation(0x27, 0x4D)
+}
+
+/// Home (VK_HOME)
+pub fn home() -> KeyInput {
+    navigation(0x24, 0x47)
+}
+
+/// End (VK_END)
+pub fn end() -> KeyInput {
+    navigation(0x23, 0x4F)
+}
+
+/// Delete (VK_DELETE)
+pub fn delete() -> KeyInput {
+    navigation(0x2E, 0x53)
 }
 
 /// A click on the candidate at absolute `index`, returning the output

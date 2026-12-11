@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: candidate-window
+milestone: word-registration-everywhere
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M024
+branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/024-candidate-window
+archive: .project/archive/025-word-registration-everywhere
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -407,3 +407,38 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — ship — build done; final review pending
 - 2026-12-10 — ship — final gate passed; shipping approval pending
 - 2026-12-10 — shipped — archive preflight passed; shipment recorded
+- 2026-12-10 — inspect — next milestone bound: gsd-path/M025 at base 1b25f3307bc63c315d7e5a6c95a96df44382f93e; previous archive .project/archive/024-candidate-window, ship ece36d13ae3587651c03aaa43e95ac6b115d9b47, integration 1b25f3307bc63c315d7e5a6c95a96df44382f93e (pull-request), build branch gsd-path/M024
+- 2026-12-10 — inspect — inspection artifacts passed
+- 2026-12-10 — define — definition started
+- 2026-12-10 — define — milestone intent approved
+- 2026-12-10 — plan — planning started
+- 2026-12-10 — plan — user ruling 2026-12-10: 「承認（Windows CI は wave ごとに wip/m025-ci で回す）」
+- 2026-12-10 — plan — plan approved
+- 2026-12-10 — build — build started
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC1-4 は「(1)で良いと思う」（Alt+Tab でメモ帳が自分で composition を終えて読みを残すのは合、備考に記録。OnKillThreadFocus で読みを消す修正は後の milestone 向けに ship で LESSONS に残す）
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC4-2 は「(1) 遅延を受け入れ SC4・E11 の書き方を直す」（Run の起こし方の遅延の間はサーバが未起動で知らせが出る。待てば最初の打鍵から変換できる。INTENT の SC4・E11 の書き方を build の立て直しで直す。遅延の無い起こし方は M027 で決める）
+- 2026-12-10 — build — user ruling 2026-12-10: M025-SC3-1 は「(A) M025 の中で直す（まず原因を調べる）」。手確認の記録 PR #28 issuecomment-7566249631（合18・否2: SC3-1 Notepad++ で Enter の改行が入らない、SC4-2 Run の遅延）。build を止めて intent の直し（SC4・E11）と修正の計画へ
+- 2026-12-10 — define — build intent corrections requested
+- 2026-12-10 — define — build recovery: {"base": "90769f17944579345c52dca5cd3c480fefb8051f", "branch": "gsd-path/M025", "kind": "define", "source": "build"}
+- 2026-12-10 — define — intent corrections approved: 「承認（C2〜C4 の INTENT の直し）」
+- 2026-12-10 — plan — planning started
+- 2026-12-10 — plan — user ruling 2026-12-10: 「(1) 案A を実装し診断アプリも足す（IMM32 互換の文脈に限り Test 段で確定して素通し）」
+- 2026-12-10 — plan — user ruling 2026-12-10: 「承認（修正の計画、wave 1・2 はレビューをやり直す）」
+- 2026-12-10 — plan — plan approved
+- 2026-12-10 — build — build started
+- 2026-12-11 — build — user ruling 2026-12-11: 「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」。2回目の手確認で案A（T005）は Notepad++ で改行が確定した語の前に入り否（M025-IMM-1・SC3-1）。診断アプリ（x86）の Tab の記録で、WM_KEYDOWN VK_TAB の後に WM_IME_COMPOSITION GCS_RESULTSTR が send で届くことを確かめた
+- 2026-12-11 — plan — build plan repair requested
+- 2026-12-11 — plan — build recovery: {"base": "683807714e116607830122fd31efc2491ac80416", "branch": "gsd-path/M025", "kind": "plan", "source": "build"}
+- 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（案B の修正の計画: wave 4 に T008・T009、wave 5 に T010、T005 は T008 で置き換え、wave 1〜3 はレビューをやり直す）
+- 2026-12-11 — plan — plan approved
+- 2026-12-11 — build — build started
+- 2026-12-11 — build — user ruling 2026-12-11: 3回目の手確認（CI run 48785436791、#83）は11行すべて合。M025-IMM-2 は「(1) IMM-2 は合、手順書に入力補完を切るを足す」（Notepad++ の入力補完が有効だと語の後の Tab が補完の選択に使われる）。wave 4 のレビューの警告1（確定の書き込みの失敗で返すキーの記録が残り、同じキーがサーバへ届かなくなる）は「不具合の直し: (1) 3回目の手確認の後に直す」
+- 2026-12-11 — plan — build plan repair requested
+- 2026-12-11 — plan — build recovery: {"base": "e43678223d74beb18f698e862cc3008039e1b0f4", "branch": "gsd-path/M025", "kind": "plan", "source": "build"}
+- 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（T011 で書き込み失敗の直し、T010 で記録の書き写しと手順書の直し）
+- 2026-12-11 — plan — plan approved
+- 2026-12-11 — build — build started
+- 2026-12-11 — ship — build done; final review pending
+- 2026-12-11 — ship — final gate passed; shipping approval pending
+- 2026-12-11 — ship — user ruling 2026-12-11: 「Archive and ship」
+- 2026-12-11 — shipped — archive preflight passed; shipment recorded

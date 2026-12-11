@@ -112,7 +112,7 @@ libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分�
 版上げは `tools/bump_version.py` で行う（モノレポの根で打つ。`tools/` は公開しない）。
 
 ```sh
-# libsekka の版を上げる（Cargo.toml・Cargo.lock。マイナー以上が変わるときは SONAME の箇所も）
+# libsekka の版を上げる（Cargo.toml・Cargo.lock と windows-sekka/Cargo.lock の sekka の版。マイナー以上が変わるときは SONAME の箇所も）
 python3 tools/bump_version.py libsekka 0.14.0
 # fcitx5-sekka の自分の版と、依存する libsekka の版を上げる（どちらか片方だけでもよい）
 python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0

@@ -7,7 +7,7 @@
 
 use crate::client::Connector;
 use crate::dll::module_path;
-use crate::start_policy::may_start_server;
+use crate::start_policy::{may_start_server, server_exe_path};
 use sekka_protocol::{current_user_sid, CallError, Endpoint, PipeClient, Transport};
 use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -25,12 +25,19 @@ use windows::Win32::System::Threading::{
     STARTUPINFOW,
 };
 
-/// The file name of the server, in the folder of `sekka_tip.dll`
-pub const SERVER_EXE: &str = "sekka-server.exe";
+pub use crate::start_policy::SERVER_EXE;
 
-/// The server exe next to this DLL
+/// The server exe this TIP starts (see [`server_exe_path`]): the one next to
+/// this DLL for the x64 TIP, and `%ProgramW6432%\Sekka\sekka-server.exe` for
+/// the x86 TIP, whose DLL is in `Program Files (x86)` while the 64-bit server
+/// is in `Program Files`; `None` when there is none to start
 pub fn server_exe() -> Option<PathBuf> {
-    Some(module_path()?.parent()?.join(SERVER_EXE))
+    let dll = module_path();
+    server_exe_path(
+        cfg!(target_pointer_width = "32"),
+        std::env::var_os("ProgramW6432").as_deref(),
+        dll.as_deref().and_then(Path::parent),
+    )
 }
 
 /// Whether this process may start the server: not in an AppContainer and at
@@ -231,8 +238,8 @@ pub struct PipeConnector {
 }
 
 impl PipeConnector {
-    /// The production connector: this user's endpoint and the server next to
-    /// this DLL, started with no arguments
+    /// The production connector: this user's endpoint and the server from
+    /// [`server_exe`], started with no arguments
     pub fn for_this_user() -> PipeConnector {
         let endpoint = current_user_sid()
             .ok()

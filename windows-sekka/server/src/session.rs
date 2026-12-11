@@ -10,7 +10,7 @@
 
 use sekka::capi::{self, SekkaContextFfi, SekkaDictionaryFfi};
 use sekka_protocol::{
-    CandidatePage, Guide, KeyInput, Output, PreeditState, Request, Response, Verdict,
+    CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request, Response, Verdict,
     PROTOCOL_VERSION,
 };
 use std::ffi::{c_char, c_int, CStr};
@@ -143,16 +143,42 @@ impl Session {
         let preedit = take_string(unsafe { capi::sekka_context_get_preedit(self.ctx) });
         // SAFETY: as above.
         let cursor = unsafe { capi::sekka_context_get_preedit_cursor_pos(self.ctx) };
+        let cursor = u32::try_from(cursor).unwrap_or(0);
+        let registration = self.registration(&preedit, cursor);
         Output {
             eaten: false,
             forward,
             commit,
             preedit,
-            cursor: u32::try_from(cursor).unwrap_or(0),
+            cursor,
             state: self.preedit_state(),
             candidates: self.candidate_page(),
             guide: self.guide(),
+            registration,
         }
+    }
+
+    /// Word registration as libsekka shows it, `None` when not registering
+    ///
+    /// `word` and `cursor` are `sekka_context_get_preedit` and
+    /// `sekka_context_get_preedit_cursor_pos`, which give the word being
+    /// assembled and the cursor in it while registering.
+    fn registration(&self, word: &str, cursor: u32) -> Option<Registration> {
+        // SAFETY: `self.ctx` is a live context owned by this session.
+        if unsafe { capi::sekka_context_is_registering(self.ctx) } != 1 {
+            return None;
+        }
+        // SAFETY: as above; the returned string is freed by `take_string`.
+        let reading =
+            take_string(unsafe { capi::sekka_context_get_registration_reading(self.ctx) });
+        // SAFETY: as above.
+        let prompt = take_string(unsafe { capi::sekka_context_get_registration_prompt(self.ctx) });
+        Some(Registration {
+            reading,
+            prompt,
+            word: word.to_string(),
+            cursor,
+        })
     }
 
     /// libsekka's preedit state

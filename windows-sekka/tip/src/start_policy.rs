@@ -14,8 +14,21 @@
 //! off. The server it starts runs elevated, but as the same user, so the user
 //! dictionary is kept in the same place. Normally the server starts at logon;
 //! a start from a TIP is the fallback when the server is not running.
+//!
+//! [`server_exe_path`] decides which exe a TIP starts. The x64 TIP starts the
+//! server next to its own DLL. The x86 TIP lives in `Program Files (x86)`,
+//! but the server is 64-bit only and lives in the 64-bit `Program Files`, so
+//! the x86 TIP starts `%ProgramW6432%\Sekka\sekka-server.exe`: an absolute
+//! path in a folder only administrators can write. It never uses
+//! `%ProgramFiles%` (in a 32-bit process that is `Program Files (x86)`), the
+//! working folder or a `PATH` search.
 
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+/// The file name of the server exe
+pub const SERVER_EXE: &str = "sekka-server.exe";
 
 /// The lowest integrity RID of the medium level (`SECURITY_MANDATORY_MEDIUM_RID`)
 pub const MEDIUM_RID: u32 = 0x2000;
@@ -31,6 +44,37 @@ pub const START_INTERVAL: Duration = Duration::from_secs(5);
 /// AppContainer and at medium integrity or above (high and system included)
 pub fn may_start_server(integrity_rid: u32, is_app_container: bool) -> bool {
     !is_app_container && integrity_rid >= MEDIUM_RID
+}
+
+/// The server exe a TIP starts, or `None` when it starts none
+///
+/// A 64-bit TIP (`is_32_bit` false) starts [`SERVER_EXE`] in `dll_folder`,
+/// the folder of its own DLL. A 32-bit TIP starts
+/// `<program_w6432>\Sekka\sekka-server.exe`, where `program_w6432` is the
+/// value of the `ProgramW6432` environment variable, and only when that value
+/// is an absolute path with a drive letter (`X:\...`); a missing, empty,
+/// relative or UNC value starts nothing.
+pub fn server_exe_path(
+    is_32_bit: bool,
+    program_w6432: Option<&OsStr>,
+    dll_folder: Option<&Path>,
+) -> Option<PathBuf> {
+    if !is_32_bit {
+        return Some(dll_folder?.join(SERVER_EXE));
+    }
+    let root = program_w6432?.to_str()?;
+    if !is_drive_absolute(root) {
+        return None;
+    }
+    // Drop trailing backslashes (`C:\` becomes `C:`); one is put back below.
+    let root = root.trim_end_matches('\\');
+    Some(PathBuf::from(format!("{root}\\Sekka\\{SERVER_EXE}")))
+}
+
+/// Whether `path` starts with a drive letter, a colon and a backslash
+fn is_drive_absolute(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
 }
 
 /// Keeps one TIP from starting the server more often than once per interval
@@ -105,6 +149,68 @@ mod tests {
     fn e11_an_app_container_tip_does_not_at_any_level() {
         for rid in [LOW, MEDIUM_RID, MEDIUM_PLUS, HIGH_RID, SYSTEM] {
             assert!(!may_start_server(rid, true), "{rid:#x}");
+        }
+    }
+
+    fn x86(program_w6432: Option<&str>) -> Option<PathBuf> {
+        server_exe_path(
+            true,
+            program_w6432.map(OsStr::new),
+            Some(Path::new(r"C:\Program Files (x86)\Sekka")),
+        )
+    }
+
+    #[test]
+    fn e9_a_64_bit_tip_starts_the_server_next_to_its_dll() {
+        let folder = Path::new(r"C:\Program Files\Sekka");
+        assert_eq!(
+            server_exe_path(false, Some(OsStr::new(r"D:\Elsewhere")), Some(folder)),
+            Some(folder.join(SERVER_EXE))
+        );
+        assert_eq!(
+            server_exe_path(false, None, Some(folder)),
+            Some(folder.join(SERVER_EXE))
+        );
+        assert_eq!(server_exe_path(false, None, None), None);
+    }
+
+    #[test]
+    fn e9_a_32_bit_tip_starts_the_server_in_program_w6432() {
+        let expected = Some(PathBuf::from(r"C:\Program Files\Sekka\sekka-server.exe"));
+        assert_eq!(x86(Some(r"C:\Program Files")), expected);
+        assert_eq!(x86(Some(r"C:\Program Files\")), expected);
+        assert_eq!(
+            x86(Some(r"D:\")),
+            Some(PathBuf::from(r"D:\Sekka\sekka-server.exe"))
+        );
+        // Not the DLL's own folder, even when the variable is missing.
+        assert_eq!(
+            server_exe_path(true, Some(OsStr::new(r"C:\Program Files")), None),
+            expected
+        );
+    }
+
+    #[test]
+    fn e9_a_32_bit_tip_without_program_w6432_starts_nothing() {
+        assert_eq!(x86(None), None);
+        assert_eq!(x86(Some("")), None);
+    }
+
+    #[test]
+    fn e9_a_32_bit_tip_with_a_relative_or_unc_value_starts_nothing() {
+        for value in [
+            "Program Files",
+            r"Program Files\Sekka",
+            r".\Program Files",
+            r"\Program Files",
+            r"\\server\share",
+            r"\\?\C:\Program Files",
+            "C:",
+            r"C:Program Files",
+            "C:/Program Files",
+            r"1:\Program Files",
+        ] {
+            assert_eq!(x86(Some(value)), None, "{value}");
         }
     }
 

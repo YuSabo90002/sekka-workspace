@@ -67,4 +67,38 @@ mod tests {
         assert_eq!(utf8_to_utf16("かんじ", 1), 1);
         assert_eq!(utf8_to_utf16("𠮟る", 2), 2);
     }
+
+    // E4: the cursor in the word being assembled while registering, which
+    // libsekka sends as a UTF-8 byte offset into the word.
+
+    #[test]
+    fn e4_word_cursor_in_kana_and_kanji() {
+        // 石火: three bytes each.
+        assert_eq!(utf8_to_utf16("石火", 0), 0);
+        assert_eq!(utf8_to_utf16("石火", 3), 1);
+        assert_eq!(utf8_to_utf16("石火", 6), 2);
+        // Romaji still being typed after a kanji: 石 + "ka".
+        assert_eq!(utf8_to_utf16("石ka", 4), 2);
+        assert_eq!(utf8_to_utf16("石ka", 5), 3);
+        assert_eq!(utf8_to_utf16("せっか", 6), 2);
+    }
+
+    #[test]
+    fn e4_word_cursor_around_and_inside_a_surrogate_pair() {
+        // 𠮷 (U+20BB7) is four bytes in UTF-8 and two units in UTF-16.
+        let word = "石𠮷火";
+        assert_eq!(word.len(), 10);
+        assert_eq!(utf8_to_utf16(word, 3), 1, "before 𠮷");
+        assert_eq!(utf8_to_utf16(word, 7), 3, "after 𠮷, between the units");
+        assert_eq!(utf8_to_utf16(word, 5), 3, "inside 𠮷 passes it whole");
+        assert_eq!(utf8_to_utf16(word, 10), 4, "at the end of the word");
+    }
+
+    #[test]
+    fn e4_word_cursor_at_the_end_and_in_an_empty_word() {
+        assert_eq!(utf8_to_utf16("𠮷", 4), 2);
+        assert_eq!(utf8_to_utf16("石火", 6), 2);
+        // Right after Ctrl-R the word is empty and the cursor is 0.
+        assert_eq!(utf8_to_utf16("", 0), 0);
+    }
 }

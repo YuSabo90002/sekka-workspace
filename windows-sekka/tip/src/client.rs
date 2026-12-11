@@ -10,6 +10,19 @@
 //! the server is not there, answers too slowly or goes away. It makes no
 //! conversion decision: every key goes to the server, and libsekka decides.
 //!
+//! While a word is being registered (Ctrl-R), the document shows libsekka's
+//! registration reading (the outermost step's) as the composition, and the
+//! prompt and the word being assembled go to [`View::registration`] for the
+//! popup. Which string goes where is the only thing decided here.
+//!
+//! In a context of the IMM32 compatibility layer (CUAS), a key-down the
+//! server commits and then forwards is eaten in the real stage and handed
+//! back to the text service to give to the application after the commit
+//! ([`KeyAction::returned`], [`Client::process_key_in`], see
+//! [`crate::transitory`] and [`crate::replay`]). Its key-up is given back the
+//! same way, and a key given back that comes round to the key sink again goes
+//! to the application without reaching the server.
+//!
 //! It runs on any platform over any [`Transport`]; the TSF layer (Windows only)
 //! only maps its results onto TSF. What the user sees besides the document
 //! (the candidate window, the guide) is the server's snapshot in [`View`],
@@ -17,10 +30,12 @@
 //! candidate, a label or a page.
 
 use crate::cursor::utf8_to_utf16;
+use crate::replay::{ReplayTracker, Seen};
 use crate::start_policy::{StartThrottle, START_INTERVAL};
+use crate::transitory::{real_answer, RealAnswer};
 use sekka_protocol::{
-    CallError, CandidatePage, Guide, KeyInput, Output, PreeditState, Request, Response, Transport,
-    Verdict, PROTOCOL_VERSION,
+    CallError, CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request,
+    Response, Transport, Verdict, PROTOCOL_VERSION,
 };
 use std::time::{Duration, Instant};
 
@@ -76,18 +91,46 @@ pub struct Edit {
     pub state: PreeditState,
 }
 
+/// The popup's lines while a word is being registered: libsekka's prompt and
+/// the word being assembled, as the server sent them
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistrationView {
+    /// libsekka's prompt: every nested step's reading followed by `登録 `
+    pub prompt: String,
+    /// The word being assembled in the innermost step
+    pub word: String,
+    /// The cursor in `word`, in UTF-16 code units (libsekka sends a UTF-8 byte
+    /// offset)
+    pub cursor: u32,
+}
+
+impl RegistrationView {
+    /// The lines of the server's `registration`, the cursor converted to
+    /// UTF-16
+    fn from_server(registration: &Registration) -> RegistrationView {
+        RegistrationView {
+            prompt: registration.prompt.clone(),
+            word: registration.word.clone(),
+            cursor: utf8_to_utf16(&registration.word, registration.cursor),
+        }
+    }
+}
+
 /// What to show besides the document after a request: the server's snapshot,
 /// unchanged
 ///
-/// The default (both `None`) shows nothing.
+/// The default (all `None`) shows nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
     /// The shown page of the candidate window, exactly as the server sent it;
-    /// `None` closes the window
+    /// `None` closes the window. While registering, the innermost step's page.
     pub candidates: Option<CandidatePage>,
     /// The real-time guide, exactly as the server sent it; `None` when there
     /// is none
     pub guide: Option<Guide>,
+    /// The prompt and the word while a word is being registered; `None`
+    /// otherwise
+    pub registration: Option<RegistrationView>,
 }
 
 /// What TSF must do with a key in the real stage (or with a click)
@@ -100,6 +143,10 @@ pub struct KeyAction {
     pub edit: Option<Edit>,
     /// What to show afterwards besides the document
     pub view: View,
+    /// A key to give back to the application after `edit` is written (a CUAS
+    /// context; `eaten` is then true): post it to the focus window, and call
+    /// [`Client::delivered`] once it has been delivered
+    pub returned: Option<KeyInput>,
 }
 
 /// Whether the server is reachable, as far as this client knows
@@ -125,9 +172,15 @@ pub struct Client<C: Connector> {
     cursor: u32,
     /// libsekka's state of the shown preedit
     state: PreeditState,
-    /// The key the test stage last saw, so the real stage of the same key does
-    /// not spend the budget again on reconnecting
-    tested: Option<KeyInput>,
+    /// Whether the server is registering a word (the shown preedit is then
+    /// the registration reading)
+    registering: bool,
+    /// The key the test stage last saw and whether it answered TRUE, so the
+    /// real stage of the same key does not spend the budget again on
+    /// reconnecting, and knows whether CUAS took the key away
+    tested: Option<(KeyInput, bool)>,
+    /// The keys being given back to the application (a CUAS context)
+    replay: ReplayTracker,
     throttle: StartThrottle,
     /// The notice to show, taken by [`Client::take_notice`]
     notice: Option<String>,
@@ -147,7 +200,9 @@ impl<C: Connector> Client<C> {
             preedit: String::new(),
             cursor: 0,
             state: PreeditState::Empty,
+            registering: false,
             tested: None,
+            replay: ReplayTracker::new(),
             throttle,
             notice: None,
             server_notice: None,
@@ -157,6 +212,11 @@ impl<C: Connector> Client<C> {
     /// The preedit the document shows now
     pub fn preedit(&self) -> &str {
         &self.preedit
+    }
+
+    /// Whether a word is being registered, as far as the last answer told
+    pub fn is_registering(&self) -> bool {
+        self.registering
     }
 
     /// Whether a connection is open
@@ -169,54 +229,104 @@ impl<C: Connector> Client<C> {
     ///
     /// True when the server would eat the key or commit and then forward it,
     /// and also when the server cannot answer while a preedit is shown, so the
-    /// real stage can commit that preedit before the key goes on.
+    /// real stage can commit that preedit before the key goes on. The answer
+    /// is the same in every context. A key the text service gave back itself
+    /// is passed without asking the server, and the key-up of a key-down given
+    /// back is taken, to be given back behind it.
     pub fn test_key(&mut self, key: KeyInput) -> bool {
+        match self.replay.seen(&key) {
+            Seen::Returning => {
+                self.tested = None;
+                return false;
+            }
+            Seen::HeldRelease => {
+                self.tested = Some((key, true));
+                return true;
+            }
+            Seen::New => {}
+        }
         let deadline = Instant::now() + self.config.key_budget;
-        self.tested = Some(key);
-        if !self.ensure_connected(deadline) {
-            return !self.preedit.is_empty();
-        }
-        match self.call(&Request::TestKey(key), deadline) {
-            Ok(Response::Verdict(verdict)) => {
-                self.link = Link::Up;
-                matches!(verdict, Verdict::Eat | Verdict::CommitThenForward)
+        self.tested = Some((key, false));
+        let take = if !self.ensure_connected(deadline) {
+            !self.preedit.is_empty()
+        } else {
+            match self.call(&Request::TestKey(key), deadline) {
+                Ok(Response::Verdict(verdict)) => {
+                    self.link = Link::Up;
+                    matches!(verdict, Verdict::Eat | Verdict::CommitThenForward)
+                }
+                Ok(_) | Err(_) => {
+                    self.lose_connection();
+                    !self.preedit.is_empty()
+                }
             }
-            Ok(_) | Err(_) => {
-                self.lose_connection();
-                !self.preedit.is_empty()
-            }
-        }
+        };
+        self.tested = Some((key, take));
+        take
     }
 
-    /// The real stage (`OnKeyDown`/`OnKeyUp`): what to write and whether the
-    /// key is eaten
+    /// The real stage (`OnKeyDown`/`OnKeyUp`) in a context that is not
+    /// CUAS's: what to write and whether the key is eaten
+    ///
+    /// See [`Client::process_key_in`].
+    pub fn process_key(&mut self, key: KeyInput) -> KeyAction {
+        self.process_key_in(key, false)
+    }
+
+    /// The real stage of a key: what to write, whether the key is eaten, and
+    /// whether it is given back
     ///
     /// The server's real answer decides, even when the state changed since
     /// the test stage. A key that commits and then forwards is not eaten: its
     /// commit is written first and the key goes on. When the server cannot
     /// answer, the preedit is committed as it is and the key goes on.
-    pub fn process_key(&mut self, key: KeyInput) -> KeyAction {
+    ///
+    /// `cuas`: the context is CUAS's and the text service has a window of its
+    /// thread to give a key back to. Then a key-down the test stage took that
+    /// would go on after its commit is eaten instead, and given back
+    /// ([`KeyAction::returned`]); so is its key-up later, without the server.
+    /// A key the text service gave back itself goes on untouched.
+    pub fn process_key_in(&mut self, key: KeyInput, cuas: bool) -> KeyAction {
+        let tested = self.tested.take().filter(|(k, _)| *k == key);
+        match self.replay.seen(&key) {
+            Seen::Returning => return KeyAction::default(),
+            Seen::HeldRelease if cuas => {
+                self.replay.give_back(&key);
+                return KeyAction {
+                    eaten: true,
+                    returned: Some(key),
+                    ..KeyAction::default()
+                };
+            }
+            Seen::HeldRelease => {
+                // No window to give it back to: it goes the usual way.
+                self.replay.release(key.vk);
+            }
+            Seen::New => {}
+        }
         let deadline = Instant::now() + self.config.key_budget;
-        let tested = self.tested.take() == Some(key);
-        // The test stage of this key already tried to connect.
-        let connected = if tested {
-            self.conn.is_some()
-        } else {
-            self.ensure_connected(deadline)
-        };
-        if !connected {
-            return self.fall_back();
+        let mut action = self.process(key, deadline, tested.is_some());
+        let test_took = tested.is_some_and(|(_, took)| took);
+        if real_answer(cuas, &key, test_took, action.eaten) == RealAnswer::EatAndReturn {
+            self.replay.give_back(&key);
+            action.eaten = true;
+            action.returned = Some(key);
         }
-        match self.call(&Request::ProcessKey(key), deadline) {
-            Ok(Response::Output(output)) => {
-                self.link = Link::Up;
-                self.action(output, |output| output.eaten && !output.forward)
-            }
-            Ok(_) | Err(_) => {
-                self.lose_connection();
-                self.fall_back()
-            }
-        }
+        action
+    }
+
+    /// A key the real stage decided to give back ([`KeyAction::returned`])
+    /// will not be given back after all, because its commit could not be
+    /// written: nothing about it is remembered, so the same key typed again,
+    /// and the key-up of a key-down, are processed as usual
+    pub fn withdraw(&mut self, key: KeyInput) {
+        self.replay.withdraw(&key);
+    }
+
+    /// A key given back ([`KeyAction::returned`]) has been delivered to the
+    /// application: the same key typed again is processed as usual
+    pub fn delivered(&mut self, key: KeyInput) {
+        self.replay.delivered(&key);
     }
 
     /// A click on the candidate at absolute `index`
@@ -248,12 +358,18 @@ impl<C: Connector> Client<C> {
     /// document: the server forgets the preedit
     ///
     /// What the server commits is not written: the application keeps the text
-    /// of the ended composition as it is. Never connects.
+    /// of the ended composition as it is. While a word is being registered,
+    /// the server ends the registration and registers nothing; the reading it
+    /// commits is thrown away too (the text service has already taken the
+    /// reading out of the composition it ends). Keys being given back are
+    /// kept: they are already on their way to the application. Never
+    /// connects.
     pub fn reset(&mut self) {
         self.tested = None;
         self.preedit.clear();
         self.cursor = 0;
         self.state = PreeditState::Empty;
+        self.registering = false;
         if self.conn.is_some() {
             let deadline = Instant::now() + self.config.key_budget;
             match self.call(&Request::Reset, deadline) {
@@ -337,7 +453,12 @@ impl<C: Connector> Client<C> {
 
     /// Without the server: commit the preedit as it is (nothing typed is lost)
     /// and let the key through
+    ///
+    /// While a word is being registered, the shown preedit is the
+    /// registration reading: that reading is committed, as it is what the
+    /// document shows, and the registration is gone with the server.
     fn fall_back(&mut self) -> KeyAction {
+        self.registering = false;
         if self.preedit.is_empty() {
             return KeyAction::default();
         }
@@ -353,6 +474,33 @@ impl<C: Connector> Client<C> {
                 state: PreeditState::Empty,
             }),
             view: View::default(),
+            returned: None,
+        }
+    }
+
+    /// `ProcessKey` for `key` within `deadline`, the action of its output
+    ///
+    /// `tested`: the test stage of this key already tried to connect, so a
+    /// missing connection is not tried again.
+    fn process(&mut self, key: KeyInput, deadline: Instant, tested: bool) -> KeyAction {
+        let connected = if tested {
+            self.conn.is_some()
+        } else {
+            self.ensure_connected(deadline)
+        };
+        if !connected {
+            self.fall_back()
+        } else {
+            match self.call(&Request::ProcessKey(key), deadline) {
+                Ok(Response::Output(output)) => {
+                    self.link = Link::Up;
+                    self.action(output, |output| output.eaten && !output.forward)
+                }
+                Ok(_) | Err(_) => {
+                    self.lose_connection();
+                    self.fall_back()
+                }
+            }
         }
     }
 
@@ -364,7 +512,12 @@ impl<C: Connector> Client<C> {
         KeyAction {
             eaten,
             edit,
+            returned: None,
             view: View {
+                registration: output
+                    .registration
+                    .as_ref()
+                    .map(RegistrationView::from_server),
                 candidates: output.candidates,
                 guide: output.guide,
             },
@@ -373,23 +526,40 @@ impl<C: Connector> Client<C> {
 
     /// Records the server's output as shown and returns the edit it needs,
     /// `None` when the document already shows it
+    ///
+    /// While registering, the composition shows the registration reading,
+    /// being typed, with the cursor at its end; it is never empty, so the
+    /// composition stays even while the word is empty. Otherwise it shows
+    /// libsekka's preedit, cursor and state as they came.
     fn apply(&mut self, output: &Output) -> Option<Edit> {
-        let cursor = utf8_to_utf16(&output.preedit, output.cursor);
+        let (preedit, cursor, state) = match &output.registration {
+            Some(registration) => {
+                let reading = registration.reading.as_str();
+                let end = u32::try_from(reading.len()).unwrap_or(u32::MAX);
+                (reading, utf8_to_utf16(reading, end), PreeditState::Input)
+            }
+            None => (
+                output.preedit.as_str(),
+                utf8_to_utf16(&output.preedit, output.cursor),
+                output.state,
+            ),
+        };
+        self.registering = output.registration.is_some();
         if output.commit.is_empty()
-            && output.preedit == self.preedit
+            && preedit == self.preedit
             && cursor == self.cursor
-            && output.state == self.state
+            && state == self.state
         {
             return None;
         }
-        self.preedit.clone_from(&output.preedit);
+        self.preedit = preedit.to_string();
         self.cursor = cursor;
-        self.state = output.state;
+        self.state = state;
         Some(Edit {
             commit: output.commit.clone(),
-            preedit: output.preedit.clone(),
+            preedit: preedit.to_string(),
             cursor,
-            state: output.state,
+            state,
         })
     }
 }
