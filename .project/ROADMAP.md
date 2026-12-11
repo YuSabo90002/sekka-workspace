@@ -154,8 +154,8 @@ Open questions
 Goal: Ctrl-R の単語登録を Windows で使えるようにし、x86 の TIP とストアアプリでの動作を整えて、メモ帳・Edge・32 ビットのアプリ・ストアアプリの間で登録した語と学習が1つのユーザー辞書で共有されることを確かめる。
 Depends on: [M024]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/025-word-registration-everywhere
 Integrated: null
 
 Scope: in
