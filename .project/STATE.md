@@ -5,7 +5,7 @@ milestone: word-registration-everywhere
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -432,3 +432,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（案B の修正の計画: wave 4 に T008・T009、wave 5 に T010、T005 は T008 で置き換え、wave 1〜3 はレビューをやり直す）
 - 2026-12-11 — plan — plan approved
 - 2026-12-11 — build — build started
+- 2026-12-11 — build — user ruling 2026-12-11: 3回目の手確認（CI run 48785436791、#83）は11行すべて合。M025-IMM-2 は「(1) IMM-2 は合、手順書に入力補完を切るを足す」（Notepad++ の入力補完が有効だと語の後の Tab が補完の選択に使われる）。wave 4 のレビューの警告1（確定の書き込みの失敗で返すキーの記録が残り、同じキーがサーバへ届かなくなる）は「不具合の直し: (1) 3回目の手確認の後に直す」
