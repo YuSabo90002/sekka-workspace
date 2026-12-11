@@ -3,9 +3,9 @@ id: T001
 title: libsekka の C ABI にキーの文字列（fcitx5 の書き方）を (keysym, modifiers) に読む関数と、離しの時点の素通しを文字の確定に替える設定（既定は off）を足し、capi.rs の単体テストと日英の README とヘッダの確かめを付ける
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: f69aeb3d4a8dab868a5e7d7560db667c66372d78
 worktree: null
 task_branch: null
 files:
@@ -85,3 +85,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T001: `key_map.rs` に xkb の名前の表（固定の表・印字できる ASCII・Latin-1、別名を含む）と `key_name`・`key_from_string`（修飾 `Control`/`Alt`/`Shift`/`Super` を `+` でつなぐ、1文字・`U3042` の形、空文字列は (0, 0)、大小を区別、正規化しない）を足した。`capi.rs` に `sekka_key_from_string` と `sekka_context_set_release_forward_as_text` を足し、`SekkaContextFfi` の新しい欄 `release_forward_as_text`（`sekka_context_new` で off、`query_key_event` の fork に写す）を置いた。`process_release` の `SpaceTap` で素通しを求めたまま on のときは `forward_key` を下ろして `commit_alt_passthrough_char(' ')` で確定の末尾に足す。押しの経路は変えていない。単体テスト `e9_` 4つ・`e6_` 5つ（各打鍵で query と handle の答えが揃うことも確かめる）。日英の README の「キーの判定」「キーの設定」と `tests/c/header_check.c` に2つの関数を足した。既存のテストの期待は変えていない。Verify（dispatch_driver.py verify）: pass（exit 0、末尾 `ok`）。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 4.98s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
