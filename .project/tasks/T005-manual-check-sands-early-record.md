@@ -2,7 +2,7 @@
 id: T005
 title: 作者が wave 1 の Windows の CI の artifact で打った「M026 の SandS の先行確認」の結果を、手順書の合否・備考の列と「M026 の先行確認の記録」欄に書き写す（否があれば否のまま書いて止まる）
 wave: 1
-deps: [T004]
+deps: [T004, T012]
 status: pending
 agent: null
 base: null
@@ -16,14 +16,17 @@ files:
 
 ## Context
 
-wave 1 の前提（Space の単独タップを文字の確定で出す方式がメモ帳と Edge で Linux と同じ結果になるか、program SYNTHESIS confidence medium）は、作者が Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか確かめられない。T004 が手順書 `windows-sekka/docs/manual-check.md` に「## M026 の SandS の先行確認」（`M026-W1-1`〜`M026-W1-7`）と「### M026 の先行確認の記録」を足した。作者は wave 1 の T001〜T004 の land の後の Windows の CI の run（使い捨てのブランチ `wip/m026-ci` の draft PR）の artifact を仮想環境に入れ、表を打って結果を報告する。INTENT Constraints のとおり、記録は作者の報告をもとに手順書の記録欄（md）に書く（PR のコメントは task にしない）。LESSONS 024: 作者の記録が会話だけにあると final review が unverifiable にする。
+wave 1 の前提（Space の単独タップを文字の確定で出す方式がメモ帳と Edge で Linux と同じ結果になるか、program SYNTHESIS confidence medium）は、作者が Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか確かめられない。T004 が手順書 `windows-sekka/docs/manual-check.md` に「## M026 の SandS の先行確認」（`M026-W1-1`〜`M026-W1-7`）と「### M026 の先行確認の記録」を足した。作者は wave 1 の T001〜T004・T012 の land の後の Windows の CI の run（使い捨てのブランチ `wip/m026-ci` の draft PR）の artifact を仮想環境に入れ、表を打って結果を報告する。INTENT Constraints のとおり、記録は作者の報告をもとに手順書の記録欄（md）に書く（PR のコメントは task にしない）。LESSONS 024: 作者の記録が会話だけにあると final review が unverifiable にする。
 
-この task の正の入力は、orchestrator が brief で渡す作者の報告（日付・Windows のビルド番号・CI の run の URL・config.json の書き方・各行の合否と備考・気づいたこと）。報告が無いうちは dispatch しない（PLAN の Dependency notes）。
+最初の先行確認（Windows の CI run 48816601269 at 4bec83e の artifact）は否だった（SandS で Space を押したまま英字を打つと以後すべて大文字のまま、Space だけのタップで空白が入らない。TIP の `keys::collect` が離したキーの文字を 0 にしていた）。利用者の判断（2026-12-12、"(1)"）で T012 が TIP を直したので、作者は T012 の land の後の Windows の CI の新しい run の artifact で先行確認をやり直す。この task が書き写すのはそのやり直しの結果で、記録の CI の run の URL はその新しい run のもの（48816601269 ではない）。
+
+この task の正の入力は、orchestrator が brief で渡す作者の報告（やり直しのもの）（日付・Windows のビルド番号・CI の run の URL・config.json の書き方・各行の合否と備考・気づいたこと）。報告が無いうちは dispatch しない（PLAN の Dependency notes）。
 
 ## Approach
 
 - 「## M026 の SandS の先行確認」の各行の「合否」の列に作者の報告の値（`合` か `否`）を、「備考」の列に作者の言葉（無ければ空）を書く。手順・期待の列は変えない。表の行の数と id は変えない。
 - 「### M026 の先行確認の記録」の各項目の値を報告から書く。日付は `YYYY-MM-DD`、Windows のビルド番号は `winver` の値（例 `26200.10248`）、CI の run の URL は `https://github.com/` で始まる URL。報告に無い項目は推し量らず「報告なし」と書く。
+- 「気づいたこと」には作者の言葉に加え、最初の先行確認（run 48816601269）が否で、T012（離しにも文字を載せる直し）の後にやり直したことを1行書く。
 - 否の行があれば、否のまま書き写し、「気づいたこと」に作者の言葉をそのまま書いて止まる。この task の Verify は全行の 合 を求めるので落ち、orchestrator は NEEDS-USER（キーの送り返しの決定の作り直し、SYNTHESIS Still unknown）として作者に返す。否を合に書き替えない・期待の列を結果に合わせて書き替えない。
 - 表の中で `|` を書くときは `\|` と書く（M025 の記録と同じ）。
 - ほかの節（M023〜M025 の表と記録、前提の記録、準備）は変えない。
@@ -38,7 +41,7 @@ wave 1 の前提（Space の単独タップを文字の確定で出す方式が�
 
 ## Acceptance criteria
 
-1. SC2（先行確認の記録）: 「## M026 の SandS の先行確認」の `M026-W1-1`〜`M026-W1-7` の7行すべての合否の列が作者の報告の値で埋まり、すべて `合`（メモ帳と Edge で、SandS の押したままの英字・Space のタップで空白が1つ・押しっぱなしでも1つ・Space を押したままの Enter・プリエディットがあるときのタップが Linux と同じ）。「### M026 の先行確認の記録」の日付（`YYYY-MM-DD`）・Windows のビルド番号・CI の run の URL（`https://github.com/`）・config.json の書き方・各行の合否・気づいたこと の値が埋まる。否の行があれば否のまま書き写して止まる（Verify が落ち、NEEDS-USER）。M023〜M025 の節と前提の記録は base 06c39c3 から変わらない。
+1. SC2（先行確認の記録）: 「## M026 の SandS の先行確認」の `M026-W1-1`〜`M026-W1-7` の7行すべての合否の列が作者の報告の値で埋まり、すべて `合`（メモ帳と Edge で、SandS の押したままの英字・Space のタップで空白が1つ・押しっぱなしでも1つ・Space を押したままの Enter・プリエディットがあるときのタップが Linux と同じ）。「### M026 の先行確認の記録」の日付（`YYYY-MM-DD`）・Windows のビルド番号・CI の run の URL（`https://github.com/`、T012 の land の後のやり直しの run で、最初の run 48816601269 ではない）・config.json の書き方・各行の合否・気づいたこと の値が埋まる。否の行があれば否のまま書き写して止まる（Verify が落ち、NEEDS-USER）。M023〜M025 の節と前提の記録は base 06c39c3 から変わらない。
 
 ## Verify
 
@@ -79,6 +82,7 @@ def value(key):
 assert re.match(r"20\d\d-\d\d-\d\d", value("日付")), "date"
 assert re.search(r"\d+\.\d+", value("Windows のビルド番号")), "build number"
 assert "https://github.com/" in value("CI の run の URL"), "run URL"
+assert "48816601269" not in value("CI の run の URL"), "the record is of the re-check after T012, not the first run"
 for key in ("config.json の書き方", "各行の合否", "気づいたこと"):
     value(key)
 print("ok")
@@ -91,3 +95,4 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — planner (build-repair): T012 に依存させ、記録を T012 の後のやり直しの run のものにした（Verify は最初の run 48816601269 の URL を拒む）

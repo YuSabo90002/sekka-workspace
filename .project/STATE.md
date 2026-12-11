@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: settings-and-sands
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M026
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -450,3 +450,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-12 — build — manual check M026-W1: SandS で Space を押したまま英字を打つと以後すべて大文字のまま（TIP の keys::collect が離したキーの文字を 0 にし Space の離しがサーバで読み替えられず libsekka に届かない）; user ruling 2026-12-12: "(1)" — TIP で直す task を段 1 に足して直し、先行確認をやり直す
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "142c0ee83137a40780da6d1c8454fc19259e5e40", "branch": "gsd-path/M026", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — user ruling 2026-12-12: "承認" — T012（TIP の離しの文字）を段 1 に足し T005 を T012 の後にする計画の直しを承認
+- 2026-12-12 — plan — plan approved
