@@ -3,9 +3,9 @@ id: T004
 title: 手順書に、手で config.json に SandS を書いてメモ帳と Edge で Space のタップ・押したままの英字を確かめる「M026 の SandS の先行確認」の表と記録欄を足す
 wave: 1
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: a2c2ffdb2c4501b6f7d4d41aaccc3b12b8d51fe6
 worktree: null
 task_branch: null
 files:
@@ -60,3 +60,8 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T004: `windows-sekka/docs/manual-check.md` に「## M026 の SandS の先行確認」（「## M025 の IMM32 の確認の表」の後・「## 記録欄」の前）を足した。前書き（何を確かめるか、否なら止めて相談）、準備（wave 1 の同じ run の x64・x86 の3つの入れ替え、PowerShell の `New-Item`・`Set-Content -Encoding utf8 ... '{"SandS": true}'`・`Get-Content`、BOM 可、タスク マネージャーで `sekka-server.exe` を終了しメモ帳の1打鍵で起こし直す〔知らせ1回〕か HKCU の Run でサインインし直す、終わったら `Remove-Item` か `{"SandS": false}` で戻して起こし直す）、学習の注（その時の第1候補）、表 `M026-W1-1`〜`M026-W1-7`（期待は fcitx5-sekka README の SandS の節と `server/tests/settings.rs` の `e6_sands` の打鍵列: Space+k 離しでプリエディット `K`・空白なし、タップで空白1つ、押しっぱなしでも1つ、Space+Enter／`1` はいつもどおり働き離しても空白なし、プリエディットありのタップは確定の後に空白1つ）。「### M026 の先行確認の記録」（「### M025 の記録」の後・「## 前提の記録」の前、値は空、「作者の報告をもとに書き写す。」）を足し、冒頭の「設定は M026…」の文を先行確認が分かる形に直した。M023〜M025 の節と前提の記録は不変。Verify（dispatch_driver verify）: pass（`ok`）。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
