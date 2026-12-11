@@ -1429,6 +1429,113 @@ fn cuas_write_failed_leaves_nothing_given_back_in_process() {
     server.stop();
 }
 
+// --- SandS: the release of Space as the key sink collects it ---
+
+/// A key event as `keys::collect` assembles it from the key sink's `wParam`
+/// and `lParam`, with `ToUnicodeEx` stood in for by a function that, like it,
+/// gives no character for a scan code with the key-up bit (`0x8000`) set
+fn collected(vk: u32, scan: u32, is_release: bool, c: char) -> KeyInput {
+    let up = if is_release { (1 << 30) | (1 << 31) } else { 0 };
+    let lparam = 1 | ((scan as usize) << 16) | up;
+    sekka_tip::key_event::key_input(vk as usize, lparam, is_release, 0, |_, scan, _| {
+        if scan & 0x8000 != 0 {
+            0
+        } else {
+            c as u32
+        }
+    })
+}
+
+/// Space (VK_SPACE, scan code 0x39) pressed or released
+fn collected_space(is_release: bool) -> KeyInput {
+    collected(0x20, 0x39, is_release, ' ')
+}
+
+/// A lower-case letter pressed and released, as collected
+fn collected_type<C: Connector>(client: &mut Client<C>, doc: &mut Document, text: &str) {
+    for c in text.chars() {
+        let vk = c.to_ascii_uppercase() as u32;
+        // The scan codes of the US layout for the letters the tests type
+        let scan = match c {
+            'a' => 0x1E,
+            'i' => 0x17,
+            'j' => 0x24,
+            'k' => 0x25,
+            'n' => 0x31,
+            _ => panic!("no scan code for {c}"),
+        };
+        tsf_key(client, doc, collected(vk, scan, false, c), &c.to_string());
+        tsf_key(client, doc, collected(vk, scan, true, c), "");
+    }
+}
+
+/// A server in this process with `{"SandS": true}` in its settings file
+fn sands_server(fixture: &Fixture) -> InProcess {
+    let config = fixture.config();
+    let settings = config
+        .settings
+        .clone()
+        .expect("the fixture names a settings file");
+    std::fs::create_dir_all(settings.parent().expect("a folder")).expect("create the folder");
+    std::fs::write(&settings, r#"{"SandS": true}"#).expect("write the settings");
+    InProcess::start(config)
+}
+
+/// M026-W1-1: Space held, `k`, Space released, `anji`: the letters after the
+/// release stay lower case (`Kanji`, not `KANJI`), and Ctrl-J gives 漢字
+#[test]
+fn sands_release_ends_the_shift_in_process() {
+    let fixture = Fixture::new("sands-release-shift");
+    let server = sands_server(&fixture);
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    assert!(tested && eaten, "the press of Space is held");
+    collected_type(&mut client, &mut doc, "k");
+    assert_eq!(doc.preedit, "K", "k with Space held is upper case");
+    let released = collected_space(true);
+    assert_eq!(released.ch, ' ' as u32, "the release carries the space");
+    let (tested, _) = tsf_key(&mut client, &mut doc, released, "");
+    assert!(tested, "the test stage takes the release of Space");
+    collected_type(&mut client, &mut doc, "anji");
+    assert_eq!(doc.preedit, "Kanji", "lower case after Space is released");
+
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.preedit, "漢字");
+    assert_eq!(doc.text, "", "nothing reached the application");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// M026-W1-2: Space pressed and released alone commits one space, and held
+/// down (auto-repeat) still one
+#[test]
+fn sands_release_of_a_tap_commits_one_space_in_process() {
+    let fixture = Fixture::new("sands-release-tap");
+    let server = sands_server(&fixture);
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+
+    tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, collected_space(true), "");
+    assert!(tested && eaten, "the release of the tap is eaten");
+    assert_eq!(doc.text, " ", "one space is committed");
+    assert_eq!(doc.preedit, "");
+
+    for _ in 0..3 {
+        tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    }
+    tsf_key(&mut client, &mut doc, collected_space(true), "");
+    assert_eq!(doc.text, "  ", "one more space for a held Space");
+
+    // Letters after the taps are typed as they are.
+    collected_type(&mut client, &mut doc, "ka");
+    assert_eq!(doc.preedit, "ka");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
 // --- over the pipe of a real sekka-server.exe, on Windows ---
 
 /// `target/<profile>/`: the nearest folder above this test's exe that holds

@@ -8,23 +8,23 @@
 //! modifiers and the characters `ToUnicodeEx` gives. Which keysym the key is
 //! decides the server (libsekka's `sekka_keysym_from_windows_key`).
 
+use crate::key_event::{self, Layer};
 use crate::modifiers::{key_states, MODIFIER_KEYS};
 use sekka_protocol::KeyInput;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, VK_PACKET,
+    GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx,
 };
 
 /// `ToUnicodeEx`'s flag that keeps the keyboard state (dead keys) unchanged
 const DO_NOT_CHANGE_KEYBOARD_STATE: u32 = 1 << 2;
 
 /// The key event of a TSF key sink callback
+///
+/// The assembly (and the scan code the characters are asked with: the same
+/// for a release as for its press) is [`key_event::key_input`]'s; only the
+/// keyboard state and `ToUnicodeEx` are read here.
 pub(crate) fn collect(wparam: WPARAM, lparam: LPARAM, is_release: bool) -> KeyInput {
-    let vk = (wparam.0 & 0xFFFF) as u32;
-    let lparam = lparam.0 as usize;
-    let scan_code = ((lparam >> 16) & 0xFF) as u32;
-    let extended = (lparam >> 24) & 1 == 1;
-
     // Each modifier is read with GetKeyState first: inside the key sink the
     // array of GetKeyboardState may not know yet that Ctrl is held, and
     // GetKeyState also brings this thread's keyboard state up to date.
@@ -41,28 +41,16 @@ pub(crate) fn collect(wparam: WPARAM, lparam: LPARAM, is_release: bool) -> KeyIn
         held.iter().any(|&(held_key, down)| held_key == key && down)
     });
 
-    let (ch, ch_plain) = if vk == u32::from(VK_PACKET.0) {
-        // An injected character (SendInput with KEYEVENTF_UNICODE) comes in
-        // the high word of the lParam.
-        let c = ((lparam >> 16) & 0xFFFF) as u32;
-        (c, c)
-    } else {
-        let scan = scan_code | if is_release { 0x8000 } else { 0 };
-        (
-            to_char(vk, scan, &states.state),
-            to_char(vk, scan, &states.plain),
-        )
-    };
-
-    KeyInput {
-        vk,
-        scan_code,
-        extended,
+    key_event::key_input(
+        wparam.0,
+        lparam.0 as usize,
         is_release,
-        modifiers: states.modifiers,
-        ch,
-        ch_plain,
-    }
+        states.modifiers,
+        |vk, scan, layer| match layer {
+            Layer::Held => to_char(vk, scan, &states.state),
+            Layer::Plain => to_char(vk, scan, &states.plain),
+        },
+    )
 }
 
 /// The character the key gives with `state`, 0 when none (or a dead key)

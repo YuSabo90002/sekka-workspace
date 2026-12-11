@@ -3,9 +3,9 @@ id: T012
 title: TIP がキーの離しにも押しと同じ文字（ch・ch_plain）を載せるようにし、離しの文字を求めるときの走査コードの選び方を純粋な関数に出して単体テストで縛り、TSF の集め方どおりの SandS の Space の離しを実のサーバに流す回帰テストを足す
 wave: 1
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T012
+base: e970ff5c0d0bde6479fd51ee1a57a505baa0f494
 worktree: null
 task_branch: null
 files:
@@ -57,3 +57,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner (build-repair: 先行確認の否、利用者の判断 "(1)")
+- 2026-12-12 — build_T012（coder）: `windows-sekka/tip/src/key_event.rs` を新設（`key_input(wparam, lparam, is_release, modifiers, to_char)`・`translation_scan`・`Layer`・`VK_PACKET`。押しと離しで同じ走査コード〔キーが上がっているビットなし〕で文字を求める）。`lib.rs` に `pub mod key_event` と doc の決定の一覧の項目を足した。`tsf/keys.rs` の `collect` は修飾と状態の配列を集めて `key_event::key_input` に `ToUnicodeEx` のクロージャを渡すだけにし、`0x8000` と `VK_PACKET` の字面を除いた（`unsafe` と `// SAFETY:` の形は変えず、`DO_NOT_CHANGE_KEYBOARD_STATE` はそのまま）。単体テスト `key_event::tests::release_asks_with_the_scan_code_of_the_press`・`release_of_space_carries_the_space`・`release_keeps_the_extended_bit_and_the_modifiers`・`packet_character_comes_from_the_lparam`。回帰テスト `tip/tests/client.rs` の `sands_release_ends_the_shift_in_process`（Space 押し・k・Space 離し・anji → プリエディット `Kanji`、Ctrl-J → 漢字）と `sands_release_of_a_tap_commits_one_space_in_process`（タップで空白1つ、押しっぱなし〔3回の押し〕でも1つ）。設定は `Fixture::config` の `settings` のパスに `{"SandS": true}` を書いた。旧挙動の確認: `key_event.rs` で離しの走査コードに一時的に `0x8000` を立てると、`release_asks_…`・`release_of_space_…` が落ち、`sands_release_ends_the_shift_in_process` は「the release carries the space」（ch が 0）で、`sands_release_of_a_tap_commits_one_space_in_process` は Test 段で素通し（`tested && eaten` の否）で落ちた。その後、ファイルを元に戻した（cmp で一致を確認）。Verify（`dispatch_driver.py verify`）: pass（fmt・Linux と x86_64・i686 の Windows の clippy・`sekka-tip` 全テスト 49+26・サーバの `e6_sands_in_process`）。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t012-verify): pass, exit 0; output tail:
+  ```
+     Compiling zmij v1.0.23
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+      Checking windows-result v0.4.1
+      Checking windows-strings v0.5.1
+      Checking windows-threading v0.2.1
+      Checking windows-core v0.62.2
+      Checking windows-collections v0.3.2
+      Checking windows-numerics v0.3.1
+      Checking windows-future v0.3.2
+      Checking windows v0.62.2
+      Checking sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/protocol)
+      Checking sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t012-verify/windows-sekka/tip)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.56s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/77420b40a5df2a2d/out/sekka_tip-77420b40a5df2a2d)
+       Running tests/client.rs (target/debug/build/sekka-tip/c8a3ce232a40362c/out/client-c8a3ce232a40362c)
+     Doc-tests sekka_tip
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running tests/settings.rs (target/debug/build/sekka-server/0d150f85d3f19f39/out/settings-0d150f85d3f19f39)
+  ```
