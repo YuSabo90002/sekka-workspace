@@ -166,6 +166,18 @@ impl ReplayTracker {
         self.held.retain(|&held| held != vk);
     }
 
+    /// `key` will not be given back after all (it was never posted): it is
+    /// no longer in flight, and a key-down no longer waits for its key-up
+    pub fn withdraw(&mut self, key: &KeyInput) {
+        let entry = (key.vk, key.is_release);
+        if let Some(i) = self.in_flight.iter().rposition(|e| *e == entry) {
+            self.in_flight.remove(i);
+        }
+        if !key.is_release {
+            self.release(key.vk);
+        }
+    }
+
     /// A posted key has been delivered: it is forgotten
     pub fn delivered(&mut self, key: &KeyInput) {
         let entry = (key.vk, key.is_release);
@@ -331,5 +343,32 @@ mod tests {
         // Delivering what is not in flight changes nothing.
         tracker.delivered(&tab);
         assert!(tracker.is_idle());
+    }
+
+    #[test]
+    fn replay_a_key_withdrawn_is_forgotten_with_its_key_up() {
+        let enter = key(0x0D, 0x1C);
+        let mut tracker = ReplayTracker::new();
+        tracker.give_back(&enter);
+        tracker.withdraw(&enter);
+        assert_eq!(tracker.seen(&enter), Seen::New, "the next Enter as usual");
+        assert_eq!(tracker.seen(&up(enter)), Seen::New, "its key-up too");
+        assert!(tracker.is_idle());
+
+        // A key-up withdrawn: only that key-up is forgotten.
+        tracker.give_back(&enter);
+        tracker.give_back(&up(enter));
+        tracker.withdraw(&up(enter));
+        assert_eq!(tracker.seen(&up(enter)), Seen::New);
+        assert_eq!(tracker.seen(&enter), Seen::Returning, "the down is posted");
+        tracker.delivered(&enter);
+        assert!(tracker.is_idle());
+
+        // Withdrawing what is not in flight changes nothing else.
+        let tab = key(0x09, 0x0F);
+        tracker.give_back(&tab);
+        tracker.withdraw(&enter);
+        assert_eq!(tracker.seen(&tab), Seen::Returning);
+        assert_eq!(tracker.seen(&up(tab)), Seen::HeldRelease);
     }
 }

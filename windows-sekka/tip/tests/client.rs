@@ -1376,6 +1376,57 @@ fn cuas_server_lost_gives_the_key_back_in_process() {
     assert_eq!(doc.notices, [SERVER_DOWN_NOTICE], "told once per outage");
 }
 
+/// When the text service cannot write the commit of a key it decided to give
+/// back, it gives nothing back and tells the client to withdraw the key: the
+/// key-up of that key then goes the usual way, and the next key-down of the
+/// same key reaches the server and is given back after its commit, as usual
+#[test]
+fn cuas_write_failed_leaves_nothing_given_back_in_process() {
+    let fixture = Fixture::new("cuas-write-failed");
+    let server = InProcess::start(fixture.config());
+    let keys = Rc::new(Cell::new(0));
+    let mut client = Client::new(
+        Counted {
+            inner: server.clone(),
+            keys: keys.clone(),
+        },
+        ClientConfig::default(),
+    );
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc, true);
+    assert!(client.test_key(enter()), "the test stage takes Enter");
+    let action = client.process_key_in(enter(), true);
+    assert!(action.eaten && action.returned == Some(enter()));
+    assert!(action.edit.is_some(), "a commit to write");
+    // The write fails: the text service gives nothing back and withdraws it.
+    client.withdraw(enter());
+
+    // (1) Its key-up is not one to give back: it goes the usual way.
+    let mut doc = Document::default();
+    let (_, eaten, returned) = cuas_key(&mut client, &mut doc, release(enter()), "", true);
+    assert!(!eaten, "the key-up is not taken to be given back");
+    assert_eq!(returned, None, "nothing is given back");
+
+    // (2) The next Enter after a staged word reaches the server, and goes
+    // the usual way: TRUE in the test stage, the word written, given back.
+    let mut doc = Document::default();
+    cuas_stage_kanji(&mut client, &mut doc, true);
+    let asked = keys.get();
+    let (tested, eaten, returned) = cuas_key(&mut client, &mut doc, enter(), "⏎", true);
+    assert!(keys.get() > asked, "the server is asked about Enter");
+    assert!(tested, "TRUE in the test stage");
+    assert!(eaten, "eaten in the real stage");
+    assert_eq!(returned, Some(enter()), "and given back");
+    assert_eq!(doc.text, "漢字", "the word is written first");
+    key_given_back(&mut client, &mut doc, enter(), "⏎");
+    let (tested, eaten, returned) = cuas_key(&mut client, &mut doc, release(enter()), "", true);
+    assert!(tested && eaten && returned == Some(release(enter())));
+    key_given_back(&mut client, &mut doc, release(enter()), "");
+    assert_eq!(doc.text, "漢字⏎");
+    assert_eq!(doc.keys, [(0x0D, false), (0x0D, true)], "one down, one up");
+    server.stop();
+}
+
 // --- over the pipe of a real sekka-server.exe, on Windows ---
 
 /// `target/<profile>/`: the nearest folder above this test's exe that holds

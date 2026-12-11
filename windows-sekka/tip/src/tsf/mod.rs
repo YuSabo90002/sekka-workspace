@@ -515,7 +515,17 @@ impl TextService_Impl {
             let locate = action.view.candidates.is_some()
                 || action.view.guide.is_some()
                 || action.view.registration.is_some();
-            measured = Some(self.write(context, edit, locate)?);
+            match self.write(context, edit, locate) {
+                Ok(written) => measured = Some(written),
+                Err(error) => {
+                    // Nothing is posted, so the client must not wait for
+                    // the key, nor take its key-up to give back.
+                    if let Some(returned) = action.returned {
+                        self.with_client(|c| c.withdraw(returned));
+                    }
+                    return Err(error);
+                }
+            }
         }
         self.present(context, action.view, measured);
         if let (Some(target), Some(returned)) = (target, action.returned) {

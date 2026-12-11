@@ -3,9 +3,9 @@ id: T011
 title: CUAS の文脈で本番段の確定の書き込みが失敗したとき、返すと決めたキーの記録を残さず、同じキーが続けてサーバに届くようにする（wave 4 のレビューの警告1の直しと回帰テスト）
 wave: 5
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T011
+base: 48f156020014a7dc5a82d1afafa8abe249bb3cac
 worktree: null
 task_branch: null
 files:
@@ -65,3 +65,75 @@ Heavy: yes
 ## Log
 
 - 2026-12-11 — created by planner（build-repair。wave 4 のレビューの警告1、利用者の裁定「不具合の直し: (1) 3回目の手確認の後に直す」）
+- 2026-12-11 — build_T011: 案 (a) で実装。`ReplayTracker::withdraw(&key)`（in flight の最後の一致を外し、key down なら held も外す）と `Client::withdraw(key)` を足し、`tsf/mod.rs` の `process_key` は書き込みが `Err` のとき `action.returned` があれば `withdraw` を呼んでから従来どおり `Err` を返す（キーは返さない）。回帰テスト `cuas_write_failed_leaves_nothing_given_back_in_process`（tests/client.rs）と単体テスト `replay_a_key_withdrawn_is_forgotten_with_its_key_up` を追加。赤: `withdraw` を何もしない stub（base と同じ振る舞い）で回帰テストが「the key-up is not taken to be given back」で落ちることを確認、実装後に緑。fmt・cargo test --workspace・clippy（host・x86_64-pc-windows-msvc・i686 lib）すべて exit 0。
+- 2026-12-11 — build_T011: dispatch_driver.py verify --task-id T011 → status pass, exit 0（evidence ではない）。ready。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+     Compiling crc32fast v1.5.6
+     Compiling lock_api v0.4.14
+     Compiling encoding_rs v0.8.44
+     Compiling fxhash v0.2.1
+     Compiling crossbeam-epoch v0.9.21
+     Compiling parking_lot_core v0.8.6
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.12
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.48s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ce9d5d853f6747bf/out/sekka_tip-ce9d5d853f6747bf)
+       Running tests/client.rs (target/debug/build/sekka-tip/8d78c3f1005cfb86/out/client-8d78c3f1005cfb86)
+     Doc-tests sekka_tip
+  ```
+- 2026-12-11 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+     Compiling sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/testsupport)
+     Compiling sekka-imm-probe v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/imm-probe)
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/protocol)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/6a0346f746f0bf7e/out/sekka_server-6a0346f746f0bf7e)
+       Running unittests src/main.rs (target/debug/build/sekka-server/22dac384a8568b98/out/sekka_server-22dac384a8568b98)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/1f44b3c4e7d9ab18/out/appcontainer-1f44b3c4e7d9ab18)
+       Running tests/candidates.rs (target/debug/build/sekka-server/fa31efa949fff706/out/candidates-fa31efa949fff706)
+       Running tests/registration.rs (target/debug/build/sekka-server/db5c6e5c8c4bbe68/out/registration-db5c6e5c8c4bbe68)
+       Running tests/sessions.rs (target/debug/build/sekka-server/025a001657e5a511/out/sessions-025a001657e5a511)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ce9d5d853f6747bf/out/sekka_tip-ce9d5d853f6747bf)
+       Running tests/client.rs (target/debug/build/sekka-tip/8d78c3f1005cfb86/out/client-8d78c3f1005cfb86)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-11 — orchestrator regression Verify of T008 (supersedes T005) (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  test registration_reset_registers_and_commits_nothing_in_process ... ok
+  test guide_is_the_servers_and_gives_way_to_the_candidates_in_process ... ok
+  test registration_commits_clicks_and_cancels_in_process ... ok
+  test e8_slow_server_key_passes_in_process ... ok
+  
+  test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+  
+  
+  running 0 tests
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/ce9d5d853f6747bf/out/sekka_tip-ce9d5d853f6747bf)
+       Running tests/client.rs (target/debug/build/sekka-tip/8d78c3f1005cfb86/out/client-8d78c3f1005cfb86)
+     Doc-tests sekka_tip
+  ```
+- 2026-12-11 — orchestrator regression Verify of T005 retired: superseded by T008

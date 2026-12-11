@@ -315,6 +315,14 @@ impl<C: Connector> Client<C> {
         action
     }
 
+    /// A key the real stage decided to give back ([`KeyAction::returned`])
+    /// will not be given back after all, because its commit could not be
+    /// written: nothing about it is remembered, so the same key typed again,
+    /// and the key-up of a key-down, are processed as usual
+    pub fn withdraw(&mut self, key: KeyInput) {
+        self.replay.withdraw(&key);
+    }
+
     /// A key given back ([`KeyAction::returned`]) has been delivered to the
     /// application: the same key typed again is processed as usual
     pub fn delivered(&mut self, key: KeyInput) {
