@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: word-registration-everywhere
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -438,3 +438,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（T011 で書き込み失敗の直し、T010 で記録の書き写しと手順書の直し）
 - 2026-12-11 — plan — plan approved
 - 2026-12-11 — build — build started
+- 2026-12-11 — ship — build done; final review pending
