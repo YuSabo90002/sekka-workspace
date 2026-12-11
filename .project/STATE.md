@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: word-registration-everywhere
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -427,3 +427,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-10 — plan — plan approved
 - 2026-12-10 — build — build started
 - 2026-12-11 — build — user ruling 2026-12-11: 「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」。2回目の手確認で案A（T005）は Notepad++ で改行が確定した語の前に入り否（M025-IMM-1・SC3-1）。診断アプリ（x86）の Tab の記録で、WM_KEYDOWN VK_TAB の後に WM_IME_COMPOSITION GCS_RESULTSTR が send で届くことを確かめた
+- 2026-12-11 — plan — build plan repair requested
+- 2026-12-11 — plan — build recovery: {"base": "683807714e116607830122fd31efc2491ac80416", "branch": "gsd-path/M025", "kind": "plan", "source": "build"}
+- 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（案B の修正の計画: wave 4 に T008・T009、wave 5 に T010、T005 は T008 で置き換え、wave 1〜3 はレビューをやり直す）
+- 2026-12-11 — plan — plan approved

@@ -16,7 +16,7 @@
 - 自動テストの方法 — 実のサーバにパイプで打鍵列を流す統合テスト（in-process と over-the-pipe）と、AppContainer の中のクライアントからの接続のテスト。TSF のテスト用ホストはゲートに入れない（program SYNTHESIS「自動テストの方法」、憲章 II、M023 の前提 A7）
 - 手確認 — 手順書（`windows-sekka/docs/manual-check.md`）の打鍵と期待結果の表と記録欄。期待は「その時の第1候補」の書き方で書き、記録は手順書と PR のコメントの両方に残す（LESSONS 024、INTENT Constraints）
 - 成功基準 — ROADMAP M025 の基準 1〜6 を INTENT の SC1〜SC6 に写した（INTENT.md）
-- IMM32 互換の文脈の素通し — IMM32 互換の層（CUAS）の文脈（`ITfContext::GetStatus` の `TF_SS_TRANSITORY` と、CUAS の文書の見分け）に限り、libsekka が「確定してから素通し」と判定したキーは、Test 段で本番の処理を呼んで確定を書き、FALSE を返してキーをアプリへそのまま届ける。それ以外の文脈（メモ帳・Edge・ストアアプリ）は従来どおり Test 段 TRUE・本番段 FALSE。program SYNTHESIS「OnTestKeyDown への答え方」の決め（Test 段で実処理しない）を、この文脈に限って利用者の裁定で改める。キーの注入（SendInput・PostMessage）はしない（同「キーを送り返せないことへの対応」は変えない）。同時に、IMM32 で動き届いたキーのメッセージ（WM_KEYDOWN・WM_KEYUP・WM_CHAR・WM_IME_*）を自分の窓に出すだけの診断アプリを CI の artifact に足し、手確認1回で Enter の直りと Enter・Tab の届き方を記録する。案A で直らなければ、その記録をもとに案B（本番段で食べて同じ窓へ PostMessage）を相談する（利用者の裁定 2026-12-10、調べ: `.project/plan/enter-imm32-investigation.md`）
+- IMM32 互換の文脈のキーの返し方（案B） — IMM32 互換の層（CUAS）の文脈（`ITfContext::GetStatus` の `TF_SS_TRANSITORY` と、CUAS の文書の見分け）に限り、libsekka が「確定してから素通し」と判定したキーは、Test 段・本番段とも食べ（Test 段 TRUE、本番段で確定を書いて TRUE）、確定の後に元のキー（`WM_KEYDOWN`・`WM_KEYUP`）を同じスレッドのフォーカス窓へ `PostMessageW` で返す。確定の結果のメッセージ（CUAS が send で届ける）の後ろにキーが並ぶようにする。それ以外の文脈（メモ帳・Edge・ストアアプリ）は従来どおり Test 段 TRUE・本番段 FALSE。program SYNTHESIS「キーを送り返せないことへの対応」の決め（キーを注入しない）を、この文脈と同じプロセスの窓への post に限って利用者の裁定で改める（SendInput は使わない）。案A（Test 段で確定を書いて FALSE、2026-12-10 の裁定）は、手確認で改行が確定した語の前に入り否だったので、この決定で置き換える（利用者の裁定 2026-12-11、調べと実測: `.project/plan/enter-imm32-investigation.md` の追記 2026-12-11）
 - 文書の直し — `PUBLISHING.md:115` に `windows-sekka/Cargo.lock` が書き換わることを足す（DOCS-AUDIT #1 fix-doc、INTENT Scope: in）
 
 ## For the planner
@@ -33,6 +33,7 @@
 - 手確認の M025-SC1-4（Alt+Tab でメモ帳が読みを残す）→ 「(1)で良いと思う」（合・備考、OnKillThreadFocus の直しは後の milestone）
 - 手確認の M025-SC4-2（Run の遅延）→ 「(1) 遅延を受け入れ SC4・E11 の書き方を直す」（INTENT C2）
 - 手確認の M025-SC3-1（Notepad++ で Enter の改行が入らない）→ 「(A) M025 の中で直す（まず原因を調べる）」（INTENT C3）、続けて「(1) 案A を実装し診断アプリも足す（IMM32 互換の文脈に限り Test 段で確定して素通し）」（2026-12-10）
+- 案A の手確認の否（Notepad++ で改行が確定した語の前に入る）→ 「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」（2026-12-11。CorvusSKK は Enter を確定だけにする型で参考にならないと調べた、調べの追記を参照）
 
 ## Still unknown
 

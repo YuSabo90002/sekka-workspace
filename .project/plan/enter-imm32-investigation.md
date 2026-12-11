@@ -144,3 +144,33 @@
 - MS Learn RequestEditSession（`TF_ES_SYNC` は文書化された場面だけ）: https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfcontext-requesteditsession
 - MS Learn TS_SS_* 定数: https://learn.microsoft.com/en-us/windows/win32/tsf/ts-ss--constants
 - Chromium の議論（TSF モードでは OS が VK_PROCESSKEY を作らない）: https://codereview.chromium.org/109533002/
+
+## 追記 2026-12-11: 案A の手確認の結果と、案B への切り替え
+
+- 2回目の手確認（CI run 48564363146 の artifact、T005 の案A）で、Notepad++ の 32 ビット版の Enter の改行が、確定した語の**前**に入った（「Enter を押すと変換後の文字が下へずれるように見える」、作者の報告）。M025-IMM-1・M025-SC3-1 は否。案A の危険 (1)（順序）がそのまま出た。
+- 診断アプリ（x86、`Sekka IMM probe (x86)`）の `Kanji` + Ctrl-J、Tab の記録（作者の画面写しから書き写し）:
+
+  ```text
+  106 WM_KEYDOWN vk=0x09 VK_TAB scan=0x0F
+  107 WM_IME_COMPOSITION lparam=0x1C00 GCS_RESULTREADCLAUSE|GCS_RESULTSTR|GCS_RESULTCLAUSE
+  108 WM_IME_CHAR ch=U+6F22 漢
+  109 WM_IME_CHAR ch=U+5B57 字
+  110 WM_IME_ENDCOMPOSITION wparam=0x0 lparam=0x0
+  111 WM_IME_NOTIFY wparam=0xF lparam=0x1404F7
+  112 WM_IME_NOTIFY wparam=0x10E lparam=0x0
+  113 WM_CHAR ch=U+0009
+  114 WM_CHAR ch=U+6F22 漢
+  115 WM_CHAR ch=U+5B57 字
+  116 WM_KEYUP vk=0x09 VK_TAB scan=0x0F up
+  ```
+
+- 読み取り:
+  - 未解決の 1: Tab は元の `WM_KEYDOWN(VK_TAB)` として届く（案A の下で。`VK_PROCESSKEY` にならない）。
+  - 未解決の 3: Test 段の `TF_ES_SYNC | TF_ES_READWRITE` の書き込みは通る（確定の結果が出ている）。
+  - 未解決の 4: 確定の結果（`WM_IME_COMPOSITION`・`WM_IME_CHAR`・`WM_IME_ENDCOMPOSITION`）は、キーの `WM_KEYDOWN` が窓に配られた**後**に、post を通らない send で届く（番号が続き、間に posted の `WM_CHAR` が挟まらない）。`WM_IME_CHAR` から `DefWindowProcW` が作る `WM_CHAR`（114・115）は、`TranslateMessage` が先に積んだ Tab の `WM_CHAR`（113）の後ろに並ぶ。Scintilla は Enter・Tab を `WM_KEYDOWN` で、確定を `WM_IME_COMPOSITION` で処理するので、改行・タブが語の前に入る。
+  - 案B の見込み: キーを食べ、元のキーを post で同じ窓へ返せば、窓はメッセージの列から post を取り出す前に send を処理するので、確定の結果が先・キーが後に並ぶ見込み。ただし CUAS が確定の結果を send する時点と、TIP が post する時点の前後は実測が要る（TextVN はメッセージ専用窓を数回経由させて後ろに回している）。
+- 利用者の裁定（2026-12-11、原文）: 「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」
+- CorvusSKK（https://github.com/nathancorvussolis/corvusskk 、2026-12-11 の master を読んだ）は参考にならない:
+  - `imcrvtip/` に `TF_SS_TRANSITORY`・CUAS の compartment・`PostMessage`・`SendInput`・`VK_PROCESSKEY` の扱いが無い（TIP 側。`SendInput` は辞書管理の別プロセス `imcrvmgr` の文字の検索の窓だけ）。
+  - `KeyEventSink.cpp` の `_IsKeyEaten` は、composition 中のキーを Test 段・本番段とも同じ答えで食べる。`KeyHandlerControl.cpp` の `SKK_ENTER` は `_HandleCharReturn`（確定して composition を終えるだけ）で、Enter をアプリへ届けない。つまり「Enter は確定だけ」（案D と同じ型）を全ての文脈で採っており、確定の後にキーを届ける問題が起きない作りになっている。
+  - Sekka は libsekka の判定（確定してから素通し）と Linux の振る舞いに合わせるので、この型は採らない（採れば案D）。
