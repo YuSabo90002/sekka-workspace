@@ -1,0 +1,45 @@
+# Review — wave 6, cycle 1
+
+Wave verdict: pass
+Cycle: 1
+Depth: verify-only
+Tasks reviewed: 1
+
+検査の方式: Immutable patch。reviewed HEAD bfa1ce8e196b758da8eabade3f7871443b37226d の review sidecar で、landing 0a2920d65f339b50b518d6d2c325b58bd44ab4a9 を `git show` で見た。同一性: (a) `0a2920d^` = 4e607447221825dfdd06c6557c1f6250e7eb34f4 = task file の `base`。(b) `git diff --stat 0a2920d bfa1ce8 -- windows-sekka/docs/manual-check.md` は空（bfa1ce8 は `.project/build/verify-ledger.jsonl` の1行だけ）なので、sidecar の手順書の blob は landing の blob と同じ。task Verify は再実行していない。証拠は task Log の orchestrator Verify（sidecar gsd-path-verify/task-t010-verify、pass、exit 0、`ok`）と、T004・T007・T009 の regression Verify（同じ sidecar、いずれも exit 0、`ok`）、`.project/build/verify-ledger.jsonl` の commit 0a2920d の行（base 4e60744、exit_code 0）、dispatch の `verify.json`（`/home/yuta/Documents/sekka-fcitx5/.git/gsd-path/dispatch/gsd-path-M025/e43678223d74beb18f698e862cc3008039e1b0f4/T010/manual-2026-12-11T135447+0000/verify.json`、exit_code 0、stdout `ok`、regressions の T004・T007・T009 も exit_code 0・stdout `ok`）。書き写しの中身は、task file の Context に写した1回目・2回目・3回目の記録（この task の正の入力）と、手順書の各行・記録欄を1つずつ突き合わせた。
+
+## T010 — 手順書の M025 の確認の表・M025 の IMM32 の確認の表の「合否」「備考」列と「M025 の記録」欄に、作者の1回目の手確認・2回目（案A の後）の確認・3回目（案B の後）の確認の記録を書き写し、3回目で分かった手順書の誤り（Notepad++ の入力補完・Process Explorer の列の名前）を直す: pass
+
+- ✅ T010/AC1 — 合否の列: `windows-sekka/docs/manual-check.md:363-382`（M025 の確認の表 20行）と `:426-432`（IMM32 の表 7行）の合否はすべて `合`。1回目の記録（20行のうち18行が合、否は SC3-1・SC4-2）と、再確認の4行（SC3-1・SC3-3・SC4-2・SC5-1）・IMM32 の7行が3回目の記録で合、という Context の事実と一致し、推し量った値は無い。備考: `:374` M025-SC3-1 に1回目の否（作者の文「Enter で候補は確定するが、改行が入らない（Notepad++ 32 ビット版）。M025-SC3-3 の Tab は確定の後に届いた」と C3）、2回目（run 48564363146、案A）の否（「Enter を押すと変換後の文字が下へずれるように見える」）、3回目の作者の備考がそのまま。`:379` M025-SC4-2 に1回目の否の文と裁定（2026-12-10）「(1) 遅延を受け入れ SC4・E11 の書き方を直す」、2回目「報告なし」、3回目の備考。`:367` M025-SC1-4 に1回目の備考（Alt+Tab、裁定「(1)で良いと思う」）が文字どおり。`:376` M025-SC3-3 は1回目合・2回目報告なし・3回目「入力補完を切った状態」。`:426` M025-IMM-1 に2回目の否、3回目の備考。`:427` M025-IMM-2 に3回目の作者の備考（入力補完を切った状態、有効なら Tab は補完の選択に使われる）と利用者の裁定（2026-12-11）「(1) IMM-2 は合、手順書に入力補完を切るを足す」。`:428` M025-IMM-3 に3回目の `text:` の行 `漢字<CR>…`。`:429` M025-IMM-4 に2回目（案A）の診断アプリの行 106〜116 と3回目の行 487〜499 が Context の記録と1文字ずつ同じ（`|` は `\|`。`lparam=0x1404F7`・`0x1506AD` も一致）。IMM-5〜7 は「2回目: 報告なし。3回目: 合」で、作者の「備考なし」に余計な文を足していない。記録欄 `:476-496`: 1回目 2026-12-10・26200.10248・run 48404473586・PR #28（issuecomment-7566249631）、2回目 2026-12-11・run 48564363146・ビルド番号「報告なし」・否の行と裁定（2026-12-11）「(1) 案B を実装するが、corvusSKKのIMM32用実装とか参考にならんだろうか」、3回目 2026-12-11・run 48785436791（#83、head af18308）・26200.10248・11行すべて合・作者の気づいたこと、と、確定の書き込みが失敗したときの不具合の直しで書き込みが成功する通常の経路は変わらないこと（wave 5 のレビューの T011/AC3 が pass）。task の id は書いていない（公開サブツリー）。3回目の PR のコメントの URL は brief に無く、添えていない（task の Approach どおり）。orchestrator の Verify は exit 0。
+- ✅ T010/AC2 — `:479` 選んだストアアプリ: 付箋（`Microsoft.Notes.exe`、1番目に試して条件に当てはまった）、項目の名前は `Integrity Level` 列、値は作者の1回目の字面「Integrity 列は AppContainer」（書き写しなので直さない、Approach のとおり）に3回目の「`Integrity Level`…AppContainer で変換できた」を添え、LPAC でないことはパイプが AC だけを許すのに変換できたことで確かめた、とある。`:480` Notepad++ 8.9.9.1 の 32-bit x86 版、タスク マネージャーで 32 ビット。`:481` HKCU の Run の `Get-ItemProperty ... | Select-Object -ExpandProperty Sekka` の出力 `"C:\Program Files\Sekka\sekka-server.exe"`。`:482` 前提 A8「出ない」。いずれも Context の1回目の記録と同じ。
+- ✅ T010/AC3 — 準備 8（`:193-195`）に「設定 → 環境設定 → 入力補完 で「入力補完を有効にする」を外す」と、有効だと確定した語の後の Tab・Enter が補完の一覧の選択に使われタブ文字・改行が入らない（英字を直接打っても同じで Sekka の不具合ではない）という理由がある。`Integrity 列` の字面が残るのは `:381` の備考（作者の1回目の文の書き写し）と `:479` の値（同じ書き写し）だけで、準備 8（`:204`・`:211`・`:213`）、`M025-SC5-1` の手順・期待の列（`:381` の第2・3列）、記録欄の項目の名前は `Integrity Level`。M023・M024 の表と記録・前提の記録は Verify の節の比較（base 1b25f33）で同じ、表は20行・7行。M025 の行の手順・期待の列の差は `M025-SC5-1` の手順の「Integrity 列」→「`Integrity Level` 列」の1か所だけ（4e60744 と 0a2920d の列ごとの diff）、ほかの変更は IMM32 の表の前書きの Notepad++ の1文（`:417`、「準備 8 で入力補完を切ってある」）で、Approach が許す範囲。
+- ✅ T010/IF1 — 手順書の形: 見出し `## M025 の IMM32 の確認の表` は `## M025 の確認の表` の後・`## 記録欄` の前に7行のまま、`### M025 の記録` に T004・T007・T009 が置いた項目（再確認〔案A〕の5項目、3回目〔案B〕の5項目）がそのまま残り値が入った。足した項目は「3回目の確認の気づいたこと」1つ（AC1 が求める3回目の気づいたことの置き場）。T004・T007・T009 の regression Verify（項目の名前・節の順・行の数を見る）が exit 0。
+- ✅ 変更したパスは `windows-sekka/docs/manual-check.md`（task の files）と task file だけ。task file の差分は `status`・`agent`・`base` と Log の追記だけで、contract の本文は変わっていない。`git diff 1b25f33 bfa1ce8 -- libsekka fcitx5-sekka e2e` は0行。
+
+Warnings (non-blocking):
+- `:381` M025-SC5-1 の備考は、作者の1回目の文のうち「Security のタブのグループに ALL APPLICATION PACKAGES は無い（トークンのグループには出ない。手順書の見分け方の誤り）」の1文を「…」で略し、略したことと中身（手順書の旧い見分け方が誤りだったという指摘、C4 で直した）と全文の在りか（PR #28 の1回目の記録）を同じ備考に書いた。T007 の Verify（C4 の実装、wave 3 で pass）が手順書の全体で `Security のタブ` の字面を禁じており、task の「作者の文を書き写す」と矛盾するための選択。判定: 受け入れる。略したのは現行の手順と無関係な、直し済みの旧手順についての指摘で、SC5 が求める値（アプリ名・AppContainer・変換できたこと・LPAC でない根拠）は欠けていない。略したことを明示して出どころを示しており、黙った改変ではない。全文は task file の Context（archive に残る）と PR #28 の issuecomment-7566249631 にある。ただし備考の「PR #28 の1回目の記録」には URL が無く、記録欄 `:483` の URL を辿る必要がある（任意の改善）。
+- 3回目の記録は PR のコメントに貼られておらず、出どころは task file の Context（作者の記録、2026-12-11）だけ。SC1〜SC4 の文の「PR にも貼る」の3回目分は、final review の前に作者が貼るか、Context の記録で足りるかを final review が判断する。
+
+## Intent coverage
+
+### SC1 — 仮想環境のメモ帳で、辞書に無い読みを Ctrl-J で変換して Ctrl-R を押すと、読み（composition の中）・プロンプトと組み立て中の語（ポップアップ）が見分けられる形で出て、語を打って確定すると登録が終わり、同じ読みの Ctrl-J でその語が出る。登録の途中の Esc・Ctrl-G で登録が取り消されて元の表示に戻る。登録中にフォーカスを別のアプリへ移すと、何も登録・確定されずに登録が終わり、TIP が終えた composition の読みは消える（アプリが自分で composition を終えた場合に残るのは許す）。そのほかの結果は fcitx5-sekka の README の単語登録の手順と同じ。 作者が手順書の記録欄に結果（日付・Windows のビルド番号・各行の合否）を残し、PR にも貼る。: pass
+- ✅ wave 6 の持ち分（T010/AC1）: M025-E1・SC1-1〜SC1-4・E2・E3 が作者の1回目の記録で合として手順書に書き写され、記録欄に日付 2026-12-10・ビルド番号 26200.10248・run 48404473586・PR #28（issuecomment-7566249631）がある。SC1-4 の備考はアプリが自分で composition を終えた場合（SC1 の文が許す場合）で、裁定とともに残っている。E5・N3（criterion SC1）は SC1-1〜SC1-4 の行の合。held-out の E1（`tip/tests/client.rs::e1_`、wave 2）・E2・E3（`server/tests/registration.rs::e2_`・`e3_`、wave 1）・E4（`tip/src/cursor.rs::e4_`、wave 2）は各 wave のレビューで ok を確かめた。この wave は文書だけの変更で、テストもコードも変えていない。N1（judgment）: 0a2920d に TIP・サーバのコードの変更は無く、候補を改変するコードは増えていない。
+
+### SC2 — メモ帳で登録した語と学習した候補の順が、続けて Edge・Notepad++ の 32 ビット版・選んだストアアプリで同じ読みの Ctrl-J に出る。逆に、ストアアプリと Notepad++ の 32 ビット版で登録した語がメモ帳に出る。 作者が手順書の記録欄に結果（日付・Windows のビルド番号・各行の合否）を残し、PR にも貼る。: pass
+- ✅ wave 6 の持ち分（T010/AC1）: M025-SC2-1〜SC2-4 が1回目の記録で合、記録欄に1回目の日付・ビルド番号・run・PR #28 がある。E7（criterion SC2）は SC2 の行の合。E6（held-out、`server/tests/registration.rs::e6_`）は wave 1 のレビューで ok。N2・N4（judgment）: 0a2920d は手順書だけで、TIP・サーバの出力やファイル・レジストリの読み書きのコードに触れていない。
+
+### SC3 — Notepad++ の 32 ビット版と選んだストアアプリで、M023 の成功基準 3 の打鍵表がメモ帳と同じ結果になり、Test 段 TRUE・本番段 FALSE のキー（素通しのキー）も Notepad++ に届く。サーバが動いていない状態で Notepad++ の 32 ビット版で最初に打つと、x86 の TIP が 64 ビットのサーバを起こして変換できる。 作者が手順書の記録欄に結果（日付・Windows のビルド番号・各行の合否）を残し、PR にも貼る。: pass
+- ✅ wave 6 の持ち分（T010/AC1）: M025-SC3-1 は1回目否・2回目（案A）否・3回目（案B、run 48785436791）合、M025-SC3-3 は1回目合・3回目合、M025-IMM-1〜7 は3回目合（IMM-1 は2回目否）で、作者の3回の記録のとおり手順書に残った。3回目の診断アプリの行 487〜499 で、`VK_PROCESSKEY` の押下 → 確定の結果（`GCS_RESULTSTR`、漢字）→ 返したキー `WM_KEYDOWN vk=0x09 VK_TAB`・`WM_CHAR ch=U+0009`・`WM_KEYUP` が1組、の順が記録されている。C3（M025 の中で直す）の結果が3回目の合として記録された。IMM-2 の合は利用者の裁定（2026-12-11）「(1) IMM-2 は合、手順書に入力補完を切るを足す」に基づき、準備 8 に入力補完を切る手順が入った。M025-SC3-2・E9 は1回目で合。E8（criterion SC3）は SC3-3・IMM-2・IMM-4 の合。E9（held-out、`tip/src/start_policy.rs::e9_`）は wave 1 のレビューで ok、手確認の M025-E9 も合。N6（judgment）: この wave は exe を起こすコードを変えていない。3回目の後の wave 5 の T011 は失敗の経路だけを変え、通常の経路は変えていない（wave 5 のレビューの T011/AC3 が pass）ので、3回目の記録はそのまま有効。
+
+### SC4 — 手順書の手順でサーバをログオン時に起動するよう登録した環境で、辞書サーバを止めて起こし直した後と、サインインし直した後に、登録した語と学習した候補の順が残っている（確定から1秒以上待ってから止める）。サインインし直した後、ログオン時の起動（Run）でサーバが起きていれば、最初にストアアプリで打っても最初の打鍵から変換でき、知らせは出ない。Run の起動の遅延の間（サーバが起きる前）に打った打鍵は、英字のまま入り知らせが1回出る（黙って失敗しない、M023 の SC6 と同じ）。 作者が手順書の記録欄に結果（日付・Windows のビルド番号・各行の合否）を残し、PR にも貼る。: pass
+- ✅ wave 6 の持ち分（T010/AC1）: M025-SC4-1・SC4-3 は1回目合、M025-SC4-2 は1回目否（遅延の間に打って知らせ）とその裁定（2026-12-10、INTENT C2）を備考に残し、3回目（run 48785436791）合。記録欄に HKCU の Run の `Get-ItemProperty` の結果がある。E11（criterion SC4）は SC4-2 の合（C2 で直した期待）。E10（held-out、`server/tests/registration.rs::e10_`）は wave 1 のレビューで ok。N7（judgment）: T004・T007 の regression Verify（HKLM・schtasks・サービスの字面の禁止）が exit 0。
+
+### SC5 — 選んだストアアプリの名前と、それが AppContainer で LPAC でないこと（Process Explorer の Integrity 列が AppContainer で、そのアプリで Sekka の変換ができること。サーバのパイプは AppContainer に ALL APPLICATION PACKAGES〔AC〕だけを許すので、LPAC のアプリはつながれない）、Notepad++ 8.9.9.1 の 32-bit x86 版が32ビットで動いていること（タスクマネージャ）が、手順書と milestone の記録（PR のコメント）に残っている。: pass
+- ✅ wave 6 の持ち分（T010/AC2）: 記録欄 `:479-480` に付箋（`Microsoft.Notes.exe`）、`Integrity Level` 列が AppContainer、変換できたことで LPAC でないと確かめたこと、Notepad++ 8.9.9.1 の 32-bit x86 版が 32 ビット（タスク マネージャー）が入り、1回目の記録は PR #28 の issuecomment-7566249631 にある。M025-SC5-1 は1回目・3回目とも合。1回目の備考の1文の略は上の警告のとおりで、SC5 の値は欠けていない。E12・N8 は dismissed。
+
+## Summary for orchestrator
+
+- blocked findings: none
+- repeat offenders: none
+- warnings worth a human eye:
+  - M025-SC5-1 の備考で、作者の1回目の文のうち `Security のタブ` を含む1文を略した（T007 の C4 の Verify と task の書き写しの矛盾）。略したことと全文の在りか（PR #28 の1回目の記録）を明示しているので受け入れた。備考に issuecomment の URL を添えるのは任意。
+  - 3回目の記録（run 48785436791）は PR のコメントに貼られていない。出どころは task file の Context だけ。final review の前に作者が PR #28 に貼るとよい（SC1〜SC4 の「PR にも貼る」）。
