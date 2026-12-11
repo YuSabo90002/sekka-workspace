@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Resources of sekka-settings.exe: the settings dialog and the application
+// manifest. The file is UTF-8; the pragma tells rc.exe so.
+#pragma code_page(65001)
+
+#include <windows.h>
+
+// The dialog template id; IDD_SETTINGS in src/main.rs must match.
+#define IDD_SETTINGS 100
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+// Common controls version 6, so the buttons get the current visual style.
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "sekka-settings.exe.manifest"
+
+IDD_SETTINGS DIALOGEX 0, 0, 260, 80
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sekka の設定"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    LTEXT           "Sekka（石火）の設定を変えます。", -1, 7, 7, 246, 40
+    DEFPUSHBUTTON   "保存", IDOK, 146, 59, 50, 14
+    PUSHBUTTON      "閉じる", IDCANCEL, 203, 59, 50, 14
+END

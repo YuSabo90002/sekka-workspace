@@ -3,9 +3,9 @@ id: T003
 title: 設定のダイアログの exe の土台（crate sekka-settings、embed-resource の .rc のダイアログリソースと DialogBoxParamW、非 Windows の分岐）を作り、Linux の cargo test・clippy と Windows の CI のビルド・C ランタイムの import の検査・リソースの有無のテストで通ることを確かめる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: f69aeb3d4a8dab868a5e7d7560db667c66372d78
 worktree: null
 task_branch: null
 files:
@@ -86,3 +86,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T003: crate `sekka-settings`（`windows-sekka/settings`、bin `sekka-settings`、定数 `IDD_SETTINGS: u16 = 100`）を作り、workspace の members に `settings` を足した。build.rs はターゲットが Windows かつホストが Windows のときだけ `embed_resource::compile("settings.rc", NONE).manifest_required()` を呼び、失敗（NotAttempted を含む）なら panic で build を落とす。ホストが Windows でないとき（Linux での msvc の clippy）は埋め込みをしない。`settings.rc` は UTF-8＋`#pragma code_page(65001)`、`LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL`、common controls v6 のマニフェスト（DPI の宣言なし、asInvoker）と `IDD_SETTINGS DIALOGEX`（タイトル「Sekka の設定」、説明の LTEXT、保存＝IDOK・閉じる＝IDCANCEL）。main.rs は `DialogBoxParamW` で出し、IDOK・IDCANCEL・WM_CLOSE で `EndDialog`、手続きは `catch_unwind`、-1 は MessageBoxW で知らせて失敗。非 Windows は「sekka-settings runs on Windows only」で失敗。tests/resource.rs（`#![cfg(windows)]`）は `LoadLibraryExW(AS_DATAFILE|AS_IMAGE_RESOURCE)` と `FindResourceW(RT_DIALOG, 100)`。ci.yml は冒頭コメントと C ランタイムの import の検査に `target/release/sekka-settings.exe` を足しただけ。Cargo.lock は embed-resource 3.0.12 とその依存（cc・toml・vswhom・winreg など）と sekka-settings の分だけ増えた。Verify（dispatch_driver verify）: pass（ci ok、fmt・ホスト／x86_64-msvc／i686 TIP の clippy・cargo test --workspace・bin のビルドすべて緑）。埋め込み・resource.rs・import の検査の合否は Windows の CI で未確認。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 3.53s
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/b93377d8359411c0/out/sekka_server-b93377d8359411c0)
+       Running unittests src/main.rs (target/debug/build/sekka-server/ce21b5ea0f65d247/out/sekka_server-ce21b5ea0f65d247)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/3ece1507933ebc28/out/appcontainer-3ece1507933ebc28)
+       Running tests/candidates.rs (target/debug/build/sekka-server/e2dc3f051ca2e3d4/out/candidates-e2dc3f051ca2e3d4)
+       Running tests/registration.rs (target/debug/build/sekka-server/24e7214df0103e79/out/registration-24e7214df0103e79)
+       Running tests/sessions.rs (target/debug/build/sekka-server/c8bac56583b5d591/out/sessions-c8bac56583b5d591)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/410fa98acb1fbab4/out/sekka_tip-410fa98acb1fbab4)
+       Running tests/client.rs (target/debug/build/sekka-tip/1d39c2774b5401cc/out/client-1d39c2774b5401cc)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+  ```
