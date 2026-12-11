@@ -3,9 +3,9 @@ id: T010
 title: 手順書の M025 の確認の表・M025 の IMM32 の確認の表の「合否」「備考」列と「M025 の記録」欄に、作者の1回目の手確認・2回目（案A の後）の確認・3回目（案B の後）の確認の記録を書き写し、3回目で分かった手順書の誤り（Notepad++ の入力補完・Process Explorer の列の名前）を直す
 wave: 6
 deps: [T009, T011]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T010
+base: 4e607447221825dfdd06c6557c1f6250e7eb34f4
 worktree: null
 task_branch: null
 files:
@@ -134,3 +134,20 @@ Heavy: no
 - 2026-12-10 — created by planner（build-repair。旧 T005〔1回目の記録の書き写し〕の役目を、1回目と再確認の2つの記録に広げて引き継いだ）
 - 2026-12-11 — planner（build-repair、案B）: 未着手の旧 T008 を T010 に番号を改め、wave 5 に移し、deps を T009 に、2回目（案A、否）と3回目（案B）の記録を足した
 - 2026-12-11 — planner（build-repair、3回目の手確認の後）: wave 6 に移し、deps に T011（確定の書き込みが失敗したときの直し）を足した。3回目の記録（CI の run 48785436791、11行すべて合）の事実を Context に写し、利用者の裁定（2026-12-11）「(1) IMM-2 は合、手順書に入力補完を切るを足す」による手順書の直し（Notepad++ の入力補完を切る、Process Explorer の列の名前 `Integrity Level`）を足した。3回目の記録の `M025-IMM-3` の備考は `text:` の行だけなので、AC・Verify の IMM-3 の確かめを `漢字<CR>` に改めた
+- 2026-12-11 — coder（build_T010）: windows-sekka/docs/manual-check.md に3つの回の記録を書き写した。「M025 の確認の表」20行と「M025 の IMM32 の確認の表」7行の合否をすべて 合（再確認の4行と IMM32 の7行は3回目の値）にし、備考に1回目・2回目（run 48564363146、案A）・3回目（run 48785436791、案B）を並べた（診断アプリの行の `|` は `\|`）。「### M025 の記録」を3つの回の事実で埋め、項目「3回目の確認の気づいたこと」を足した（作者の文と、確定の書き込みが失敗したときの不具合の直しで通常の経路が変わらないこと）。準備 8 に Notepad++ の入力補完を切る手順と理由を足し、準備 8・`M025-SC5-1` の手順と期待・記録の項目の名前の「Integrity 列」を `Integrity Level` 列に直し、IMM32 の表の前書きの Notepad++ の1文を準備 8 に合わせた。T007 の regression Verify が手順書の全体で `Security のタブ` を禁じるため、`M025-SC5-1` の備考の1回目の作者の文のうち、その文（手順書の旧い見分け方の誤りの指摘）だけを「…」で略し、略したことと全文の在りか（PR #28 の1回目の記録）を備考に書いた。dispatch_driver verify --with-regressions: T010 pass（ok）、T004・T007・T009 ok（証拠ではない）
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T009 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
