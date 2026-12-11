@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: word-registration-everywhere
-phase: plan
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
+status: active
 branch: gsd-path/M025
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -431,3 +431,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — plan — build recovery: {"base": "683807714e116607830122fd31efc2491ac80416", "branch": "gsd-path/M025", "kind": "plan", "source": "build"}
 - 2026-12-11 — plan — user ruling 2026-12-11: 「承認」（案B の修正の計画: wave 4 に T008・T009、wave 5 に T010、T005 は T008 で置き換え、wave 1〜3 はレビューをやり直す）
 - 2026-12-11 — plan — plan approved
+- 2026-12-11 — build — build started
