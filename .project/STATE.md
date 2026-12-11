@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: word-registration-everywhere
-phase: shipped
+milestone: settings-and-sands
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M025
+branch: gsd-path/M026
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/025-word-registration-everywhere
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -442,3 +442,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — ship — final gate passed; shipping approval pending
 - 2026-12-11 — ship — user ruling 2026-12-11: 「Archive and ship」
 - 2026-12-11 — shipped — archive preflight passed; shipment recorded
+- 2026-12-11 — inspect — next milestone bound: gsd-path/M026 at base 06c39c3e0ca17d9d744107247870c05b4a1c1427; previous archive .project/archive/025-word-registration-everywhere, ship 404c5d962a57ecbdc5b32a295da410edab5adefa, integration 06c39c3e0ca17d9d744107247870c05b4a1c1427, build branch gsd-path/M025
+- 2026-12-11 — inspect — inspection artifacts passed
+- 2026-12-11 — define — define started (milestone, brownfield)
+- 2026-12-11 — define — milestone intent approved
+- 2026-12-11 — plan — planning started
+- 2026-12-12 — plan — plan approved
