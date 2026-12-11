@@ -4,9 +4,9 @@ title: IMM32 互換の層（CUAS）の文脈に限り、Test 段 TRUE・本番�
 wave: 4
 deps: []
 supersedes: [T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: ee74a7d07163c4e24eb0a1b75f74a4d4aad6b43f
 worktree: null
 task_branch: null
 files:
@@ -106,3 +106,52 @@ Heavy: yes
 ## Log
 
 - 2026-12-11 — created by planner（build-repair、案A の手確認の否と利用者の裁定 2026-12-11「(1) 案B を実装する」、SYNTHESIS の Settled「IMM32 互換の文脈のキーの返し方（案B）」）
+- 2026-12-11 — coder build_T008: 案A（`TestAnswer::ProcessNow`・`test_key_in`・`TestOutcome`・`defer`/`take_deferred`/`deferred`）を取り除き案B を実装。`transitory.rs` は `real_answer`（CUAS・Test 段 TRUE・key down・返せるキーで本番段が素通しのとき `EatAndReturn`）と `cuas_` 単体テスト（新4つ＋見分けの既存3つ）。新しい `replay.rs`（`key_message`〔lParam のビット 0〜15・16〜23・24・29・30・31、`WM_SYS…` は Alt かつ Ctrl なし〕、`is_returnable`〔`VK_PACKET`・`VK_PROCESSKEY`・修飾キーは返さない〕、`ReplayTracker`〔返す途中のキーは `Returning` でサーバに送らず素通し、返した down の key up は `HeldRelease` でサーバに送らず食べて down の後ろに返す、`delivered` で忘れる〕、`replay_` 単体テスト6つ）。`client.rs` は `process_key_in(key, cuas)`・`KeyAction.returned`・`delivered`、`tested` に Test 段の答えを持たせる。新しい `tsf/replay_window.rs`（`HWND_MESSAGE` のメッセージ専用窓、`HOPS`=3 回自分へ post してから `PostMessageW` でフォーカス窓へ返し、その後の `WM_FORGET` で `delivered`、`GetFocus`＋`GetWindowThreadProcessId` で同じスレッドを確かめる、`IsWindow` が偽なら何もしない、`close` で待ちのキーをその場で post、窓プロシージャは `catch_unwind`、Windows の CI の `replay_` テスト1つ）。`tsf/mod.rs` は Test 段を T005 以前に戻し、本番段で CUAS かつ同じスレッドのフォーカス窓があるときだけ `process_key_in(.., true)`、書き込み成功の後に `give_back`、書き込み失敗はエラーで返しキーは返さない、`shut_down` で `replay_window::close`。`dll.rs` の `DllCanUnloadNow` で窓のクラスを片付ける。`tests/client.rs` の `cuas_` を案B の形に置き換え（`eat_and_return`・`following`・`other_contexts`・`server_lost` の `_in_process`、前3つの `_over_the_pipe`、サーバへのキーを数える `Counted` の Connector）。`edit.rs`・`keys.rs`・`Cargo.toml` は変更なし（Alt は `KeyInput.modifiers`、`Win32_System_Threading` は workspace の features にある）。
+- 2026-12-11 — coder build_T008 Verify: `dispatch_driver.py verify --task-id T008` pass（exit 0）。手元: `cargo fmt --all --check` 0、`cargo clippy --workspace --all-targets -D warnings` 0（host・x86_64-pc-windows-msvc）、`-p sekka-tip --lib --target i686-pc-windows-msvc` 0、`cargo test --workspace` 0。Windows の CI でだけ走るもの（`tsf/replay_window.rs` の `replay_` テスト、`_over_the_pipe` の `cuas_` テスト）と、順序が実際に効くか（作者の診断アプリでの3回目の手確認）は未確認。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+     Compiling crc32fast v1.5.6
+     Compiling lock_api v0.4.14
+     Compiling encoding_rs v0.8.44
+     Compiling fxhash v0.2.1
+     Compiling crossbeam-epoch v0.9.21
+     Compiling parking_lot_core v0.8.6
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.12
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_json v1.0.157
+     Compiling serde v1.0.229
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/protocol)
+     Compiling sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/tip)
+     Compiling sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/libsekka)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 2.48s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/8688f9b71cb27f10/out/sekka_tip-8688f9b71cb27f10)
+       Running tests/client.rs (target/debug/build/sekka-tip/623a9c1b41371046/out/client-623a9c1b41371046)
+     Doc-tests sekka_tip
+  ```
+- 2026-12-11 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+     Compiling sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/testsupport)
+     Compiling sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/tsf-testhost)
+     Compiling sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/protocol)
+     Compiling sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify/windows-sekka/server)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/679ba8de48de48fa/out/sekka_server-679ba8de48de48fa)
+       Running unittests src/main.rs (target/debug/build/sekka-server/2361fe5062ebf1b7/out/sekka_server-2361fe5062ebf1b7)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/7a751d3c8a9dd011/out/appcontainer-7a751d3c8a9dd011)
+       Running tests/candidates.rs (target/debug/build/sekka-server/f13a5b3b315cb323/out/candidates-f13a5b3b315cb323)
+       Running tests/registration.rs (target/debug/build/sekka-server/e4b877a360a36d51/out/registration-e4b877a360a36d51)
+       Running tests/sessions.rs (target/debug/build/sekka-server/155a159480f15630/out/sessions-155a159480f15630)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/8688f9b71cb27f10/out/sekka_tip-8688f9b71cb27f10)
+       Running tests/client.rs (target/debug/build/sekka-tip/623a9c1b41371046/out/client-623a9c1b41371046)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-11 — orchestrator regression Verify of T005 retired: superseded by T008

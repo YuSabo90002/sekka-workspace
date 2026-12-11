@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The IMM32 compatibility layer (CUAS): how to tell its contexts apart, and
-//! how the test stage answers a key in them
+//! how the real stage answers a key in them
 //!
 //! A legacy IMM32 application (for example the 32-bit Notepad++) reaches the
 //! TIP through CUAS (`msctfime.ime`). There, a key the test stage takes
@@ -11,15 +11,18 @@
 //! `VK_PROCESSKEY` before the real stage runs, and answering FALSE in the real
 //! stage does not give the original key back: a key libsekka commits and then
 //! forwards (Enter after a staged candidate) would never reach the
-//! application.
+//! application. Writing the commit earlier, in the test stage, does not help
+//! either: CUAS delivers the commit's result messages after the key.
 //!
-//! So in a CUAS context only, a key-down libsekka commits and then forwards
-//! is processed in the test stage itself: the commit is written there and the
-//! test stage answers FALSE, so the key reaches the application untouched.
-//! Every other key, every key-up and every other context keep the usual
-//! answers (TRUE for a key the server eats or commits and forwards, processed
-//! in the real stage). Whether a key commits and then forwards is still
-//! libsekka's verdict; nothing here decides about conversion.
+//! So in a CUAS context only, a key-down the test stage took and the real
+//! stage would let through after its commit (libsekka's commit-then-forward,
+//! or the preedit committed as it is when the server cannot answer) is eaten
+//! in the real stage, and the text service gives the original key back to the
+//! application behind the commit ([`RealAnswer::EatAndReturn`], see
+//! [`crate::replay`]). Every other key, every other context, and a key that
+//! cannot be posted again keep the usual answers. Whether a key commits and
+//! then forwards is still libsekka's verdict; nothing here decides about
+//! conversion.
 //!
 //! The context is told apart as Mozc does (`tip_transitory_extension.cc`):
 //! the context's static flags carry [`TF_SS_TRANSITORY`], and the document
@@ -28,7 +31,8 @@
 //! transitory flag alone is not enough: TSF-aware controls that use the
 //! transitory extension (EDIT, RichEdit) carry it too.
 
-use sekka_protocol::Verdict;
+use crate::replay::is_returnable;
+use sekka_protocol::KeyInput;
 
 /// `TF_SS_TRANSITORY` (`TS_SS_TRANSITORY`): the context's document is a
 /// short-lived one, as CUAS makes for an IMM32 application
@@ -71,29 +75,38 @@ pub fn is_cuas(static_flags: Option<u32>, emulated: CompartmentValue) -> bool {
         && matches!(emulated, CompartmentValue::I4(value) if value & EMULATED_DOCUMENT_BIT != 0)
 }
 
-/// How the test stage answers a key
+/// How the real stage answers a key
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TestAnswer {
-    /// FALSE: the key goes to the application; the real stage does not come
+pub enum RealAnswer {
+    /// FALSE: the key goes on to the application after the edit
     Pass,
-    /// TRUE: the real stage processes the key
+    /// TRUE: the key is eaten
     Eat,
-    /// Process the key now, write its commit, then answer FALSE so the key
-    /// reaches the application untouched
-    ProcessNow,
+    /// TRUE, and the original key is given back to the application after the
+    /// edit (a CUAS context)
+    EatAndReturn,
 }
 
-/// The test stage's answer from the server's `verdict`, whether the context
-/// is CUAS's ([`is_cuas`]) and whether the key is a release
+/// The real stage's answer to a key
 ///
-/// Only a key-down that commits and then forwards, in a CUAS context, is
-/// processed now; everything else answers as it always has.
-pub fn test_answer(verdict: Verdict, cuas: bool, is_release: bool) -> TestAnswer {
-    match verdict {
-        Verdict::Pass => TestAnswer::Pass,
-        Verdict::Eat => TestAnswer::Eat,
-        Verdict::CommitThenForward if cuas && !is_release => TestAnswer::ProcessNow,
-        Verdict::CommitThenForward => TestAnswer::Eat,
+/// - `cuas`: the context is CUAS's ([`is_cuas`]) and there is a window of
+///   this thread to give the key back to;
+/// - `key`: the key, a key-down or a key-up;
+/// - `test_took`: the test stage of this same key answered TRUE, so CUAS has
+///   taken the key away from the application;
+/// - `eaten`: whether the real stage eats the key otherwise (`false` for a
+///   key whose commit is written and that then goes on).
+///
+/// Only a key-down in a CUAS context that the test stage took and that would
+/// otherwise go on after its commit is eaten and given back; everything else
+/// answers as `eaten` says.
+pub fn real_answer(cuas: bool, key: &KeyInput, test_took: bool, eaten: bool) -> RealAnswer {
+    if eaten {
+        RealAnswer::Eat
+    } else if cuas && test_took && !key.is_release && is_returnable(key) {
+        RealAnswer::EatAndReturn
+    } else {
+        RealAnswer::Pass
     }
 }
 
@@ -135,41 +148,90 @@ mod tests {
         assert!(is_transitory(Some(TF_SS_TRANSITORY)));
     }
 
+    fn key(vk: u32) -> KeyInput {
+        KeyInput {
+            vk,
+            scan_code: 0x1C,
+            extended: false,
+            is_release: false,
+            modifiers: 0,
+            ch: 0,
+            ch_plain: 0,
+        }
+    }
+
+    fn up(key: KeyInput) -> KeyInput {
+        KeyInput {
+            is_release: true,
+            ..key
+        }
+    }
+
+    const ENTER: u32 = 0x0D;
+    const TAB: u32 = 0x09;
+
     #[test]
-    fn cuas_commit_then_forward_key_down_is_processed_now() {
-        assert_eq!(
-            test_answer(Verdict::CommitThenForward, true, false),
-            TestAnswer::ProcessNow
-        );
+    fn cuas_commit_then_forward_key_down_is_eaten_and_returned() {
+        // libsekka's CommitThenForward: the test stage took the key, the real
+        // stage writes the commit and would let the key go on.
+        for vk in [ENTER, TAB] {
+            assert_eq!(
+                real_answer(true, &key(vk), true, false),
+                RealAnswer::EatAndReturn,
+                "{vk:#x}"
+            );
+        }
     }
 
     #[test]
-    fn cuas_eat_pass_and_key_up_keep_their_answers() {
-        assert_eq!(test_answer(Verdict::Eat, true, false), TestAnswer::Eat);
-        assert_eq!(test_answer(Verdict::Pass, true, false), TestAnswer::Pass);
-        assert_eq!(test_answer(Verdict::Eat, true, true), TestAnswer::Eat);
-        assert_eq!(test_answer(Verdict::Pass, true, true), TestAnswer::Pass);
+    fn cuas_fall_back_commit_is_eaten_and_returned_too() {
+        // Without the server the test stage takes any key while a preedit
+        // shows, and the real stage commits it as it is and lets the key go
+        // on: the same shape, so the key is given back as well.
+        let a = KeyInput {
+            ch: 'a' as u32,
+            ch_plain: 'a' as u32,
+            ..key(0x41)
+        };
+        assert_eq!(real_answer(true, &a, true, false), RealAnswer::EatAndReturn);
+    }
+
+    #[test]
+    fn cuas_eat_pass_packets_and_key_ups_keep_their_answers() {
+        // A key the server eats stays eaten, and nothing is given back.
+        assert_eq!(real_answer(true, &key(0x4A), true, true), RealAnswer::Eat);
+        // A key the test stage passed never reaches the real stage; should
+        // it, it goes on as usual.
         assert_eq!(
-            test_answer(Verdict::CommitThenForward, true, true),
-            TestAnswer::Eat
+            real_answer(true, &key(ENTER), false, false),
+            RealAnswer::Pass
+        );
+        // An injected character and a modifier key alone cannot be posted
+        // again: the usual answer.
+        assert_eq!(
+            real_answer(true, &key(crate::replay::VK_PACKET), true, false),
+            RealAnswer::Pass
+        );
+        assert_eq!(real_answer(true, &key(0x10), true, false), RealAnswer::Pass);
+        // A key-up keeps its answer (the key-up of a key given back is the
+        // tracker's, see crate::replay).
+        assert_eq!(
+            real_answer(true, &up(key(ENTER)), true, false),
+            RealAnswer::Pass
+        );
+        assert_eq!(
+            real_answer(true, &up(key(ENTER)), true, true),
+            RealAnswer::Eat
         );
     }
 
     #[test]
     fn cuas_other_contexts_keep_every_answer() {
-        for is_release in [false, true] {
-            assert_eq!(
-                test_answer(Verdict::CommitThenForward, false, is_release),
-                TestAnswer::Eat
-            );
-            assert_eq!(
-                test_answer(Verdict::Eat, false, is_release),
-                TestAnswer::Eat
-            );
-            assert_eq!(
-                test_answer(Verdict::Pass, false, is_release),
-                TestAnswer::Pass
-            );
+        for k in [key(ENTER), up(key(ENTER)), key(TAB), key(0x41)] {
+            for test_took in [false, true] {
+                assert_eq!(real_answer(false, &k, test_took, false), RealAnswer::Pass);
+                assert_eq!(real_answer(false, &k, test_took, true), RealAnswer::Eat);
+            }
         }
     }
 

@@ -16,13 +16,12 @@
 //! popup. Which string goes where is the only thing decided here.
 //!
 //! In a context of the IMM32 compatibility layer (CUAS), a key-down the
-//! server commits and then forwards is processed in the test stage
-//! ([`Client::test_key_in`], see [`crate::transitory`]). When the text
-//! service cannot write that commit there, it hands the action back
-//! ([`Client::defer`]) and the key takes the usual way: the real stage writes
-//! the same commit without asking the server again. A deferred commit is
-//! never dropped: a later key or click writes it first, and the text service
-//! takes it ([`Client::take_deferred`]) before it ends the composition.
+//! server commits and then forwards is eaten in the real stage and handed
+//! back to the text service to give to the application after the commit
+//! ([`KeyAction::returned`], [`Client::process_key_in`], see
+//! [`crate::transitory`] and [`crate::replay`]). Its key-up is given back the
+//! same way, and a key given back that comes round to the key sink again goes
+//! to the application without reaching the server.
 //!
 //! It runs on any platform over any [`Transport`]; the TSF layer (Windows only)
 //! only maps its results onto TSF. What the user sees besides the document
@@ -31,11 +30,12 @@
 //! candidate, a label or a page.
 
 use crate::cursor::utf8_to_utf16;
+use crate::replay::{ReplayTracker, Seen};
 use crate::start_policy::{StartThrottle, START_INTERVAL};
-use crate::transitory::{test_answer, TestAnswer};
+use crate::transitory::{real_answer, RealAnswer};
 use sekka_protocol::{
     CallError, CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request,
-    Response, Transport, PROTOCOL_VERSION,
+    Response, Transport, Verdict, PROTOCOL_VERSION,
 };
 use std::time::{Duration, Instant};
 
@@ -143,21 +143,10 @@ pub struct KeyAction {
     pub edit: Option<Edit>,
     /// What to show afterwards besides the document
     pub view: View,
-}
-
-/// The test stage's answer to TSF, or the action of a key the test stage
-/// processed ([`Client::test_key_in`])
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TestOutcome {
-    /// FALSE: the key goes to the application; the real stage does not come
-    Pass,
-    /// TRUE: the real stage processes the key
-    Eat,
-    /// The key was processed now (a CUAS context): write the action's edit
-    /// synchronously, show its view, and answer FALSE so the key reaches the
-    /// application. When the write fails, hand the action to
-    /// [`Client::defer`] and answer TRUE instead.
-    Processed(Box<KeyAction>),
+    /// A key to give back to the application after `edit` is written (a CUAS
+    /// context; `eaten` is then true): post it to the focus window, and call
+    /// [`Client::delivered`] once it has been delivered
+    pub returned: Option<KeyInput>,
 }
 
 /// Whether the server is reachable, as far as this client knows
@@ -186,12 +175,12 @@ pub struct Client<C: Connector> {
     /// Whether the server is registering a word (the shown preedit is then
     /// the registration reading)
     registering: bool,
-    /// The key the test stage last saw, so the real stage of the same key does
-    /// not spend the budget again on reconnecting
-    tested: Option<KeyInput>,
-    /// The action of a key the test stage processed but could not write,
-    /// waiting for that key's real stage (or for the next thing written)
-    deferred: Option<(KeyInput, KeyAction)>,
+    /// The key the test stage last saw and whether it answered TRUE, so the
+    /// real stage of the same key does not spend the budget again on
+    /// reconnecting, and knows whether CUAS took the key away
+    tested: Option<(KeyInput, bool)>,
+    /// The keys being given back to the application (a CUAS context)
+    replay: ReplayTracker,
     throttle: StartThrottle,
     /// The notice to show, taken by [`Client::take_notice`]
     notice: Option<String>,
@@ -213,7 +202,7 @@ impl<C: Connector> Client<C> {
             state: PreeditState::Empty,
             registering: false,
             tested: None,
-            deferred: None,
+            replay: ReplayTracker::new(),
             throttle,
             notice: None,
             server_notice: None,
@@ -235,103 +224,101 @@ impl<C: Connector> Client<C> {
         self.conn.is_some()
     }
 
-    /// The test stage (`OnTestKeyDown`/`OnTestKeyUp`) in a context that is
-    /// not CUAS's: whether TSF should hand the key to the real stage
+    /// The test stage (`OnTestKeyDown`/`OnTestKeyUp`): whether TSF should
+    /// hand the key to the real stage
     ///
     /// True when the server would eat the key or commit and then forward it,
     /// and also when the server cannot answer while a preedit is shown, so the
-    /// real stage can commit that preedit before the key goes on.
+    /// real stage can commit that preedit before the key goes on. The answer
+    /// is the same in every context. A key the text service gave back itself
+    /// is passed without asking the server, and the key-up of a key-down given
+    /// back is taken, to be given back behind it.
     pub fn test_key(&mut self, key: KeyInput) -> bool {
-        match self.test_key_in(key, false) {
-            TestOutcome::Pass => false,
-            TestOutcome::Eat => true,
-            // Not reached outside CUAS; should it be, the real stage writes it.
-            TestOutcome::Processed(action) => {
-                self.defer(key, *action);
-                true
+        match self.replay.seen(&key) {
+            Seen::Returning => {
+                self.tested = None;
+                return false;
             }
+            Seen::HeldRelease => {
+                self.tested = Some((key, true));
+                return true;
+            }
+            Seen::New => {}
         }
-    }
-
-    /// The test stage of a key, in a context that is CUAS's (`cuas`, see
-    /// [`crate::transitory::is_cuas`]) or not
-    ///
-    /// The answers are [`Client::test_key`]'s, except for a key-down the
-    /// server commits and then forwards in a CUAS context: it is processed
-    /// now, as the real stage would ([`TestOutcome::Processed`]), and the
-    /// same key's later stages find nothing left to do (libsekka passes it).
-    /// When the server cannot answer, the answer is the usual one in every
-    /// context. While a deferred commit waits, a key that would pass goes to
-    /// the real stage instead, so that commit is written before it.
-    pub fn test_key_in(&mut self, key: KeyInput, cuas: bool) -> TestOutcome {
         let deadline = Instant::now() + self.config.key_budget;
-        self.tested = Some(key);
-        if !self.ensure_connected(deadline) {
-            return self.eat_if_pending(!self.preedit.is_empty());
-        }
-        let verdict = match self.call(&Request::TestKey(key), deadline) {
-            Ok(Response::Verdict(verdict)) => {
-                self.link = Link::Up;
-                verdict
-            }
-            Ok(_) | Err(_) => {
-                self.lose_connection();
-                return self.eat_if_pending(!self.preedit.is_empty());
-            }
-        };
-        match test_answer(verdict, cuas, key.is_release) {
-            TestAnswer::Pass => self.eat_if_pending(false),
-            TestAnswer::Eat => TestOutcome::Eat,
-            TestAnswer::ProcessNow => {
-                let action = self.process(key, deadline, true);
-                if action.eaten {
-                    // The state changed between the two calls and the key is
-                    // eaten after all: the real stage writes it, as usual.
-                    self.deferred = Some((key, action));
-                    TestOutcome::Eat
-                } else {
-                    TestOutcome::Processed(Box::new(action))
+        self.tested = Some((key, false));
+        let take = if !self.ensure_connected(deadline) {
+            !self.preedit.is_empty()
+        } else {
+            match self.call(&Request::TestKey(key), deadline) {
+                Ok(Response::Verdict(verdict)) => {
+                    self.link = Link::Up;
+                    matches!(verdict, Verdict::Eat | Verdict::CommitThenForward)
+                }
+                Ok(_) | Err(_) => {
+                    self.lose_connection();
+                    !self.preedit.is_empty()
                 }
             }
-        }
+        };
+        self.tested = Some((key, take));
+        take
     }
 
-    /// The text service could not write the action of `key` that the test
-    /// stage processed: it answers TRUE, and the real stage of `key` returns
-    /// this action again without asking the server
+    /// The real stage (`OnKeyDown`/`OnKeyUp`) in a context that is not
+    /// CUAS's: what to write and whether the key is eaten
     ///
-    /// Until then the action waits; a later key or click writes its commit
-    /// first, and [`Client::take_deferred`] takes it.
-    pub fn defer(&mut self, key: KeyInput, action: KeyAction) {
-        let action = self.with_deferred(action);
-        self.deferred = Some((key, action));
+    /// See [`Client::process_key_in`].
+    pub fn process_key(&mut self, key: KeyInput) -> KeyAction {
+        self.process_key_in(key, false)
     }
 
-    /// The edit of a deferred action, taken so it can be written before the
-    /// composition ends; `None` when none waits
-    pub fn take_deferred(&mut self) -> Option<Edit> {
-        self.deferred.take().and_then(|(_, action)| action.edit)
-    }
-
-    /// The real stage (`OnKeyDown`/`OnKeyUp`): what to write and whether the
-    /// key is eaten
+    /// The real stage of a key: what to write, whether the key is eaten, and
+    /// whether it is given back
     ///
     /// The server's real answer decides, even when the state changed since
     /// the test stage. A key that commits and then forwards is not eaten: its
     /// commit is written first and the key goes on. When the server cannot
-    /// answer, the preedit is committed as it is and the key goes on. The
-    /// real stage of a key whose action was deferred ([`Client::defer`])
-    /// returns that action as it is.
-    pub fn process_key(&mut self, key: KeyInput) -> KeyAction {
-        if self.deferred.as_ref().is_some_and(|(k, _)| *k == key) {
-            self.tested = None;
-            if let Some((_, action)) = self.deferred.take() {
-                return action;
+    /// answer, the preedit is committed as it is and the key goes on.
+    ///
+    /// `cuas`: the context is CUAS's and the text service has a window of its
+    /// thread to give a key back to. Then a key-down the test stage took that
+    /// would go on after its commit is eaten instead, and given back
+    /// ([`KeyAction::returned`]); so is its key-up later, without the server.
+    /// A key the text service gave back itself goes on untouched.
+    pub fn process_key_in(&mut self, key: KeyInput, cuas: bool) -> KeyAction {
+        let tested = self.tested.take().filter(|(k, _)| *k == key);
+        match self.replay.seen(&key) {
+            Seen::Returning => return KeyAction::default(),
+            Seen::HeldRelease if cuas => {
+                self.replay.give_back(&key);
+                return KeyAction {
+                    eaten: true,
+                    returned: Some(key),
+                    ..KeyAction::default()
+                };
             }
+            Seen::HeldRelease => {
+                // No window to give it back to: it goes the usual way.
+                self.replay.release(key.vk);
+            }
+            Seen::New => {}
         }
         let deadline = Instant::now() + self.config.key_budget;
-        let tested = self.tested.take() == Some(key);
-        self.process(key, deadline, tested)
+        let mut action = self.process(key, deadline, tested.is_some());
+        let test_took = tested.is_some_and(|(_, took)| took);
+        if real_answer(cuas, &key, test_took, action.eaten) == RealAnswer::EatAndReturn {
+            self.replay.give_back(&key);
+            action.eaten = true;
+            action.returned = Some(key);
+        }
+        action
+    }
+
+    /// A key given back ([`KeyAction::returned`]) has been delivered to the
+    /// application: the same key typed again is processed as usual
+    pub fn delivered(&mut self, key: KeyInput) {
+        self.replay.delivered(&key);
     }
 
     /// A click on the candidate at absolute `index`
@@ -345,10 +332,9 @@ impl<C: Connector> Client<C> {
         let deadline = Instant::now() + self.config.key_budget;
         self.tested = None;
         if !self.ensure_connected(deadline) {
-            let action = self.fall_back();
-            return self.with_deferred(action);
+            return self.fall_back();
         }
-        let action = match self.call(&Request::Click { index }, deadline) {
+        match self.call(&Request::Click { index }, deadline) {
             Ok(Response::Output(output)) => {
                 self.link = Link::Up;
                 self.action(output, |_| false)
@@ -357,8 +343,7 @@ impl<C: Connector> Client<C> {
                 self.lose_connection();
                 self.fall_back()
             }
-        };
-        self.with_deferred(action)
+        }
     }
 
     /// The composition ended outside the TIP, or the focus moved to another
@@ -368,12 +353,11 @@ impl<C: Connector> Client<C> {
     /// of the ended composition as it is. While a word is being registered,
     /// the server ends the registration and registers nothing; the reading it
     /// commits is thrown away too (the text service has already taken the
-    /// reading out of the composition it ends). A deferred commit not taken
-    /// before ([`Client::take_deferred`]) is dropped: the application keeps
-    /// the text of the composition it ended. Never connects.
+    /// reading out of the composition it ends). Keys being given back are
+    /// kept: they are already on their way to the application. Never
+    /// connects.
     pub fn reset(&mut self) {
         self.tested = None;
-        self.deferred = None;
         self.preedit.clear();
         self.cursor = 0;
         self.state = PreeditState::Empty;
@@ -482,11 +466,11 @@ impl<C: Connector> Client<C> {
                 state: PreeditState::Empty,
             }),
             view: View::default(),
+            returned: None,
         }
     }
 
-    /// `ProcessKey` for `key` within `deadline`, the action of its output,
-    /// after a deferred commit if one waits
+    /// `ProcessKey` for `key` within `deadline`, the action of its output
     ///
     /// `tested`: the test stage of this key already tried to connect, so a
     /// missing connection is not tried again.
@@ -496,7 +480,7 @@ impl<C: Connector> Client<C> {
         } else {
             self.ensure_connected(deadline)
         };
-        let action = if !connected {
+        if !connected {
             self.fall_back()
         } else {
             match self.call(&Request::ProcessKey(key), deadline) {
@@ -509,38 +493,7 @@ impl<C: Connector> Client<C> {
                     self.fall_back()
                 }
             }
-        };
-        self.with_deferred(action)
-    }
-
-    /// The test stage's answer, made TRUE while a deferred commit waits so
-    /// the real stage writes it before the key goes on
-    fn eat_if_pending(&self, eat: bool) -> TestOutcome {
-        if eat || self.deferred.is_some() {
-            TestOutcome::Eat
-        } else {
-            TestOutcome::Pass
         }
-    }
-
-    /// `action` with the deferred commit, if one waits, written first
-    ///
-    /// The client already records the deferred action's preedit as shown,
-    /// so when `action` changes nothing more, the deferred edit is all that
-    /// is left to write.
-    fn with_deferred(&mut self, action: KeyAction) -> KeyAction {
-        let Some((_, deferred)) = self.deferred.take() else {
-            return action;
-        };
-        let edit = match (deferred.edit, action.edit) {
-            (Some(first), Some(then)) => Some(Edit {
-                commit: first.commit + &then.commit,
-                ..then
-            }),
-            (first, None) => first,
-            (None, then) => then,
-        };
-        KeyAction { edit, ..action }
     }
 
     /// The action for the server's `output`: the edit it needs and the view it
@@ -551,6 +504,7 @@ impl<C: Connector> Client<C> {
         KeyAction {
             eaten,
             edit,
+            returned: None,
             view: View {
                 registration: output
                     .registration

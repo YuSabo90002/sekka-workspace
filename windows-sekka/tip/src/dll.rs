@@ -7,7 +7,7 @@
 //! guard every COM method runs in
 
 use crate::register;
-use crate::tsf::TextService;
+use crate::tsf::{replay_window, TextService};
 use crate::CLSID_TEXT_SERVICE;
 use std::ffi::c_void;
 use std::ffi::OsString;
@@ -161,9 +161,13 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 
 /// Whether the DLL may be unloaded: no object and no lock is alive
+///
+/// Before saying yes, the window class of the message-only window that gives
+/// keys back is unregistered, so no class points into an unloaded DLL.
 #[no_mangle]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     if IN_USE.load(Ordering::SeqCst) == 0 {
+        replay_window::unregister_class();
         S_OK
     } else {
         S_FALSE

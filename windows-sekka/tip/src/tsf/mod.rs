@@ -26,11 +26,12 @@
 //!
 //! In a context of the IMM32 compatibility layer (CUAS, see
 //! [`crate::transitory`]), a key-down the server commits and then forwards is
-//! processed in the test stage: the commit is written there in a synchronous
-//! session and the test stage answers FALSE, so the key reaches the
-//! application as it was typed. When that session fails, the test stage
-//! answers TRUE and the real stage writes the same commit, as in every other
-//! context.
+//! eaten in the real stage after its commit is written, and the original key
+//! is given back to the focus window of this thread through the message-only
+//! window of [`replay_window`], so it arrives behind the commit's result
+//! messages; its key-up follows it the same way. When there is no focus
+//! window of this thread, or the commit cannot be written, the key takes the
+//! usual way. Every other context answers as before.
 
 mod candidate_ui;
 mod display_attr;
@@ -40,8 +41,9 @@ mod keys;
 mod notice;
 mod popup;
 mod registration_ui;
+pub(crate) mod replay_window;
 
-use crate::client::{Client, ClientConfig, Edit, KeyAction, RegistrationView, TestOutcome, View};
+use crate::client::{Client, ClientConfig, Edit, RegistrationView, View};
 use crate::dll::{guard, InUse};
 use crate::launch::{this_process_may_start_server, PipeConnector};
 use crate::placement::Rect;
@@ -52,7 +54,7 @@ use edit::{AnchorSlot, CompositionSlot, EditSession, Op};
 use guide_ui::GuideWindow;
 use popup::{ClickHandler, ExpireHandler};
 use registration_ui::RegistrationWindow;
-use sekka_protocol::{CandidatePage, Guide, KeyInput};
+use sekka_protocol::{CandidatePage, Guide};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::core::{implement, IUnknown, IUnknownImpl, Interface, Ref, BOOL, GUID};
@@ -231,21 +233,11 @@ impl TextService_Impl {
     /// being registered: then the text is the registration reading, which is
     /// taken out before the composition ends (written as an empty preedit),
     /// and the server ends the registration with nothing registered; what it
-    /// commits is thrown away by [`Client::reset`]. A commit the test stage
-    /// could not write and whose real stage never came is written first.
+    /// commits is thrown away by [`Client::reset`].
     fn finish_composition(&self) {
         self.close_views();
-        let deferred = self.with_client(Client::take_deferred).flatten();
         let registering = self.with_client(|c| c.is_registering()).unwrap_or(false);
         if let Some(context) = self.composition_context() {
-            if let Some(edit) = deferred {
-                let _ = self.edit(
-                    &context,
-                    Op::Write(edit),
-                    TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
-                    None,
-                );
-            }
             let op = if registering {
                 Op::Write(Edit::default())
             } else {
@@ -484,10 +476,6 @@ impl TextService_Impl {
     /// reaches the real stage, and with no preedit an unreachable server
     /// makes the test stage pass every key, so the user would not be told
     /// until the server is back.
-    ///
-    /// In a CUAS context, a key-down the server commits and then forwards is
-    /// processed here ([`TestOutcome::Processed`]); see
-    /// [`TextService_Impl::process_now`].
     fn test_key(
         &self,
         context: Option<&ITfContext>,
@@ -496,42 +484,9 @@ impl TextService_Impl {
         is_release: bool,
     ) -> BOOL {
         let key = keys::collect(wparam, lparam, is_release);
-        // Read before the client is borrowed: the reads call into TSF.
-        let cuas = !is_release && context.is_some_and(is_cuas_context);
-        let outcome = self
-            .with_client(|c| c.test_key_in(key, cuas))
-            .unwrap_or(TestOutcome::Pass);
-        let eat = match outcome {
-            TestOutcome::Pass => false,
-            TestOutcome::Eat => true,
-            TestOutcome::Processed(action) => self.process_now(context, key, *action),
-        };
+        let eat = self.with_client(|c| c.test_key(key)).unwrap_or(false);
         self.show_notice(context);
         eat.into()
-    }
-
-    /// The test stage processed `key` (a CUAS context): writes its commit
-    /// synchronously, shows its view and lets the key through (FALSE)
-    ///
-    /// When the synchronous session fails (`TF_E_SYNCHRONOUS` among others),
-    /// nothing is lost: the action goes back to the client, the test stage
-    /// answers TRUE, and the real stage writes the same commit.
-    fn process_now(&self, context: Option<&ITfContext>, key: KeyInput, action: KeyAction) -> bool {
-        let mut measured = None;
-        if let Some(edit) = action.edit.clone() {
-            let locate = action.view.candidates.is_some()
-                || action.view.guide.is_some()
-                || action.view.registration.is_some();
-            match self.write(context, edit, locate) {
-                Ok(rect) => measured = Some(rect),
-                Err(_) => {
-                    self.with_client(|c| c.defer(key, action));
-                    return true;
-                }
-            }
-        }
-        self.present(context, action.view, measured);
-        action.eaten
     }
 
     /// The real stage of a key
@@ -543,17 +498,29 @@ impl TextService_Impl {
         is_release: bool,
     ) -> windows::core::Result<BOOL> {
         let key = keys::collect(wparam, lparam, is_release);
-        let action = self.with_client(|c| c.process_key(key)).unwrap_or_default();
+        // Read before the client is borrowed: the reads call into TSF and
+        // Win32. A key can be given back only in a CUAS context, to a focus
+        // window of this thread.
+        let target = context
+            .filter(|c| is_cuas_context(c))
+            .and_then(|_| replay_window::focus_target());
+        let action = self
+            .with_client(|c| c.process_key_in(key, target.is_some()))
+            .unwrap_or_default();
         let mut measured = None;
         if let Some(edit) = action.edit {
             // A failed write must not eat the key silently: the result goes
-            // back as the error of the callback.
+            // back as the error of the callback, and the key is not given
+            // back ahead of a commit that was not written.
             let locate = action.view.candidates.is_some()
                 || action.view.guide.is_some()
                 || action.view.registration.is_some();
             measured = Some(self.write(context, edit, locate)?);
         }
         self.present(context, action.view, measured);
+        if let (Some(target), Some(returned)) = (target, action.returned) {
+            replay_window::give_back(target, returned);
+        }
         self.show_notice(context);
         Ok(action.eaten.into())
     }
@@ -577,6 +544,8 @@ impl TextService_Impl {
                 }
             }
         }
+        // Keys still on their way back go to the application now.
+        replay_window::close();
         *self.client.borrow_mut() = None;
         *self.candidates.borrow_mut() = None;
         *self.guide.borrow_mut() = None;
@@ -627,6 +596,25 @@ impl TextService_Impl {
     /// Creates the registration window
     fn open_registration(&self) -> windows::core::Result<()> {
         *self.registration.borrow_mut() = Some(Rc::new(RegistrationWindow::new()?));
+        Ok(())
+    }
+
+    /// Lets the client know when a key given back has been delivered; the
+    /// message-only window reaches this service through a weak reference
+    fn open_replay(&self) -> windows::core::Result<()> {
+        let weak = self.to_interface::<IUnknown>().downgrade()?;
+        let on_delivered: replay_window::DeliveredHandler = Rc::new(move |key| {
+            let service = weak
+                .upgrade()
+                .and_then(|unknown| unknown.cast_object::<TextService>().ok());
+            if let Some(service) = service {
+                let _ = guard(|| {
+                    service.with_client(|c| c.delivered(key));
+                    Ok(())
+                });
+            }
+        });
+        replay_window::set_delivered_handler(Some(on_delivered));
         Ok(())
     }
 }
@@ -757,6 +745,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 .open_candidate_window()
                 .and_then(|()| self.open_guide())
                 .and_then(|()| self.open_registration())
+                .and_then(|()| self.open_replay())
                 .and_then(|()| self.advise(&thread_mgr, tid));
             if advised.is_err() {
                 self.shut_down();
