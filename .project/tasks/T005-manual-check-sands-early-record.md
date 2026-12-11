@@ -3,9 +3,9 @@ id: T005
 title: 作者が wave 1 の Windows の CI の artifact で打った「M026 の SandS の先行確認」の結果を、手順書の合否・備考の列と「M026 の先行確認の記録」欄に書き写す（否があれば否のまま書いて止まる）
 wave: 1
 deps: [T004, T012]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: ac9fb526f3eb5439777dc4d8d976d5d99232f20e
 worktree: null
 task_branch: null
 files:
@@ -96,3 +96,8 @@ Heavy: no
 
 - 2026-12-12 — created by planner
 - 2026-12-12 — planner (build-repair): T012 に依存させ、記録を T012 の後のやり直しの run のものにした（Verify は最初の run 48816601269 の URL を拒む）
+- 2026-12-12 — build_T005: 作者のやり直しの報告（2026-12-12、run 48827292243 at ac9fb52、winver 26200.10248、W1-1〜W1-7 すべて合、気づいたこと なし）を `windows-sekka/docs/manual-check.md` の M026 の表の合否（7行 合、備考は空）と「M026 の先行確認の記録」に書き写した。config.json の書き方は報告に無いので「報告なし」。気づいたことに最初の先行確認（run 48816601269 at 4bec83e）の否と T012（3ea183c）の後のやり直しを書いた。Verify（dispatch_driver verify）: pass（ok）
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
