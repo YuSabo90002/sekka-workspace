@@ -13,10 +13,11 @@ use crate::paths::{default_master_dict, default_user_dict};
 use crate::session::Session;
 use crate::ServerConfig;
 use sekka::capi::{self, SekkaDictionaryFfi};
+use sekka_config::{Loaded, Settings};
 use sekka_protocol::{CallError, Request, Response, Transport};
 use std::collections::HashMap;
 use std::ffi::{c_int, CString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -51,15 +52,16 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts the owner thread, which opens the dictionaries of `config`, and
-    /// returns once they are open
+    /// Starts the owner thread, which reads the settings file and opens the
+    /// dictionaries of `config`, and returns once they are open
     ///
     /// So a server that can be reached (the pipe is made after this returns)
     /// can also answer: a client's first key does not wait for the
     /// dictionaries to open, which can take longer than the key's time limit.
     ///
     /// A dictionary that cannot be opened does not stop the server: it keeps
-    /// running without it and says so in every `Hello` response.
+    /// running without it and says so in every `Hello` response. So does a
+    /// settings file with invalid values: those items take their defaults.
     pub fn start(config: ServerConfig) -> Server {
         Server::spawn(move || Owner::open(&config))
     }
@@ -185,6 +187,8 @@ impl Drop for InProcessConnection {
 /// about the last 500ms of learning can be lost.
 struct Owner {
     dicts: Dictionaries,
+    /// The settings every new context gets, read when the server started
+    settings: Settings,
     sessions: HashMap<u64, Session>,
     notice: Option<String>,
     reply_delay: Duration,
@@ -195,11 +199,24 @@ struct Owner {
 
 impl Owner {
     fn open(config: &ServerConfig) -> Owner {
-        let (dicts, notice) = Dictionaries::open(config);
+        let loaded = read_settings(config);
+        let settings = loaded.settings.clone();
+        let master = config
+            .master_dict
+            .clone()
+            .or_else(|| configured_path(&settings.dictionary_path))
+            .or_else(default_master_dict);
+        let user = config
+            .user_dict
+            .clone()
+            .or_else(|| configured_path(&settings.user_dictionary_path))
+            .or_else(default_user_dict);
+        let (dicts, dict_notice) = Dictionaries::open(master, user);
         Owner {
             dicts,
+            settings,
             sessions: HashMap::new(),
-            notice,
+            notice: joined_notice(dict_notice, loaded.notice()),
             reply_delay: config.reply_delay,
             #[cfg(test)]
             save_delay: Duration::ZERO,
@@ -217,7 +234,8 @@ impl Owner {
         while let Ok(command) = commands.recv() {
             match command {
                 Command::Open(conn) => {
-                    if let Some(session) = Session::new(&self.dicts.in_priority_order()) {
+                    let dicts = self.dicts.in_priority_order();
+                    if let Some(session) = Session::new(&dicts, &self.settings) {
                         self.sessions.insert(conn, session);
                     }
                 }
@@ -255,10 +273,12 @@ struct Dictionaries {
 
 impl Dictionaries {
     /// Opens both dictionaries, with the notice for the user when either fails
-    fn open(config: &ServerConfig) -> (Dictionaries, Option<String>) {
+    fn open(
+        master_path: Option<PathBuf>,
+        user_path: Option<PathBuf>,
+    ) -> (Dictionaries, Option<String>) {
         let mut problems = Vec::new();
 
-        let master_path = config.master_dict.clone().or_else(default_master_dict);
         let master = master_path.as_deref().map_or(ptr::null_mut(), open_master);
         if master.is_null() {
             problems.push(format!(
@@ -267,7 +287,6 @@ impl Dictionaries {
             ));
         }
 
-        let user_path = config.user_dict.clone().or_else(default_user_dict);
         let user = user_path.as_deref().map_or(ptr::null_mut(), open_user);
         if user.is_null() {
             problems.push(format!(
@@ -304,6 +323,35 @@ impl Drop for Dictionaries {
             capi::sekka_free_dictionary(self.master);
             capi::sekka_free_dictionary(self.user);
         }
+    }
+}
+
+/// The settings file of `config`, read; the defaults when there is no place
+/// for it (`APPDATA` is not set)
+fn read_settings(config: &ServerConfig) -> Loaded {
+    match config.settings.clone().or_else(sekka_config::default_path) {
+        Some(path) => sekka_config::load(&path),
+        None => Loaded {
+            settings: Settings::default(),
+            invalid: Vec::new(),
+            unreadable: false,
+        },
+    }
+}
+
+/// A dictionary path of the settings; `None` when it is empty
+fn configured_path(path: &str) -> Option<PathBuf> {
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// The dictionaries' notice and the settings' notice as one line
+fn joined_notice(dicts: Option<String>, settings: Option<String>) -> Option<String> {
+    match (dicts, settings) {
+        (Some(dicts), Some(settings)) => {
+            let settings = settings.strip_prefix("Sekka: ").unwrap_or(&settings);
+            Some(format!("{dicts} {settings}"))
+        }
+        (dicts, settings) => dicts.or(settings),
     }
 }
 
@@ -367,6 +415,7 @@ mod tests {
             ServerConfig {
                 master_dict: Some(self.0.join("missing").join("master-dict.db")),
                 user_dict: Some(self.0.join("user-dict.db")),
+                settings: Some(self.0.join("missing").join("config.json")),
                 reply_delay: Duration::ZERO,
             }
         }
@@ -496,6 +545,50 @@ mod tests {
         assert!(!notice.contains("ユーザー辞書"), "{notice}");
         assert!(!notice.contains('\n'));
         server.shutdown();
+    }
+
+    #[test]
+    fn invalid_settings_are_told_in_hello_with_the_dictionaries() {
+        let scratch = Scratch::new("settings-notice");
+        let settings = scratch.0.join("settings").join("config.json");
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(&settings, r#"{"HintKey": "Ctrl+;"}"#).unwrap();
+        let server = Server::start(ServerConfig {
+            settings: Some(settings),
+            ..scratch.config()
+        });
+        let mut conn = server.connect_in_process();
+        let hello = conn
+            .call(
+                &Request::Hello {
+                    version: PROTOCOL_VERSION,
+                },
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        let Response::Hello { notice, .. } = hello else {
+            panic!("{hello:?}");
+        };
+        let notice = notice.expect("a notice");
+        assert!(notice.starts_with("Sekka: "), "{notice}");
+        assert!(notice.contains("マスター辞書"), "{notice}");
+        assert!(notice.contains("HintKey"), "{notice}");
+        assert_eq!(notice.matches("Sekka: ").count(), 1, "{notice}");
+        assert!(!notice.contains('\n'));
+        server.shutdown();
+    }
+
+    #[test]
+    fn notices_join_into_one_line() {
+        let dicts = Some("Sekka: 辞書".to_string());
+        let settings = Some("Sekka: 設定".to_string());
+        assert_eq!(
+            joined_notice(dicts.clone(), settings.clone()).as_deref(),
+            Some("Sekka: 辞書 設定")
+        );
+        assert_eq!(joined_notice(dicts.clone(), None), dicts);
+        assert_eq!(joined_notice(None, settings.clone()), settings);
+        assert_eq!(joined_notice(None, None), None);
     }
 
     #[test]

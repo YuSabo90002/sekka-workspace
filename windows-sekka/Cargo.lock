@@ -278,6 +278,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sekka-config"
+version = "0.1.0"
+dependencies = [
+ "sekka",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sekka-imm-probe"
 version = "0.1.0"
 dependencies = [
@@ -298,6 +307,7 @@ name = "sekka-server"
 version = "0.1.0"
 dependencies = [
  "sekka",
+ "sekka-config",
  "sekka-protocol",
  "windows",
 ]

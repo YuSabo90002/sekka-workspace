@@ -13,6 +13,9 @@
 //! All libsekka state lives on one owner thread. Connections hand it requests
 //! over a channel and wait for its responses.
 //!
+//! The settings file (`%APPDATA%\Sekka\config.json`, [`sekka_config`]) is
+//! read once, when the server starts, and applied to every context.
+//!
 //! Nothing typed, previewed or committed is written anywhere but to the pipe
 //! (and, through libsekka's learning, to the user dictionary).
 
@@ -33,10 +36,14 @@ use std::time::Duration;
 /// How to start a [`Server`]
 #[derive(Debug, Clone, Default)]
 pub struct ServerConfig {
-    /// The master dictionary; `None` takes [`default_master_dict`]
+    /// The master dictionary; `Some` wins over the settings' `DictionaryPath`,
+    /// and with neither the server takes [`default_master_dict`]
     pub master_dict: Option<PathBuf>,
-    /// The user dictionary; `None` takes [`default_user_dict`]
+    /// The user dictionary; `Some` wins over the settings' `UserDictionaryPath`,
+    /// and with neither the server takes [`default_user_dict`]
     pub user_dict: Option<PathBuf>,
+    /// The settings file; `None` takes [`sekka_config::default_path`]
+    pub settings: Option<PathBuf>,
     /// For tests only (zero in production): how long the server waits before
     /// it answers each request other than `Hello`, to play a slow server
     pub reply_delay: Duration,

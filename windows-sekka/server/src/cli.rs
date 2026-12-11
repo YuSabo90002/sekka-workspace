@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// The parsed command line:
-/// `sekka-server.exe [--master-dict PATH] [--user-dict PATH]
+/// `sekka-server.exe [--master-dict PATH] [--user-dict PATH] [--settings PATH]
 /// [--endpoint-suffix NAME] [--reply-delay-ms N]`
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandLine {
@@ -18,6 +18,8 @@ pub struct CommandLine {
     pub master_dict: Option<PathBuf>,
     /// `--user-dict PATH`
     pub user_dict: Option<PathBuf>,
+    /// `--settings PATH`: the settings file instead of `%APPDATA%\Sekka\config.json`
+    pub settings: Option<PathBuf>,
     /// `--endpoint-suffix NAME`: listen on a separate endpoint (tests)
     pub endpoint_suffix: Option<String>,
     /// `--reply-delay-ms N`: answer slowly (tests)
@@ -37,6 +39,7 @@ impl CommandLine {
             match flag.as_str() {
                 "--master-dict" => parsed.master_dict = Some(PathBuf::from(value()?)),
                 "--user-dict" => parsed.user_dict = Some(PathBuf::from(value()?)),
+                "--settings" => parsed.settings = Some(PathBuf::from(value()?)),
                 "--endpoint-suffix" => {
                     let suffix = value()?
                         .into_string()
@@ -70,6 +73,7 @@ impl CommandLine {
         ServerConfig {
             master_dict: self.master_dict.clone(),
             user_dict: self.user_dict.clone(),
+            settings: self.settings.clone(),
             reply_delay: Duration::from_millis(self.reply_delay_ms),
         }
     }
@@ -88,6 +92,7 @@ mod tests {
         assert_eq!(parse(&[]), Ok(CommandLine::default()));
         let config = parse(&[]).unwrap().server_config();
         assert!(config.master_dict.is_none() && config.user_dict.is_none());
+        assert!(config.settings.is_none());
         assert!(config.reply_delay.is_zero());
     }
 
@@ -98,6 +103,8 @@ mod tests {
             "m.db",
             "--user-dict",
             "u.db",
+            "--settings",
+            "config.json",
             "--endpoint-suffix",
             "test-1",
             "--reply-delay-ms",
@@ -106,6 +113,10 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.master_dict, Some(PathBuf::from("m.db")));
         assert_eq!(parsed.user_dict, Some(PathBuf::from("u.db")));
+        assert_eq!(
+            parsed.server_config().settings,
+            Some(PathBuf::from("config.json"))
+        );
         assert_eq!(parsed.endpoint_suffix.as_deref(), Some("test-1"));
         assert_eq!(
             parsed.server_config().reply_delay,
@@ -116,6 +127,7 @@ mod tests {
     #[test]
     fn bad_arguments_are_refused() {
         assert!(parse(&["--master-dict"]).is_err());
+        assert!(parse(&["--settings"]).is_err());
         assert!(parse(&["--reply-delay-ms", "soon"]).is_err());
         assert!(parse(&["--endpoint-suffix", r"a\b"]).is_err());
         assert!(parse(&["--endpoint-suffix", ""]).is_err());

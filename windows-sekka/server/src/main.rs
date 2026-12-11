@@ -4,8 +4,11 @@
 
 //! `sekka-server.exe`: the per-user Sekka dictionary server
 //!
-//! `sekka-server.exe [--master-dict PATH] [--user-dict PATH]
+//! `sekka-server.exe [--master-dict PATH] [--user-dict PATH] [--settings PATH]
 //! [--endpoint-suffix NAME] [--reply-delay-ms N]`
+//!
+//! `--settings` names the settings file; without it the server reads
+//! `%APPDATA%\Sekka\config.json`.
 //!
 //! Exits with 0 at once when a server for the same endpoint is already running.
 

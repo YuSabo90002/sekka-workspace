@@ -3,9 +3,9 @@ id: T002
 title: 設定ファイル %APPDATA%\Sekka\config.json を読み・確かめ・書く crate sekka-config を作り、サーバが起動で設定を読んで全 context に当て（離しの時点の素通しを文字の確定に替える設定は必ず on）、設定の読み込みの単体テストと SandS・sticky・変換キーの打鍵列のサーバの統合テストを足す
 wave: 1
 deps: [T001, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 1a25348bb92c080eede11fbbd64bb9ea7933f01d
 worktree: null
 task_branch: null
 files:
@@ -210,3 +210,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T002（coder）: 実装した。crate `sekka-config`（`windows-sekka/config`）を Interface contract の形で作り（`load`・`check`・`parse_key`・`to_json`・`save`・`Loaded::notice`・`default_path`。キーは `sekka_key_from_string`、sticky・ヒントのキーの受け付けは使い捨ての context に当てた戻り値で判定、`save` は同じフォルダの一時ファイル＋`fs::rename`、Windows の一時的な PermissionDenied は短く再試行）、workspace の members に `"config"`・workspace の依存に `sekka-config` を足した。サーバは `ServerConfig.settings`・`--settings PATH` を足し、owner が起動で `load` して辞書の場所（コマンドライン > 空でない DictionaryPath/UserDictionaryPath > 既定）を決め、`Hello` の notice は辞書の知らせと設定の知らせを1行につなぐ（2つ目の `Sekka: ` は外す）。`Session::new` は設定を受け取り、trigger・SandS・sticky・ヒント・選択キーを当て、`sekka_context_set_release_forward_as_text(ctx, 1)` を必ず呼ぶ。`HINT_KEYSYM` は消した。テスト: `config/tests/config.rs`（e13_・e14_・e15_・check_）、`server/tests/settings.rs`（trigger_・e1_・e2_・e6_・e8_・selection_・hint_・start_、`#[cfg(windows)]` の実のパイプの版は `--settings` で起こす）、owner の単体テスト2つ。common の fixture は `settings` に fixture のフォルダの中のまだ無いパスを入れ、`RunningServer` は常に `--settings` を渡す（`start_without_master_dict` を足した）。`tip/tests/client.rs` は `settings` の項目を足しただけ。libsekka を呼んで確かめた挙動: 変換キーと選択キーが重なる（TriggerKey に `f`）と、候補ウィンドウ中の `f` は変換キー（次のページ）で選ばない。`;` `;`（sticky が `;`）は2回目の押しが食べられてプリエディットが `;` になり Enter で `;` が1つ確定する（E2E の test_SC3 と同じ。task の「2回目の押しは素通し」の書き方とは形が違うが、そのキーの文字が1つ入る N8 は満たす）。Verify（dispatch_driver verify）: pass。手元で x86_64・i686 の windows-msvc の clippy も緑。実のパイプの版の合否は Windows の CI でだけ出る。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+       Running tests/config.rs (target/debug/build/sekka-config/aceeaf7f166f04e1/out/config-aceeaf7f166f04e1)
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/2f8f150cf793d0cd/out/sekka_server-2f8f150cf793d0cd)
+       Running unittests src/main.rs (target/debug/build/sekka-server/befaaabe77605408/out/sekka_server-befaaabe77605408)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/5c734594173b809f/out/appcontainer-5c734594173b809f)
+       Running tests/candidates.rs (target/debug/build/sekka-server/7b942871cc3afea4/out/candidates-7b942871cc3afea4)
+       Running tests/registration.rs (target/debug/build/sekka-server/af57a615184daa9e/out/registration-af57a615184daa9e)
+       Running tests/sessions.rs (target/debug/build/sekka-server/e4e6830b0aab78b2/out/sessions-e4e6830b0aab78b2)
+       Running tests/settings.rs (target/debug/build/sekka-server/409d40db5a08894b/out/settings-409d40db5a08894b)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/de32d73f468a06f5/out/sekka_tip-de32d73f468a06f5)
+       Running tests/client.rs (target/debug/build/sekka-tip/093a47ea26947208/out/client-093a47ea26947208)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```

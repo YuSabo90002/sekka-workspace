@@ -61,8 +61,22 @@ impl Fixture {
         ServerConfig {
             master_dict: Some(self.master_dict()),
             user_dict: Some(self.user_dict()),
+            settings: Some(self.settings()),
             reply_delay: Duration::ZERO,
         }
+    }
+
+    /// The settings file, which does not exist until [`Fixture::write_settings`]
+    /// writes it (so the developer's `%APPDATA%` settings never reach a test)
+    pub fn settings(&self) -> PathBuf {
+        self.dir.join("settings").join("config.json")
+    }
+
+    /// Writes `json` (a JSON object such as `{"SandS": true}`) as the settings file
+    pub fn write_settings(&self, json: &str) {
+        let path = self.settings();
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("create the folder");
+        std::fs::write(&path, json).expect("write the settings file");
     }
 }
 
@@ -163,6 +177,27 @@ pub fn ctrl(c: char) -> KeyInput {
         lower as u32,
         CTRL,
     )
+}
+
+/// Space, with SandS the key that is Shift while it is held
+pub fn space() -> KeyInput {
+    press(0x20, ' ' as u32, ' ' as u32, 0)
+}
+
+/// Tab
+pub fn tab() -> KeyInput {
+    press(0x09, 0x09, 0x09, 0)
+}
+
+/// A digit key of the top row
+pub fn digit(c: char) -> KeyInput {
+    assert!(c.is_ascii_digit());
+    press(c as u32, c as u32, c as u32, 0)
+}
+
+/// Ctrl+O as Windows reports it
+pub fn ctrl_o() -> KeyInput {
+    ctrl('o')
 }
 
 /// Ctrl+J as Windows reports it: `ToUnicodeEx` gives LF with Ctrl down
@@ -334,19 +369,32 @@ mod pipe {
 
     impl RunningServer {
         /// Starts `target/<profile>/sekka-server.exe` on the fixture's
-        /// dictionaries, at an endpoint only this test uses
+        /// dictionaries and settings file, at an endpoint only this test uses
         pub fn start(fixture: &Fixture, name: &str) -> RunningServer {
+            RunningServer::spawn(fixture, name, true)
+        }
+
+        /// [`RunningServer::start`] with no `--master-dict`, so the master
+        /// dictionary is the settings' `DictionaryPath` (or the default)
+        pub fn start_without_master_dict(fixture: &Fixture, name: &str) -> RunningServer {
+            RunningServer::spawn(fixture, name, false)
+        }
+
+        fn spawn(fixture: &Fixture, name: &str, master_dict: bool) -> RunningServer {
             let suffix = format!("test-{}-{name}", std::process::id());
             let sid = current_user_sid().expect("the user's SID");
             let endpoint = Endpoint::for_user(&sid, Some(&suffix));
             let exe = target_dir().join("sekka-server.exe");
-            let child = Command::new(&exe)
-                .arg("--endpoint-suffix")
-                .arg(&suffix)
-                .arg("--master-dict")
-                .arg(fixture.master_dict())
+            let mut command = Command::new(&exe);
+            command.arg("--endpoint-suffix").arg(&suffix);
+            if master_dict {
+                command.arg("--master-dict").arg(fixture.master_dict());
+            }
+            let child = command
                 .arg("--user-dict")
                 .arg(fixture.user_dict())
+                .arg("--settings")
+                .arg(fixture.settings())
                 .spawn()
                 .unwrap_or_else(|e| panic!("start {} (cargo build first): {e}", exe.display()));
             RunningServer { child, endpoint }

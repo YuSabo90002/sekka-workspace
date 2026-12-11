@@ -9,17 +9,12 @@
 //! its own.
 
 use sekka::capi::{self, SekkaContextFfi, SekkaDictionaryFfi};
+use sekka_config::{parse_key, Settings};
 use sekka_protocol::{
     CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request, Response, Verdict,
     PROTOCOL_VERSION,
 };
-use std::ffi::{c_char, c_int, CStr};
-
-/// The hint key every connection gets: `;` (keysym `0x3B`) with no modifier
-///
-/// A server constant until the settings of M026 can change it. libsekka's own
-/// default for a new context (hints off) stays as it is.
-const HINT_KEYSYM: u32 = 0x3B;
+use std::ffi::{c_char, c_int, CStr, CString};
 
 /// A libsekka input context, freed on drop
 pub(crate) struct Session {
@@ -28,10 +23,10 @@ pub(crate) struct Session {
 
 impl Session {
     /// A new context on `dicts` (higher priority first; null entries are
-    /// skipped by libsekka)
+    /// skipped by libsekka), with `settings` applied
     ///
     /// `None` when libsekka cannot create a context.
-    pub(crate) fn new(dicts: &[*mut SekkaDictionaryFfi]) -> Option<Session> {
+    pub(crate) fn new(dicts: &[*mut SekkaDictionaryFfi], settings: &Settings) -> Option<Session> {
         let ctx = capi::sekka_context_new();
         if ctx.is_null() {
             return None;
@@ -43,9 +38,48 @@ impl Session {
         unsafe {
             capi::sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), dicts.len() as c_int)
         };
-        // SAFETY: `ctx` is a fresh, live context.
-        unsafe { capi::sekka_context_set_hint_key_with_modifiers(ctx, HINT_KEYSYM, 0) };
-        Some(Session { ctx })
+        let session = Session { ctx };
+        session.apply(settings);
+        Some(session)
+    }
+
+    /// Hands `settings` to libsekka, as fcitx5-sekka's `applyKeyOptions` does
+    ///
+    /// Each value goes as it is; libsekka decides what it means (a key it does
+    /// not take turns that feature off). A forward that a key release asks for
+    /// (a SandS Space tapped alone) always becomes a commit of its character:
+    /// a TSF text service cannot send a key press to the application after it
+    /// has eaten the press.
+    fn apply(&self, settings: &Settings) {
+        let trigger_keys = settings
+            .trigger_keys
+            .iter()
+            .filter_map(|key| parse_key(key))
+            .flat_map(|(keysym, modifiers)| [keysym, modifiers])
+            .collect::<Vec<u32>>();
+        // SAFETY: `self.ctx` is a live context owned by this session;
+        // `trigger_keys` holds `2 * (len / 2)` readable values.
+        unsafe {
+            capi::sekka_context_set_trigger_keys(
+                self.ctx,
+                trigger_keys.as_ptr(),
+                trigger_keys.len() / 2,
+            )
+        };
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_sands(self.ctx, c_int::from(settings.sands)) };
+        let (keysym, modifiers) = parse_key(&settings.sticky_shift_key).unwrap_or((0, 0));
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_sticky_key(self.ctx, keysym, modifiers) };
+        let (keysym, modifiers) = parse_key(&settings.hint_key).unwrap_or((0, 0));
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_hint_key_with_modifiers(self.ctx, keysym, modifiers) };
+        if let Ok(keys) = CString::new(settings.selection_keys.as_str()) {
+            // SAFETY: as above; `keys` is NUL-terminated and outlives the call.
+            unsafe { capi::sekka_context_set_selection_keys(self.ctx, keys.as_ptr()) };
+        }
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_release_forward_as_text(self.ctx, 1) };
     }
 
     /// The response to `request`

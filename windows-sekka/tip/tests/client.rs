@@ -80,6 +80,8 @@ impl Fixture {
         ServerConfig {
             master_dict: Some(self.master_dict()),
             user_dict: Some(self.user_dict()),
+            // Not there: the developer's own settings never reach a test
+            settings: Some(self.dir.join("settings").join("config.json")),
             reply_delay: Duration::ZERO,
         }
     }
