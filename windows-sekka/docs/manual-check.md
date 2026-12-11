@@ -11,7 +11,8 @@ PR にも貼る。
 アプリのための x86 の TIP は M025 で足した（確かめるのは「M025 の確認の表」）。M025 の途中で、
 IMM32 互換の層（CUAS）で動く 32 ビットのアプリ（Notepad++ など）で Enter の確定の後の改行が届かない
 不具合を直し、確かめに使う IMM32 の診断アプリ（準備 9）を足した（確かめるのは「M025 の IMM32 の確認の
-表」）。設定は M026、インストーラは M027 で足す。
+表」）。今の直し（案B）は、CUAS の文脈でだけ、確定してから素通しするキーを本番段で食べて確定を書き、
+元のキーを確定の結果の後ろに届くようアプリの窓へ返す。設定は M026、インストーラは M027 で足す。
 
 確認の表は milestone ごとに分けてある。「確認の表」（M023）の行は M024 でも同じ期待のまま残す
 （M024 の変更で壊れていないことを確かめるときに使う）。M023・M024 の表は M025 でも同じ期待のまま
@@ -228,7 +229,11 @@ Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 
   - キーのメッセージは `vk=0xHH <VK の名前> scan=0xHH` で、離したときは後ろに ` up`、押し続けの
     繰り返しは ` repeat` が付く。`WM_KEYDOWN vk=0x0D VK_RETURN` は Enter が窓に届いたこと、
     `WM_KEYDOWN vk=0x09 VK_TAB` は Tab が届いたこと。`WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` は、IME が
-    そのキーを処理した（キーが `VK_PROCESSKEY` に置き換わり、窓にはそのキーとして届かない）こと。
+    Test 段でそのキーを取った（キーが `VK_PROCESSKEY` に置き換わり、窓にはそのキーとして届かない）こと。
+    CUAS の文脈で Sekka が確定してから素通しするキー（プリエディットがあるときの Enter・Tab など）の
+    押下にもこれが出る。案B ではその後に、確定の結果に続けて、Sekka が返した元のキーの `WM_KEYDOWN` と
+    `WM_KEYUP` が1つずつ届く（`scan=` は押したキーと同じ値）。離したときの `WM_KEYUP vk=0xE5
+    VK_PROCESSKEY … up` が出ることもある。
   - `WM_IME_COMPOSITION lparam=0x… GCS_RESULTSTR|…` のように `GCS_RESULTSTR` が立った行が確定の結果。
     その後に確定した文字の `WM_IME_CHAR ch=U+XXXX` と `WM_CHAR ch=U+XXXX` が続く。`GCS_COMPSTR` は
     未確定の文字の更新。
@@ -390,38 +395,50 @@ Ctrl-J、Enter で 石火 を登録する打鍵列など）で確かめた値か
 ## M025 の IMM32 の確認の表
 
 1回目の手確認で `M025-SC3-1` が否だった（Notepad++ の 32 ビット版で、Enter で確定はするが改行が入らない。
-`M025-SC3-3` の Tab は届いた）。その直しとして、TIP は IMM32 互換の層（CUAS）の文脈でだけ、libsekka が
-「確定してから素通し」と判定したキー（プリエディットがあるときの Enter・Tab など）を、Test 段で確定して
-キーをアプリへ届ける（Test 段で FALSE を返すので、キーが `VK_PROCESSKEY` に置き換わらない）ようにした。
-メモ帳・Edge・ストアアプリなどの普通の TSF の文脈では何も変わらない。
+`M025-SC3-3` の Tab は届いた）。直しは2回あった。
 
-この表は、直しの入った同じ CI の run の artifact から、x64 と x86 の TIP・サーバ・診断アプリ
+- 1回目の直し（案A）: TIP は CUAS の文脈でだけ、libsekka が「確定してから素通し」と判定したキー
+  （プリエディットがあるときの Enter・Tab など）を Test 段で確定して、キーをアプリへ素通しした。2回目の
+  手確認（2026-12-11、CI の run 48564363146 の artifact）で `M025-IMM-1`・`M025-SC3-1` が否だった:
+  Notepad++ で改行が確定した語の**前**に入り、診断アプリでは元のキー（`WM_KEYDOWN vk=0x09 VK_TAB`）が
+  確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`・`WM_IME_CHAR`・`WM_IME_ENDCOMPOSITION`）より先に出た。
+- 今の直し（案B）: TIP は CUAS の文脈でだけ、確定してから素通しするキーを Test 段・本番段とも食べ、
+  本番段で確定を書いた後、元のキー（押下の `WM_KEYDOWN` と、離したときの `WM_KEYUP`）を同じスレッドの
+  フォーカスのある窓へ post で返す。Test 段で食べるので押下は `VK_PROCESSKEY` に置き換わり、返したキーは
+  確定の結果の後に届く。メモ帳・Edge・ストアアプリなどの普通の TSF の文脈では何も変わらない（キーを
+  食べず、返しもしない）。
+
+この表は、案B の直しの入った同じ CI の run の artifact から、x64 と x86 の TIP・サーバ・診断アプリ
 （`sekka-imm-probe.exe`、準備 9）を取り、準備 2・4 のとおり入れ替えてから打つ（入れ替えの前にサーバを
 終了させ、TIP を読み込んでいるアプリを閉じる。登録はそのままでよい）。Notepad++ の行は、Notepad++ の
 32 ビット版の新しい空のタブで、行の頭から打つ（自動補完の一覧が出ないように）。期待は「その時の第1候補」
 に対して判定する（「M025 の確認の表」の学習の注）。
 
-再確認の範囲: 直しの後に打ち直すのは、この表の7行と、「M025 の確認の表」の `M025-SC3-1`・`M025-SC3-3`
-（直しが効く行）・`M025-SC4-2`・`M025-SC5-1`（期待を直した行）の4行。「M025 の確認の表」のほかの行は
-1回目の記録のまま。再確認した行の1回目の否は備考に残す。
+再確認の範囲（3回目、案B の直しの後）: 打ち直すのは、この表の7行と、「M025 の確認の表」の `M025-SC3-1`・
+`M025-SC3-3`（直しが効く行）・`M025-SC4-2`・`M025-SC5-1`（2回目に報告が無かった、期待を直した行）の4行。
+「M025 の確認の表」のほかの行は1回目の記録のまま。再確認した行の1回目・2回目の否は備考に残す。
 
 | id | 手順 | 期待 | 合否 | 備考 |
 |----|------|------|------|------|
 | M025-IMM-1 | Notepad++ の 32 ビット版で `kanji` + Ctrl-J、Enter、`Kanji` + Ctrl-J、Enter | それぞれ確定した語（かんじ、その時の第1候補）の後に改行が1つ入り、次の語は次の行の頭に入る（改行が語の前に入らない、改行が抜けない・二重にならない） |  |  |
-| M025-IMM-2 | Notepad++ の 32 ビット版で `Kanji` + Ctrl-J、Tab | その時の第1候補の後にタブ文字が1つだけ入る（二重にならない） |  |  |
-| M025-IMM-3 | 診断アプリ（x86、`Sekka IMM probe (x86)`）の窓で Sekka を選び、`Kanji` + Ctrl-J、Enter | `text:` の行が、その時の第1候補の後に `<CR>` が1つ。Enter の押下では、確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR` と、その語の `WM_IME_CHAR`・`WM_CHAR`）が先に出て、その後に `WM_KEYDOWN vk=0x0D VK_RETURN` が出る（Enter の押下に `VK_PROCESSKEY` が出ない）。備考に Enter の押下から後のメッセージの行をそのまま書き写す |  |  |
-| M025-IMM-4 | 診断アプリ（x86）で `Kanji` + Ctrl-J、Tab | `text:` の行が、その時の第1候補の後に `<TAB>` が1つ。確定の結果の後に `WM_KEYDOWN vk=0x09 VK_TAB` が1つ出る（Tab の押下に `VK_PROCESSKEY` が出ない）。備考に Tab の押下から後の行をそのまま書き写す |  |  |
+| M025-IMM-2 | Notepad++ の 32 ビット版で `Kanji` + Ctrl-J、Tab | その時の第1候補の後にタブ文字が1つだけ入る（タブ文字が語の前に入らない、抜けない・二重にならない） |  |  |
+| M025-IMM-3 | 診断アプリ（x86、`Sekka IMM probe (x86)`）の窓で Sekka を選び、`Kanji` + Ctrl-J、Enter | `text:` の行が、その時の第1候補の後に `<CR>` が1つ。Enter の押下では、まず `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出て、続いて確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`、その語の `WM_IME_CHAR`、`WM_IME_ENDCOMPOSITION`）が出て、その後に返したキーの `WM_KEYDOWN vk=0x0D VK_RETURN scan=0x1C` がちょうど1つ出る。`WM_CHAR ch=U+000D` はその語の `WM_CHAR` の後に1つ。最後に `WM_KEYUP vk=0x0D VK_RETURN scan=0x1C up` がちょうど1つ（返した `WM_KEYDOWN` の後）出る。その前に離したときの `WM_KEYUP vk=0xE5 VK_PROCESSKEY … up` が出てもよい。備考に Enter の押下から後のメッセージの行をそのまま書き写す |  |  |
+| M025-IMM-4 | 診断アプリ（x86）で `Kanji` + Ctrl-J、Tab | `text:` の行が、その時の第1候補の後に `<TAB>` が1つ。Tab の押下では、まず `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出て、続いて確定の結果（`WM_IME_COMPOSITION … GCS_RESULTSTR`、その語の `WM_IME_CHAR`、`WM_IME_ENDCOMPOSITION`）が出て、その後に返したキーの `WM_KEYDOWN vk=0x09 VK_TAB scan=0x0F` がちょうど1つ出る。`WM_CHAR ch=U+0009` はその語の `WM_CHAR` の後に1つ。最後に `WM_KEYUP vk=0x09 VK_TAB scan=0x0F up` がちょうど1つ（返した `WM_KEYDOWN` の後）出る。その前に離したときの `WM_KEYUP vk=0xE5 VK_PROCESSKEY … up` が出てもよい。備考に Tab の押下から後の行をそのまま書き写す |  |  |
 | M025-IMM-5 | メモ帳で `Kanji` + Ctrl-J、Enter と `Kanji` + Ctrl-J、Tab | 直しの前と同じ（その時の第1候補が確定し、その後に改行が1つ、タブ文字が1つ入る） |  |  |
 | M025-IMM-6 | Edge（SC4-5 のページのテキスト欄）で M025-IMM-5 と同じ打鍵 | M025-IMM-5 と同じ |  |  |
 | M025-IMM-7 | 選んだストアアプリ（付箋）で M025-IMM-5 と同じ打鍵 | M025-IMM-5 と同じ（1行の欄なら、改行の代わりにそのアプリの Enter の働きが起きる） |  |  |
 
 注:
 
-- 期待どおりでない（改行が語の前に入る・抜ける・二重になる、Tab が二重になる、`VK_PROCESSKEY` が出る）
-  ときは否とし、診断アプリの窓の行（`text:` の行と、押下から後のメッセージの行）を備考にそのまま書き写す。
-  その記録で、本番段でキーを食べて同じ窓へ送り返す別の直し方（案 B）を相談する。
-- 診断アプリの行の並びは、窓が受けた順のまま。確定の結果より前に `WM_KEYDOWN vk=0x0D VK_RETURN` が
-  出る（改行が語の前に入る）ことがありうるので、並びも見る。
+- 次のどれかに当たるときは否とし、診断アプリの窓の行（`text:` の行と、押下から後のメッセージの行）を
+  備考にそのまま書き写す: 改行・タブが語の前に入る・抜ける・二重になる。返したキー（`WM_KEYDOWN vk=0x0D`・
+  `WM_KEYDOWN vk=0x09`）が確定の結果より先に出る・2つ出る・出ない。返したキーの `WM_KEYUP`
+  （`WM_KEYUP vk=0x0D`・`WM_KEYUP vk=0x09`）が無い・2つ出る・返した `WM_KEYDOWN` より先に出る。
+- 押下に `WM_KEYDOWN vk=0xE5 VK_PROCESSKEY` が出るのは案B の期待どおりで、否としない（案A の期待とは
+  違う）。
+- 診断アプリの行の並びは、窓が受けた順のまま。並びも見る。
+- 続けて速く打ったとき、Enter を押し続けたとき、Ctrl+Enter など修飾つきのキーで気づいたことがあれば、
+  記録の「気づいたこと」に書く。
 
 ## 記録欄
 
@@ -463,11 +480,16 @@ Ctrl-J、Enter で 石火 を登録する打鍵列など）で確かめた値か
 - 確かめた PR:
 - 各行の合否: 上の「M025 の確認の表」の「合否」の欄に書く（表ごと PR に貼る）
 - 気づいたこと:
-- 再確認（IMM32 の直しの後）の日付:
-- 再確認の CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取ったこと）:
-- 再確認の Windows のビルド番号（`winver`）:
-- 再確認した行と合否: 「M025 の IMM32 の確認の表」の合否の欄と、「M025 の確認の表」の再確認の行の合否・備考に書く（1回目の否は備考に残す）
-- 診断アプリの記録: M025-IMM-3・M025-IMM-4 の備考に書く
+- 再確認（IMM32 の直しの後、案A）の日付:
+- 再確認（案A）の CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取ったこと）:
+- 再確認（案A）の Windows のビルド番号（`winver`）:
+- 再確認（案A）した行と合否: 「M025 の IMM32 の確認の表」の合否の欄と、「M025 の確認の表」の再確認の行の合否・備考に書く（1回目の否は備考に残す）
+- 診断アプリの記録（案A）: M025-IMM-3・M025-IMM-4 の備考に書く
+- 3回目の確認（案B の直しの後）の日付:
+- 3回目の確認の CI の run の URL（`windows-sekka-x64` と `windows-sekka-x86`〔診断アプリを含む〕を同じ run から取ったこと）:
+- 3回目の確認の Windows のビルド番号（`winver`）:
+- 3回目の確認した行と合否: 「M025 の IMM32 の確認の表」の合否の欄と、「M025 の確認の表」の再確認の行の合否・備考に書く（1回目・2回目の否は備考に残す）
+- 3回目の診断アプリの記録: M025-IMM-3・M025-IMM-4 の備考に書く（2回目〔案A〕の記録と並べる）
 
 ## 前提の記録
 

@@ -3,9 +3,9 @@ id: T009
 title: 手順書の「M025 の IMM32 の確認の表」の前書き・期待・注を案B（本番段で食べて確定の後にキーを post で返す）に直し、案A の再確認が否だったことと、3回目の確認の記録の欄を足す
 wave: 4
 deps: [T008, T006]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T009
+base: 2fa34d037037597b7b6ee3cd8422df2ee3834622
 worktree: null
 task_branch: null
 files:
@@ -71,3 +71,16 @@ Heavy: no
 ## Log
 
 - 2026-12-11 — created by planner（build-repair、案A の手確認の否と利用者の裁定 2026-12-11「(1) 案B を実装する」）
+- 2026-12-11 — build_T009: `windows-sekka/docs/manual-check.md` を案B に合わせた。冒頭の説明に案B の1文を足し、準備 9 の `VK_PROCESSKEY` の読み方に「CUAS の文脈で確定してから素通しするキーの押下にも出て、案B ではその後に返した元のキーの `WM_KEYDOWN`・`WM_KEYUP` が1つずつ届く（scan は押したキーと同じ。離したときの `WM_KEYUP vk=0xE5 VK_PROCESSKEY … up` が出ることもある）」を足した。「## M025 の IMM32 の確認の表」の前書きを、案A（2回目の確認、CI の run 48564363146 で `M025-IMM-1`・`M025-SC3-1` 否、元のキーが確定の結果より先）と案B（Test 段・本番段とも食べ、本番段で確定の後に元のキーの down・up を同じスレッドのフォーカス窓へ post で返す。普通の TSF の文脈は不変）の2回の直しと、3回目の再確認の範囲（7行と `M025-SC3-1`・`M025-SC3-3`・`M025-SC4-2`・`M025-SC5-1`）に直した。7行の id・数はそのまま、`M025-IMM-2` に「語の前に入らない」を足し、`M025-IMM-3`・`M025-IMM-4` の期待を `VK_PROCESSKEY` の押下 → `GCS_RESULTSTR` の確定の結果 → 返した `WM_KEYDOWN`（scan=0x1C／0x0F）1つ → `WM_KEYUP … up` 1つの順に直した（T008 の `replay.rs` の `key_message` と `tsf/replay_window.rs` の単体テストの lParam 0x001C_0001・0xC01C_0001、down・up が1組に合わせた）。注の否の条件を案B に（返したキーが先・二重・無い、`WM_KEYUP` が無い・二重・down より先）し、`VK_PROCESSKEY` を否としないと書いた。「### M025 の記録」の2回目の項目に「案A」を添え、3回目（案B）の5項目（値は空）を足した。M023・M024 の表と記録・前提の記録・「## M025 の確認の表」は変えていない。Verify（dispatch_driver verify）: pass（`ok`）、`--with-regressions` で T004・T007 も pass。
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
