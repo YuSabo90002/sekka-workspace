@@ -3,9 +3,9 @@ id: T011
 title: 作者が wave 2 の Windows の CI の artifact で打った「M026 の確認の表」の結果を、手順書の合否・備考の列と「M026 の記録」欄に書き写す（否があれば否のまま書いて止まる）
 wave: 3
 deps: [T009]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T011
+base: 4fd6642eaa16780e37e251daf730f96b9fb0a1f1
 worktree: null
 task_branch: null
 files:
@@ -101,3 +101,20 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T011: 作者の報告（2026-12-12、winver 26200.10248、CI の run https://github.com/YuSabo90002/sekka-workspace/actions/runs/48906802794 、head 058801b、WinBoat の Windows 11・UAC 切れ）を `windows-sekka/docs/manual-check.md` の「## M026 の確認の表」の合否・備考の列と「### M026 の記録」に書き写した。`M026-E7` 以外の20行は 合、`M026-E7` は「記録: 各テストの期待値の通り…」。報告で空だった「Ctrl-J で起きたこと」（SC1-1）・「Alt+Tab で出た文」（N7）は「報告なし」。ユーザーの裁定2つを備考とここに verbatim で残し、期待の列をその裁定の指示どおり作りに合わせて直した（Approach の「期待の列を書き替えない」より、ユーザーの裁定が優先）: (1) M026-E3 — 作者の観察「ではWindowのフォーカスを移動した時点でpreeditが確定するのでjiはpreeditに続かない」、裁定「(1)」=「推奨どおり、E3 は合・備考に起きたことを書き、期待は T011 で作りに合わせて直す」。期待を「フォーカスを移した時点で TIP が composition を終えて `Kan` が確定、`ji` は新しいプリエディット、読み直しでプリエディットが残ることは `server/tests/reload.rs` の `e3_` で確かめる」に直した。(2) M026-N7 — 作者の観察「キーを押して追加ボタンを押し、Win-Jを押したらstartメニューが展開して変換キー追加に入力されない」、裁定「(1) 推奨どおり、一覧に足されず保存もされていなければ合、備考に起きたことと出た文を書き、期待は T011 で直す」。期待に「Windows が先にキーを取り（例: スタートメニューが開く）、フォーカスを失って「キーの設定をやめました。」、どの場合も一覧に足されず保存されない」を足した。ほかの節は変えていない。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T009 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
