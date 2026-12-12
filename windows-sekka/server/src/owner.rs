@@ -40,6 +40,8 @@ enum Command {
     /// The user dictionary is not saved here: a save flushes it to disk, and
     /// every other connection's next answer would wait behind that flush.
     Close(u64),
+    /// The worker opened the dictionaries a reload asked for
+    Opened(Opened),
     /// Free everything, save the user dictionary and stop
     Shutdown,
 }
@@ -55,6 +57,9 @@ impl Server {
     /// Starts the owner thread, which reads the settings file and opens the
     /// dictionaries of `config`, and returns once they are open
     ///
+    /// A `ReloadSettings` request reads the settings file again; see
+    /// [`sekka_protocol::Request::ReloadSettings`].
+    ///
     /// So a server that can be reached (the pipe is made after this returns)
     /// can also answer: a client's first key does not wait for the
     /// dictionaries to open, which can take longer than the key's time limit.
@@ -63,28 +68,32 @@ impl Server {
     /// running without it and says so in every `Hello` response. So does a
     /// settings file with invalid values: those items take their defaults.
     pub fn start(config: ServerConfig) -> Server {
-        Server::spawn(move || Owner::open(&config))
+        Server::spawn(move |to_owner| Owner::open(&config, to_owner))
     }
 
     /// [`Server::start`], with every save of the user dictionary taking
     /// `save_delay` longer, as a slow disk would
     #[cfg(test)]
     fn start_with_save_delay(config: ServerConfig, save_delay: Duration) -> Server {
-        Server::spawn(move || Owner {
+        Server::spawn(move |to_owner| Owner {
             save_delay,
-            ..Owner::open(&config)
+            ..Owner::open(&config, to_owner)
         })
     }
 
     /// Starts the owner thread with the owner `open` makes, and returns once
     /// it is made
-    fn spawn(open: impl FnOnce() -> Owner + Send + 'static) -> Server {
+    ///
+    /// `open` gets a way to send the owner thread commands, for the worker
+    /// that opens dictionaries for it.
+    fn spawn(open: impl FnOnce(Sender<Command>) -> Owner + Send + 'static) -> Server {
         let (commands, receiver) = mpsc::channel();
         let (ready, opened) = mpsc::sync_channel(1);
+        let to_owner = commands.clone();
         let owner = thread::Builder::new()
             .name("sekka-owner".to_string())
             .spawn(move || {
-                let owner = open();
+                let owner = open(to_owner);
                 let _ = ready.send(());
                 owner.run(receiver);
             })
@@ -186,38 +195,75 @@ impl Drop for InProcessConnection {
 /// flush. The trade-off: if the server process is killed or the power fails,
 /// about the last 500ms of learning can be lost.
 struct Owner {
+    config: ServerConfig,
     dicts: Dictionaries,
-    /// The settings every new context gets, read when the server started
+    /// Where the dictionaries in use came from
+    master_place: Place,
+    user_place: Place,
+    /// What is wrong with each dictionary now, as a part of the notice
+    master_problem: Option<String>,
+    user_problem: Option<String>,
+    /// The settings every new context gets, as last read
     settings: Settings,
+    /// What is wrong with the settings as last read
+    settings_notice: Option<String>,
     sessions: HashMap<u64, Session>,
+    /// The line every `Hello` carries now
     notice: Option<String>,
-    reply_delay: Duration,
+    /// The line the connections were told last; a reload tells only another
+    told: Option<String>,
+    reload: Reload,
+    /// The thread that opens and frees dictionaries off this one; `None` when
+    /// it could not be started
+    worker: Option<Worker>,
     /// How much longer each save of the user dictionary takes (tests only)
     #[cfg(test)]
     save_delay: Duration,
 }
 
+/// The `ReloadSettings` requests being answered and waiting
+#[derive(Default)]
+struct Reload {
+    /// Whether dictionaries are being opened for the reload in progress
+    opening: bool,
+    /// Where to send `Reloaded` when the reload in progress is done
+    answering: Vec<Sender<Response>>,
+    /// Requests that came while dictionaries were being opened: one more
+    /// reload answers them, so they see the file as it is then
+    queued: Vec<Sender<Response>>,
+}
+
 impl Owner {
-    fn open(config: &ServerConfig) -> Owner {
+    fn open(config: &ServerConfig, to_owner: Sender<Command>) -> Owner {
         let loaded = read_settings(config);
         let settings = loaded.settings.clone();
-        let master = config
-            .master_dict
-            .clone()
-            .or_else(|| configured_path(&settings.dictionary_path))
-            .or_else(default_master_dict);
-        let user = config
-            .user_dict
-            .clone()
-            .or_else(|| configured_path(&settings.user_dictionary_path))
-            .or_else(default_user_dict);
-        let (dicts, dict_notice) = Dictionaries::open(master, user);
+        let (master_place, user_place) = places(config, &settings);
+        thread::sleep(config.dictionary_open_delay);
+        let master = DictHandle::open_master(&master_place);
+        let user = DictHandle::open_user(&user_place);
+        let master_problem = master
+            .is_null()
+            .then(|| master_problem(&master_place, false));
+        let user_problem = user.is_null().then(|| user_problem(&user_place, false));
+        let settings_notice = loaded.notice();
+        let notice = joined_notice(
+            dictionary_notice(&master_problem, &user_problem),
+            settings_notice.clone(),
+        );
         Owner {
-            dicts,
+            config: config.clone(),
+            dicts: Dictionaries { master, user },
+            master_place,
+            user_place,
+            master_problem,
+            user_problem,
             settings,
+            settings_notice,
             sessions: HashMap::new(),
-            notice: joined_notice(dict_notice, loaded.notice()),
-            reply_delay: config.reply_delay,
+            told: notice.clone(),
+            notice,
+            reload: Reload::default(),
+            worker: Worker::start(to_owner, config.dictionary_open_delay),
             #[cfg(test)]
             save_delay: Duration::ZERO,
         }
@@ -226,7 +272,7 @@ impl Owner {
     fn save_user_dict(&self) {
         #[cfg(test)]
         thread::sleep(self.save_delay);
-        self.dicts.save_user_dict();
+        self.dicts.user.save();
     }
 
     fn run(mut self, commands: Receiver<Command>) {
@@ -240,6 +286,11 @@ impl Owner {
                     }
                 }
                 Command::Call {
+                    request: Request::ReloadSettings,
+                    reply,
+                    ..
+                } => self.reload_settings(reply),
+                Command::Call {
                     conn,
                     request,
                     reply,
@@ -248,11 +299,13 @@ impl Owner {
                         Some(session) => session.respond(&request, self.notice.as_deref()),
                         None => Response::Error("no input context for this connection".to_string()),
                     };
-                    if !self.reply_delay.is_zero() && !matches!(request, Request::Hello { .. }) {
-                        thread::sleep(self.reply_delay);
+                    let reply_delay = self.config.reply_delay;
+                    if !reply_delay.is_zero() && !matches!(request, Request::Hello { .. }) {
+                        thread::sleep(reply_delay);
                     }
                     let _ = reply.send(response);
                 }
+                Command::Opened(opened) => self.dictionaries_opened(opened),
                 Command::Close(conn) => {
                     self.sessions.remove(&conn);
                 }
@@ -262,67 +315,353 @@ impl Owner {
         // Contexts share the dictionaries, so they go first.
         self.sessions.clear();
         self.save_user_dict();
+        if let Some(worker) = self.worker.take() {
+            worker.stop();
+        }
+    }
+
+    /// A `ReloadSettings` request: reload now, or once the dictionaries being
+    /// opened for the reload in progress are in
+    fn reload_settings(&mut self, reply: Sender<Response>) {
+        if self.reload.opening {
+            self.reload.queued.push(reply);
+        } else {
+            self.reload.answering.push(reply);
+            self.start_reload();
+        }
+    }
+
+    /// Reads the settings file again and applies it to every context, as
+    /// fcitx5-sekka's `reloadConfig` does; a dictionary whose place changed is
+    /// handed to the worker to open, and the reload finishes when it is in
+    fn start_reload(&mut self) {
+        let loaded = read_settings(&self.config);
+        self.settings = loaded.settings.clone();
+        self.settings_notice = loaded.notice();
+        for session in self.sessions.values_mut() {
+            session.apply(&self.settings);
+        }
+
+        let (master_place, user_place) = places(&self.config, &self.settings);
+        let reopen = Reopen {
+            master: (master_place != self.master_place).then_some(master_place),
+            user: (user_place != self.user_place).then_some(user_place),
+        };
+        // An unchanged dictionary keeps what is wrong with it from the start,
+        // and loses what a failed reopen added.
+        if reopen.master.is_none() {
+            self.master_problem = self
+                .dicts
+                .master
+                .is_null()
+                .then(|| master_problem(&self.master_place, false));
+        }
+        if reopen.user.is_none() {
+            self.user_problem = self
+                .dicts
+                .user
+                .is_null()
+                .then(|| user_problem(&self.user_place, false));
+        }
+        if reopen.master.is_none() && reopen.user.is_none() {
+            self.finish_reload();
+            return;
+        }
+
+        self.reload.opening = true;
+        let sent = match &self.worker {
+            Some(worker) => worker.jobs.send(Job::Open(reopen)),
+            None => Err(mpsc::SendError(Job::Open(reopen))),
+        };
+        if let Err(mpsc::SendError(Job::Open(reopen))) = sent {
+            // No worker to open them: they could not be opened.
+            self.dictionaries_opened(reopen.failed());
+        }
+    }
+
+    /// The worker opened (or failed to open) the dictionaries of a reload:
+    /// every context takes the ones that opened, a failed one leaves the
+    /// dictionary in use as it is, and the reload finishes
+    fn dictionaries_opened(&mut self, opened: Opened) {
+        let mut retired = Vec::new();
+        if let Some((place, dict)) = opened.master {
+            if dict.is_null() {
+                self.master_problem = Some(master_problem(&place, !self.dicts.master.is_null()));
+            } else {
+                retired.push(std::mem::replace(&mut self.dicts.master, dict));
+                self.master_place = place;
+                self.master_problem = None;
+            }
+        }
+        if let Some((place, dict)) = opened.user {
+            if dict.is_null() {
+                self.user_problem = Some(user_problem(&place, !self.dicts.user.is_null()));
+            } else {
+                retired.push(std::mem::replace(&mut self.dicts.user, dict));
+                self.user_place = place;
+                self.user_problem = None;
+            }
+        }
+        if !retired.is_empty() {
+            let dicts = self.dicts.in_priority_order();
+            for session in self.sessions.values_mut() {
+                session.set_dictionaries(&dicts);
+            }
+        }
+        // No context uses the retired handles now. Freeing the last reference
+        // to a user dictionary flushes it, so the worker does that, not this
+        // thread, where the next key would wait behind it.
+        for dict in retired.into_iter().filter(|dict| !dict.is_null()) {
+            if let Some(worker) = &self.worker {
+                let _ = worker.jobs.send(Job::Free(dict));
+            }
+        }
+        self.reload.opening = false;
+        self.finish_reload();
+    }
+
+    /// Updates the notice, marks it on every connection when it is new, and
+    /// answers the requests of this reload; then starts one more reload for
+    /// the requests that came meanwhile
+    fn finish_reload(&mut self) {
+        let notice = joined_notice(
+            dictionary_notice(&self.master_problem, &self.user_problem),
+            self.settings_notice.clone(),
+        );
+        self.notice.clone_from(&notice);
+        let new = match notice {
+            None => {
+                // Nothing wrong now: forget the last line, so the next problem
+                // is told even when it is the same again.
+                self.told = None;
+                for session in self.sessions.values_mut() {
+                    session.tell(None);
+                }
+                None
+            }
+            Some(_) if notice == self.told => None,
+            Some(_) => {
+                self.told.clone_from(&notice);
+                for session in self.sessions.values_mut() {
+                    session.tell(notice.clone());
+                }
+                notice
+            }
+        };
+        for reply in self.reload.answering.drain(..) {
+            let _ = reply.send(Response::Reloaded {
+                notice: new.clone(),
+            });
+        }
+        if !self.reload.queued.is_empty() {
+            self.reload.answering = std::mem::take(&mut self.reload.queued);
+            self.start_reload();
+        }
     }
 }
 
-/// The dictionary handles, freed on drop
+/// Where a dictionary is; `None` when there is no place for it (`APPDATA`
+/// is not set)
+type Place = Option<PathBuf>;
+
+/// The places of the master and the user dictionary: the command line's,
+/// else the settings', else the default ones
+fn places(config: &ServerConfig, settings: &Settings) -> (Place, Place) {
+    let master = config
+        .master_dict
+        .clone()
+        .or_else(|| configured_path(&settings.dictionary_path))
+        .or_else(default_master_dict);
+    let user = config
+        .user_dict
+        .clone()
+        .or_else(|| configured_path(&settings.user_dictionary_path))
+        .or_else(default_user_dict);
+    (master, user)
+}
+
+/// The part of the notice about a master dictionary that could not be
+/// opened at `place`; `in_use` when an earlier one stays in use
+fn master_problem(place: &Place, in_use: bool) -> String {
+    let after = if in_use {
+        "前の辞書のまま変換します。"
+    } else {
+        "漢字に変換できません。"
+    };
+    format!(
+        "マスター辞書を開けませんでした（{}）。{after}",
+        shown(place.as_deref())
+    )
+}
+
+/// The part of the notice about a user dictionary that could not be opened
+/// at `place`; `in_use` when an earlier one stays in use
+fn user_problem(place: &Place, in_use: bool) -> String {
+    let after = if in_use {
+        "前のユーザー辞書を使い続けます。"
+    } else {
+        "学習した語は保存されません。"
+    };
+    format!(
+        "ユーザー辞書を開けませんでした（{}）。{after}",
+        shown(place.as_deref())
+    )
+}
+
+/// The dictionaries' part of the notice, as one line
+fn dictionary_notice(master: &Option<String>, user: &Option<String>) -> Option<String> {
+    let problems = [master, user]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    (!problems.is_empty()).then(|| format!("Sekka: {}", problems.join(" ")))
+}
+
+/// The dictionary handles in use
 struct Dictionaries {
-    master: *mut SekkaDictionaryFfi,
-    user: *mut SekkaDictionaryFfi,
+    master: DictHandle,
+    user: DictHandle,
 }
 
 impl Dictionaries {
-    /// Opens both dictionaries, with the notice for the user when either fails
-    fn open(
-        master_path: Option<PathBuf>,
-        user_path: Option<PathBuf>,
-    ) -> (Dictionaries, Option<String>) {
-        let mut problems = Vec::new();
-
-        let master = master_path.as_deref().map_or(ptr::null_mut(), open_master);
-        if master.is_null() {
-            problems.push(format!(
-                "マスター辞書を開けませんでした（{}）。漢字に変換できません。",
-                shown(master_path.as_deref())
-            ));
-        }
-
-        let user = user_path.as_deref().map_or(ptr::null_mut(), open_user);
-        if user.is_null() {
-            problems.push(format!(
-                "ユーザー辞書を開けませんでした（{}）。学習した語は保存されません。",
-                shown(user_path.as_deref())
-            ));
-        }
-
-        let notice = (!problems.is_empty()).then(|| format!("Sekka: {}", problems.join(" ")));
-        (Dictionaries { master, user }, notice)
-    }
-
     /// The handles a context uses, the user dictionary first so it wins
     fn in_priority_order(&self) -> Vec<*mut SekkaDictionaryFfi> {
-        [self.user, self.master]
+        [self.user.0, self.master.0]
             .into_iter()
             .filter(|dict| !dict.is_null())
             .collect()
     }
+}
 
-    fn save_user_dict(&self) {
-        if !self.user.is_null() {
-            // SAFETY: `self.user` is a live handle owned by this struct.
-            unsafe { capi::sekka_dictionary_save(self.user) };
+/// One libsekka dictionary handle (null when it could not be opened), freed
+/// on drop
+struct DictHandle(*mut SekkaDictionaryFfi);
+
+// SAFETY: a handle is libsekka's Box of an `Arc` of its `ImmutableFileDict` or
+// `UserDict`. Both hold only data that is safe to use from any thread (a file
+// and its read-only mmap; a sled database, `RwLock`s and atomics), and the
+// `Arc`'s count is atomic. A handle moves between threads only while one
+// thread holds it: the worker opens it and hands it to the owner thread before
+// any context gets it, and the owner thread hands it back to be freed only
+// after every context has been given other dictionaries.
+unsafe impl Send for DictHandle {}
+
+impl DictHandle {
+    /// Opens the master dictionary at `place`; null on failure
+    fn open_master(place: &Place) -> DictHandle {
+        DictHandle(place.as_deref().map_or(ptr::null_mut(), open_master))
+    }
+
+    /// Opens the user dictionary at `place`, creating its folder; null on failure
+    fn open_user(place: &Place) -> DictHandle {
+        DictHandle(place.as_deref().map_or(ptr::null_mut(), open_user))
+    }
+
+    fn is_null(&self) -> bool {
+        self.0.is_null()
+    }
+
+    /// Saves the dictionary to disk (nothing for a master dictionary)
+    fn save(&self) {
+        if !self.0.is_null() {
+            // SAFETY: `self.0` is a live handle owned by this struct.
+            unsafe { capi::sekka_dictionary_save(self.0) };
         }
     }
 }
 
-impl Drop for Dictionaries {
+impl Drop for DictHandle {
     fn drop(&mut self) {
-        // SAFETY: each handle is null or came from libsekka, and is freed only
-        // here; the contexts that shared them are already gone.
-        unsafe {
-            capi::sekka_free_dictionary(self.master);
-            capi::sekka_free_dictionary(self.user);
+        // SAFETY: the handle is null or came from libsekka, and is freed only
+        // here; no context still to be used refers to it through this pointer.
+        unsafe { capi::sekka_free_dictionary(self.0) };
+    }
+}
+
+/// The dictionaries a reload opens: `Some` for each one whose place changed
+struct Reopen {
+    master: Option<Place>,
+    user: Option<Place>,
+}
+
+impl Reopen {
+    /// What opening them gives when none can be opened
+    fn failed(self) -> Opened {
+        Opened {
+            master: self
+                .master
+                .map(|place| (place, DictHandle(ptr::null_mut()))),
+            user: self.user.map(|place| (place, DictHandle(ptr::null_mut()))),
         }
+    }
+}
+
+/// What the worker opened for a [`Reopen`]: the place and the handle (null
+/// when it could not be opened) of each one asked for
+struct Opened {
+    master: Option<(Place, DictHandle)>,
+    user: Option<(Place, DictHandle)>,
+}
+
+/// A job of the worker
+enum Job {
+    /// Open these dictionaries and send them to the owner thread
+    Open(Reopen),
+    /// Save and free a dictionary no context uses any more
+    Free(DictHandle),
+}
+
+/// The thread that opens and frees dictionaries for the owner thread
+///
+/// Opening a dictionary, or freeing a user dictionary (which flushes it), can
+/// take longer than a key's time limit; here no key waits for it. Its jobs run
+/// in order, so a user dictionary is freed before the same file is opened
+/// again.
+struct Worker {
+    jobs: Sender<Job>,
+    thread: JoinHandle<()>,
+}
+
+impl Worker {
+    /// Starts the worker; `None` when the thread cannot be started
+    fn start(to_owner: Sender<Command>, open_delay: Duration) -> Option<Worker> {
+        let (jobs, received) = mpsc::channel();
+        let thread = thread::Builder::new()
+            .name("sekka-dictionaries".to_string())
+            .spawn(move || {
+                while let Ok(job) = received.recv() {
+                    match job {
+                        Job::Open(reopen) => {
+                            thread::sleep(open_delay);
+                            let opened = Opened {
+                                master: reopen.master.map(|place| {
+                                    let dict = DictHandle::open_master(&place);
+                                    (place, dict)
+                                }),
+                                user: reopen.user.map(|place| {
+                                    let dict = DictHandle::open_user(&place);
+                                    (place, dict)
+                                }),
+                            };
+                            // A stopped owner thread drops them, which frees them.
+                            let _ = to_owner.send(Command::Opened(opened));
+                        }
+                        Job::Free(dict) => {
+                            dict.save();
+                            drop(dict);
+                        }
+                    }
+                }
+            })
+            .ok()?;
+        Some(Worker { jobs, thread })
+    }
+
+    /// Lets the worker finish its jobs, and waits for it
+    fn stop(self) {
+        drop(self.jobs);
+        let _ = self.thread.join();
     }
 }
 
@@ -417,6 +756,7 @@ mod tests {
                 user_dict: Some(self.0.join("user-dict.db")),
                 settings: Some(self.0.join("missing").join("config.json")),
                 reply_delay: Duration::ZERO,
+                dictionary_open_delay: Duration::ZERO,
             }
         }
     }

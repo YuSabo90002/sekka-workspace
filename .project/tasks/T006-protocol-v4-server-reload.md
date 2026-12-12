@@ -3,9 +3,9 @@ id: T006
 title: パイプのプロトコルを版 4 にして設定の読み直しの要求・候補の配置・接続中の知らせを運び、サーバの読み直し（全 context に当て直す・辞書のパスが変われば owner スレッドの外で開いて差し替える・開けなければ前の辞書のまま知らせる・不正な値を接続ごとに1回知らせる）と前の版の拒否をサーバの統合テストで縛る
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 13783604782d307649d4c8c3282e4f57f69e2017
 worktree: null
 task_branch: null
 files:
@@ -231,3 +231,73 @@ Heavy: yes
 - 2026-12-12 — created by planner
 - 2026-12-12 — build_T006: blocked（preflight、製品コードは未変更）。Interface contract の `ServerConfig` に `pub dictionary_open_delay: Duration` を足すと、宣言外の `windows-sekka/server/src/cli.rs` の `CommandLine::server_config`（73行目）が `ServerConfig { master_dict, user_dict, settings, reply_delay }` を全項目の構造体リテラルで作っているため、フィールド不足でコンパイルが通らない（`..Default::default()` も無い）。直すには `cli.rs` に `dictionary_open_delay: Duration::ZERO`（または `..ServerConfig::default()`）の1行を足す必要があり、`cli.rs` が task の `files` に無い。ほかの構造体リテラル・`Response` の網羅的な `match` は宣言内（server/src/owner.rs の tests・server/tests・testsupport・tip）か `Ok(other)` の受けがある（tsf-testhost/src/host/mod.rs）ので問題なし。対処案: `windows-sekka/server/src/cli.rs` を `files` に足す（期待と CLI の引数は変えず、リテラルに新しい項目を足すだけ）。
 - 2026-12-12 orchestrator: 計画の欠陥の直し（build-native の documented plan defect、`files` だけ）。Interface contract が `ServerConfig` に `dictionary_open_delay` を足すが、`windows-sekka/server/src/cli.rs` の `CommandLine::server_config` が全項目を名指しで組み立てるので、cli.rs を `files` に足した（直すのはその構造体リテラルに `dictionary_open_delay: Duration::ZERO` の1行を足すことだけで、コマンドラインの指定と期待は変えない）。cli.rs は段 1 の T002（done）だけが持ち、段 2 の他の task と重ならない。status を pending に戻して出し直す。
+- 2026-12-12 — build_T006: ready。プロトコルを版 4 にした（`Request::ReloadSettings`・`Response::Reloaded { notice }`・`CandidateLayout` と `CandidatePage.layout`・`Output.notice`、`frame_` の往復テストに追加）。サーバ: `ServerConfig.dictionary_open_delay` を足し（cli.rs はリテラルに `Duration::ZERO` を足しただけ）、owner スレッドが `ReloadSettings` で設定ファイルを読み直して全 session に `apply` し直す。辞書の場所が変わったものだけを別スレッド（`sekka-dictionaries` の worker、仕事は順に処理）で開き、開けたら全 context に `set_dictionaries` で差し替え、外した古いハンドルの save と free も worker で行う（owner の打鍵の列で flush しない）。開けなければ前の辞書のまま知らせを作る。開いている間に来た `ReloadSettings` は終わってからもう1回読み直して答える。知らせは最後に知らせた内容と違うときだけ全 session に印を付け、次の `Output`（ProcessKey・Reset・Click）の `notice` に1回載せる。問題が無くなれば最後の知らせと未配の印を消す。`Hello` は今の知らせを運び、その接続の未配の印を消す。辞書のハンドルを渡す `DictHandle` に `unsafe impl Send` と `// SAFETY:` を付けた。テスト: `server/tests/reload.rs` を新規（`reload_`・`e3_`・`e4_`〔300ms の開き直しの間の打鍵が 100ms 以内〕・`notice_`、プロセス内と `#[cfg(windows)]` の実のパイプ）、candidates.rs の `e14_` を `e16_`（版 3・2・1 の Hello に Error、同じ接続で版 4 で話し直す）に、common と tip/tests/client.rs の `ServerConfig` に新しい項目を足した。Verify（dispatch_driver verify）: pass（exit 0、ホストと x86_64・i686 の clippy、`cargo test --workspace`、名前の確認まで ok）。実のパイプの版は Windows の CI でだけ走る。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/d50fcec23aef2601/out/sekka_server-d50fcec23aef2601)
+       Running unittests src/main.rs (target/debug/build/sekka-server/e24b4d2f4572e295/out/sekka_server-e24b4d2f4572e295)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/e39fa5cb017669ec/out/appcontainer-e39fa5cb017669ec)
+       Running tests/candidates.rs (target/debug/build/sekka-server/762fef2dab2f8895/out/candidates-762fef2dab2f8895)
+       Running tests/registration.rs (target/debug/build/sekka-server/f22cc0c5edb8cc93/out/registration-f22cc0c5edb8cc93)
+       Running tests/reload.rs (target/debug/build/sekka-server/87bc7741c6b7e220/out/reload-87bc7741c6b7e220)
+       Running tests/sessions.rs (target/debug/build/sekka-server/02b0e4947f5b0d9d/out/sessions-02b0e4947f5b0d9d)
+       Running tests/settings.rs (target/debug/build/sekka-server/0a924aa31664954e/out/settings-0a924aa31664954e)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/6d3473e72456ff75/out/sekka_tip-6d3473e72456ff75)
+       Running tests/client.rs (target/debug/build/sekka-tip/f91992a7e6ba3bef/out/client-f91992a7e6ba3bef)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/d50fcec23aef2601/out/sekka_server-d50fcec23aef2601)
+       Running unittests src/main.rs (target/debug/build/sekka-server/e24b4d2f4572e295/out/sekka_server-e24b4d2f4572e295)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/e39fa5cb017669ec/out/appcontainer-e39fa5cb017669ec)
+       Running tests/candidates.rs (target/debug/build/sekka-server/762fef2dab2f8895/out/candidates-762fef2dab2f8895)
+       Running tests/registration.rs (target/debug/build/sekka-server/f22cc0c5edb8cc93/out/registration-f22cc0c5edb8cc93)
+       Running tests/reload.rs (target/debug/build/sekka-server/87bc7741c6b7e220/out/reload-87bc7741c6b7e220)
+       Running tests/sessions.rs (target/debug/build/sekka-server/02b0e4947f5b0d9d/out/sessions-02b0e4947f5b0d9d)
+       Running tests/settings.rs (target/debug/build/sekka-server/0a924aa31664954e/out/settings-0a924aa31664954e)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/6d3473e72456ff75/out/sekka_tip-6d3473e72456ff75)
+       Running tests/client.rs (target/debug/build/sekka-tip/f91992a7e6ba3bef/out/client-f91992a7e6ba3bef)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T012 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  
+  running 1 test
+  test e6_sands_in_process ... ok
+  
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.03s
+  
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/6d3473e72456ff75/out/sekka_tip-6d3473e72456ff75)
+       Running tests/client.rs (target/debug/build/sekka-tip/f91992a7e6ba3bef/out/client-f91992a7e6ba3bef)
+     Doc-tests sekka_tip
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running tests/settings.rs (target/debug/build/sekka-server/0a924aa31664954e/out/settings-0a924aa31664954e)
+  ```

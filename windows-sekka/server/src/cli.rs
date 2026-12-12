@@ -75,6 +75,7 @@ impl CommandLine {
             user_dict: self.user_dict.clone(),
             settings: self.settings.clone(),
             reply_delay: Duration::from_millis(self.reply_delay_ms),
+            dictionary_open_delay: Duration::ZERO,
         }
     }
 }

@@ -63,6 +63,7 @@ impl Fixture {
             user_dict: Some(self.user_dict()),
             settings: Some(self.settings()),
             reply_delay: Duration::ZERO,
+            dictionary_open_delay: Duration::ZERO,
         }
     }
 
@@ -269,6 +270,15 @@ pub fn click(conn: &mut dyn Transport, index: u32) -> Output {
     match conn.call(&Request::Click { index }, CALL_TIMEOUT) {
         Ok(Response::Output(output)) => output,
         other => panic!("Click {index}: {other:?}"),
+    }
+}
+
+/// Asks the server to read the settings file again and returns the notice
+/// of its `Reloaded`
+pub fn reload(conn: &mut dyn Transport) -> Option<String> {
+    match conn.call(&Request::ReloadSettings, CALL_TIMEOUT) {
+        Ok(Response::Reloaded { notice }) => notice,
+        other => panic!("ReloadSettings: {other:?}"),
     }
 }
 

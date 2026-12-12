@@ -6,7 +6,8 @@
 //!
 //! One server runs per user, at medium integrity. It links libsekka
 //! statically and calls only its C ABI (`sekka::capi::sekka_*`). It opens the
-//! master dictionary and the user dictionary once, and keeps one libsekka input
+//! master dictionary and the user dictionary when it starts (and again when
+//! the settings move them), and keeps one libsekka input
 //! context per connection. Every TIP (one per application) connects over a
 //! named pipe; tests can also connect in process ([`Server::connect_in_process`]).
 //!
@@ -14,7 +15,10 @@
 //! over a channel and wait for its responses.
 //!
 //! The settings file (`%APPDATA%\Sekka\config.json`, [`sekka_config`]) is
-//! read once, when the server starts, and applied to every context.
+//! read when the server starts and again on every
+//! `sekka_protocol::Request::ReloadSettings`, and applied to every context. A
+//! dictionary whose place the settings change is opened off the owner thread,
+//! so keys never wait for it.
 //!
 //! Nothing typed, previewed or committed is written anywhere but to the pipe
 //! (and, through libsekka's learning, to the user dictionary).
@@ -47,4 +51,7 @@ pub struct ServerConfig {
     /// For tests only (zero in production): how long the server waits before
     /// it answers each request other than `Hello`, to play a slow server
     pub reply_delay: Duration,
+    /// For tests only (zero in production): how much longer opening a
+    /// dictionary takes, to play a slow disk
+    pub dictionary_open_delay: Duration,
 }
