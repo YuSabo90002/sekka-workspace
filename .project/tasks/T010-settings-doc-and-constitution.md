@@ -3,9 +3,9 @@ id: T010
 title: 設定ファイルとダイアログの文書 windows-sekka/docs/settings.md を書き、DOCS-AUDIT の User rulings #1〜#4 を直す（憲章を 6.2.2 の PATCH 改訂で x64 と x86 の TIP に、CLAUDE.md の構成の表を x64 と x86 の TIP に）
 wave: 2
 deps: [T002, T008]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T010
+base: f4eeceeedbaa517e5942d2a42c6d87789ade5136
 worktree: null
 task_branch: null
 files:
@@ -130,3 +130,8 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T010: windows-sekka/docs/settings.md を新規に書いた（8項目と既定値〔既定の辞書の場所は server/src/paths.rs のとおり〕、ダイアログの起こし方・編集・捕捉〔settings/src/capture.rs の is_reserved の OS が先に取るキー、Shift の扱いは keyname.rs〕・保存と結果の行〔form.rs・reload.rs の文言〕・辞書のパスの失敗の知らせ〔owner.rs〕、config.json の形・手で書く規則・知らせの文言〔sekka-config の notice〕・キーの書き方〔capi.rs の sekka_key_from_string〕・PowerShell の例、fcitx5-sekka README の節へのリンク）。憲章の 36・173・321 行を x64 と x86 の TIP に直し、版を 6.2.2・Last Amended 2026-12-12 に（ほかの文は変えていない）。CLAUDE.md の構成の表の windows-sekka を「x64 と x86 の TSF の TIP と辞書サーバ」に。Verify（dispatch_driver verify）: pass（stdout `ok`）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
