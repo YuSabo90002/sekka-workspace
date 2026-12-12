@@ -3,9 +3,9 @@ id: T005
 title: 作者が wave 1 の Windows の CI の artifact の setup.exe で打った「M027 のインストーラの先行確認」の結果を、手順書の合否・備考の列と「M027 の先行確認の記録」欄に書き写す（否があれば否のまま書いて止まる）
 wave: 1
 deps: [T004, T010]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 8beede4a3d8649252bea60d77f489440364dfb0e
 worktree: null
 task_branch: null
 files:
@@ -93,3 +93,9 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T005: 作者の報告（run 48927210386、winver 26200.10248）を書き写した。M027-W1-1〜W1-9 の合否を全行 合、W1-5 の備考に「サインインし直した」が未記入であること、W1-6・W1-7 の備考に Enter 1 回で確定と改行が同時に起きたこと（作者の言葉を引用）を書いた。orchestrator の指示（作者の指摘と README の Enter の仕様 48・70 行による）で W1-6・W1-7・W1-9 の期待を「Enter 1 回で第1候補を確定して改行が1つ入る」に直し、元の期待と訂正の由来を備考に残した。記録欄は 日付・winver・run の URL・SmartScreen と Defender（作者の報告なし）・UAC（報告なし）・準備 A（W1-1 合）・気づいたこと（なし＋期待の訂正）を埋めた。
+- 2026-12-12 — build_T005: Verify（dispatch_driver verify）pass（stdout ok、exit 0）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```

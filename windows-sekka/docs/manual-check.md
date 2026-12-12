@@ -736,15 +736,15 @@ PowerShell・設定のダイアログ）に移ると composition を終える（
 
 | id | 手順 | 期待 | 合否 | 備考 |
 |----|------|------|------|------|
-| M027-W1-1 | 準備 A のとおりに手で入れた版を外す（`regsvr32 /u` を x64 と x86〔`SysWOW64` の `regsvr32.exe`〕の2回、HKCU の Run の `Remove-ItemProperty`、サインインし直し、`C:\Program Files\Sekka` と `C:\Program Files (x86)\Sekka` の削除）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見て、`Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -ErrorAction SilentlyContinue` を打つ | どちらの一覧にも Sekka が無い。`Get-ItemProperty` は何も出さない（HKCU の Run に `Sekka` が無い）。`Test-Path` は2つとも `False`。`%APPDATA%\Sekka` は残っている |  |  |
-| M027-W1-2 | 準備 B のとおりに `sekka-0.1.0-setup.exe` を実行し、画面に従って進める（ライセンスの画面で「同意する」を選んで「次へ」、「インストール」） | 最初の方にライセンスの画面が出て、GPL-3.0-or-later の本文（GNU GENERAL PUBLIC LICENSE Version 3 の文）が出る。同意しないと「次へ」が押せない。インストール先のフォルダを選ぶ画面とスタートメニューのフォルダを選ぶ画面は出ない。終わりの画面に「入力方式の一覧に Sekka が出ないときは、サインインし直してください。Sekka は Win+Space で選びます。」の案内が出て、「完了」で閉じる。エラーのダイアログは出ない |  |  |
-| M027-W1-3 | PowerShell で `Get-ChildItem "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"` を打つ | `C:\Program Files\Sekka` に `sekka_tip.dll`・`sekka-server.exe`・`sekka-settings.exe`・`master-dict.db`・`LICENSE`・`DICTIONARY`（と Inno Setup のアンインストーラ `unins000.exe`・`unins000.dat`）があり、`C:\Program Files (x86)\Sekka` に `sekka_tip.dll` がある。`master-dict.db` は数十 MB ある（辞書を手で置いていない） |  |  |
-| M027-W1-4 | 入れた直後（サインインし直す前）に、タスク マネージャーの詳細で `sekka-server.exe` の行の「ユーザー名」の列を見て、PowerShell で `Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka \| Select-Object -ExpandProperty Sekka` を打つ | `sekka-server.exe` が1つ、自分の利用者名で動いている（setup.exe がその場で起こした。手で起こしていない）。出力が `"C:\Program Files\Sekka\sekka-server.exe"`（二重引用符を含む） |  |  |
-| M027-W1-5 | 終わりの画面の案内どおりにする（まず一覧を見て、Sekka が出ていなければサインインし直す）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見る | 日本語の下に Sekka が1つだけ出て、`Win+Space` で選べる。既定の入力方式（設定 → 時刻と言語 → 入力 → キーボードの詳細設定 の「既定の入力方式の上書き」）は入れる前と変わらない。サインインし直したかどうかを備考に書く |  |  |
-| M027-W1-6 | メモ帳を開き、本文をクリックして `Win+Space` で Sekka を選ぶ。`Kanji` + Ctrl-J、Enter、Enter | Ctrl-J でその時の第1候補（漢字の語、空のユーザー辞書なら 漢字）になり、1つ目の Enter で確定し、2つ目の Enter で改行が1つ入る。辞書を手で置いていない。「辞書サーバにつながりません」の知らせは出ない |  |  |
-| M027-W1-7 | Notepad++ の 32 ビット版（準備 8、入力補完を切ったもの）の新しいタブで、本文をクリックして `Win+Space` で Sekka を選び、`M027-W1-6` と同じ打鍵 | メモ帳と同じ（Ctrl-J でその時の第1候補、Enter で確定、次の Enter で改行が1つ）。x86 の TIP が `C:\Program Files (x86)\Sekka` から読み込まれ、`C:\Program Files\Sekka` のサーバにつながっている（知らせは出ない） |  |  |
-| M027-W1-8 | スタート → すべてのアプリ → 「Sekka の設定」を開く。何も変えずに「閉じる」で閉じる | 窓のタイトルが「Sekka の設定」の設定のダイアログ（`sekka-settings.exe`）が開き、今の設定（M027-W1-6 の時点の変換キーなど）が出る。管理者の確認は出ない。閉じた後、メモ帳の本文をクリックし直して `Kanji` + Ctrl-J、Enter が `M027-W1-6` と同じに動く |  |  |
-| M027-W1-9 | サインアウトしてサインインし直す。手でサーバを起こさず、タスク マネージャーの詳細に `sekka-server.exe` が出るのを待ってから、メモ帳を開いて Sekka を選び `Kanji` + Ctrl-J、Enter | `sekka-server.exe` が自分の利用者名で1つ動いている（HKLM の Run で起きた）。最初の打鍵から変換でき、Ctrl-J でその時の第1候補、Enter で確定する。知らせは出ない |  |  |
+| M027-W1-1 | 準備 A のとおりに手で入れた版を外す（`regsvr32 /u` を x64 と x86〔`SysWOW64` の `regsvr32.exe`〕の2回、HKCU の Run の `Remove-ItemProperty`、サインインし直し、`C:\Program Files\Sekka` と `C:\Program Files (x86)\Sekka` の削除）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見て、`Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -ErrorAction SilentlyContinue` を打つ | どちらの一覧にも Sekka が無い。`Get-ItemProperty` は何も出さない（HKCU の Run に `Sekka` が無い）。`Test-Path` は2つとも `False`。`%APPDATA%\Sekka` は残っている | 合 |  |
+| M027-W1-2 | 準備 B のとおりに `sekka-0.1.0-setup.exe` を実行し、画面に従って進める（ライセンスの画面で「同意する」を選んで「次へ」、「インストール」） | 最初の方にライセンスの画面が出て、GPL-3.0-or-later の本文（GNU GENERAL PUBLIC LICENSE Version 3 の文）が出る。同意しないと「次へ」が押せない。インストール先のフォルダを選ぶ画面とスタートメニューのフォルダを選ぶ画面は出ない。終わりの画面に「入力方式の一覧に Sekka が出ないときは、サインインし直してください。Sekka は Win+Space で選びます。」の案内が出て、「完了」で閉じる。エラーのダイアログは出ない | 合 |  |
+| M027-W1-3 | PowerShell で `Get-ChildItem "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"` を打つ | `C:\Program Files\Sekka` に `sekka_tip.dll`・`sekka-server.exe`・`sekka-settings.exe`・`master-dict.db`・`LICENSE`・`DICTIONARY`（と Inno Setup のアンインストーラ `unins000.exe`・`unins000.dat`）があり、`C:\Program Files (x86)\Sekka` に `sekka_tip.dll` がある。`master-dict.db` は数十 MB ある（辞書を手で置いていない） | 合 |  |
+| M027-W1-4 | 入れた直後（サインインし直す前）に、タスク マネージャーの詳細で `sekka-server.exe` の行の「ユーザー名」の列を見て、PowerShell で `Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka \| Select-Object -ExpandProperty Sekka` を打つ | `sekka-server.exe` が1つ、自分の利用者名で動いている（setup.exe がその場で起こした。手で起こしていない）。出力が `"C:\Program Files\Sekka\sekka-server.exe"`（二重引用符を含む） | 合 |  |
+| M027-W1-5 | 終わりの画面の案内どおりにする（まず一覧を見て、Sekka が出ていなければサインインし直す）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見る | 日本語の下に Sekka が1つだけ出て、`Win+Space` で選べる。既定の入力方式（設定 → 時刻と言語 → 入力 → キーボードの詳細設定 の「既定の入力方式の上書き」）は入れる前と変わらない。サインインし直したかどうかを備考に書く | 合 | サインインし直したか: 未記入（作者の返答は「サインインし直した: はい・いいえ」のまま、どちらか未記入） |
+| M027-W1-6 | メモ帳を開き、本文をクリックして `Win+Space` で Sekka を選ぶ。`Kanji` + Ctrl-J、Enter、Enter | Ctrl-J でその時の第1候補（漢字の語、空のユーザー辞書なら 漢字）になり、1つ目の Enter 1 回で第1候補を確定して改行が1つ入る（Enter はアプリへも渡る。README の Enter の仕様）。2つ目の Enter は改行をもう1つ足すだけ。辞書を手で置いていない。「辞書サーバにつながりません」の知らせは出ない | 合 | Enter 1 回で確定と改行が同時に起きた（作者の報告、README の Enter の仕様どおり）。作者の言葉（2026-12-12）「W1-6 は一度目のEnterの時点で確定と改行が同時に行われる。その動きの方が仕様通り」。期待の訂正は作者の指摘による（2026-12-12）（元の期待は「1つ目の Enter で確定し、2つ目の Enter で改行が1つ入る」） |
+| M027-W1-7 | Notepad++ の 32 ビット版（準備 8、入力補完を切ったもの）の新しいタブで、本文をクリックして `Win+Space` で Sekka を選び、`M027-W1-6` と同じ打鍵 | メモ帳と同じ（Ctrl-J でその時の第1候補、Enter 1 回で第1候補を確定して改行が1つ入る、次の Enter は改行をもう1つ足すだけ）。x86 の TIP が `C:\Program Files (x86)\Sekka` から読み込まれ、`C:\Program Files\Sekka` のサーバにつながっている（知らせは出ない） | 合 | Enter 1 回で確定と改行が同時に起きた（作者の報告、README の Enter の仕様どおり）。期待の訂正は作者の指摘による（2026-12-12）（元の期待は「Enter で確定、次の Enter で改行が1つ」） |
+| M027-W1-8 | スタート → すべてのアプリ → 「Sekka の設定」を開く。何も変えずに「閉じる」で閉じる | 窓のタイトルが「Sekka の設定」の設定のダイアログ（`sekka-settings.exe`）が開き、今の設定（M027-W1-6 の時点の変換キーなど）が出る。管理者の確認は出ない。閉じた後、メモ帳の本文をクリックし直して `Kanji` + Ctrl-J、Enter が `M027-W1-6` と同じに動く | 合 |  |
+| M027-W1-9 | サインアウトしてサインインし直す。手でサーバを起こさず、タスク マネージャーの詳細に `sekka-server.exe` が出るのを待ってから、メモ帳を開いて Sekka を選び `Kanji` + Ctrl-J、Enter | `sekka-server.exe` が自分の利用者名で1つ動いている（HKLM の Run で起きた）。最初の打鍵から変換でき、Ctrl-J でその時の第1候補、Enter 1 回で第1候補を確定して改行が1つ入る。知らせは出ない | 合 | 期待の訂正は作者の指摘による（2026-12-12）（元の期待は「Enter で確定する」。`M027-W1-6` と同じ Enter の仕様に合わせた） |
 
 注:
 
@@ -838,14 +838,14 @@ PowerShell・設定のダイアログ）に移ると composition を終える（
 作者の報告をもとに書き写す。「M027 のインストーラの先行確認」の表の結果を残す。M023〜M026 の記録は消さずに
 残す。
 
-- 日付:
-- Windows のビルド番号（`winver`）:
-- CI の run の URL（setup.exe を取った run）:
-- UAC の状態:
-- 手で入れた版を外したこと（準備 A）:
-- SmartScreen・Defender の反応:
-- 各行の合否: 上の「M027 のインストーラの先行確認」の表の「合否」の欄に書く
-- 気づいたこと:
+- 日付: 2026-12-12
+- Windows のビルド番号（`winver`）: 26200.10248
+- CI の run の URL（setup.exe を取った run）: https://github.com/YuSabo90002/sekka-workspace/actions/runs/48927210386 （head 8beede4、T010 の land の後の run。artifact `windows-sekka-setup`）
+- UAC の状態: 報告なし
+- 手で入れた版を外したこと（準備 A）: `M027-W1-1` 合（作者の報告）。それ以上の詳しいこと: 報告なし
+- SmartScreen・Defender の反応: 作者の報告なし
+- 各行の合否: 上の「M027 のインストーラの先行確認」の表の「合否」の欄に書く。9行すべて 合。`M027-W1-5` の「サインインし直した」は未記入（備考に書く）
+- 気づいたこと: なし（作者の報告）。`M027-W1-6`・`M027-W1-7`・`M027-W1-9` の期待を、Enter 1 回で第1候補を確定して改行が1つ入る（README の Enter の仕様）に直した。期待の訂正は作者の指摘による（作者の言葉〔2026-12-12〕「W1-6 は一度目のEnterの時点で確定と改行が同時に行われる。その動きの方が仕様通り」）
 
 ## 前提の記録
 
