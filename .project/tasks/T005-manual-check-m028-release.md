@@ -3,9 +3,9 @@ id: T005
 title: 手順書の署名の行を直し、「M028 のリリースの確かめ」の表と記録欄を足す
 wave: 2
 deps: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 8e39d91563a77820338dc57e68dbc6443fefc10a
 worktree: null
 task_branch: null
 files:
@@ -59,3 +59,18 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T005: 準備 2 の署名の箇条の1行目を「最初の公開リリース〔M028〕も未署名で、署名は公開の後に SignPath Foundation に申し込む。審査に通るかは分からない」に直した（越え方と記録の書き方は変えず）。前書きに M028 の表の2行を足した。`## M027 の確認の表` の後に `## M028 のリリースの確かめ`（前書き〔SC2・打つ順・UAC・PowerShell・署名と警告・学習の注・フォーカスの注〕と `M028-SC2-1`〜`M028-SC2-5` の5行: M027 の版の削除と `Test-Path`〔E3〕、リリースのページからの取得、`Get-FileHash` と `SHA256SUMS` の一致〔E5〕、setup.exe の実行と SmartScreen を README の `## 未署名であることと警告` で越える／「出なかった」〔E4〕、メモ帳の `Kanji` + Ctrl-J）を、`### M027 の性能の記録` の後に `### M028 の記録`（Interface contract の9項目、値は空欄、各行の合否は表の欄を指す）を足した。base 79c54f9 からの手順書の削除行は1行。Verify: exit 0（grep の各検査が通り、`tools/tests/test_windows_dictionary.py` 8 passed）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........                                                                 [100%]
+  8 passed in 0.07s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  ```
