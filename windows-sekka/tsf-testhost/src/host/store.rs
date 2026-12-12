@@ -13,6 +13,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::Instant;
 use windows::core::{implement, IUnknown, Interface, Ref, BOOL, GUID, HRESULT, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL, E_POINTER, HWND, POINT, RECT, S_OK};
 use windows::Win32::System::Com::{IDataObject, FORMATETC};
@@ -41,12 +42,25 @@ pub(super) struct Document {
     lock: u32,
     /// Asynchronous lock requests waiting for the current lock to end
     queued: VecDeque<u32>,
+    /// When the text first changed since [`Document::clear_changed`]
+    changed_at: Option<Instant>,
 }
 
 impl Document {
     /// The text as a string
     pub(super) fn text(&self) -> String {
         String::from_utf16_lossy(&self.text)
+    }
+
+    /// When the text first changed since the last [`Document::clear_changed`]
+    /// (the composition update the `--perf` mode times)
+    pub(super) fn changed_at(&self) -> Option<Instant> {
+        self.changed_at
+    }
+
+    /// Forgets the last text change, so the next one is recorded
+    pub(super) fn clear_changed(&mut self) {
+        self.changed_at = None;
     }
 
     fn len(&self) -> i32 {
@@ -67,6 +81,7 @@ impl Document {
             .splice(start as usize..end as usize, new.iter().copied());
         let new_end = start + i32::try_from(new.len()).map_err(|_| E_INVALIDARG)?;
         self.selection = (new_end, new_end);
+        self.changed_at.get_or_insert_with(Instant::now);
         Ok(TS_TEXTCHANGE {
             acpStart: start,
             acpOldEnd: end,

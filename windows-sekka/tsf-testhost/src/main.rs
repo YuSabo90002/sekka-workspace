@@ -21,6 +21,15 @@
 //! kinds of runs and comes last, and the host exits with 0 only when every
 //! run passed.
 //!
+//! `sekka-tsf-testhost.exe --perf --master-dict <PATH>` instead starts the
+//! server with the given (full) dictionary and prints the `[PERF]` record
+//! lines of [`perf`]: after 20 words converted [`perf::STEADY_ROUNDS`]
+//! times, the raw `WorkingSetSize` and `PrivateUsage` of the server and the
+//! host's own working set with and without Sekka; the time from activating
+//! the profile to the first key in the preedit; and the Ctrl-J latency.
+//! When something cannot be measured it prints `[PERF] fail <reason>` and
+//! exits with a failure; the limits never change the exit code.
+//!
 //! The TIP must be registered first (`regsvr32 sekka_tip.dll`), and no other
 //! Sekka server may be running for this user: a second server on the same
 //! endpoint exits at once and the TIP would talk to the first one.
@@ -29,6 +38,10 @@
 #[cfg_attr(not(windows), allow(dead_code))]
 mod script;
 
+// On other platforms only the unit tests use the record lines.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod perf;
+
 use std::process::ExitCode;
 
 #[cfg(windows)]
@@ -36,7 +49,15 @@ mod host;
 
 #[cfg(windows)]
 fn main() -> ExitCode {
-    host::main()
+    match perf::parse_args(std::env::args().skip(1)) {
+        Ok(perf::Mode::Plain) => host::main(),
+        Ok(perf::Mode::Perf { master_dict }) => host::perf_main(&master_dict),
+        Err(e) => {
+            eprintln!("sekka-tsf-testhost: {e}");
+            eprintln!("usage: sekka-tsf-testhost [--perf --master-dict <PATH>]");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(not(windows))]

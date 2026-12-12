@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: 2026 yuta <yusabo90002@gmail.com>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The `--perf` mode's command line and its `[PERF]` record lines, on any
+//! platform
+//!
+//! The Windows part measures (the process memory counters and the clock);
+//! how the values become the record lines lives here so that the form of
+//! the lines and the arithmetic are checked on Linux too. The lines are a
+//! record only: the exit code never depends on whether a limit is exceeded.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// The limit of the server's working set plus the TIP's increase, in KiB
+/// (45 MB, counting 1 MB as 1000 KiB as `e2e/test_rss_budget.py` does)
+pub const LIMIT_KIB: u64 = 45_000;
+
+/// The limit from the profile's activation to the first key in the preedit
+pub const ACTIVATE_LIMIT_MS: u64 = 200;
+
+/// The limit (exclusive) of the Ctrl-J latency, for the median and the maximum
+pub const LATENCY_LIMIT_MS: u64 = 100;
+
+/// How many Ctrl-J latencies are measured
+pub const LATENCY_SAMPLES: usize = 23;
+
+/// How many of the first latencies are dropped (the warm-up); no other
+/// sample is ever dropped
+pub const LATENCY_DROPPED: usize = 3;
+
+/// How many times the 20 words are converted before the memory is read
+pub const STEADY_ROUNDS: u32 = 3;
+
+/// What one invocation of the test host does
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// No arguments: the small dictionary and the `[TSF-HOST]` runs
+    Plain,
+    /// `--perf --master-dict <PATH>`: the full dictionary and the `[PERF]`
+    /// record lines
+    Perf {
+        /// The master dictionary the server opens
+        master_dict: PathBuf,
+    },
+}
+
+/// Reads the command line (without the program name)
+pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Mode, String> {
+    let mut perf = false;
+    let mut master_dict = None;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--perf" => perf = true,
+            "--master-dict" => {
+                let path = args.next().ok_or("--master-dict needs a path")?;
+                master_dict = Some(PathBuf::from(path));
+            }
+            other => return Err(format!("unknown argument {other:?}")),
+        }
+    }
+    match (perf, master_dict) {
+        (false, None) => Ok(Mode::Plain),
+        (true, Some(master_dict)) => Ok(Mode::Perf { master_dict }),
+        (true, None) => Err("--perf needs --master-dict <PATH>".into()),
+        (false, Some(_)) => Err("--master-dict is used only with --perf".into()),
+    }
+}
+
+/// The raw memory counters (`GetProcessMemoryInfo`), in bytes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Memory {
+    /// The server's `WorkingSetSize` in the steady state
+    pub server_working_set: u64,
+    /// The server's `PrivateUsage` in the steady state
+    pub server_private_usage: u64,
+    /// The host's own `WorkingSetSize` before the Sekka profile is activated
+    pub host_without_sekka: u64,
+    /// The host's own `WorkingSetSize` in the steady state
+    pub host_with_sekka: u64,
+}
+
+/// Bytes as whole KiB (rounded down)
+fn kib(bytes: u64) -> i64 {
+    i64::try_from(bytes / 1024).unwrap_or(i64::MAX)
+}
+
+/// A duration as milliseconds with three decimals (whole microseconds)
+fn ms(d: Duration) -> String {
+    let us = d.as_micros();
+    format!("{}.{:03}", us / 1000, us % 1000)
+}
+
+/// The memory line. The TIP's increase is the host's working set with Sekka
+/// minus without it (it may be negative), and the sum adds it to the
+/// server's working set.
+pub fn memory_line(m: &Memory) -> String {
+    let server = kib(m.server_working_set);
+    let without = kib(m.host_without_sekka);
+    let with = kib(m.host_with_sekka);
+    let delta = with - without;
+    format!(
+        "[PERF] memory server_working_set_kib={server} server_private_usage_kib={} \
+         host_without_sekka_kib={without} host_with_sekka_kib={with} tip_delta_kib={delta} \
+         sum_kib={} limit_kib={LIMIT_KIB}",
+        kib(m.server_private_usage),
+        server + delta,
+    )
+}
+
+/// The activation line: from just before the profile is activated until the
+/// first key is in the preedit (the pipe connection included)
+pub fn activate_line(elapsed: Duration) -> String {
+    format!(
+        "[PERF] activate ms={} limit_ms={ACTIVATE_LIMIT_MS}",
+        ms(elapsed)
+    )
+}
+
+/// The median and the maximum of the samples after the first
+/// [`LATENCY_DROPPED`]; an error unless there are exactly
+/// [`LATENCY_SAMPLES`]. The median of an even count is the mean of the two
+/// middle values.
+pub fn latency_stats(samples: &[Duration]) -> Result<(Duration, Duration), String> {
+    if samples.len() != LATENCY_SAMPLES {
+        return Err(format!(
+            "{} latency samples, not {LATENCY_SAMPLES}",
+            samples.len()
+        ));
+    }
+    let mut kept = samples[LATENCY_DROPPED..].to_vec();
+    kept.sort();
+    let n = kept.len();
+    let median = if n % 2 == 0 {
+        (kept[n / 2 - 1] + kept[n / 2]) / 2
+    } else {
+        kept[n / 2]
+    };
+    Ok((median, kept[n - 1]))
+}
+
+/// The latency line, from exactly [`LATENCY_SAMPLES`] samples in the order
+/// they were taken
+pub fn latency_line(samples: &[Duration]) -> Result<String, String> {
+    let (median, max) = latency_stats(samples)?;
+    Ok(format!(
+        "[PERF] latency count={LATENCY_SAMPLES} dropped={LATENCY_DROPPED} median_ms={} max_ms={} \
+         limit_ms={LATENCY_LIMIT_MS}",
+        ms(median),
+        ms(max)
+    ))
+}
+
+/// The line printed instead of the record when something could not be
+/// measured
+pub fn fail_line(reason: &str) -> String {
+    format!("[PERF] fail {reason}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms_of(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn e11_memory_line_has_raw_counters_delta_sum_and_limit() {
+        let m = Memory {
+            server_working_set: 30_000 * 1024 + 1023,
+            server_private_usage: 12_345 * 1024,
+            host_without_sekka: 20_000 * 1024,
+            host_with_sekka: 27_500 * 1024 + 512,
+        };
+        assert_eq!(
+            memory_line(&m),
+            "[PERF] memory server_working_set_kib=30000 server_private_usage_kib=12345 \
+             host_without_sekka_kib=20000 host_with_sekka_kib=27500 tip_delta_kib=7500 \
+             sum_kib=37500 limit_kib=45000"
+        );
+    }
+
+    #[test]
+    fn e11_memory_line_keeps_a_negative_delta() {
+        let m = Memory {
+            server_working_set: 40_000 * 1024,
+            server_private_usage: 0,
+            host_without_sekka: 21_000 * 1024,
+            host_with_sekka: 20_000 * 1024,
+        };
+        let line = memory_line(&m);
+        assert!(line.contains(" tip_delta_kib=-1000 "), "{line}");
+        assert!(line.contains(" sum_kib=39000 "), "{line}");
+        assert!(line.contains(" server_private_usage_kib=0 "), "{line}");
+    }
+
+    #[test]
+    fn e11_activate_line_in_milliseconds_with_three_decimals() {
+        assert_eq!(
+            activate_line(Duration::from_micros(123_456)),
+            "[PERF] activate ms=123.456 limit_ms=200"
+        );
+        assert_eq!(
+            activate_line(Duration::from_nanos(7_999)),
+            "[PERF] activate ms=0.007 limit_ms=200"
+        );
+    }
+
+    #[test]
+    fn e11_latency_drops_only_the_first_three_and_keeps_the_slowest_of_the_rest() {
+        // The first three hold the slowest values; they are dropped and the
+        // maximum is that of the remaining twenty.
+        let mut samples = vec![ms_of(900), ms_of(800), ms_of(700)];
+        samples.extend((1..=20).map(ms_of));
+        assert_eq!(
+            latency_line(&samples).unwrap(),
+            "[PERF] latency count=23 dropped=3 median_ms=10.500 max_ms=20.000 limit_ms=100"
+        );
+    }
+
+    #[test]
+    fn e11_latency_keeps_a_slow_sample_after_the_warm_up() {
+        let mut samples = vec![ms_of(1); 3];
+        samples.extend(vec![ms_of(5); 19]);
+        samples.push(ms_of(250));
+        let (median, max) = latency_stats(&samples).unwrap();
+        assert_eq!(median, ms_of(5));
+        assert_eq!(max, ms_of(250));
+    }
+
+    #[test]
+    fn e11_latency_needs_exactly_twenty_three_samples() {
+        assert!(latency_line(&vec![ms_of(1); 22]).is_err());
+        assert!(latency_line(&vec![ms_of(1); 24]).is_err());
+        assert!(latency_line(&[]).is_err());
+        assert!(latency_line(&vec![ms_of(1); 23]).is_ok());
+    }
+
+    #[test]
+    fn e11_fail_line() {
+        assert_eq!(
+            fail_line("the server did not answer"),
+            "[PERF] fail the server did not answer"
+        );
+    }
+
+    #[test]
+    fn arguments() {
+        let parse = |a: &[&str]| parse_args(a.iter().map(|s| s.to_string()));
+        assert_eq!(parse(&[]), Ok(Mode::Plain));
+        let perf = Ok(Mode::Perf {
+            master_dict: PathBuf::from("C:\\d\\master-dict.db"),
+        });
+        assert_eq!(
+            parse(&["--perf", "--master-dict", "C:\\d\\master-dict.db"]),
+            perf
+        );
+        assert_eq!(
+            parse(&["--master-dict", "C:\\d\\master-dict.db", "--perf"]),
+            perf
+        );
+        assert!(parse(&["--perf"]).is_err());
+        assert!(parse(&["--perf", "--master-dict"]).is_err());
+        assert!(parse(&["--master-dict", "x"]).is_err());
+        assert!(parse(&["--other"]).is_err());
+    }
+}

@@ -3,9 +3,9 @@ id: T003
 title: TSF のテスト用ホストに、フル辞書の定常状態での性能の記録の行 [PERF]（サーバの WorkingSetSize・PrivateUsage と TIP の増分、Activate から入力できるまで、Ctrl-J の KeyDown から composition の更新まで）を足し、合否に入らない windows-sekka-tsf ジョブで出す
 wave: 1
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 6a2bb0bd643cbcfa2ee46d577a68f95c035c888f
 worktree: null
 task_branch: null
 files:
@@ -87,3 +87,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T003: `perf.rs`（`--perf --master-dict` の引数、`[PERF] memory/activate/latency/fail` の行、KiB = バイト ÷ 1024、増分と和、23 個から先頭 3 個だけを捨てた中央値（偶数は真ん中2つの平均）と最大値、23 個でなければ Err。単体テスト `e11_*` 7 つ）を足し、`main.rs` に `mod perf;` と引数の振り分け（引数なしは今の動きのまま）。`host/mod.rs` に `perf_main`: 指定の辞書でサーバを子プロセス（`Command`、CREATE_NO_WINDOW、利用者辞書は一時フォルダ）で起こし、TSF を起こした後・プロファイルの Activate の前にホストの `WorkingSetSize`、Activate の直前から `K` がプリエディット（composition）に入るまで、20語（`script.rs` の `WORDS`、e2e と同じ）×3周の変換、サーバ（子のハンドル）とホストの `GetProcessMemoryInfo`（`PROCESS_MEMORY_COUNTERS_EX` の生の `WorkingSetSize`・`PrivateUsage`）、`Kanji` の後の Ctrl-J を `ITfKeystrokeMgr::KeyDown` に渡す直前から `store.rs` の `Document` が最初の文書の変化を記録するまでを 23 回（各回 Enter で確定）。測れなければ `[PERF] fail <理由>` で 0 以外、上限では終了コードを変えない。Cargo.toml に `Win32_System_ProcessStatus`・`Win32_System_Threading`（Cargo.lock 不変）。ci.yml の `windows-sekka-tsf` に `needs: master-dict`・辞書の download・`--perf` の段（`if: !cancelled() && 登録が成功`、`timeout-minutes: 10`、今のテスト用ホストが落ちても走る）とコメント、`continue-on-error: true` と既存の段はそのまま。Verify（dispatch_driver verify）: pass（exit 0）。tools/tests 233 passed。Windows の実の値は CI の run が証拠。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/a38ea6df82b34ce6/out/appcontainer-a38ea6df82b34ce6)
+       Running tests/candidates.rs (target/debug/build/sekka-server/87edd450b3b97dda/out/candidates-87edd450b3b97dda)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/534d4805635d4ef3/out/full_dict-534d4805635d4ef3)
+       Running tests/registration.rs (target/debug/build/sekka-server/e2c115bb69900857/out/registration-e2c115bb69900857)
+       Running tests/reload.rs (target/debug/build/sekka-server/cd12c86924bdf2f0/out/reload-cd12c86924bdf2f0)
+       Running tests/sessions.rs (target/debug/build/sekka-server/31f7200a793fd698/out/sessions-31f7200a793fd698)
+       Running tests/settings.rs (target/debug/build/sekka-server/eed67b8d0f8734cf/out/settings-eed67b8d0f8734cf)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/8a7238ab8b03d5f8/out/sekka_settings-8a7238ab8b03d5f8)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/a6cdc26ce4ffc692/out/sekka_settings-a6cdc26ce4ffc692)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/904f19b1c656ec98/out/keyname-904f19b1c656ec98)
+       Running tests/resource.rs (target/debug/build/sekka-settings/65bb2cfb1c62ee6b/out/resource-65bb2cfb1c62ee6b)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/24eda44bf2991a6a/out/sekka_tip-24eda44bf2991a6a)
+       Running tests/client.rs (target/debug/build/sekka-tip/aacab609fd99bfab/out/client-aacab609fd99bfab)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```

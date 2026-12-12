@@ -63,21 +63,64 @@ impl Stroke {
     }
 }
 
+/// The 20 words the `--perf` mode converts to reach the steady state (those
+/// of `e2e/test_rss_budget.py`: readings of different lengths, with and
+/// without okurigana, some only found by the fuzzy search)
+pub const WORDS: [&str; 20] = [
+    "Nihongo",
+    "Kanji",
+    "Nihogno",
+    "Konnitiha",
+    "OkonaU",
+    "Henkan",
+    "Tokyo",
+    "Gakkou",
+    "Sensei",
+    "Denwa",
+    "Shinbun",
+    "Kaisha",
+    "Benkyou",
+    "Ryokou",
+    "Atarashii",
+    "Utsukushii",
+    "Kyou",
+    "Ashita",
+    "Kinou",
+    "Jikan",
+];
+
+/// Ctrl-J, the conversion key
+pub const CTRL_J: Stroke = Stroke {
+    vk: b'J' as u16,
+    shift: false,
+    ctrl: true,
+};
+
+/// Enter
+pub const ENTER: Stroke = Stroke {
+    vk: VK_RETURN,
+    shift: false,
+    ctrl: false,
+};
+
+/// The letters of `word`, with Shift on the uppercase ones
+pub fn letters(word: &str) -> Vec<Stroke> {
+    word.chars().map(Stroke::letter).collect()
+}
+
+/// `word` + Ctrl-J (the preedit is converted), then Enter (the conversion
+/// is committed and Enter goes on to the application)
+pub fn conversion(word: &str) -> Vec<Stroke> {
+    let mut strokes = letters(word);
+    strokes.push(CTRL_J);
+    strokes.push(ENTER);
+    strokes
+}
+
 /// `Kanji` + Ctrl-J (the preedit becomes 漢字), then Enter (漢字 is committed
 /// and Enter goes on to the application)
 pub fn script() -> Vec<Stroke> {
-    let mut strokes: Vec<Stroke> = "Kanji".chars().map(Stroke::letter).collect();
-    strokes.push(Stroke {
-        vk: u16::from(b'J'),
-        shift: false,
-        ctrl: true,
-    });
-    strokes.push(Stroke {
-        vk: VK_RETURN,
-        shift: false,
-        ctrl: false,
-    });
-    strokes
+    conversion("Kanji")
 }
 
 /// The lParam of a WM_KEYDOWN / WM_KEYUP for `scan_code`: a repeat count of
@@ -194,6 +237,23 @@ mod tests {
         let names: Vec<String> = script().into_iter().map(Stroke::name).collect();
         assert_eq!(names, ["Shift-K", "a", "n", "j", "i", "Ctrl-J", "Enter"]);
         assert!(script().last().is_some_and(|s| s.is_enter()));
+    }
+
+    #[test]
+    fn the_perf_words_are_twenty_ascii_words_converted_with_ctrl_j() {
+        assert_eq!(WORDS.len(), 20);
+        for word in WORDS {
+            assert!(word.chars().all(|c| c.is_ascii_alphabetic()), "{word}");
+            let strokes = conversion(word);
+            assert_eq!(strokes.len(), word.len() + 2);
+            assert_eq!(strokes[word.len()], CTRL_J);
+            assert!(strokes[word.len() + 1].is_enter());
+        }
+        let names: Vec<String> = conversion("OkonaU").into_iter().map(Stroke::name).collect();
+        assert_eq!(
+            names,
+            ["Shift-O", "k", "o", "n", "a", "Shift-U", "Ctrl-J", "Enter"]
+        );
     }
 
     #[test]

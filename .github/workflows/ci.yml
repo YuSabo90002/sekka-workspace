@@ -391,6 +391,11 @@ jobs:
     # until its [TSF-HOST] summary lines show it is stable; the author records them in
     # windows-sekka/docs/manual-check.md (A7). The test host writes a small master dictionary
     # and starts sekka-server.exe with it itself.
+    # Its --perf step starts the server with the full master dictionary (from the master-dict
+    # job) and prints [PERF] lines: the server's WorkingSetSize and PrivateUsage and the TIP's
+    # increase in the steady state, the activation time and the Ctrl-J latency. They are a
+    # record only: the limits in them never fail the step, and the author compares them by hand.
+    needs: master-dict
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -405,7 +410,13 @@ jobs:
           toolchain: 1.100.1
       - name: Build (release)
         run: cargo build --workspace --release --locked
+      - name: Download the master dictionary
+        uses: actions/download-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: windows-sekka/target/master-dict
       - name: Register the TIP
+        id: register
         run: |
           $dll = (Resolve-Path target\release\sekka_tip.dll).Path
           $p = Start-Process regsvr32 -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
@@ -413,6 +424,13 @@ jobs:
       - name: Run the TSF test host
         timeout-minutes: 5
         run: target\release\sekka-tsf-testhost.exe
+      - name: Record the performance with the full dictionary
+        # Runs even when the step above fails, so that the [PERF] lines still come out.
+        if: ${{ !cancelled() && steps.register.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          $dict = (Resolve-Path target\master-dict\master-dict.db).Path
+          target\release\sekka-tsf-testhost.exe --perf --master-dict "$dict"
       - name: Unregister the TIP
         if: always()
         run: |

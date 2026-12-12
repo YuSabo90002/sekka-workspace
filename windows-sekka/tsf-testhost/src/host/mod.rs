@@ -3,13 +3,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Windows side of the test host: the scratch dictionary, the server,
-//! and the TSF thread manager the keys go through
+//! the TSF thread manager the keys go through, and the measurements of the
+//! `--perf` mode (the process memory counters and the clock)
 
 mod store;
 
+use crate::perf::{
+    activate_line, fail_line, latency_line, memory_line, Memory, LATENCY_SAMPLES, STEADY_ROUNDS,
+};
 use crate::script::{
-    ctrl_state_diag_line, failure_diag_line, key_lparam, run_line, script, sendinput_line,
-    summary_line, ForegroundSink, RunOutcome, Stroke, EXPECTED, RUNS, SENDINPUT_RUNS,
+    ctrl_state_diag_line, failure_diag_line, key_lparam, letters, run_line, script, sendinput_line,
+    summary_line, ForegroundSink, RunOutcome, Stroke, CTRL_J, ENTER, EXPECTED, RUNS,
+    SENDINPUT_RUNS, WORDS,
 };
 use sekka::dictionary::dict_format::write_dict;
 use sekka::dictionary::DictEntry;
@@ -18,19 +23,25 @@ use sekka_protocol::{
 };
 use sekka_tip::launch::{launch_server, LaunchedServer};
 use sekka_tip::{CLSID_TEXT_SERVICE, GUID_PROFILE, LANGID_JAPANESE};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Child, Command, ExitCode, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use store::Document;
 use windows::core::{w, Interface};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
     COINIT_APARTMENTTHREADED,
 };
+use windows::Win32::System::ProcessStatus::{
+    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+};
+use windows::Win32::System::Threading::{GetCurrentProcess, CREATE_NO_WINDOW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardState, MapVirtualKeyW, SendInput, SetFocus,
     SetKeyboardState, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
@@ -55,6 +66,10 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long the message loop runs after each injected input
 const SETTLE: Duration = Duration::from_millis(100);
+
+/// How long the `--perf` mode waits for the TIP to change the document after
+/// a key
+const PERF_KEY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The outcomes of the runs through `ITfKeystrokeMgr` and through `SendInput`
 type Outcomes = (Vec<RunOutcome>, Vec<RunOutcome>);
@@ -84,13 +99,19 @@ struct Scratch {
 }
 
 impl Scratch {
+    /// A scratch folder with the small test master dictionary
     fn new() -> Result<Scratch, String> {
+        let scratch = Scratch::empty()?;
+        write_master_dict(&scratch.master_dict())?;
+        Ok(scratch)
+    }
+
+    /// An empty scratch folder (for the user dictionary only)
+    fn empty() -> Result<Scratch, String> {
         let dir = std::env::temp_dir().join(format!("sekka-tsf-testhost-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-        let scratch = Scratch { dir };
-        write_master_dict(&scratch.master_dict())?;
-        Ok(scratch)
+        Ok(Scratch { dir })
     }
 
     fn master_dict(&self) -> PathBuf {
@@ -120,37 +141,49 @@ fn write_master_dict(path: &Path) -> Result<(), String> {
 /// Starts `sekka-server.exe` from this exe's folder on this user's endpoint
 /// and waits until it answers Hello without a notice
 fn start_server(scratch: &Scratch) -> Result<(LaunchedServer, Endpoint), String> {
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("current_exe: {e}"))?
-        .with_file_name("sekka-server.exe");
-    if !exe.is_file() {
-        return Err(format!("{} is missing", exe.display()));
-    }
+    let exe = server_exe()?;
     let sid = current_user_sid().map_err(|e| format!("the user's SID: {e}"))?;
     let endpoint = Endpoint::for_user(&sid, None);
     let master = scratch.master_dict().to_string_lossy().into_owned();
     let user = scratch.user_dict().to_string_lossy().into_owned();
     let args = ["--master-dict", &master, "--user-dict", &user];
     let server = launch_server(&exe, &args).map_err(|e| format!("start the server: {e}"))?;
+    match await_hello(&endpoint, || server.wait_exit(Duration::ZERO)) {
+        Ok(()) => Ok((server, endpoint)),
+        Err(reason) => {
+            server.terminate();
+            Err(reason)
+        }
+    }
+}
 
+/// `sekka-server.exe` in this exe's folder
+fn server_exe() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("current_exe: {e}"))?
+        .with_file_name("sekka-server.exe");
+    if exe.is_file() {
+        Ok(exe)
+    } else {
+        Err(format!("{} is missing", exe.display()))
+    }
+}
+
+/// Waits until the server on `endpoint` answers Hello without a notice;
+/// `exited` gives the server's exit code once it has ended
+fn await_hello(endpoint: &Endpoint, mut exited: impl FnMut() -> Option<u32>) -> Result<(), String> {
     let deadline = Instant::now() + SERVER_START;
     loop {
-        if let Some(code) = server.wait_exit(Duration::ZERO) {
+        if let Some(code) = exited() {
             return Err(format!(
                 "the server exited with {code} (is another Sekka server running for this user?)"
             ));
         }
-        match hello(&endpoint) {
-            Ok(None) => return Ok((server, endpoint)),
-            Ok(Some(notice)) => {
-                server.terminate();
-                return Err(format!("the server reports a problem: {notice}"));
-            }
+        match hello(endpoint) {
+            Ok(None) => return Ok(()),
+            Ok(Some(notice)) => return Err(format!("the server reports a problem: {notice}")),
             Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
-            Err(e) => {
-                server.terminate();
-                return Err(format!("the server did not answer: {e}"));
-            }
+            Err(e) => return Err(format!("the server did not answer: {e}")),
         }
     }
 }
@@ -264,6 +297,16 @@ struct Tsf {
 impl Tsf {
     /// Activates TSF on this thread and the Sekka profile for this process
     fn start() -> Result<Tsf, String> {
+        let tsf = Tsf::start_without_profile()?;
+        if let Err(reason) = tsf.activate_profile() {
+            tsf.stop();
+            return Err(reason);
+        }
+        Ok(tsf)
+    }
+
+    /// Activates TSF on this thread, without activating the Sekka profile
+    fn start_without_profile() -> Result<Tsf, String> {
         // SAFETY: creates a hidden window of the system STATIC class, owned by
         // this thread; destroyed in `stop`.
         let window = ctx(
@@ -293,17 +336,12 @@ impl Tsf {
         // SAFETY: activates the thread manager this thread just created.
         let client_id = ctx(unsafe { thread_mgr.Activate() }, "ITfThreadMgr::Activate")?;
         let keystrokes: ITfKeystrokeMgr = ctx(thread_mgr.cast(), "ITfKeystrokeMgr")?;
-        let tsf = Tsf {
+        Ok(Tsf {
             thread_mgr,
             client_id,
             keystrokes,
             window,
-        };
-        if let Err(reason) = tsf.activate_profile() {
-            tsf.stop();
-            return Err(reason);
-        }
-        Ok(tsf)
+        })
     }
 
     /// Makes Sekka the active keyboard profile of this process
@@ -379,10 +417,10 @@ impl Tsf {
     }
 
     /// A fresh document gets the focus while `typing` runs
-    fn with_document(
+    fn with_document<T>(
         &self,
-        typing: impl FnOnce(&Rc<RefCell<Document>>, &ITfContext) -> RunOutcome,
-    ) -> RunOutcome {
+        typing: impl FnOnce(&Rc<RefCell<Document>>, &ITfContext) -> Result<T, String>,
+    ) -> Result<T, String> {
         let doc = Rc::new(RefCell::new(Document::default()));
         let store = store::text_store(&doc, self.window);
         // SAFETY: the thread manager is active on this thread.
@@ -477,6 +515,12 @@ impl Tsf {
     /// says the TIP wants the key. Returns whether the press went on to the
     /// application.
     fn send(&self, stroke: Stroke) -> Result<bool, String> {
+        self.send_with(stroke, || ())
+    }
+
+    /// [`Tsf::send`], calling `before_down` right before the press goes to
+    /// `ITfKeystrokeMgr::KeyDown` (not called when the TIP does not want it)
+    fn send_with(&self, stroke: Stroke, before_down: impl FnOnce()) -> Result<bool, String> {
         // SAFETY: a pure lookup in the current keyboard layout.
         let scan = unsafe { MapVirtualKeyW(u32::from(stroke.vk), MAPVK_VK_TO_VSC) };
         let wparam = WPARAM(usize::from(stroke.vk));
@@ -489,6 +533,7 @@ impl Tsf {
             "TestKeyDown",
         )?;
         let eaten = if wanted.as_bool() {
+            before_down();
             // SAFETY: as above.
             ctx(unsafe { self.keystrokes.KeyDown(wparam, down) }, "KeyDown")?.as_bool()
         } else {
@@ -682,5 +727,297 @@ fn pump() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+}
+
+/// The `--perf` mode: starts the server with `master_dict` and prints the
+/// three `[PERF]` record lines, or one `[PERF] fail` line and a failure exit
+/// code when something cannot be measured. The limits in the lines never
+/// change the exit code.
+pub fn perf_main(master_dict: &Path) -> ExitCode {
+    match measure(master_dict) {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(reason) => {
+            println!("{}", fail_line(&reason));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Starts the server, measures, and ends the server
+fn measure(master_dict: &Path) -> Result<[String; 3], String> {
+    if !master_dict.is_file() {
+        return Err(format!("{} is missing", master_dict.display()));
+    }
+    // The scratch folder holds the user dictionary; it is removed after the
+    // server has ended.
+    let scratch = Scratch::empty()?;
+    let (mut server, endpoint) = start_perf_server(master_dict, &scratch)?;
+    let measured = run_perf(&mut server, &endpoint);
+    let _ = server.kill();
+    let _ = server.wait();
+    measured
+}
+
+/// Starts `sekka-server.exe` from this exe's folder with `master_dict` (a
+/// child whose handle the host keeps for its memory counters) and waits
+/// until it answers Hello without a notice
+fn start_perf_server(master_dict: &Path, scratch: &Scratch) -> Result<(Child, Endpoint), String> {
+    let exe = server_exe()?;
+    let sid = current_user_sid().map_err(|e| format!("the user's SID: {e}"))?;
+    let endpoint = Endpoint::for_user(&sid, None);
+    let mut server = Command::new(&exe)
+        .arg("--master-dict")
+        .arg(master_dict)
+        .arg("--user-dict")
+        .arg(scratch.user_dict())
+        .current_dir(exe.parent().unwrap_or(Path::new(".")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .spawn()
+        .map_err(|e| format!("start the server: {e}"))?;
+    let ready = await_hello(&endpoint, || {
+        server
+            .try_wait()
+            .ok()
+            .flatten()
+            .map(|status| status.code().map_or(u32::MAX, |c| c as u32))
+    });
+    match ready {
+        Ok(()) => Ok((server, endpoint)),
+        Err(reason) => {
+            let _ = server.kill();
+            let _ = server.wait();
+            Err(reason)
+        }
+    }
+}
+
+/// The raw `WorkingSetSize` and `PrivateUsage` of `process`, in bytes
+fn memory_of(process: HANDLE) -> Result<(u64, u64), String> {
+    let mut counters = PROCESS_MEMORY_COUNTERS_EX {
+        cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `process` is an open process handle (the host's own pseudo
+    // handle or the server child's handle, alive for the call); `counters`
+    // is a writable PROCESS_MEMORY_COUNTERS_EX whose size is `cb`, which
+    // begins with the PROCESS_MEMORY_COUNTERS the call fills.
+    ctx(
+        unsafe {
+            GetProcessMemoryInfo(
+                process,
+                (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX)
+                    .cast::<PROCESS_MEMORY_COUNTERS>(),
+                counters.cb,
+            )
+        },
+        "GetProcessMemoryInfo",
+    )?;
+    Ok((counters.WorkingSetSize as u64, counters.PrivateUsage as u64))
+}
+
+/// The host's own `WorkingSetSize`, in bytes
+fn host_working_set() -> Result<u64, String> {
+    // SAFETY: returns this process's pseudo handle, which needs no closing.
+    let me = unsafe { GetCurrentProcess() };
+    memory_of(me).map(|(working_set, _)| working_set)
+}
+
+/// The measurements on a COM apartment of this thread, with the server
+/// running
+fn run_perf(server: &mut Child, endpoint: &Endpoint) -> Result<[String; 3], String> {
+    let server_process = HANDLE(server.as_raw_handle());
+    // SAFETY: initialises COM on this thread as a single-threaded apartment,
+    // which TSF needs; balanced by CoUninitialize below.
+    let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    ctx(init.ok(), "CoInitializeEx")?;
+    // Every COM object is released inside this block, before CoUninitialize.
+    let measured = match Tsf::start_without_profile() {
+        Ok(tsf) => {
+            let measured = tsf.measure(server_process).map_err(|reason| {
+                let alive = matches!(server.try_wait(), Ok(None));
+                let diag = failure_diag_line(alive, &hello(endpoint), &tsf.foreground_sink());
+                let diag = diag.trim_start_matches("[TSF-HOST] diag ");
+                format!("{reason} ({diag})")
+            });
+            tsf.stop();
+            measured
+        }
+        Err(reason) => Err(format!("TSF did not start: {reason}")),
+    };
+    // SAFETY: balances the successful CoInitializeEx above.
+    unsafe { CoUninitialize() };
+    measured
+}
+
+impl Tsf {
+    /// The three record lines: the host's working set before the profile is
+    /// activated; the activation up to the first key in the preedit; the 20
+    /// words converted [`STEADY_ROUNDS`] times; the memory of the server and
+    /// the host in that steady state; then [`LATENCY_SAMPLES`] Ctrl-J
+    /// latencies. Nothing measured is left out.
+    fn measure(&self, server: HANDLE) -> Result<[String; 3], String> {
+        let host_without_sekka = host_working_set()?;
+
+        let started = Instant::now();
+        self.activate_profile()?;
+        let activate = self.with_document(|doc, context| self.first_key(doc, context, started))?;
+
+        for _ in 0..STEADY_ROUNDS {
+            for word in WORDS {
+                self.with_document(|doc, context| self.convert(word, doc, context))?;
+            }
+        }
+        let (server_working_set, server_private_usage) = memory_of(server)?;
+        let host_with_sekka = host_working_set()?;
+        let memory = Memory {
+            server_working_set,
+            server_private_usage,
+            host_without_sekka,
+            host_with_sekka,
+        };
+
+        let latencies = (0..LATENCY_SAMPLES)
+            .map(|_| self.with_document(|doc, context| self.ctrl_j_latency(doc, context)))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok([
+            memory_line(&memory),
+            activate_line(activate),
+            latency_line(&latencies)?,
+        ])
+    }
+
+    /// Types `K` and waits until it is in an open composition; the time since
+    /// `started`. Then finishes `Kanji` + Ctrl-J + Enter and checks it.
+    fn first_key(
+        &self,
+        doc: &Rc<RefCell<Document>>,
+        context: &ITfContext,
+        started: Instant,
+    ) -> Result<Duration, String> {
+        let strokes = letters("Kanji");
+        let first = strokes[0];
+        if self.send(first)? {
+            return Err(format!(
+                "{} went to the application instead of the TIP (no answer from the server?)",
+                first.name()
+            ));
+        }
+        let in_preedit =
+            wait_for(|| Ok(!doc.borrow().text().is_empty() && has_composition(context)?))?;
+        let elapsed = started.elapsed();
+        if !in_preedit {
+            return Err(format!("{} did not reach the preedit", first.name()));
+        }
+        self.type_letters(&strokes[1..])?;
+        if self.send(CTRL_J)? {
+            return Err("Ctrl-J went to the application instead of the TIP".into());
+        }
+        check_after_ctrl_j(doc, context)?;
+        if !self.send(ENTER)? {
+            return Err("Enter did not go on to the application after the commit".into());
+        }
+        check_after_enter(doc, context)?;
+        Ok(elapsed)
+    }
+
+    /// Converts `word` with Ctrl-J and commits it with Enter
+    fn convert(&self, word: &str, doc: &Rc<RefCell<Document>>, context: &ITfContext) -> RunOutcome {
+        self.type_letters(&letters(word))?;
+        let before = doc.borrow().text();
+        if self.send(CTRL_J)? {
+            return Err(format!("Ctrl-J after {word} went to the application"));
+        }
+        let after = doc.borrow().text();
+        if after == before || !has_composition(context)? {
+            return Err(format!(
+                "{word} was not converted: the document is {after:?} after Ctrl-J"
+            ));
+        }
+        if !self.send(ENTER)? {
+            return Err(format!(
+                "Enter after {word} did not go on to the application"
+            ));
+        }
+        if has_composition(context)? {
+            return Err(format!(
+                "the composition of {word} is still open after Enter"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Types `Kanji`, then times Ctrl-J from right before its press goes to
+    /// `ITfKeystrokeMgr::KeyDown` until the text store first sees the
+    /// document change; then commits with Enter, so the preedit is empty
+    fn ctrl_j_latency(
+        &self,
+        doc: &Rc<RefCell<Document>>,
+        context: &ITfContext,
+    ) -> Result<Duration, String> {
+        self.type_letters(&letters("Kanji"))?;
+        let pressed = Cell::new(None);
+        let forwarded = self.send_with(CTRL_J, || {
+            doc.borrow_mut().clear_changed();
+            pressed.set(Some(Instant::now()));
+        })?;
+        let pressed = pressed
+            .get()
+            .ok_or("the TIP did not want Ctrl-J (TestKeyDown)")?;
+        if forwarded {
+            return Err("Ctrl-J went to the application instead of the TIP".into());
+        }
+        if !wait_for(|| Ok(doc.borrow().changed_at().is_some()))? {
+            return Err("the document did not change after Ctrl-J".into());
+        }
+        let changed = doc
+            .borrow()
+            .changed_at()
+            .ok_or("the document did not change after Ctrl-J")?;
+        let latency = changed.saturating_duration_since(pressed);
+        check_after_ctrl_j(doc, context)?;
+        if !self.send(ENTER)? {
+            return Err("Enter did not go on to the application after the commit".into());
+        }
+        check_after_enter(doc, context)?;
+        Ok(latency)
+    }
+
+    /// Types letters the TIP must eat
+    fn type_letters(&self, strokes: &[Stroke]) -> RunOutcome {
+        for &stroke in strokes {
+            if self.send(stroke)? {
+                return Err(format!(
+                    "{} went to the application instead of the TIP (no answer from the server?)",
+                    stroke.name()
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Runs the message loop until `ready` holds, for at most
+/// [`PERF_KEY_TIMEOUT`]; whether it held
+fn wait_for(mut ready: impl FnMut() -> Result<bool, String>) -> Result<bool, String> {
+    let deadline = Instant::now() + PERF_KEY_TIMEOUT;
+    loop {
+        if ready()? {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        pump();
+        std::thread::yield_now();
     }
 }
