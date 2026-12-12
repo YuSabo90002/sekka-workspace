@@ -3,9 +3,9 @@ id: T009
 title: 手順書に、設定のダイアログの置き方・起こし方とプロトコル版 4 の TIP（x64・x86）・サーバ・ダイアログの入れ替えの順を準備に足し、設定のダイアログ・SandS・sticky shift・選択キーと横並び・不正な値の知らせ・CUAS の記録だけの行の「M026 の確認の表」と「M026 の記録」欄を足す
 wave: 2
 deps: [T005, T006, T007, T008]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T009
+base: 058801b03a8bc6b3d09397f5f097780336186a2a
 worktree: null
 task_branch: null
 files:
@@ -144,3 +144,16 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T009: ready。`windows-sekka/docs/manual-check.md` だけを変更。冒頭の説明を M026（設定ファイルとダイアログ・SandS と sticky shift・横並び・不正な値の知らせ・プロトコル版 4、インストーラは M027）に直した。準備 2 に `sekka-settings.exe` と版 4 を足し、準備 10（設定のダイアログの置き方・直接の起こし方・見方〔T008 の実の文言: 結果の行・断りの行・捕捉のやめ方・文字に含まれる Shift〕、`config.json` の場所と `Get-Content`・`Remove-Item`、2つ目の辞書の置き場所 `C:\SekkaDict\master-dict.db`、PowerShell の権限）と準備 11（版 4 への入れ替えの順。3 でサーバだけを版 4 にして版の混ざり〔英字のまま・「つながりません」1回〕を見る、4つのファイルを同じ run から、使用中ならサインアウト、登録はそのまま・必要なら regsvr32 x64/SysWOW64）を足した。「## M026 の確認の表」（学習の注・各行の始め・行ごとの保存、21行、合否と備考は空）と「### M026 の記録」（7項目、値は空）を足した。期待は config crate の知らせの文（`Loaded::notice`）・サーバの辞書の知らせ（owner.rs）・ダイアログの結果の行（form.rs・reload.rs・capture.rs・dialog.rs）・`server/tests/settings.rs`・`reload.rs` の打鍵列と突き合わせた。判断の記録: (1) オーケストレータの brief の指示（作者への約束）により、「## M026 の SandS の先行確認」の準備の「一般ユーザーの PowerShell（管理者として実行しない）」の1文に、UAC が切れた WinBoat では管理者で開くがそれでよい旨（`$env:APPDATA` は同じ利用者）を足した。Approach の「先行確認の中身は変えない」と字面は食い違うが、表の7行と記録は変えていない（Verify は表の7行だけを見る）。(2) `M026-E3` は `kanji` でなく `Kan` → 保存 → `ji` + Ctrl-J にした（小文字の `kanji` は変換されないため。reload.rs の `e3_` と同じ形）。メモ帳がフォーカスの移りで自分で composition を終えうる（M025-SC1-4）ので、その場合は備考に書き作者が判断すると書いた。(3) `M026-SC4-1` は候補の多い `Kou` を使った。`M026-SC4-2` は sticky を先に消し（`;` が sticky だと絞り込みが無いのが自明になるため）、ヒントありの1回目と比べる形にした。Verify（dispatch_driver verify）: pass（exit 0、stdout `ok`）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
