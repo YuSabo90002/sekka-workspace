@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: settings-and-sands
-phase: shipped
+milestone: installer-and-dictionary
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M026
+branch: gsd-path/M027
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/026-settings-and-sands
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -459,3 +459,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — ship — final gate passed; shipping approval pending
 - 2026-12-12 — ship — user ruling 2026-12-12: "出荷する"
 - 2026-12-12 — shipped — archive preflight passed; shipment recorded
+- 2026-12-12 — inspect — next milestone bound: gsd-path/M027 at base ed6ed2c1a6d3a88ae0b8926588b98b47ea1404c7; previous archive .project/archive/026-settings-and-sands, ship 522dfa2243fccf48fcb6251362bacb3b4855aa37, integration ed6ed2c1a6d3a88ae0b8926588b98b47ea1404c7, branch gsd-path/M026
+- 2026-12-12 — inspect — inspection artifacts passed
+- 2026-12-12 — define — definition started
+- 2026-12-12 — define — milestone intent approved
+- 2026-12-12 — plan — planning started
+- 2026-12-12 — plan — plan approved

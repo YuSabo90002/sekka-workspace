@@ -196,7 +196,7 @@ Depends on: [M024]
 Surfaces: 設定のダイアログ, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
 Status: shipped
 Archive: .project/archive/026-settings-and-sands
-Integrated: null
+Integrated: ed6ed2c1a6d3a88ae0b8926588b98b47ea1404c7
 
 Scope: in
 - libsekka の C ABI に足す関数: キーの文字列（fcitx5 と同じ `Control+j` の書き方）を (keysym, modifiers) に読む関数と、後から起きる転送（SandS の Space を単独で離した時点の Space など）を文字の確定に替える設定（既定は off、fcitx5-sekka は使わない）。`capi.rs` の単体テストを付ける
@@ -233,7 +233,7 @@ Open questions
 Goal: Inno Setup の setup.exe で、x64 と x86 の TIP・辞書サーバ・設定のダイアログ・生成したマスター辞書を入れて登録し、削除もでき、入れた版でメモ帳・Edge・32 ビットのアプリ・ストアアプリの全操作と性能の上限を確かめられる。
 Depends on: [M025, M026]
 Surfaces: setup.exe のインストーラ, Windows のインストールされているアプリの一覧, スタートメニューの設定のショートカット, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
