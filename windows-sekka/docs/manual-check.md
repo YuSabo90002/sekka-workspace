@@ -17,7 +17,8 @@ IMM32 互換の層（CUAS）で動く 32 ビットのアプリ（Notepad++ な�
 SandS の先行確認」）。設定ファイル（`%APPDATA%\Sekka\config.json`）と設定のダイアログ
 （`sekka-settings.exe`）、SandS と sticky shift、候補ウィンドウの横並び、設定の不正な値の知らせは M026 で
 足した（確かめるのは「M026 の確認の表」。準備 10・11）。M026 でパイプのプロトコルが版 4 になった。
-インストーラ（設定のダイアログのスタートメニューの入口を含む）は M027 で足す。
+インストーラ（設定のダイアログのスタートメニューの入口を含む）は M027 で足す。M027 の最初に、手で入れた版を
+外して setup.exe で入れ直す先行確認を足した（確かめるのは「M027 のインストーラの先行確認」）。
 
 確認の表は milestone ごとに分けてある。「確認の表」（M023）の行は M024 でも同じ期待のまま残す
 （M024 の変更で壊れていないことを確かめるときに使う）。M023・M024 の表は M025 でも同じ期待のまま
@@ -653,6 +654,108 @@ fcitx5-sekka の README（SandS と sticky shift・ヒント・候補ウィン�
 - 表を打ち終わったら、`Remove-Item "$env:APPDATA\Sekka\config.json"` で設定を消し、サーバを起こし直して
   既定値に戻してよい（残してもよい）。
 
+## M027 のインストーラの先行確認
+
+M027 の最初に、Inno Setup の setup.exe（`sekka-0.1.0-setup.exe`）で入れた版が、辞書を手で置かず、サーバを
+手で起こさずに変換できるかを確かめる。確かめるのは、setup.exe で入れてメモ帳で変換できるか、管理者として
+動くインストーラから自分の利用者の入力方式の一覧に Sekka が足されるか（`sekka-server.exe --add-profile` を
+インストーラを起こした利用者の権限で動かす）、x86 の TIP が `C:\Program Files (x86)\Sekka` に置かれて
+32 ビットのアプリで読み込まれるか、サインインし直してもサーバが起きているか（HKLM の Run）、の4つ。
+どれかの行が否なら、残りの行を打った後に作者がそこで止めて相談する（インストーラの決定を作り直すことになる）。
+
+この確かめは、準備 1〜11 の「置く」「登録と削除」「ログオン時の起動（HKCU の Run）」の手の作業の代わりに
+setup.exe を使う。準備 3 の辞書は setup.exe に入っているので作らない。
+
+**準備 A: 手で入れた版を外す**
+
+M023〜M026 で手で入れた版（準備 4 で置いたファイル、準備 5 の `regsvr32` の登録、準備 7 の HKCU の Run の
+値 `Sekka`、準備 9 の診断アプリ）を外す。`%APPDATA%\Sekka`（ユーザー辞書の `user-dict.db` と設定の
+`config.json`）は消さない（setup.exe で入れた版がそのまま使う）。ただし M026 の確認で変換キーを Ctrl-J から
+変えたままなら、この確かめの間は `Remove-Item "$env:APPDATA\Sekka\config.json"` で既定値に戻す。
+
+1. TIP を読み込んでいるアプリ（メモ帳・Edge・Notepad++・ストアアプリ・診断アプリ）を閉じ、タスク
+   マネージャーの詳細で `sekka-server.exe` を右クリック → タスクの終了。
+2. PowerShell を管理者として開く（スタート → `PowerShell` → 管理者として実行。UAC が切れている WinBoat の
+   仮想環境では、普通に開いても管理者で、`$env:APPDATA` は自分の利用者のものを指すので、以下は全部この
+   1つの PowerShell で打ってよい）。次を順に打つ:
+
+   ```powershell
+   Stop-Process -Name sekka-server -ErrorAction SilentlyContinue
+   Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka
+   regsvr32 /u "C:\Program Files\Sekka\sekka_tip.dll"
+   & "$env:SystemRoot\SysWOW64\regsvr32.exe" /u "C:\Program Files (x86)\Sekka\sekka_tip.dll"
+   ```
+
+   `regsvr32` は2回とも成功のダイアログが出る（OK で閉じる）。
+3. サインアウトしてサインインし直す（`regsvr32 /u` の後も、エクスプローラーなど動いているプロセスが TIP の
+   DLL を掴んだままなので、そのままでは消せない）。サインインし直した後、HKCU の Run の値を外したので
+   `sekka-server.exe` は起きない。
+4. 管理者の PowerShell で、置いたファイルをフォルダごと消し、消えたことを確かめる:
+
+   ```powershell
+   Stop-Process -Name sekka-server -ErrorAction SilentlyContinue
+   Remove-Item -Recurse -Force "C:\Program Files\Sekka"
+   Remove-Item -Recurse -Force "C:\Program Files (x86)\Sekka"
+   Test-Path "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"
+   Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -ErrorAction SilentlyContinue
+   ```
+
+   `Test-Path` の出力が `False` の2行、最後の行は何も出なければよい。`Remove-Item` が「使用中」で失敗したら、
+   その DLL を掴んでいるアプリを閉じるか、もう一度サインインし直してから打ち直す。
+5. 準備 9 の診断アプリ（`sekka-imm-probe.exe`、置いたフォルダ）は、置いたフォルダごと消す（登録していない
+   ので消すだけでよい。残しても確かめには障らない）。
+6. 設定 → 時刻と言語 → 言語と地域 → 日本語の「…」→ 言語のオプション → キーボード の一覧と、メモ帳を開いて
+   `Win+Space` の一覧に Sekka が無いことを確かめる（`M027-W1-1`）。
+
+**準備 B: setup.exe で入れる**
+
+1. M027 の wave 1 の PR の GitHub Actions の run を開き、`windows-sekka (Rust, Windows)` ジョブが緑である
+   ことを確かめる。その run の artifact `windows-sekka-setup` をダウンロードし、展開する。中身は
+   `sekka-0.1.0-setup.exe` の1つ。run の URL を控える（記録欄に書く）。
+2. PowerShell で印（Mark of the Web）を外す（展開したフォルダに合わせてパスを直す。例はダウンロードの
+   フォルダの下に `windows-sekka-setup` として展開したとき）:
+
+   ```powershell
+   Unblock-File "$env:USERPROFILE\Downloads\windows-sekka-setup\sekka-0.1.0-setup.exe"
+   ```
+
+3. `sekka-0.1.0-setup.exe` をダブルクリックで実行する。未署名なので SmartScreen（「Windows によって PC が
+   保護されました」）が出たら、「詳細情報」→「実行」で進む。出た警告（SmartScreen・Defender、出なければ
+   「出ない」）は記録欄に書く。作者の環境は UAC が切れているので、管理者の確認（UAC のダイアログ）は出ない
+   （UAC が有効な環境では、ここで管理者の確認が出て、許可した後に進む）。
+4. 表の `M027-W1-2` から先は、setup.exe の画面に合わせて上から打つ。
+
+学習の注: 確定はユーザー辞書に学習され、同じ読みの第1候補が変わる（`%APPDATA%\Sekka\user-dict.db` は
+M023〜M026 の確認のものを残しているので、空のユーザー辞書とは限らない）。そのため変換の期待は特定の語で
+なく「その時の第1候補」に対して判定する。表に書いた語（漢字）は、空のユーザー辞書とフル辞書での例である。
+
+フォーカスの注: TIP は、フォーカスが別の窓（インストーラ・スタートメニュー・タスク マネージャー・
+PowerShell・設定のダイアログ）に移ると composition を終える（M026 の確認で確かめたふるまい）。別の窓を
+触った後は、メモ帳・Notepad++ の本文をクリックし直してから打つ。`Win+Space` などの OS のキーは Sekka より
+先に OS が取る。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|----|------|------|------|------|
+| M027-W1-1 | 準備 A のとおりに手で入れた版を外す（`regsvr32 /u` を x64 と x86〔`SysWOW64` の `regsvr32.exe`〕の2回、HKCU の Run の `Remove-ItemProperty`、サインインし直し、`C:\Program Files\Sekka` と `C:\Program Files (x86)\Sekka` の削除）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見て、`Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -ErrorAction SilentlyContinue` を打つ | どちらの一覧にも Sekka が無い。`Get-ItemProperty` は何も出さない（HKCU の Run に `Sekka` が無い）。`Test-Path` は2つとも `False`。`%APPDATA%\Sekka` は残っている |  |  |
+| M027-W1-2 | 準備 B のとおりに `sekka-0.1.0-setup.exe` を実行し、画面に従って進める（ライセンスの画面で「同意する」を選んで「次へ」、「インストール」） | 最初の方にライセンスの画面が出て、GPL-3.0-or-later の本文（GNU GENERAL PUBLIC LICENSE Version 3 の文）が出る。同意しないと「次へ」が押せない。インストール先のフォルダを選ぶ画面とスタートメニューのフォルダを選ぶ画面は出ない。終わりの画面に「入力方式の一覧に Sekka が出ないときは、サインインし直してください。Sekka は Win+Space で選びます。」の案内が出て、「完了」で閉じる。エラーのダイアログは出ない |  |  |
+| M027-W1-3 | PowerShell で `Get-ChildItem "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"` を打つ | `C:\Program Files\Sekka` に `sekka_tip.dll`・`sekka-server.exe`・`sekka-settings.exe`・`master-dict.db`・`LICENSE`・`DICTIONARY`（と Inno Setup のアンインストーラ `unins000.exe`・`unins000.dat`）があり、`C:\Program Files (x86)\Sekka` に `sekka_tip.dll` がある。`master-dict.db` は数十 MB ある（辞書を手で置いていない） |  |  |
+| M027-W1-4 | 入れた直後（サインインし直す前）に、タスク マネージャーの詳細で `sekka-server.exe` の行の「ユーザー名」の列を見て、PowerShell で `Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka \| Select-Object -ExpandProperty Sekka` を打つ | `sekka-server.exe` が1つ、自分の利用者名で動いている（setup.exe がその場で起こした。手で起こしていない）。出力が `"C:\Program Files\Sekka\sekka-server.exe"`（二重引用符を含む） |  |  |
+| M027-W1-5 | 終わりの画面の案内どおりにする（まず一覧を見て、Sekka が出ていなければサインインし直す）。設定のキーボードの一覧とメモ帳の `Win+Space` の一覧を見る | 日本語の下に Sekka が1つだけ出て、`Win+Space` で選べる。既定の入力方式（設定 → 時刻と言語 → 入力 → キーボードの詳細設定 の「既定の入力方式の上書き」）は入れる前と変わらない。サインインし直したかどうかを備考に書く |  |  |
+| M027-W1-6 | メモ帳を開き、本文をクリックして `Win+Space` で Sekka を選ぶ。`Kanji` + Ctrl-J、Enter、Enter | Ctrl-J でその時の第1候補（漢字の語、空のユーザー辞書なら 漢字）になり、1つ目の Enter で確定し、2つ目の Enter で改行が1つ入る。辞書を手で置いていない。「辞書サーバにつながりません」の知らせは出ない |  |  |
+| M027-W1-7 | Notepad++ の 32 ビット版（準備 8、入力補完を切ったもの）の新しいタブで、本文をクリックして `Win+Space` で Sekka を選び、`M027-W1-6` と同じ打鍵 | メモ帳と同じ（Ctrl-J でその時の第1候補、Enter で確定、次の Enter で改行が1つ）。x86 の TIP が `C:\Program Files (x86)\Sekka` から読み込まれ、`C:\Program Files\Sekka` のサーバにつながっている（知らせは出ない） |  |  |
+| M027-W1-8 | スタート → すべてのアプリ → 「Sekka の設定」を開く。何も変えずに「閉じる」で閉じる | 窓のタイトルが「Sekka の設定」の設定のダイアログ（`sekka-settings.exe`）が開き、今の設定（M027-W1-6 の時点の変換キーなど）が出る。管理者の確認は出ない。閉じた後、メモ帳の本文をクリックし直して `Kanji` + Ctrl-J、Enter が `M027-W1-6` と同じに動く |  |  |
+| M027-W1-9 | サインアウトしてサインインし直す。手でサーバを起こさず、タスク マネージャーの詳細に `sekka-server.exe` が出るのを待ってから、メモ帳を開いて Sekka を選び `Kanji` + Ctrl-J、Enter | `sekka-server.exe` が自分の利用者名で1つ動いている（HKLM の Run で起きた）。最初の打鍵から変換でき、Ctrl-J でその時の第1候補、Enter で確定する。知らせは出ない |  |  |
+
+注:
+
+- `M027-W1-9`: サインインの直後は、Windows が Run の起動を遅らせることがある（準備 7 の HKCU の Run と同じ）。
+  `sekka-server.exe` が出る前に打った打鍵は英字のまま入り、入力位置の近くに知らせが1回出る（黙って失敗
+  しない）。その場合は、出るまで待ったかどうかと、出るまでのおよその時間を備考に書く。待っても1分ほど出ない
+  ときは否として備考に書く。
+- 否のときは、何が起きたか（画面の文、エラーのダイアログ、知らせの文、プリエディットの形、PowerShell の
+  出力）を備考に書く。
+- この確かめの後は、setup.exe で入れた版のまま M027 の後の表に進む（手で入れた版には戻さない）。
+
 ## 記録欄
 
 ### M023 の記録
@@ -729,6 +832,20 @@ fcitx5-sekka の README（SandS と sticky shift・ヒント・候補ウィン�
 - Notepad++ の Space のタップ（M026-E7、記録だけ）: 各テストの期待値の通り（作者の報告。参考に書いたメモ帳と同じ結果）
 - 各行の合否: 上の「M026 の確認の表」の「合否」の欄に書く。`M026-E7`（記録だけ）を除く20行すべて 合。`M026-E3`・`M026-N7` は確認の中の裁定（2026-12-12）で合とし、期待を作りに合わせて直した（備考に作者の観察と裁定を残す）
 - 気づいたこと: なし（作者の報告）
+
+### M027 の先行確認の記録
+
+作者の報告をもとに書き写す。「M027 のインストーラの先行確認」の表の結果を残す。M023〜M026 の記録は消さずに
+残す。
+
+- 日付:
+- Windows のビルド番号（`winver`）:
+- CI の run の URL（setup.exe を取った run）:
+- UAC の状態:
+- 手で入れた版を外したこと（準備 A）:
+- SmartScreen・Defender の反応:
+- 各行の合否: 上の「M027 のインストーラの先行確認」の表の「合否」の欄に書く
+- 気づいたこと:
 
 ## 前提の記録
 

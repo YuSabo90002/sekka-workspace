@@ -3,9 +3,9 @@ id: T004
 title: 手順書に、手で入れた版を外して setup.exe で入れ、入力方式の一覧・メモ帳と Notepad++ の変換・スタートメニュー・サインインし直しを確かめる「M027 のインストーラの先行確認」の表と記録欄を足す
 wave: 1
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 5e2fc856bb11fee4f3713372c788c16aac1c06b7
 worktree: null
 task_branch: null
 files:
@@ -65,3 +65,8 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T004: `windows-sekka/docs/manual-check.md` に「## M027 のインストーラの先行確認」（前書き、準備 A〔Stop-Process・HKCU の Run の Remove-ItemProperty・x64 と SysWOW64 の regsvr32 /u・サインインし直し・Remove-Item・Test-Path、%APPDATA%\Sekka は残す〕、準備 B〔artifact windows-sekka-setup・Unblock-File・SmartScreen・UAC が切れていること E3〕、学習の注、フォーカスの注、表 M027-W1-1〜M027-W1-9、注）を「## M026 の確認の表」の後・「## 記録欄」の前に、「### M027 の先行確認の記録」（値は空）を「### M026 の記録」の後・「## 前提の記録」の前に足した。冒頭の説明の M027 の一文に先行確認を足した。終わりの画面の案内文・スタートメニュー名・設定のダイアログの「閉じる」は sekka.iss と settings.rc に合わせた。M024〜M026 の節と記録・準備・M023 の節・前提の記録は変えていない。Verify（dispatch_driver verify）: pass（stdout `ok`）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
