@@ -10,11 +10,14 @@
 - N5（judgment）: `[Registry]` に TSF の `CLSID`・`CTF`・`TIP` のキーが無く、HKLM の Run の1つだけ。
 - SC4・N8（judgment）: スタートメニューの「Sekka の設定」が `{app}\\sekka-settings.exe` を指し、
   `runas`・昇格を伴わない。
+- SC2・SC3・E4（held-out）・N2（T007）: 削除の道（`[UninstallRun]`）と入れ直しの道（`[Code]` の
+  `PrepareToInstall`）の両方で、`--stop` の後に結果に関わらず `taskkill /F /IM sekka-server.exe` で落とし、
+  削除では `--remove-profile` が先に走る。使用中の TIP の DLL だけ再起動時に置き換え・削除し、
+  `%APPDATA%\\Sekka` を消すものが無い。
 - SC8: ルート CI の `windows-sekka` ジョブが版を固定した Inno Setup を入れ、`windows-sekka/Cargo.toml` の版を
   `/DAppVersion=` に渡して `sekka.iss` から作り、artifact `windows-sekka-setup` に上げる。
 
-削除の道（`[UninstallRun]` の `--stop`・`[Code]` など）は T007 が足すので、ここでは入れる道だけを見て、
-項目が増えても落ちない書き方にする。
+入れる道の検査（`test_sc1_*` など）は、削除の道の項目が増えても落ちない書き方にしてある。
 """
 
 import re
@@ -384,3 +387,137 @@ def test_ci_installer_steps_come_after_the_builds_and_the_dictionary():
     ):
         assert before < build
     assert build < upload
+
+
+# ---- E4・SC2・SC3・N2（削除と入れ直し、T007） ----
+
+KILL = "/F /IM sekka-server.exe"
+
+
+def _uninstall_steps(text: str) -> list[str]:
+    """`[UninstallRun]` の項目を、書かれた順（Inno Setup が走らせる順）に `何を 引数` の形で並べる。"""
+    steps = []
+    for e in entries(text, "uninstallrun"):
+        assert "nowait" not in flags(e), e
+        assert {"runhidden", "waituntilterminated"} <= flags(e), e
+        steps.append(f"{e.get('filename')} {e.get('parameters', '')}".strip())
+    return steps
+
+
+def _prepare_to_install(text: str) -> str:
+    """`[Code]` の `PrepareToInstall` の本体（`begin` から対応する `end;` まで、`//` の注釈を除く）。"""
+    code = "\n".join(
+        line.split("//", 1)[0] for line in text.split("[Code]", 1)[1].splitlines()
+    )
+    m = re.search(r"function\s+PrepareToInstall\s*\(\s*var\s+NeedsRestart\s*:\s*Boolean\s*\)\s*:\s*String\s*;",
+                  code, re.IGNORECASE)
+    assert m, "PrepareToInstall がない"
+    body = code[m.end():]
+    begin = re.search(r"\bbegin\b", body, re.IGNORECASE)
+    assert begin
+    depth, pos = 0, begin.start()
+    for tok in re.finditer(r"\b(begin|end)\b", body[pos:], re.IGNORECASE):
+        depth += 1 if tok.group(1).lower() == "begin" else -1
+        if depth == 0:
+            return body[pos:pos + tok.end()]
+    raise AssertionError("PrepareToInstall の begin と end が対応しない")
+
+
+def test_e4_uninstall_stops_then_kills():
+    """E4（held-out、「削除・入れ直しのとき、インストーラはまず `sekka-server.exe --stop` で停止の要求を送り、
+    応じない・版の違うサーバ（M026 までのプロトコル 4 の開発版）で通じないときは時間切れ（数秒、plan で決める）の後に
+    強制終了する」）の削除の道: `[UninstallRun]` で `--stop`（時間切れの 5 秒は `--stop` の中）の後に
+    `{sys}\\taskkill.exe /F /IM sekka-server.exe` が来る。`[UninstallRun]` は終了コードを見ないので、
+    `--stop` の結果に関わらず強制終了に進む（`Check:` で飛ばさない）。"""
+    text = _text()
+    steps = _uninstall_steps(text)
+    stop = steps.index(r"{app}\sekka-server.exe --stop")
+    kill = steps.index(r"{sys}\taskkill.exe " + KILL)
+    assert stop < kill, steps
+    for e in entries(text, "uninstallrun"):
+        assert "check" not in e, e
+        assert e.get("runonceid"), e
+    ids = [e["runonceid"] for e in entries(text, "uninstallrun")]
+    assert len(ids) == len(set(ids)), ids
+
+
+def test_e4_reinstall_stops_then_kills_in_prepare_to_install():
+    """E4 の入れ直しの道: `PrepareToInstall`（ファイルを置き換える前）で、前に入っている
+    `{app}\\sekka-server.exe` に `--stop` を送ってから、結果（`ResultCode`）を見ずに
+    `{sys}\\taskkill.exe /F /IM sekka-server.exe` を待って呼ぶ。止められなくても入れるのを止めない。"""
+    body = _prepare_to_install(_text())
+    execs = re.findall(r"Exec\s*\((.*?)\)\s*;", body, re.DOTALL)
+    assert len(execs) == 2, execs
+    assert "'--stop'" in execs[0] and "ewWaitUntilTerminated" in execs[0]
+    assert r"{sys}\taskkill.exe" in execs[1] and f"'{KILL}'" in execs[1]
+    assert "ewWaitUntilTerminated" in execs[1] and "SW_HIDE" in execs[1]
+    assert r"ExpandConstant('{app}\sekka-server.exe')" in body
+    # 強制終了は --stop の結果に関わらない: ResultCode で分岐せず、Exit もしない。
+    for cond in re.findall(r"\b(?:if|while|until)\b(.*?)\b(?:then|do|;)", body, re.IGNORECASE | re.DOTALL):
+        assert "resultcode" not in cond.lower(), cond
+    assert body.lower().index("'--stop'") < body.lower().index("taskkill")
+    assert not re.search(r"\bExit\b", body, re.IGNORECASE)
+    # 止められなくてもインストールを止めない（空の文字列を返す）。
+    assert re.search(r"Result\s*:=\s*''\s*;", body)
+    assert not re.search(r"Result\s*:=\s*'[^']", body)
+
+
+def test_sc2_uninstall_removes_profile_then_stops_before_files_go():
+    """SC2: 削除は `--remove-profile` → `--stop` → `taskkill` の順。`[UninstallRun]` は削除の最初の段
+    （ファイルの削除と `DllUnregisterServer` の前）で、書かれた順に走る。"""
+    steps = _uninstall_steps(_text())
+    assert steps == [
+        r"{app}\sekka-server.exe --remove-profile",
+        r"{app}\sekka-server.exe --stop",
+        r"{sys}\taskkill.exe " + KILL,
+    ], steps
+
+
+def test_sc2_tips_unregister_and_run_key_goes():
+    """SC2: 両方の TIP が `regserver`（削除で `DllUnregisterServer`）と `uninsrestartdelete`
+    （使用中なら再起動時に消す）、HKLM の Run の値が `uninsdeletevalue`。"""
+    text = _text()
+    tips = [e for e in entries(text, "files") if e["source"].endswith(r"\sekka_tip.dll")]
+    assert len(tips) == 2
+    for tip in tips:
+        assert {"regserver", "uninsrestartdelete"} <= flags(tip), tip
+        assert "uninsneveruninstall" not in flags(tip), tip
+    run = [e for e in entries(text, "registry") if e.get("valuename") == "Sekka"]
+    assert len(run) == 1 and "uninsdeletevalue" in flags(run[0])
+    for e in entries(text, "files"):
+        assert "uninsneveruninstall" not in flags(e), e
+
+
+def test_sc3_reinstall_replaces_after_stopping():
+    """SC3（E7）: `CloseApplications=no` でアプリを閉じさせず、TIP の DLL だけ `restartreplace`
+    （使用中なら再起動時に置き換え）、辞書・サーバの exe はすべて `ignoreversion`（同じ版の入れ直しが
+    失敗しない）で、`PrepareToInstall` でサーバを止めてから置き換える。"""
+    text = _text()
+    assert setup_directives(text)["closeapplications"].lower() == "no"
+    files = entries(text, "files")
+    for e in files:
+        assert "ignoreversion" in flags(e), e
+        name = e["source"].rsplit("\\", 1)[-1]
+        if name == "sekka_tip.dll":
+            assert "restartreplace" in flags(e), e
+        else:
+            assert "restartreplace" not in flags(e), e
+    names = {e["source"].rsplit("\\", 1)[-1] for e in files}
+    assert {"sekka-server.exe", "master-dict.db"} <= names
+    body = _prepare_to_install(text)
+    assert "--stop" in body and KILL in body
+
+
+def test_n2_user_data_is_never_deleted():
+    """N2・E5: 削除で `%APPDATA%\\Sekka`（利用者辞書・`config.json`）を消さない。script のどこにも
+    `userappdata`・`localappdata`・`APPDATA` が無く、`[UninstallDelete]` があっても Sekka の配置の下だけ、
+    `[Code]` にフォルダ・ファイルを消す関数が無い。"""
+    text = _text()
+    lower = text.lower()
+    for word in ("userappdata", "localappdata", "appdata"):
+        assert word not in lower, word
+    for e in entries(text, "uninstalldelete"):
+        assert e.get("name", "").startswith(("{app}\\", r"{commonpf32}\Sekka\\")), e
+    code = text.split("[Code]", 1)[1] if "[Code]" in text else ""
+    for fn in ("DelTree", "DeleteFile", "RemoveDir"):
+        assert fn.lower() not in code.lower(), fn

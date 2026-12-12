@@ -3,9 +3,9 @@ id: T007
 title: インストーラの削除と入れ直しの道を作る（--stop → 時間切れの後の強制終了 → 入力方式からの削除 → DllUnregisterServer、辞書とサーバはサーバを止めてから置き換え使用中の DLL だけ再起動時、%APPDATA%\Sekka を残す、tools の検査で E4 の順を縛る）
 wave: 2
 deps: [T002, T006]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: b0e4d6f6007499e0a2f731ab9796be3ee184da62
 worktree: null
 task_branch: null
 files:
@@ -83,3 +83,65 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T007: `sekka.iss` の `[UninstallRun]` を `--remove-profile` → `--stop` → `{sys}\taskkill.exe /F /IM sekka-server.exe` の順にした（Inno Setup の文書「Programs are executed in the order they appear in the script」、削除の最初の段でファイルの削除と DllUnregisterServer の前、終了コードは見ないので `--stop` の結果に関わらず強制終了に進む）。`[Code]` の `PrepareToInstall` で `{app}\sekka-server.exe` があれば `--stop` → `taskkill` を待って呼び、結果を見ず空の文字列を返す（入れるのを止めない）。BOM と LF は保った。`[UninstallDelete]` は足していない（入れたフォルダは空になれば Inno Setup が消す）。`tools/tests/test_windows_installer.py` に `test_e4_*`（2）・`test_sc2_*`（2）・`test_sc3_*`・`test_n2_*` を足し、`--stop` と `taskkill` の順を入れ替えると `test_e4_uninstall_stops_then_kills`・`test_sc2_uninstall_removes_profile_then_stops_before_files_go` が落ちることを確かめた（戻した）。Verify（dispatch_driver verify）: pass（72 passed、ok）。実の削除・入れ直しは Windows の CI と作者の手確認が証拠。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [100%]
+  72 passed in 0.40s
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  ```
+- 2026-12-12 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+       Running tests/candidates.rs (target/debug/build/sekka-server/614c7211992c97a7/out/candidates-614c7211992c97a7)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/6d411f503833bfce/out/full_dict-6d411f503833bfce)
+       Running tests/registration.rs (target/debug/build/sekka-server/1bdba344a035936b/out/registration-1bdba344a035936b)
+       Running tests/reload.rs (target/debug/build/sekka-server/97364c35970576fd/out/reload-97364c35970576fd)
+       Running tests/sessions.rs (target/debug/build/sekka-server/30d38b874959ba87/out/sessions-30d38b874959ba87)
+       Running tests/settings.rs (target/debug/build/sekka-server/6e1f654a5aa5c1b2/out/settings-6e1f654a5aa5c1b2)
+       Running tests/stop.rs (target/debug/build/sekka-server/16405fb0c0532118/out/stop-16405fb0c0532118)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/752b6dfe55c13ac7/out/sekka_settings-752b6dfe55c13ac7)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/9ba4984ea2171e83/out/sekka_settings-9ba4984ea2171e83)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/2a792ae5e821e9a6/out/keyname-2a792ae5e821e9a6)
+       Running tests/resource.rs (target/debug/build/sekka-settings/2f00dd9279e3f270/out/resource-2f00dd9279e3f270)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/9e4bb4480cd807aa/out/sekka_tip-9e4bb4480cd807aa)
+       Running tests/client.rs (target/debug/build/sekka-tip/d610aac7a56aea7b/out/client-d610aac7a56aea7b)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T010 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  test perf::tests::e11_perf_keys_shift_wraps_the_key ... ok
+  test perf::tests::e11_server_ready_line_in_milliseconds_with_the_probe_count ... ok
+  test perf::tests::e11_server_ready_line_is_not_a_perf_line ... ok
+  test script::tests::diag_line_keeps_each_pair_one_word ... ok
+  test script::tests::diag_line_after_a_failure ... ok
+  test script::tests::diag_line_of_the_ctrl_state ... ok
+  test script::tests::lparam_carries_the_scan_code_and_the_release_bits ... ok
+  test script::tests::report_lines ... ok
+  test script::tests::sendinput_lines_are_counted_in_the_summary ... ok
+  test script::tests::the_script_types_kanji_then_ctrl_j_then_enter ... ok
+  test script::tests::the_perf_words_are_twenty_ascii_words_converted_with_ctrl_j ... ok
+  
+  test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+  ```

@@ -85,4 +85,33 @@ Filename: "{app}\sekka-server.exe"; Parameters: "--add-profile"; Flags: runasori
 Filename: "{app}\sekka-server.exe"; Flags: runasoriginaluser nowait runhidden
 
 [UninstallRun]
+; These run in this order, before the files are deleted and before the TIPs'
+; DllUnregisterServer. Their exit codes are ignored: whatever --stop answers,
+; taskkill follows. --stop asks the user's server to save the user dictionary
+; and exit (it waits up to 5 seconds); taskkill then ends any server left,
+; such as one of an older protocol that refuses --stop, one that did not
+; answer, or one of another user. The user's data folder is never deleted.
 Filename: "{app}\sekka-server.exe"; Parameters: "--remove-profile"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveProfile"
+Filename: "{app}\sekka-server.exe"; Parameters: "--stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopServer"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM sekka-server.exe"; Flags: runhidden waituntilterminated; RunOnceId: "KillServer"
+
+[Code]
+// Before files are replaced on a reinstall or an update: stop the server the
+// same way as on uninstall (--stop, then taskkill whatever its result), so
+// the server exe and the master dictionary can be replaced now. A TIP DLL
+// that an application has loaded is replaced at the next restart
+// (restartreplace), and setup then asks for a restart.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Server: String;
+  ResultCode: Integer;
+begin
+  Result := '';
+  Server := ExpandConstant('{app}\sekka-server.exe');
+  if FileExists(Server) then
+  begin
+    Exec(Server, '--stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM sekka-server.exe', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
