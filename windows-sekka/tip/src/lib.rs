@@ -90,3 +90,26 @@ pub const CLSID_TEXT_SERVICE: windows::core::GUID =
 #[cfg(windows)]
 pub const GUID_PROFILE: windows::core::GUID =
     windows::core::GUID::from_u128(0xcef5a5cd_d367_46d4_b5dd_b2ecd7fd715f);
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    fn braced(guid: windows::core::GUID) -> String {
+        format!("{{{guid:?}}}")
+    }
+
+    #[test]
+    fn the_input_profile_names_this_text_service() {
+        let built = format!(
+            "{LANGID_JAPANESE:04X}:{}{}",
+            braced(CLSID_TEXT_SERVICE),
+            braced(GUID_PROFILE)
+        );
+        assert!(
+            built.eq_ignore_ascii_case(sekka_protocol::INPUT_PROFILE),
+            "{built} != {}",
+            sekka_protocol::INPUT_PROFILE
+        );
+    }
+}

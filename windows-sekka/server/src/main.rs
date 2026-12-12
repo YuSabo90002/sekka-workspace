@@ -11,6 +11,12 @@
 //! `%APPDATA%\Sekka\config.json`.
 //!
 //! Exits with 0 at once when a server for the same endpoint is already running.
+//!
+//! `sekka-server.exe --add-profile` and `sekka-server.exe --remove-profile`
+//! add the text service to the calling user's input methods or remove it, and
+//! exit with 0 on success and 1 on failure without serving.
+//!
+//! A bad command line exits with 2.
 
 // A release build shows no console window: TIPs start it in the background.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -21,11 +27,23 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     use sekka_protocol::{current_user_sid, Endpoint};
     use sekka_server::pipe_server::{run, Stopped};
-    use sekka_server::CommandLine;
+    use sekka_server::{profile, Action, CommandLine};
 
     let Ok(args) = CommandLine::parse(std::env::args_os().skip(1)) else {
         return ExitCode::from(2);
     };
+    let changed = match args.action {
+        Action::Serve => None,
+        Action::AddProfile => Some(profile::add()),
+        Action::RemoveProfile => Some(profile::remove()),
+    };
+    if let Some(changed) = changed {
+        return if changed {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let Ok(sid) = current_user_sid() else {
         return ExitCode::FAILURE;
     };

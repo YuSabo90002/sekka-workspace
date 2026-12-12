@@ -339,6 +339,16 @@ pub fn pipe_sddl(user_sid: &str) -> String {
     format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user_sid})(A;;GRGW;;;AC)S:(ML;;NW;;;LW)")
 }
 
+/// The input profile of the text service, in the form `InstallLayoutOrTip`
+/// takes: `<LANGID>:{<CLSID>}{<profile GUID>}`
+///
+/// The TIP's LANGID (0x0411), the CLSID of its COM class and the GUID of its
+/// language profile. `sekka-server.exe --add-profile` and `--remove-profile`
+/// add it to and remove it from the calling user's input methods.
+// One line, so a plain text search finds the whole value.
+#[rustfmt::skip]
+pub const INPUT_PROFILE: &str = "0411:{E33736E7-1F00-45E5-A275-BA13BCDBD607}{CEF5A5CD-D367-46D4-B5DD-B2ECD7FD715F}";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,6 +553,26 @@ mod tests {
         }
         for (_, _, trustee) in dacl_entries(&sddl) {
             assert!(!["BU", "WD", "AU"].contains(&trustee.as_str()));
+        }
+    }
+
+    #[test]
+    fn input_profile_has_the_install_layout_or_tip_form() {
+        let (langid, guids) = INPUT_PROFILE.split_once(':').unwrap();
+        assert_eq!(langid, "0411");
+        let parts: Vec<&str> = guids
+            .strip_prefix('{')
+            .and_then(|g| g.strip_suffix('}'))
+            .unwrap()
+            .split("}{")
+            .collect();
+        assert_eq!(parts.len(), 2, "{INPUT_PROFILE}");
+        for guid in parts {
+            let groups: Vec<usize> = guid.split('-').map(str::len).collect();
+            assert_eq!(groups, [8, 4, 4, 4, 12], "{guid}");
+            assert!(guid
+                .chars()
+                .all(|c| c == '-' || c.is_ascii_digit() || c.is_ascii_uppercase()));
         }
     }
 }

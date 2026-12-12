@@ -28,9 +28,11 @@ mod owner;
 mod paths;
 #[cfg(windows)]
 pub mod pipe_server;
+#[cfg(windows)]
+pub mod profile;
 mod session;
 
-pub use cli::CommandLine;
+pub use cli::{Action, CommandLine};
 pub use owner::{InProcessConnection, Server};
 pub use paths::{default_master_dict, default_user_dict};
 

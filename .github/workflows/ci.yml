@@ -225,8 +225,13 @@ jobs:
     # its test checks that the dialog resource is in the executable.
     # The full master dictionary comes from the master-dict job (built on Linux); the E12
     # test opens it with the server after the other tests (it is #[ignore]d there).
+    # setup.exe is built last with Inno Setup at the version pinned below, from the release
+    # binaries (x64 and x86), that dictionary and LICENSE/DICTIONARY, at the windows-sekka
+    # version in windows-sekka/Cargo.toml.
     needs: master-dict
     runs-on: windows-latest
+    env:
+      INNO_SETUP_VERSION: 6.5.4
     defaults:
       run:
         working-directory: windows-sekka
@@ -342,6 +347,41 @@ jobs:
           path: |
             windows-sekka/target/i686-pc-windows-msvc/release/sekka_tip.dll
             windows-sekka/target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
+          if-no-files-found: error
+      - name: Install Inno Setup
+        # The version is pinned in the job's env (INNO_SETUP_VERSION) and printed here.
+        shell: pwsh
+        run: |
+          choco install innosetup --version=$env:INNO_SETUP_VERSION --allow-downgrade -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          $version = (Get-Item $iscc).VersionInfo.ProductVersion
+          Write-Output "Inno Setup $version ($iscc)"
+          if (-not $version.StartsWith($env:INNO_SETUP_VERSION)) {
+            throw "Inno Setup is $version, not $env:INNO_SETUP_VERSION"
+          }
+      - name: Build the installer (setup.exe)
+        # setup.exe takes the windows-sekka version ([workspace.package] in Cargo.toml).
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = (Get-Location).Path
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$root" `
+            "/DBinDir=$root\target\release" `
+            "/DX86Dir=$root\target\i686-pc-windows-msvc\release" `
+            "/DDictDir=$root\target\master-dict" `
+            "/O$root\target\installer" installer\sekka.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = "target\installer\sekka-$version-setup.exe"
+          if (-not (Test-Path $setup)) { throw "$setup is missing" }
+          Get-Item $setup | Format-List Name, Length
+      - name: Upload setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-sekka-setup
+          path: windows-sekka/target/installer/sekka-*-setup.exe
           if-no-files-found: error
 
   windows-sekka-tsf:

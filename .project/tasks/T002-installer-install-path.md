@@ -3,9 +3,9 @@ id: T002
 title: Inno Setup の setup.exe の入れる道を作る（sekka.iss の配置・regserver・HKLM の Run・スタートメニューの設定のショートカット・ライセンスの表示、サーバの --add-profile/--remove-profile で利用者の権限の InstallLayoutOrTip、windows-latest で版を固定した Inno Setup で作って artifact に上げる、tools の静的な検査）
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: a52fb94c8e5b1be83507414ed59799c81c6d995a
 worktree: null
 task_branch: null
 files:
@@ -90,3 +90,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T002: 実装。`windows-sekka/installer/sekka.iss`（UTF-8 BOM 付き・LF。`/D` の AppVersion・SourceDir・BinDir・X86Dir・DictDir を `#ifndef … #error` で必須にし、AppId は新しい固定の GUID `1252DF7D-78EE-4685-AFA6-6C68BBC663EB`、`[Messages]` の FinishedLabel・FinishedLabelNoIcons にサインインし直し・Win+Space の案内、`[Icons]` は `{autoprograms}\Sekka の設定`）、`sekka_protocol::INPUT_PROFILE`（Verify の grep の1行のために `#[rustfmt::skip]`）と protocol の形のテスト、TIP の `#[cfg(all(test, windows))]` の一致のテスト、サーバの `Action`・`--add-profile`/`--remove-profile`（cli の単体テスト `the_profile_flags_are_read`・`the_profile_flags_take_no_other_argument`）、`server/src/profile.rs`、ルート CI の windows-sekka ジョブに `env: INNO_SETUP_VERSION: 6.5.4`・「Install Inno Setup」（choco、ISCC.exe の ProductVersion をログに出し違えば落ちる）・「Build the installer (setup.exe)」（pwsh、tomllib で Cargo.toml の版）・artifact `windows-sekka-setup` の段を既存の2つの upload の後に足した。`tools/tests/test_windows_installer.py`（test_sc1_*・test_n4_*・test_n5_*・test_n8_*・test_ci_*）。
+- 2026-12-12 — build_T002: Approach からの逸脱（記録）: `windows::Win32::UI::TextServices::InstallLayoutOrTip` は windows 0.62.2 に存在しない（input.dll の関数で import library も無い）。`profile.rs` で `windows::core::link!("input.dll" "system" fn InstallLayoutOrTip(psz: PCWSTR, dwflags: u32) -> BOOL)`（windows-core が再公開する raw-dylib のリンク）で宣言し、`ILOT_UNINSTALL = 1` を自前の定数にした。`unsafe` はその呼び出しの1か所で直前に `// SAFETY:`。新しい feature は要らず `server/Cargo.toml` と `Cargo.lock` は変えていない。Inno Setup の版は chocolatey に 6.4.3 が無いので 6.5.4 にした。setup.exe の作成・InstallLayoutOrTip の呼び出し・TIP の一致のテストの合否は Windows の CI でだけ出る。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/5c734594173b809f/out/appcontainer-5c734594173b809f)
+       Running tests/candidates.rs (target/debug/build/sekka-server/7b942871cc3afea4/out/candidates-7b942871cc3afea4)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/25c5146952194823/out/full_dict-25c5146952194823)
+       Running tests/registration.rs (target/debug/build/sekka-server/af57a615184daa9e/out/registration-af57a615184daa9e)
+       Running tests/reload.rs (target/debug/build/sekka-server/7f565c3e7fc5a43b/out/reload-7f565c3e7fc5a43b)
+       Running tests/sessions.rs (target/debug/build/sekka-server/e4e6830b0aab78b2/out/sessions-e4e6830b0aab78b2)
+       Running tests/settings.rs (target/debug/build/sekka-server/409d40db5a08894b/out/settings-409d40db5a08894b)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/ac00aee87679fa66/out/sekka_settings-ac00aee87679fa66)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/8bd5d6564bc4d695/out/sekka_settings-8bd5d6564bc4d695)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/ac071c16a94e3641/out/keyname-ac071c16a94e3641)
+       Running tests/resource.rs (target/debug/build/sekka-settings/ffb3dee872ae4ffb/out/resource-ffb3dee872ae4ffb)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/de32d73f468a06f5/out/sekka_tip-de32d73f468a06f5)
+       Running tests/client.rs (target/debug/build/sekka-tip/093a47ea26947208/out/client-093a47ea26947208)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```

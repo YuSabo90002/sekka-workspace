@@ -9,11 +9,27 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// What `sekka-server.exe` does
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Action {
+    /// Serve the user's pipe (no action flag)
+    #[default]
+    Serve,
+    /// --add-profile: InstallLayoutOrTip(INPUT_PROFILE, 0) for the calling user
+    AddProfile,
+    /// --remove-profile: InstallLayoutOrTip(INPUT_PROFILE, ILOT_UNINSTALL)
+    RemoveProfile,
+}
+
 /// The parsed command line:
 /// `sekka-server.exe [--master-dict PATH] [--user-dict PATH] [--settings PATH]
-/// [--endpoint-suffix NAME] [--reply-delay-ms N]`
+/// [--endpoint-suffix NAME] [--reply-delay-ms N]`, or
+/// `sekka-server.exe --add-profile` or `sekka-server.exe --remove-profile`
+/// alone
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandLine {
+    /// What to do: serve, or add or remove the input profile and exit
+    pub action: Action,
     /// `--master-dict PATH`
     pub master_dict: Option<PathBuf>,
     /// `--user-dict PATH`
@@ -28,15 +44,21 @@ pub struct CommandLine {
 
 impl CommandLine {
     /// Parses the arguments after the program name
+    ///
+    /// `--add-profile` and `--remove-profile` take no other argument.
     pub fn parse<I: IntoIterator<Item = OsString>>(args: I) -> Result<CommandLine, String> {
         let mut parsed = CommandLine::default();
         let mut args = args.into_iter();
+        let mut count = 0;
         while let Some(flag) = args.next() {
+            count += 1;
             let flag = flag
                 .into_string()
                 .map_err(|f| format!("unknown argument {f:?}"))?;
             let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
             match flag.as_str() {
+                "--add-profile" => parsed.action = Action::AddProfile,
+                "--remove-profile" => parsed.action = Action::RemoveProfile,
                 "--master-dict" => parsed.master_dict = Some(PathBuf::from(value()?)),
                 "--user-dict" => parsed.user_dict = Some(PathBuf::from(value()?)),
                 "--settings" => parsed.settings = Some(PathBuf::from(value()?)),
@@ -64,6 +86,9 @@ impl CommandLine {
                 }
                 _ => return Err(format!("unknown argument {flag}")),
             }
+        }
+        if parsed.action != Action::Serve && count != 1 {
+            return Err("--add-profile and --remove-profile take no other argument".to_string());
         }
         Ok(parsed)
     }
@@ -123,6 +148,35 @@ mod tests {
             parsed.server_config().reply_delay,
             Duration::from_millis(150)
         );
+    }
+
+    #[test]
+    fn the_profile_flags_are_read() {
+        let add = parse(&["--add-profile"]).unwrap();
+        assert_eq!(add.action, Action::AddProfile);
+        assert_eq!(
+            add,
+            CommandLine {
+                action: Action::AddProfile,
+                ..CommandLine::default()
+            }
+        );
+        assert_eq!(
+            parse(&["--remove-profile"]).unwrap().action,
+            Action::RemoveProfile
+        );
+        assert_eq!(parse(&[]).unwrap().action, Action::Serve);
+    }
+
+    #[test]
+    fn the_profile_flags_take_no_other_argument() {
+        assert!(parse(&["--add-profile", "--remove-profile"]).is_err());
+        assert!(parse(&["--remove-profile", "--add-profile"]).is_err());
+        assert!(parse(&["--add-profile", "--add-profile"]).is_err());
+        assert!(parse(&["--add-profile", "--master-dict", "m.db"]).is_err());
+        assert!(parse(&["--settings", "config.json", "--remove-profile"]).is_err());
+        assert!(parse(&["--remove-profile", "--reply-delay-ms", "5"]).is_err());
+        assert!(parse(&["--add-profile", "--verbose"]).is_err());
     }
 
     #[test]
