@@ -3,9 +3,9 @@ id: T001
 title: 公開の道具（mirror.sh・bump_version.py）を windows-sekka に広げ、5つの git 依存を libsekka v0.14.0 にする
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 1b98a62a56a862e23b60166c5e58f86836d0833a
 worktree: null
 task_branch: null
 files:
@@ -99,3 +99,27 @@ Heavy: no
   warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
   ```
 - 2026-12-12 — orchestrator: 試行1の差分（tools・windows-sekka の11ファイル、patch の sha256 761951af…13ba）は Verify の欠陥だけで落ちたので、差分を退避して primary を基に戻し、task を pending に戻した。再試行では同じ差分を当て直す（1回の記録した redispatch）。
+- 2026-12-12 — build_T001（再試行、orchestrator が当て直し）: 試行1の差分（sha256 761951af…13ba）と tools/tests/test_windows_publish.py を基 1b98a62 に当て直した。実装は試行1と同じ。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 97%]
+  ..                                                                       [100%]
+  74 passed in 2.57s
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 27%]
+  ........................................................................ [ 54%]
+  ........................................................................ [ 82%]
+  ...............................................                          [100%]
+  263 passed in 3.49s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  ```

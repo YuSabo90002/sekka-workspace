@@ -8,6 +8,8 @@ contract の Walkthrough 1〜4 をなぞる。
 - E9: 今と同じ版・より古い版は何も書き換えずに 0 以外（2回目で metainfo の行が増えない）。
 - E10（held-out）: fcitx5-sekka で依存する libsekka の版だけ、自分の版だけを上げると、
   それぞれ変えるべき箇所だけが変わる。
+- M028 E9（held-out）: windows-sekka の枝（`test_e9_` で始まるテスト）。自分の版・`--libsekka`・
+  両方で書き換わる行がちょうどその行だけで、誤りの版では何も書き換えずに 0 以外。
 """
 
 import datetime
@@ -384,6 +386,184 @@ def test_libsekka_bump_skips_missing_windows_lock(tree):
     assert result.returncode == 0, result.stderr
     assert WINDOWS_LOCK not in result.stdout
     assert not (tree / WINDOWS_LOCK).exists()
+
+
+# --- windows-sekka の枝（M028 SC4・E9、held-out） ----------------------------------------
+#
+# BASE の木には windows-sekka が無い（上の「lock が無ければ飛ばす」のテストがそれに頼る）ので、
+# windows-sekka の枝は別の木で確かめる。WINDOWS_BASE は M027 の取り込み（windows-sekka 0.1.0、
+# 5つの依存は tag = "v0.13.0"、libsekka 0.14.0 で windows-sekka/Cargo.lock の sekka の項と同じ版）。
+
+WINDOWS_BASE = "79c54f981b7b944c39fd604ec3f123fdf7a649ba"
+WINDOWS_MEMBERS = ["config", "imm-probe", "protocol", "server", "settings", "testsupport", "tip", "tsf-testhost"]
+WINDOWS_EXPORTED = [
+    "libsekka",
+    "fcitx5-sekka",
+    ".github/ci/packages.sh",
+    "windows-sekka/Cargo.toml",
+    WINDOWS_LOCK,
+    *[f"windows-sekka/{m}/Cargo.toml" for m in WINDOWS_MEMBERS],
+]
+WINDOWS_TOML = "windows-sekka/Cargo.toml"
+WINDOWS_DEP_FILES = [
+    "windows-sekka/config/Cargo.toml",
+    "windows-sekka/server/Cargo.toml",
+    "windows-sekka/settings/Cargo.toml",
+    "windows-sekka/tip/Cargo.toml",
+    "windows-sekka/tsf-testhost/Cargo.toml",
+]
+WINDOWS_CRATES = [
+    "sekka-config",
+    "sekka-imm-probe",
+    "sekka-protocol",
+    "sekka-server",
+    "sekka-settings",
+    "sekka-testsupport",
+    "sekka-tip",
+    "sekka-tsf-testhost",
+]
+
+
+def _dep_line(version: str) -> str:
+    return f'sekka = {{ git = "https://github.com/YuSabo90002/libsekka", tag = "v{version}" }}'
+
+
+@pytest.fixture(scope="module")
+def windows_archive() -> bytes:
+    return subprocess.run(
+        ["git", "archive", WINDOWS_BASE, *WINDOWS_EXPORTED],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+@pytest.fixture
+def wtree(tmp_path, windows_archive) -> Path:
+    root = tmp_path / "wtree"
+    root.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(windows_archive)) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(root, filter="data")
+        else:
+            tar.extractall(root)
+    return root
+
+
+def _lock_versions(lock: str) -> dict:
+    return dict(re.findall(r'^\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"$', lock, re.M))
+
+
+def test_e9_windows_sekka_fixture_matches_libsekka(wtree):
+    """fixture の前提: libsekka の版と windows-sekka/Cargo.lock の sekka の項の版が同じ。"""
+    lib = re.search(r'^version = "([^"]+)"$', _text(wtree, "libsekka/Cargo.toml"), re.M).group(1)
+    assert _lock_versions(_text(wtree, WINDOWS_LOCK))["sekka"] == lib
+    for rel in WINDOWS_DEP_FILES:
+        assert _dep_line("0.13.0") in _text(wtree, rel).splitlines(), rel
+
+
+def test_e9_windows_sekka_own_version_only(wtree):
+    """E9: 自分の版だけ。Cargo.toml の1行と lock の8つの crate の版だけが変わり、sekka は変わらない。"""
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", "0.1.1")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [WINDOWS_TOML, WINDOWS_LOCK]
+    after = _snapshot(wtree)
+    assert _changed(before, after) == {WINDOWS_TOML, WINDOWS_LOCK}
+    assert _changed_lines(before[WINDOWS_TOML], after[WINDOWS_TOML]) == [
+        ('version = "0.1.0"', 'version = "0.1.1"')
+    ]
+    assert _changed_lines(before[WINDOWS_LOCK], after[WINDOWS_LOCK]) == [
+        ('version = "0.1.0"', 'version = "0.1.1"')
+    ] * len(WINDOWS_CRATES)
+    old = _lock_versions(before[WINDOWS_LOCK].decode("utf-8"))
+    new = _lock_versions(after[WINDOWS_LOCK].decode("utf-8"))
+    for name in WINDOWS_CRATES:
+        assert (old[name], new[name]) == ("0.1.0", "0.1.1"), name
+    assert new["sekka"] == old["sekka"]
+    assert {k for k in new if new[k] != old[k]} == set(WINDOWS_CRATES)
+
+
+def test_e9_windows_sekka_libsekka_only(wtree):
+    """E9: --libsekka だけ。5つの Cargo.toml のタグの行だけが変わり、SONAME の箇所は変わらない。"""
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", "--libsekka", "0.14.0")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == WINDOWS_DEP_FILES
+    after = _snapshot(wtree)
+    assert _changed(before, after) == set(WINDOWS_DEP_FILES)
+    for rel in WINDOWS_DEP_FILES:
+        assert _changed_lines(before[rel], after[rel]) == [(_dep_line("0.13.0"), _dep_line("0.14.0"))], rel
+
+
+def test_e9_windows_sekka_both(wtree):
+    """E9: 両方。Cargo.toml・lock・5つの Cargo.toml が変わり、ほかは変わらない。"""
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", "0.2.0", "--libsekka", "0.14.0")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [WINDOWS_TOML, WINDOWS_LOCK, *WINDOWS_DEP_FILES]
+    after = _snapshot(wtree)
+    assert _changed(before, after) == {WINDOWS_TOML, WINDOWS_LOCK, *WINDOWS_DEP_FILES}
+    assert _changed_lines(before[WINDOWS_TOML], after[WINDOWS_TOML]) == [
+        ('version = "0.1.0"', 'version = "0.2.0"')
+    ]
+    assert len(_changed_lines(before[WINDOWS_LOCK], after[WINDOWS_LOCK])) == len(WINDOWS_CRATES)
+    for rel in WINDOWS_DEP_FILES:
+        assert _changed_lines(before[rel], after[rel]) == [(_dep_line("0.13.0"), _dep_line("0.14.0"))], rel
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["0.1"],
+        ["v0.1.1"],
+        ["0.1.1-rc1"],
+        ["0.1.0"],
+        ["0.0.9"],
+        ["--libsekka", "0.14"],
+        ["--libsekka", "v0.14.0"],
+        ["--libsekka", "0.13.0"],
+        ["--libsekka", "0.12.1"],
+        # 自分の版は正しくても、依存が今と同じなら何も書かない（途中で半分だけ変わらない）。
+        ["0.1.1", "--libsekka", "0.13.0"],
+        ["0.1.0", "--libsekka", "0.14.0"],
+        ["0.1.1", "--date", "2026-12-12"],
+        [],
+    ],
+)
+def test_e9_windows_sekka_rejects_without_changes(wtree, args):
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", *args)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr.strip()
+    assert _snapshot(wtree) == before
+
+
+def test_e9_windows_sekka_rejects_mismatched_tags(wtree):
+    """E10 の形: 5つのタグがそろっていなければ、--libsekka は何も書き換えない。"""
+    rel = WINDOWS_DEP_FILES[2]
+    path = wtree / rel
+    path.write_text(_text(wtree, rel).replace(_dep_line("0.13.0"), _dep_line("0.12.1")), encoding="utf-8")
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", "--libsekka", "0.14.0")
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "0.12.1" in result.stderr
+    assert _snapshot(wtree) == before
+
+
+def test_e9_windows_sekka_rejects_missing_dependency_line(wtree):
+    """E10 の形: 5つのうち1つに依存の行が無ければ、--libsekka は何も書き換えない。"""
+    rel = WINDOWS_DEP_FILES[0]
+    path = wtree / rel
+    path.write_text(_text(wtree, rel).replace(_dep_line("0.13.0") + "\n", ""), encoding="utf-8")
+    before = _snapshot(wtree)
+    result = _run(wtree, "windows-sekka", "--libsekka", "0.14.0")
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert rel in result.stderr
+    assert _snapshot(wtree) == before
 
 
 # --- N1: コミット・push・タグ・gh を使わない -----------------------------------------------
