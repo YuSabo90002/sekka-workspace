@@ -54,6 +54,7 @@ done
 case "$prefix" in
     libsekka) remote=libsekka-public ;;
     fcitx5-sekka) remote=fcitx5-sekka-public ;;
+    windows-sekka) remote=windows-sekka-public ;;
     *) echo "unknown prefix: $prefix" >&2; exit 1 ;;
 esac
 

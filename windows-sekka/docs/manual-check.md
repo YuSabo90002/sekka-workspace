@@ -22,6 +22,8 @@ SandS の先行確認」）。設定ファイル（`%APPDATA%\Sekka\config.json`
 外して setup.exe で入れ直す先行確認を足した（確かめるのは「M027 のインストーラの先行確認」）。setup.exe で
 入れた版で、入れる・削除する・入れ直すと、M023〜M026 の表をメモ帳・Edge・Notepad++ の 32 ビット版・
 ストアアプリで打ち直すのは「M027 の確認の表」。M027 でパイプのプロトコルが版 5 になった。
+M028 で公開リポジトリ windows-sekka を立ち上げ、リリースのページ（タグ `v0.1.0`）に setup.exe と `SHA256SUMS` を
+載せた。リリースのページから取って入れる流れを確かめるのは「M028 のリリースの確かめ」。
 
 確認の表は milestone ごとに分けてある。「確認の表」（M023）の行は M024 でも同じ期待のまま残す
 （M024 の変更で壊れていないことを確かめるときに使う）。M023・M024 の表は M025 でも同じ期待のまま
@@ -55,7 +57,8 @@ setup.exe で入れる形に書き直したので、M023〜M026 の表の、手�
   Get-ChildItem "$env:USERPROFILE\Downloads\windows-sekka-setup\*.exe" | Unblock-File
   ```
 
-- 未署名のため（署名は M028）、実行のときに SmartScreen（「Windows によって PC が保護されました」）が
+- 未署名のため（最初の公開リリース〔M028〕も未署名で、署名は公開の後に SignPath Foundation に申し込む。
+  審査に通るかは分からない）、実行のときに SmartScreen（「Windows によって PC が保護されました」）が
   出うる。出たら「詳細情報」→「実行」で進む。Defender が隔離したときは、そこで止めて記録する。出た警告
   （SmartScreen・Defender、出なければ「出ない」）は記録欄に書く。
 - 準備 9 の診断アプリ（`sekka-imm-probe.exe`）は setup.exe に入らないので、同じ run の artifact
@@ -877,6 +880,41 @@ SC9（Edge）→ SC5（Notepad++ の 32 ビット版）→ SC10（ストアア�
 | M027-SC2-2 | 再起動する前に、PowerShell で `Get-Process sekka-server -ErrorAction SilentlyContinue` と `Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Sekka -ErrorAction SilentlyContinue` を打つ。設定のキーボードの一覧と、メモ帳を閉じて開き直した `Win+Space` の一覧を見る | どちらのコマンドも何も出ない（`sekka-server.exe` は止まった〔`--stop` か強制終了〕、HKLM の Run の値は消えた）。どちらの一覧からも Sekka が消えている。既定の入力方式（Microsoft IME など）は変わらない | 合 |  |
 | M027-SC2-3 | 再起動し（求められなかったときも再起動する）、サインインした後に PowerShell で `Test-Path "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"`、`Get-ChildItem "$env:APPDATA\Sekka"`、`Get-Process sekka-server -ErrorAction SilentlyContinue` を打つ | `Test-Path` が `False` の2行（Program Files と Program Files (x86) の下に Sekka のファイルが無い。空のフォルダが残っていたら備考に書き、Sekka のファイルが無ければ 合）。`%APPDATA%\Sekka` に `user-dict.db`（と `config.json`）が残る（ユーザー辞書と設定は消えない）。サインインしてもサーバは起きない（最後のコマンドは何も出ない） | 合 | 空のフォルダ: 無し |
 
+## M028 のリリースの確かめ
+
+M028 の成功基準 SC2 を確かめる。M027 の確認で入れた版（同じ 0.1.0）をインストールされているアプリの一覧から
+削除した後に、公開リポジトリ windows-sekka のリリースのページ（タグ `v0.1.0`）から setup.exe と `SHA256SUMS`
+を取り、SHA-256 が一致することを確かめてから入れ、メモ帳で変換できることを見る。期待は windows-sekka の
+README（`## 入れ方`・`## 消し方`・`## 未署名であることと警告`）と、準備 5 の setup.exe の振る舞いのとおりに
+書いた。モノレポの CI の artifact（準備 2）は使わない。記録だけの行は無い（どの行も 合 か 否）。
+
+打つ順: 削除（`M028-SC2-1`）→ リリースのページから取る（`M028-SC2-2`）→ SHA-256 を比べる（`M028-SC2-3`）→
+入れる（`M028-SC2-4`）→ メモ帳で変換する（`M028-SC2-5`）。表はこの順に並べてある。上から打つ。
+
+- **UAC**: 作者の環境（WinBoat の Windows 11）は UAC が切れているので、削除と setup.exe の実行で管理者の
+  確認（UAC のダイアログ）は出ない。UAC が有効な環境では、そこで管理者の確認が出て、許可すると進む。UAC の
+  状態は記録欄に書く。
+- **PowerShell**: コマンドは PowerShell の書き方で書いた（コマンドプロンプトでは打たない）。UAC が切れている
+  作者の環境では、普通に開いた PowerShell も管理者で、`$env:USERPROFILE` は自分の利用者のものを指す。
+- **署名と警告**: リリースの setup.exe は未署名である。ダウンロードや実行のときに Edge・SmartScreen の警告が
+  出たら、README の `## 未署名であることと警告` の手順でそのファイルについてだけ越える（SmartScreen・Smart App
+  Control・Defender の設定は変えない）。出なかったときは、その行の備考に「出なかった」と書いて 合 とする。
+  ダウンロードしたファイルの `Unblock-File` はしない（README の手順のとおりに入れる）。
+- **学習の注**: `%APPDATA%\Sekka\user-dict.db` は M023〜M027 の確認のものが残り、入れた版もそれを使うので、
+  変換の期待は特定の語でなく「その時の第1候補」に対して判定する。表に書いた 漢字 は、空のユーザー辞書と
+  フル辞書での例である。
+- **フォーカスの注**: TIP は、フォーカスが別の窓（インストーラ・ブラウザ・設定・PowerShell）に移ると
+  composition を終える。別の窓を触った後は、メモ帳の本文をクリックし直してから打つ。
+- 否のときは、何が起きたか（画面の文、エラーのダイアログ、警告の文、PowerShell の出力）を備考に書く。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|----|------|------|------|------|
+| `M028-SC2-1` | Sekka を使っているアプリ（メモ帳・Edge・設定のダイアログ）を閉じ、設定 → アプリ → インストールされているアプリ で「Sekka」（M027 の確認で入れた 0.1.0）の「…」→「アンインストール」を選び、確認に「はい」。再起動を求められたら再起動する（求められなくても、再起動してから打つ）。サインインした後に PowerShell で `Test-Path "C:\Program Files\Sekka", "C:\Program Files (x86)\Sekka"` と `Test-Path "$env:APPDATA\Sekka"` を打つ | エラーのダイアログ無しに削除が終わり、インストールされているアプリの一覧から Sekka が消える。最初の `Test-Path` が `False` の2行、`$env:APPDATA\Sekka` の `Test-Path` は `True`（ユーザー辞書と設定は残る）。空の `C:\Program Files\Sekka` が残っていたら、`Remove-Item -Force "C:\Program Files\Sekka"` で消してから打ち直して `False` の2行を見て、備考に「空のフォルダが残っていたので消した」と書く（Sekka のファイルが無ければ 合） | 合 | 作者の報告「合」（追記なし。空のフォルダを消した旨の報告なし）。`Test-Path` の出力そのもの: 報告なし |
+| `M028-SC2-2` | Edge で `https://github.com/YuSabo90002/windows-sekka/releases/tag/v0.1.0` を開き、Assets の `sekka-0.1.0-setup.exe` と `SHA256SUMS` を取る（保存先は既定のダウンロードのフォルダ）。ダウンロードのときに警告が出たら、README の `## 未署名であることと警告` の手順（ダウンロードの一覧のそのファイルの「…」→「保存」→「詳細表示」→「保持する」）で、そのファイルについてだけ越える | リリースのページに `v0.1.0` のリリースがあり、Assets に `sekka-0.1.0-setup.exe` と `SHA256SUMS` がある。2つともダウンロードのフォルダに保存される。ダウンロードのときの警告の有無と文を備考に書く（出なければ「出なかった」） | 合 | 作者の報告「合（どこから保持したか: 詳細情報の窓／ダウンロード一覧の「…」）」。保持の道は、後の作者の答え「詳細情報の窓から保持」のとおり、Edge の警告の窓の「詳細情報」から保持した。ダウンロードのときに Edge の警告が出た（作者のスクリーンショットから書き写す）: 「sekka-0.1.0-setup.exeを開く前に、信頼できることを確認してください」「このファイルは一般的にダウンロードされていないため、Microsoft Defender SmartScreen はこのファイルが安全かどうかを確認できませんでした。ダウンロードしているファイルまたはそのソースが信頼できることを確認してから、ファイルを開いてください。」「名前: sekka-0.1.0-setup.exe」「発行元: 不明」、リンク「このアプリは安全であることを報告する」「詳細情報」 |
+| `M028-SC2-3` | PowerShell で `Get-FileHash "$env:USERPROFILE\Downloads\sekka-0.1.0-setup.exe" -Algorithm SHA256` と `Get-Content "$env:USERPROFILE\Downloads\SHA256SUMS"` を打つ | `Get-FileHash` の `Hash` の値が、`SHA256SUMS` の `sekka-0.1.0-setup.exe` の行の16進の値と一致する（大文字と小文字の違いは無視する）。一致しなければ 否 とし、setup.exe は実行せずに消して止める（両方の値を備考に書く） | 合 | 作者の報告「合 (F2D202A00F5A98F03C2A1218E7E64252047BF54F87CB9480E9841C799B76FF94）」。`Get-FileHash` の値 `F2D202A00F5A98F03C2A1218E7E64252047BF54F87CB9480E9841C799B76FF94`。`SHA256SUMS` の値は同じハッシュの小文字で、大文字と小文字の違いを除いて一致 |
+| `M028-SC2-4` | ダウンロードのフォルダの `sekka-0.1.0-setup.exe` をダブルクリックで実行する。SmartScreen の「Windows によって PC が保護されました」が出たら、README の `## 未署名であることと警告` の手順（「詳細情報」→「実行」）で越える。画面に従って進める（ライセンスの画面で「同意する」を選んで「次へ」、「インストール」、「完了」） | SmartScreen が出たら「詳細情報」の後に「実行」が出て進む。出なければ備考に「出なかった」と書く（どちらも 合）。Defender が隔離したら 否 とし、そこで止めて備考に書く。管理者の確認は出ない（UAC が切れている。UAC が有効な環境では確認の後に進む）。最初の方にライセンスの画面が出て、GPL-3.0-or-later の本文（GNU GENERAL PUBLIC LICENSE Version 3 の文）が出る。エラーのダイアログ無しに終わり、終わりの画面に「入力方式の一覧に Sekka が出ないときは、サインインし直してください。」の案内が出る。再起動は求められない（M027 の版を外したので使用中のファイルが無い） | 合 | 作者の報告「合（SmartScreen: 出なかった）」。実行のときの SmartScreen: 出なかった。Defender の隔離: 報告なし |
+| `M028-SC2-5` | メモ帳を開いて `Win+Space` の一覧を見る（Sekka が出ていなければ、終わりの画面の案内どおりサインインし直してからメモ帳を開き直す）。本文をクリックして Sekka を選び、`Kanji` + Ctrl-J、Enter | `Win+Space` の一覧に Sekka が1つだけ出て選べる。Ctrl-J でその時の第1候補（空のユーザー辞書なら 漢字）がプリエディットに出て、Enter 1 回で確定し、改行が1つ入る。サインインし直したかどうかを備考に書く | 合 | 作者の報告「合（サインインし直した: いいえ）」。サインインし直した: いいえ |
+
 ## 記録欄
 
 ### M023 の記録
@@ -1009,6 +1047,23 @@ KiB はバイト ÷ 1024 の整数、ms は小数 3 桁。`tip_delta_kib` はテ
 - activate の行: `[PERF] activate ms=7.122 limit_ms=200`
 - latency の行: `[PERF] latency count=23 dropped=3 median_ms=1.811 max_ms=2.060 limit_ms=100`
 - 判定: 合。memory: `tip_delta_kib` 876 = 14416 − 13540、`sum_kib` 43876 = 43000 + 876 で、45000 以下（`server_private_usage_kib` は 33012、記録だけ）。activate: 7.122ms で 200ms 以下。latency: 中央値 1.811ms・最大値 2.060ms で、どちらも 100ms 未満。参考: wave 2 の途中の run https://github.com/YuSabo90002/sekka-workspace/actions/runs/48932665246 （head b05b163）の3行は `[PERF] memory server_working_set_kib=42948 server_private_usage_kib=32884 host_without_sekka_kib=13528 host_with_sekka_kib=14400 tip_delta_kib=872 sum_kib=43820 limit_kib=45000`・`[PERF] activate ms=7.614 limit_ms=200`・`[PERF] latency count=23 dropped=3 median_ms=2.240 max_ms=2.435 limit_ms=100` で、これも上限の内
+
+### M028 の記録
+
+作者の報告をもとに書き写す。「M028 のリリースの確かめ」の表の結果を残す。M023〜M027 の記録は消さずに
+残す。リリースの URL はタグ `v0.1.0` のリリースのページ、M027 の版を削除したことは `M028-SC2-1` の
+`Test-Path` の出力、SHA-256 の値は `Get-FileHash` の値と `SHA256SUMS` の値、SmartScreen・Defender の反応は
+ダウンロードと実行のときに出た警告や隔離（出なければ「出なかった」）を書く。
+
+- 日付: 2026-12-12
+- Windows のビルド番号（`winver`）: 26200.10248
+- リリースの URL: https://github.com/YuSabo90002/windows-sekka/releases/tag/v0.1.0 （公開側の Release の run https://github.com/YuSabo90002/windows-sekka/actions/runs/48953516353 は success、タグ `v0.1.0` の CI の run 48953516324 も success。`master` の先頭 cb94d8e の CI の run https://github.com/YuSabo90002/windows-sekka/actions/runs/48953215983 は success。添付は `sekka-0.1.0-setup.exe`〔13487224 バイト〕と `SHA256SUMS`）
+- UAC の状態: 切れている（作者の報告「無効状態」）
+- M027 の版を削除したこと: `M028-SC2-1` 合（作者の報告）。`Test-Path` の出力そのもの: 報告なし
+- SHA-256 の値: `Get-FileHash` の値 `F2D202A00F5A98F03C2A1218E7E64252047BF54F87CB9480E9841C799B76FF94`。`SHA256SUMS` の `sekka-0.1.0-setup.exe` の行の値は同じハッシュの小文字で、大文字と小文字の違いを除いて一致した
+- SmartScreen・Defender の反応: ダウンロードのとき（`M028-SC2-2`）は Edge が「sekka-0.1.0-setup.exeを開く前に、信頼できることを確認してください」の警告を出した（Microsoft Defender SmartScreen が確認できない、発行元: 不明。文は表の備考に書き写した）。実行のとき（`M028-SC2-4`）の SmartScreen は出なかった。Defender の隔離: 報告なし
+- 各行の合否: 上の「M028 のリリースの確かめ」の表の「合否」の欄に書く。5行すべて 合
+- 気づいたこと: 作者の報告では なし。観察として: ダウンロードのときの Edge の警告の窓には「詳細情報」のリンクがあり、作者はそこから保持した（作者の言葉「詳細情報の窓から保持」）が、README のダウンロードの手順（ダウンロードの一覧の「…」→「保存」→「詳細表示」→「保持する」）はこの入口を挙げていない。サインインし直さずに `Win+Space` の一覧に Sekka が出た（`M028-SC2-5`）
 
 ## 前提の記録
 M023 の結果は PR #24 のコメントに記録した（この節の空欄は M023 のときのまま残す）。

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""libsekka・fcitx5-sekka の版を書き換える（版上げのコマンド。公開しない）。
+"""libsekka・fcitx5-sekka・windows-sekka の版を書き換える（版上げのコマンド。公開しない）。
 
 使い方（monorepo の根で打つ）:
 
     python3 tools/bump_version.py [--root DIR] libsekka <X.Y.Z>
     python3 tools/bump_version.py [--root DIR] fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--date YYYY-MM-DD]
+    python3 tools/bump_version.py [--root DIR] windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 
 - libsekka: `libsekka/Cargo.toml` の `[package]` の `version` と、`libsekka/Cargo.lock` の
   `name = "sekka"` の項の `version` を書き換える。`windows-sekka/Cargo.lock` があれば、その
@@ -17,6 +18,12 @@
   `<releases>` の直後に新しい `<release>` 行（日付は `--date`、無ければ今日）を足す。
   `--libsekka` を指定すると `GITHUB_ACTION_BUILD_SEKKA_VERSION`・`pkg_check_modules` の下限・
   `flake.nix` の libsekka のタグを書き換え、`fcitx5-sekka/flake.lock` があれば消す。
+- windows-sekka: 自分の版を指定すると `windows-sekka/Cargo.toml` の `[workspace.package]` の
+  `version` と、`windows-sekka/Cargo.lock` の workspace の crate（各 member の `Cargo.toml` の
+  `[package]` の `name`）の項の `version` を書き換える（`--locked` でビルドするため。`sekka` の
+  項は変えない）。`--libsekka` を指定すると、5つの crate の `Cargo.toml` の
+  `sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<X.Y.Z>" }` のタグの版を
+  書き換える（5つが同じ URL・同じタグで1行ずつあることを先に確かめる）。SONAME は扱わない。
 
 書き換えは決まった行の数字だけで、ほかの行は変えない。書き換え先を全部読み、検証が全部
 通ってから書き込む。成功すると書き換えた・消したファイルの根からの相対パスを1行に1つ
@@ -50,6 +57,15 @@ CMAKELISTS = "fcitx5-sekka/CMakeLists.txt"
 METAINFO = "fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in"
 FLAKE_NIX = "fcitx5-sekka/flake.nix"
 FLAKE_LOCK = "fcitx5-sekka/flake.lock"
+WINDOWS_CARGO_TOML = "windows-sekka/Cargo.toml"
+# 公開 libsekka に git 依存する windows-sekka の crate の Cargo.toml。
+WINDOWS_SEKKA_DEP_FILES = [
+    "windows-sekka/config/Cargo.toml",
+    "windows-sekka/server/Cargo.toml",
+    "windows-sekka/settings/Cargo.toml",
+    "windows-sekka/tip/Cargo.toml",
+    "windows-sekka/tsf-testhost/Cargo.toml",
+]
 
 PROJECT_RE = re.compile(r"^(project\(fcitx5-sekka VERSION )([^ ]+)( LANGUAGES CXX\))$", re.M)
 BUILD_SEKKA_RE = re.compile(r"^(# GITHUB_ACTION_BUILD_SEKKA_VERSION=)(.*)$", re.M)
@@ -60,6 +76,11 @@ FLAKE_URL_RE = re.compile(
     r'^(\s*libsekka\.url = "github:YuSabo90002/libsekka/v)([^"]+)(";)$', re.M
 )
 RELEASES_RE = re.compile(r"^(\s*)<releases>\n", re.M)
+WINDOWS_SEKKA_DEP_RE = re.compile(
+    r'^(sekka = \{ git = "https://github\.com/YuSabo90002/libsekka", tag = "v)([^"]+)(" \})$', re.M
+)
+# 5つのほかの書き方も含めて、公開 libsekka への依存の行を数える。
+LIBSEKKA_URL_RE = re.compile(r"YuSabo90002/libsekka")
 
 
 class BumpError(Exception):
@@ -234,10 +255,80 @@ def bump_fcitx5_sekka(tree: Tree, version, libsekka, date) -> None:
     tree.changed.sort(key=[CMAKELISTS, METAINFO, FLAKE_NIX].index)
 
 
+def section_body(text: str, header: str, rel: str) -> re.Match:
+    """`[header]` の節の中身（次の節の見出しの手前まで）をグループ1に持つ一致を返す。"""
+    m = re.search(r"^" + re.escape(f"[{header}]") + r"\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    if not m:
+        raise BumpError(f"{rel} に [{header}] の節が無い")
+    return m
+
+
+def bump_windows_sekka(tree: Tree, version, libsekka) -> None:
+    if version is None and libsekka is None:
+        raise BumpError("windows-sekka の版か --libsekka のどちらかを指定する")
+    if version is not None:
+        parse_version(version, "windows-sekka")
+    if libsekka is not None:
+        parse_version(libsekka, "--libsekka")
+
+    if version is not None:
+        toml = tree.read(WINDOWS_CARGO_TOML)
+        section = section_body(toml, "workspace.package", WINDOWS_CARGO_TOML)
+        ver_re = re.compile(r'^(version = ")([^"]*)(")$', re.M)
+        m = ver_re.search(toml, section.start(1), section.end(1))
+        if not m:
+            raise BumpError(f"{WINDOWS_CARGO_TOML} の [workspace.package] に version の行が無い")
+        current = m.group(2)
+        require_newer(version, current, "windows-sekka")
+        tree.write(WINDOWS_CARGO_TOML, replace_value(toml, m, version))
+
+        workspace = section_body(toml, "workspace", WINDOWS_CARGO_TOML).group(1)
+        members_m = re.search(r"^members = \[(.*?)\]", workspace, re.M | re.S)
+        if not members_m:
+            raise BumpError(f"{WINDOWS_CARGO_TOML} の [workspace] に members の行が無い")
+        members = re.findall(r'"([^"]+)"', members_m.group(1))
+        if not members:
+            raise BumpError(f"{WINDOWS_CARGO_TOML} の members が空")
+        lock = tree.read(WINDOWS_CARGO_LOCK)
+        for member in members:
+            rel = f"windows-sekka/{member}/Cargo.toml"
+            package = section_body(tree.read(rel), "package", rel).group(1)
+            nm = re.search(r'^name = "([^"]+)"$', package, re.M)
+            if not nm:
+                raise BumpError(f"{rel} の [package] に name の行が無い")
+            name = nm.group(1)
+            entry_re = re.compile(
+                r'^\[\[package\]\]\nname = "' + re.escape(name) + r'"\n(version = ")([^"]*)(")$', re.M
+            )
+            lm = one_match(entry_re, lock, WINDOWS_CARGO_LOCK, f'name = "{name}" の項の version')
+            if lm.group(2) != current:
+                raise BumpError(
+                    f"{WINDOWS_CARGO_LOCK} の {name} の版 {lm.group(2)} が {WINDOWS_CARGO_TOML} の {current} と違う"
+                )
+            lock = lock[: lm.start(2)] + version + lock[lm.end(2) :]
+        tree.write(WINDOWS_CARGO_LOCK, lock)
+
+    if libsekka is not None:
+        found = []
+        for rel in WINDOWS_SEKKA_DEP_FILES:
+            text = tree.read(rel)
+            m = one_match(WINDOWS_SEKKA_DEP_RE, text, rel, "sekka の公開 libsekka への git 依存")
+            others = len(LIBSEKKA_URL_RE.findall(text))
+            if others != 1:
+                raise BumpError(f"{rel} に公開 libsekka への依存の行が {others} 個ある（1つのはず）")
+            found.append((rel, text, m))
+        tags = sorted({m.group(2) for _, _, m in found})
+        if len(tags) != 1:
+            raise BumpError(f"windows-sekka の5つの sekka の依存のタグがそろっていない（{', '.join(tags)}）")
+        require_newer(libsekka, tags[0], "--libsekka")
+        for rel, text, m in found:
+            tree.write(rel, replace_value(text, m, libsekka))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bump_version.py",
-        description="libsekka・fcitx5-sekka の版を書き換える（コミット・push・タグはしない）。",
+        description="libsekka・fcitx5-sekka・windows-sekka の版を書き換える（コミット・push・タグはしない）。",
     )
     parser.add_argument(
         "--root",
@@ -245,13 +336,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_ROOT,
         help="monorepo の根（既定はこのスクリプトの1つ上）",
     )
-    sub = parser.add_subparsers(dest="subtree", required=True, metavar="{libsekka,fcitx5-sekka}")
+    sub = parser.add_subparsers(dest="subtree", required=True, metavar="{libsekka,fcitx5-sekka,windows-sekka}")
     lib = sub.add_parser("libsekka", help="libsekka の版を上げる")
     lib.add_argument("version", metavar="X.Y.Z", help="新しい libsekka の版")
     fx = sub.add_parser("fcitx5-sekka", help="fcitx5-sekka の版・依存する libsekka の版を上げる")
     fx.add_argument("version", metavar="X.Y.Z", nargs="?", help="新しい fcitx5-sekka の版")
     fx.add_argument("--libsekka", metavar="X.Y.Z", help="依存する libsekka の新しい版")
     fx.add_argument("--date", metavar="YYYY-MM-DD", help="metainfo の <release> の日付（既定は今日）")
+    win = sub.add_parser("windows-sekka", help="windows-sekka の版・依存する公開 libsekka のタグを上げる")
+    win.add_argument("version", metavar="X.Y.Z", nargs="?", help="新しい windows-sekka の版")
+    win.add_argument("--libsekka", metavar="X.Y.Z", help="依存する公開 libsekka の新しいタグの版")
     return parser
 
 
@@ -261,8 +355,10 @@ def main(argv=None) -> int:
     try:
         if args.subtree == "libsekka":
             bump_libsekka(tree, args.version)
-        else:
+        elif args.subtree == "fcitx5-sekka":
             bump_fcitx5_sekka(tree, args.version, args.libsekka, args.date)
+        else:
+            bump_windows_sekka(tree, args.version, args.libsekka)
     except BumpError as e:
         print(f"bump_version: {e}（何も書き換えていない）", file=sys.stderr)
         return 1

@@ -1,6 +1,6 @@
 """tools/mirror.sh の --messages と停止の挙動を確かめる（INTENT SC1、held-out E1・E2・E4・E5）。
 
-すべて tmp_path の一時リポジトリで行う。公開 remote（libsekka-public）は tmp_path の bare
+すべて tmp_path の一時リポジトリで行う。公開 remote（libsekka-public・windows-sekka-public）は tmp_path の bare
 リポジトリを指すので、本物の公開リポジトリ・origin・このリポジトリの pub/*・mirror/* には
 触れない。
 """
@@ -19,10 +19,12 @@ AUTHOR_EMAIL = "author@example.com"
 
 
 class Mono:
-    """公開ミラーの状態（pub/libsekka・mirror/libsekka・libsekka-public）を持つ一時モノレポ。"""
+    """公開ミラーの状態（pub/<prefix>・mirror/<prefix>・<prefix>-public）を持つ一時モノレポ。"""
 
-    def __init__(self, tmp_path: Path):
+    def __init__(self, tmp_path: Path, prefix: str = "libsekka"):
         self.tmp = tmp_path
+        self.prefix = prefix
+        self.remote = f"{prefix}-public"
         self.path = tmp_path / "mono"
         self.bare = tmp_path / "public.git"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -39,24 +41,24 @@ class Mono:
         self.path.mkdir()
         self._n = 0
         self.git("init", "-q", "-b", "master")
-        (self.path / "libsekka").mkdir()
+        (self.path / prefix).mkdir()
         (self.path / "e2e").mkdir()
-        self.write("libsekka/lib.rs", "// v0\n")
+        self.write(f"{prefix}/lib.rs", "// v0\n")
         self.write("e2e/test.py", "# v0\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "chore: 最初のコミット")
         # 英語の root commit を公開の起点にする（PUBLISHING.md の初回公開と同じ形）
-        root = self.git("commit-tree", "HEAD:libsekka", "-m", "Initial commit")
-        self.git("branch", "pub/libsekka", root)
-        self.git("tag", "mirror/libsekka", "HEAD")
+        root = self.git("commit-tree", f"HEAD:{prefix}", "-m", "Initial commit")
+        self.git("branch", f"pub/{prefix}", root)
+        self.git("tag", f"mirror/{prefix}", "HEAD")
         subprocess.run(
             ["git", "init", "-q", "--bare", "-b", "master", str(self.bare)],
             check=True,
             env=self.env,
             capture_output=True,
         )
-        self.git("remote", "add", "libsekka-public", str(self.bare))
-        self.git("push", "-q", "libsekka-public", "pub/libsekka:refs/heads/master")
+        self.git("remote", "add", self.remote, str(self.bare))
+        self.git("push", "-q", self.remote, f"pub/{prefix}:refs/heads/master")
 
     def git(self, *args, env=None):
         r = subprocess.run(
@@ -73,8 +75,9 @@ class Mono:
         p = self.path / rel
         p.write_text(text, encoding="utf-8")
 
-    def commit(self, message, rel="libsekka/lib.rs", date=None):
-        """rel を書き換えてコミットし、完全な SHA を返す。"""
+    def commit(self, message, rel=None, date=None):
+        """rel（既定は <prefix>/lib.rs）を書き換えてコミットし、完全な SHA を返す。"""
+        rel = rel or f"{self.prefix}/lib.rs"
         self._n += 1
         self.write(rel, f"// change {self._n}\n")
         self.git("add", "-A")
@@ -105,7 +108,7 @@ class Mono:
         )
 
     def pub(self):
-        return self.git("rev-parse", "pub/libsekka")
+        return self.git("rev-parse", f"pub/{self.prefix}")
 
     def bare_master(self):
         return subprocess.run(
@@ -116,8 +119,8 @@ class Mono:
             env=self.env,
         ).stdout.strip()
 
-    def pub_log(self, fmt, rev="pub/libsekka"):
-        return self.git("log", "-1", f"--format={fmt}", rev)
+    def pub_log(self, fmt, rev=None):
+        return self.git("log", "-1", f"--format={fmt}", rev or f"pub/{self.prefix}")
 
 
 @pytest.fixture
@@ -306,3 +309,23 @@ def test_messagesのディレクトリが無ければ止める(mono, tmp_path):
     r = mono.run_mirror("libsekka", "--messages", str(tmp_path / "missing"))
     assert r.returncode != 0
     assert mono.pub() == before
+
+
+# --- windows-sekka の prefix（M028 SC4・E10） ------------------------------------------------
+
+
+def test_windows_sekkaはwindows_sekka_publicのmasterにpushしタグを進める(tmp_path, msgdir):
+    win = Mono(tmp_path, prefix="windows-sekka")
+    remote_before = win.bare_master()
+    sha = win.commit("T001: 日本語\n")
+    (msgdir / f"{sha}.txt").write_text("feat: english\n", encoding="utf-8")
+    r = win.run_mirror("windows-sekka", "--messages", str(msgdir), "--push")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert win.bare_master() != remote_before
+    assert win.bare_master() == win.pub()
+    assert win.git("rev-parse", "pub/windows-sekka~1") == remote_before
+    assert win.git("rev-parse", "pub/windows-sekka^{tree}") == win.git(
+        "rev-parse", f"{sha}:windows-sekka"
+    )
+    assert win.git("rev-parse", "mirror/windows-sekka") == sha
+    assert win.pub_log("%s") == "feat: english"
