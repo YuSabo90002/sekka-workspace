@@ -3,9 +3,9 @@ id: T006
 title: プロトコルを版 5 にして停止の要求（Request::Stop・Response::Stopping）を足し、サーバが処理中の打鍵を終えて利用者辞書を書き出してから終わるようにし、sekka-server.exe --stop でその利用者のサーバに送る（サーバの統合テストで E6 を縛る）
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: bfa343bc3fd9b7c5bc32c09a7546e8f8c560fe96
 worktree: null
 task_branch: null
 files:
@@ -112,3 +112,50 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T006: プロトコルを版 5 に（`Request::Stop`・`Response::Stopping`、往復のテストに追加）。owner スレッドが `Stop` を受けて `Stopping` を返し、`Shutdown` と同じ後片付け（context の解放・`save_user_dict`・worker の停止）の後に終わる。`Server` に `StopSignal`（`stop_signal()`）と `wait_stopped(timeout)` を足した（`ServerConfig` は変えない）。`pipe_server::run` は停止の後に自分のパイプへつなぐ waker で `ConnectNamedPipe` を解き `Stopped::Requested` を返し、`main` は 0。`cli.rs` に `Action::Stop`（`--stop` は `--endpoint-suffix` だけと一緒に渡せる）、`stop.rs` に `ask_to_stop`（Transport 越し、Linux でも単体テスト）と Windows の `stop_server`（パイプ→Hello→Stop→インスタンスのミューテックスが消えるまで最大 5 秒、終了コード 0/3/4、出力・ファイル・ネットワーク無し、強制終了しない）。`tests/stop.rs` に e6_ のプロセス内 2 本と `#[cfg(windows)]` の exe 3 本（`CARGO_BIN_EXE_sekka-server`）、`candidates.rs` の E16 を版 5 に。Verify（dispatch_driver verify）: pass（exit 0、"ok"）。Windows の実の exe のテストの合否は Windows の CI でだけ出る。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+       Running tests/candidates.rs (target/debug/build/sekka-server/762fef2dab2f8895/out/candidates-762fef2dab2f8895)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/ebb10493e17d5c18/out/full_dict-ebb10493e17d5c18)
+       Running tests/registration.rs (target/debug/build/sekka-server/f22cc0c5edb8cc93/out/registration-f22cc0c5edb8cc93)
+       Running tests/reload.rs (target/debug/build/sekka-server/87bc7741c6b7e220/out/reload-87bc7741c6b7e220)
+       Running tests/sessions.rs (target/debug/build/sekka-server/02b0e4947f5b0d9d/out/sessions-02b0e4947f5b0d9d)
+       Running tests/settings.rs (target/debug/build/sekka-server/0a924aa31664954e/out/settings-0a924aa31664954e)
+       Running tests/stop.rs (target/debug/build/sekka-server/5ac26c8c3016ec92/out/stop-5ac26c8c3016ec92)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/57f0d8fbe5bb3f80/out/sekka_settings-57f0d8fbe5bb3f80)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/8f69c6dac9bbde05/out/sekka_settings-8f69c6dac9bbde05)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/d145adbf95dcad9b/out/keyname-d145adbf95dcad9b)
+       Running tests/resource.rs (target/debug/build/sekka-settings/8555c58f0b44a0ef/out/resource-8555c58f0b44a0ef)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/6d3473e72456ff75/out/sekka_tip-6d3473e72456ff75)
+       Running tests/client.rs (target/debug/build/sekka-tip/f91992a7e6ba3bef/out/client-f91992a7e6ba3bef)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+       Running tests/candidates.rs (target/debug/build/sekka-server/762fef2dab2f8895/out/candidates-762fef2dab2f8895)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/ebb10493e17d5c18/out/full_dict-ebb10493e17d5c18)
+       Running tests/registration.rs (target/debug/build/sekka-server/f22cc0c5edb8cc93/out/registration-f22cc0c5edb8cc93)
+       Running tests/reload.rs (target/debug/build/sekka-server/87bc7741c6b7e220/out/reload-87bc7741c6b7e220)
+       Running tests/sessions.rs (target/debug/build/sekka-server/02b0e4947f5b0d9d/out/sessions-02b0e4947f5b0d9d)
+       Running tests/settings.rs (target/debug/build/sekka-server/0a924aa31664954e/out/settings-0a924aa31664954e)
+       Running tests/stop.rs (target/debug/build/sekka-server/5ac26c8c3016ec92/out/stop-5ac26c8c3016ec92)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/57f0d8fbe5bb3f80/out/sekka_settings-57f0d8fbe5bb3f80)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/8f69c6dac9bbde05/out/sekka_settings-8f69c6dac9bbde05)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/d145adbf95dcad9b/out/keyname-d145adbf95dcad9b)
+       Running tests/resource.rs (target/debug/build/sekka-settings/8555c58f0b44a0ef/out/resource-8555c58f0b44a0ef)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/6d3473e72456ff75/out/sekka_tip-6d3473e72456ff75)
+       Running tests/client.rs (target/debug/build/sekka-tip/f91992a7e6ba3bef/out/client-f91992a7e6ba3bef)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```

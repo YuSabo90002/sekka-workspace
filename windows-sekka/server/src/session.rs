@@ -119,8 +119,9 @@ impl Session {
     /// dictionaries or the settings. A `Hello` tells it, so a notice the
     /// connection was to carry in its next output is dropped.
     ///
-    /// [`Request::ReloadSettings`] concerns every connection, so the owner
-    /// thread answers it; a session given one answers with an error.
+    /// [`Request::ReloadSettings`] and [`Request::Stop`] concern every
+    /// connection, so the owner thread answers them; a session given one
+    /// answers with an error.
     pub(crate) fn respond(&mut self, request: &Request, notice: Option<&str>) -> Response {
         match request {
             Request::Hello { version } if *version == PROTOCOL_VERSION => {
@@ -148,6 +149,9 @@ impl Session {
             }
             Request::ReloadSettings => {
                 Response::Error("ReloadSettings is answered by the server, not a session".into())
+            }
+            Request::Stop => {
+                Response::Error("Stop is answered by the server, not a session".into())
             }
         }
     }

@@ -9,8 +9,10 @@
 //! connection gets its own I/O thread, which turns pipe messages into calls to
 //! the owner thread through an [`InProcessConnection`].
 
-use crate::{InProcessConnection, Server, ServerConfig};
-use sekka_protocol::{decode_request, encode_response, pipe_sddl, Endpoint, Response, Transport};
+use crate::{InProcessConnection, Server, ServerConfig, StopSignal};
+use sekka_protocol::{
+    decode_request, encode_response, pipe_sddl, Endpoint, PipeClient, Response, Transport,
+};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::thread;
 use std::time::Duration;
@@ -38,6 +40,10 @@ const PIPE_BUFFER: u32 = 4096;
 /// How long an I/O thread waits for the owner thread to answer
 const OWNER_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How long the waker keeps trying to connect to this server's own pipe after
+/// a stop, so the listening loop wakes up and returns
+const WAKE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Why [`run`] returned
 #[derive(Debug)]
 pub enum Stopped {
@@ -45,12 +51,17 @@ pub enum Stopped {
     AlreadyRunning,
     /// The pipe could not be set up
     Failed(windows::core::Error),
+    /// A client sent `Stop`: the requests queued before it were answered and
+    /// the user dictionary was saved
+    Requested,
 }
 
-/// Serves `endpoint` for the user `user_sid` until the process ends
+/// Serves `endpoint` for the user `user_sid` until a client sends `Stop`
 ///
 /// Returns [`Stopped::AlreadyRunning`] at once when another server holds the
-/// endpoint, so a second start (two TIPs racing) just exits.
+/// endpoint, so a second start (two TIPs racing) just exits. Returns
+/// [`Stopped::Requested`] only after the owner thread has saved the user
+/// dictionary and ended.
 pub fn run(endpoint: &Endpoint, user_sid: &str, config: ServerConfig) -> Stopped {
     let instance = wide(&endpoint.instance_name);
     // SAFETY: `instance` is a NUL-terminated wide string that outlives the call.
@@ -72,9 +83,14 @@ pub fn run(endpoint: &Endpoint, user_sid: &str, config: ServerConfig) -> Stopped
         Err(e) => return Stopped::Failed(e),
     };
     let server = Server::start(config);
+    let stop = server.stop_signal();
+    wake_on_stop(stop.clone(), endpoint.clone());
     let name = wide(&endpoint.pipe_name);
     let mut first = true;
     loop {
+        if stop.is_set() {
+            return Stopped::Requested;
+        }
         let pipe = match create_instance(&name, &descriptor, first) {
             Ok(pipe) => pipe,
             Err(e) if first && e.code() == ERROR_ACCESS_DENIED.to_hresult() => {
@@ -92,6 +108,11 @@ pub fn run(endpoint: &Endpoint, user_sid: &str, config: ServerConfig) -> Stopped
             Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => {}
             Err(_) => continue,
         }
+        if stop.is_set() {
+            // The waker (or a client too late) connected: the pipe instance
+            // is closed on return, and the client sees the server gone.
+            return Stopped::Requested;
+        }
         let conn = server.connect_in_process();
         let spawned = thread::Builder::new()
             .name("sekka-pipe".to_string())
@@ -102,6 +123,28 @@ pub fn run(endpoint: &Endpoint, user_sid: &str, config: ServerConfig) -> Stopped
             continue;
         }
     }
+}
+
+/// Starts a thread that waits for the owner thread to end and then connects
+/// to this server's own pipe once, so the listening loop's `ConnectNamedPipe`
+/// returns and sees the stop
+///
+/// When no pipe instance is listening at that moment (the loop is between two
+/// of them), it tries again until [`WAKE_TIMEOUT`]. A thread that cannot be
+/// started leaves the loop to notice the stop at the next client.
+fn wake_on_stop(stop: StopSignal, endpoint: Endpoint) {
+    let _ = thread::Builder::new()
+        .name("sekka-stop-waker".to_string())
+        .spawn(move || {
+            stop.wait();
+            let deadline = std::time::Instant::now() + WAKE_TIMEOUT;
+            while std::time::Instant::now() < deadline {
+                if PipeClient::connect(&endpoint, Duration::from_millis(100)).is_ok() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
 }
 
 /// Creates one instance of the pipe

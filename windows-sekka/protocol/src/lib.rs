@@ -35,9 +35,11 @@ pub use sid::current_user_sid;
 /// reading the settings file again ([`Request::ReloadSettings`],
 /// [`Response::Reloaded`]), the layout of the candidate window
 /// ([`CandidatePage::layout`], [`CandidateLayout`]) and the notice of a
-/// connection after the settings were read again ([`Output::notice`]). The
-/// server answers any other version with [`Response::Error`].
-pub const PROTOCOL_VERSION: u32 = 4;
+/// connection after the settings were read again ([`Output::notice`]).
+/// Version 5 added stopping the server ([`Request::Stop`],
+/// [`Response::Stopping`]). The server answers any other version with
+/// [`Response::Error`].
+pub const PROTOCOL_VERSION: u32 = 5;
 
 /// One Windows key event, as the TIP collects it
 ///
@@ -86,6 +88,9 @@ pub enum Request {
     /// new in version 4: read the settings file again and apply it to
     /// every connection
     ReloadSettings,
+    /// new in version 5: finish the requests queued before this one, save
+    /// the user dictionary, and end the server process
+    Stop,
 }
 
 /// What a key would do, the answer to [`Request::TestKey`]
@@ -239,6 +244,9 @@ pub enum Response {
         /// one the connections were told last; `None` otherwise
         notice: Option<String>,
     },
+    /// new in version 5: the answer to Stop, sent before the server saves
+    /// the user dictionary and ends
+    Stopping,
     /// The request could not be handled
     Error(String),
 }
@@ -383,6 +391,7 @@ mod tests {
             Request::Click { index: 0 },
             Request::Click { index: 8 },
             Request::ReloadSettings,
+            Request::Stop,
         ];
         for request in requests {
             let bytes = encode_request(&request);
@@ -480,6 +489,7 @@ mod tests {
             Response::Reloaded {
                 notice: Some("Sekka: マスター辞書を開けませんでした".to_string()),
             },
+            Response::Stopping,
             Response::Error("bad".to_string()),
         ];
         for response in responses {

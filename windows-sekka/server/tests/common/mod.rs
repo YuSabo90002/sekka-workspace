@@ -368,16 +368,23 @@ pub use pipe::RunningServer;
 mod pipe {
     use super::{target_dir, Fixture};
     use sekka_protocol::{current_user_sid, CallError, Endpoint, PipeClient};
-    use std::process::{Child, Command};
+    use std::process::{Child, Command, ExitStatus};
     use std::time::{Duration, Instant};
 
     /// A `sekka-server.exe` of its own endpoint, killed on drop
     pub struct RunningServer {
         child: Child,
         pub endpoint: Endpoint,
+        /// The `--endpoint-suffix` it was started with
+        pub suffix: String,
     }
 
     impl RunningServer {
+        /// The suffix of the endpoint a test called `name` uses
+        pub fn endpoint_suffix(name: &str) -> String {
+            format!("test-{}-{name}", std::process::id())
+        }
+
         /// Starts `target/<profile>/sekka-server.exe` on the fixture's
         /// dictionaries and settings file, at an endpoint only this test uses
         pub fn start(fixture: &Fixture, name: &str) -> RunningServer {
@@ -391,7 +398,7 @@ mod pipe {
         }
 
         fn spawn(fixture: &Fixture, name: &str, master_dict: bool) -> RunningServer {
-            let suffix = format!("test-{}-{name}", std::process::id());
+            let suffix = RunningServer::endpoint_suffix(name);
             let sid = current_user_sid().expect("the user's SID");
             let endpoint = Endpoint::for_user(&sid, Some(&suffix));
             let exe = target_dir().join("sekka-server.exe");
@@ -407,7 +414,26 @@ mod pipe {
                 .arg(fixture.settings())
                 .spawn()
                 .unwrap_or_else(|e| panic!("start {} (cargo build first): {e}", exe.display()));
-            RunningServer { child, endpoint }
+            RunningServer {
+                child,
+                endpoint,
+                suffix,
+            }
+        }
+
+        /// Waits at most `timeout` for the server process to end by itself;
+        /// how it exited, or `None` when it is still running
+        pub fn wait_exit(&mut self, timeout: Duration) -> Option<ExitStatus> {
+            let deadline = Instant::now() + timeout;
+            loop {
+                match self.child.try_wait() {
+                    Ok(Some(status)) => return Some(status),
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    _ => return None,
+                }
+            }
         }
 
         /// A new pipe connection, waiting for the server to come up
