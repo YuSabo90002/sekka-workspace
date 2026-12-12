@@ -3,9 +3,9 @@ id: T001
 title: Windows 向けのマスター辞書をそろえる（ルート CI の ubuntu のジョブで固定の SKK-JISYO.L から master-dict.db を作って Windows のジョブに渡し、Windows でそれを開くテスト、libsekka の Windows での共有モード FILE_SHARE_READ とそのテスト、固定値の写しの一致の検査、windows-sekka の LICENSE と DICTIONARY）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 0d7b2f3b56e2fdeca9c7c847ea8dd0465680d59e
 worktree: null
 task_branch: null
 files:
@@ -72,3 +72,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T001: 実装。`immutable_dict.rs` に `open_read_only`（`#[cfg(windows)]` は `OpenOptions::new().read(true).share_mode(FILE_SHARE_READ)`、`const FILE_SHARE_READ: u32 = 0x1`、`#[cfg(not(windows))]` は `File::open`）を足し、`// SAFETY:` に Windows の前提を英語で書き足した（`unsafe {` は1か所のまま）。`#[cfg(windows)]` のテスト `e13_*` を4つ（書き込み・追記の開きの失敗、rename の置き換え・移動の失敗、削除の失敗、2つ目の読み取りの開きの成功、drop の後は通る）。`windows-sekka/installer/master-dict.sh`・`LICENSE`（`libsekka/LICENSE` の写し）・`DICTIONARY`・`server/tests/full_dict.rs`（`#[ignore]` の `e12_*`、環境変数が無ければ panic。`common` の `RunningServer` の再輸出が Windows で未使用になるので `mod common;` に理由付きの `#[allow(unused_imports)]`）・`tools/tests/test_windows_dictionary.py`（`test_e14_*` 4つ・`test_ci_*` 2つ・`test_sc1_*` 2つ）を足し、ルート CI に `master-dict` ジョブ（nix の後）と `windows-sekka` ジョブの `needs`・辞書のダウンロード・E12 の段を足し、`test_root_ci_jobs` の集合に `master-dict` を足した。手元で `master-dict.sh` を実際に走らせ（SHA256 一致、36,597,042 バイトの master-dict.db）、その辞書で E12 のテストが Linux で通ること、環境変数なしで落ちることを確かめた。E13 のテストの合否は Windows の CI（libsekka-windows）が出す。
+- 2026-12-12 — build_T001: Verify（dispatch_driver.py verify --task-id T001）pass、exit 0（証拠ではない。landing が再実行する）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/f20897f5e73401d6/out/appcontainer-f20897f5e73401d6)
+       Running tests/candidates.rs (target/debug/build/sekka-server/7ff7f74a0022d13c/out/candidates-7ff7f74a0022d13c)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/f37c054cc7eee989/out/full_dict-f37c054cc7eee989)
+       Running tests/registration.rs (target/debug/build/sekka-server/6478f6d8a12fa54b/out/registration-6478f6d8a12fa54b)
+       Running tests/reload.rs (target/debug/build/sekka-server/adcd331bc4d2eaae/out/reload-adcd331bc4d2eaae)
+       Running tests/sessions.rs (target/debug/build/sekka-server/cf5da36a372ed6f2/out/sessions-cf5da36a372ed6f2)
+       Running tests/settings.rs (target/debug/build/sekka-server/b8274607481fcba8/out/settings-b8274607481fcba8)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/0f83af105a699f4e/out/sekka_settings-0f83af105a699f4e)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/b73583b0b9607465/out/sekka_settings-b73583b0b9607465)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/778cf21911688687/out/keyname-778cf21911688687)
+       Running tests/resource.rs (target/debug/build/sekka-settings/7da6204b91c44b1d/out/resource-7da6204b91c44b1d)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/c79870ded0bcba51/out/sekka_tip-c79870ded0bcba51)
+       Running tests/client.rs (target/debug/build/sekka-tip/b5225777e7e2aa16/out/client-b5225777e7e2aa16)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```

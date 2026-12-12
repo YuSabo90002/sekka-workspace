@@ -147,6 +147,42 @@ jobs:
       - name: e2e with the flake packages (-m nixpkg)
         run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
 
+  master-dict:
+    name: master dictionary for Windows (built on Linux)
+    # The Windows installer ships a master dictionary built here, on Linux, by libsekka's
+    # sekka-dict-tool from SKK-JISYO.L at the commit and SHA256 pinned in
+    # windows-sekka/installer/master-dict.sh (the same pins as
+    # fcitx5-sekka/cmake/FetchSkkJisyo.cmake). The dictionary format is little-endian, so the
+    # Windows jobs open this file as it is; they download the artifact sekka-master-dict,
+    # which holds master-dict.db at its root.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - name: Build sekka-dict-tool
+        run: (cd libsekka && cargo build --release --bin sekka-dict-tool)
+      - name: SKK-JISYO.L cache key
+        id: skkjisyo
+        run: >-
+          echo "sha256=$(sed -nE 's/^SKKJISYO_SHA256="([0-9a-f]{64})"$/\1/p'
+          windows-sekka/installer/master-dict.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .master-dict-ci/SKK-JISYO.L
+          key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
+      - name: Build master-dict.db
+        env:
+          SEKKA_SKKJISYO: .master-dict-ci/SKK-JISYO.L
+        run: bash windows-sekka/installer/master-dict.sh libsekka/target/release/sekka-dict-tool "$RUNNER_TEMP/master-dict"
+      - name: Upload the master dictionary
+        uses: actions/upload-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: ${{ runner.temp }}/master-dict/master-dict.db
+          if-no-files-found: error
+
   libsekka-windows:
     name: libsekka (Rust, Windows)
     # The same gates as the libsekka job, on Windows x64. The windows-sekka TIP and
@@ -187,6 +223,9 @@ jobs:
     # The settings dialog (sekka-settings.exe) is x64 only: it comes with the workspace
     # release build, its build script embeds settings.rc with embed-resource (rc.exe), and
     # its test checks that the dialog resource is in the executable.
+    # The full master dictionary comes from the master-dict job (built on Linux); the E12
+    # test opens it with the server after the other tests (it is #[ignore]d there).
+    needs: master-dict
     runs-on: windows-latest
     defaults:
       run:
@@ -275,9 +314,19 @@ jobs:
             target/release/sekka-settings.exe \
             target/i686-pc-windows-msvc/release/sekka_tip.dll \
             target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
+      - name: Download the master dictionary
+        uses: actions/download-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: windows-sekka/target/master-dict
       - name: Test
         # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
         run: cargo test --workspace --locked -- --show-output
+      - name: Test the master dictionary built on Linux (E12)
+        shell: bash
+        run: |
+          export SEKKA_FULL_MASTER_DICT="$(pwd -W)/target/master-dict/master-dict.db"
+          cargo test -p sekka-server --test full_dict --locked -- --ignored
       - name: Upload the Windows binaries
         uses: actions/upload-artifact@v4
         with:
