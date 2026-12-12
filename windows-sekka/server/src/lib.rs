@@ -20,6 +20,11 @@
 //! dictionary whose place the settings change is opened off the owner thread,
 //! so keys never wait for it.
 //!
+//! A `sekka_protocol::Request::Stop` (sent by `sekka-server.exe --stop`,
+//! [`stop`]) ends the owner thread once the requests queued before it are
+//! answered and the user dictionary is saved; the pipe server then ends the
+//! process.
+//!
 //! Nothing typed, previewed or committed is written anywhere but to the pipe
 //! (and, through libsekka's learning, to the user dictionary).
 
@@ -28,10 +33,13 @@ mod owner;
 mod paths;
 #[cfg(windows)]
 pub mod pipe_server;
+#[cfg(windows)]
+pub mod profile;
 mod session;
+pub mod stop;
 
-pub use cli::CommandLine;
-pub use owner::{InProcessConnection, Server};
+pub use cli::{Action, CommandLine};
+pub use owner::{InProcessConnection, Server, StopSignal};
 pub use paths::{default_master_dict, default_user_dict};
 
 use std::path::PathBuf;

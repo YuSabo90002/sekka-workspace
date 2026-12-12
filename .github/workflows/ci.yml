@@ -147,6 +147,42 @@ jobs:
       - name: e2e with the flake packages (-m nixpkg)
         run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
 
+  master-dict:
+    name: master dictionary for Windows (built on Linux)
+    # The Windows installer ships a master dictionary built here, on Linux, by libsekka's
+    # sekka-dict-tool from SKK-JISYO.L at the commit and SHA256 pinned in
+    # windows-sekka/installer/master-dict.sh (the same pins as
+    # fcitx5-sekka/cmake/FetchSkkJisyo.cmake). The dictionary format is little-endian, so the
+    # Windows jobs open this file as it is; they download the artifact sekka-master-dict,
+    # which holds master-dict.db at its root.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - name: Build sekka-dict-tool
+        run: (cd libsekka && cargo build --release --bin sekka-dict-tool)
+      - name: SKK-JISYO.L cache key
+        id: skkjisyo
+        run: >-
+          echo "sha256=$(sed -nE 's/^SKKJISYO_SHA256="([0-9a-f]{64})"$/\1/p'
+          windows-sekka/installer/master-dict.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .master-dict-ci/SKK-JISYO.L
+          key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
+      - name: Build master-dict.db
+        env:
+          SEKKA_SKKJISYO: .master-dict-ci/SKK-JISYO.L
+        run: bash windows-sekka/installer/master-dict.sh libsekka/target/release/sekka-dict-tool "$RUNNER_TEMP/master-dict"
+      - name: Upload the master dictionary
+        uses: actions/upload-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: ${{ runner.temp }}/master-dict/master-dict.db
+          if-no-files-found: error
+
   libsekka-windows:
     name: libsekka (Rust, Windows)
     # The same gates as the libsekka job, on Windows x64. The windows-sekka TIP and
@@ -187,7 +223,15 @@ jobs:
     # The settings dialog (sekka-settings.exe) is x64 only: it comes with the workspace
     # release build, its build script embeds settings.rc with embed-resource (rc.exe), and
     # its test checks that the dialog resource is in the executable.
+    # The full master dictionary comes from the master-dict job (built on Linux); the E12
+    # test opens it with the server after the other tests (it is #[ignore]d there).
+    # setup.exe is built last with Inno Setup at the version pinned below, from the release
+    # binaries (x64 and x86), that dictionary and LICENSE/DICTIONARY, at the windows-sekka
+    # version in windows-sekka/Cargo.toml.
+    needs: master-dict
     runs-on: windows-latest
+    env:
+      INNO_SETUP_VERSION: 6.5.4
     defaults:
       run:
         working-directory: windows-sekka
@@ -275,9 +319,19 @@ jobs:
             target/release/sekka-settings.exe \
             target/i686-pc-windows-msvc/release/sekka_tip.dll \
             target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
+      - name: Download the master dictionary
+        uses: actions/download-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: windows-sekka/target/master-dict
       - name: Test
         # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
         run: cargo test --workspace --locked -- --show-output
+      - name: Test the master dictionary built on Linux (E12)
+        shell: bash
+        run: |
+          export SEKKA_FULL_MASTER_DICT="$(pwd -W)/target/master-dict/master-dict.db"
+          cargo test -p sekka-server --test full_dict --locked -- --ignored
       - name: Upload the Windows binaries
         uses: actions/upload-artifact@v4
         with:
@@ -294,6 +348,55 @@ jobs:
             windows-sekka/target/i686-pc-windows-msvc/release/sekka_tip.dll
             windows-sekka/target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
           if-no-files-found: error
+      - name: Install Inno Setup
+        # The version is pinned in the job's env (INNO_SETUP_VERSION) and printed here.
+        shell: pwsh
+        run: |
+          choco install innosetup --version=$env:INNO_SETUP_VERSION --allow-downgrade -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe is missing at $iscc" }
+          # ISCC.exe's file version information reads 0.0.0.0, so the installed version is
+          # the DisplayVersion of Inno Setup's uninstall entry (WOW6432Node on 64-bit Windows).
+          $keys = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          )
+          $version = $null
+          foreach ($key in $keys) {
+            $entry = Get-ItemProperty -Path $key -Name DisplayVersion -ErrorAction SilentlyContinue
+            if ($entry -and $entry.DisplayVersion) { $version = "$($entry.DisplayVersion)"; break }
+          }
+          if (-not $version) {
+            throw "the installed Inno Setup version could not be read (no DisplayVersion of Inno Setup 6_is1)"
+          }
+          Write-Output "Inno Setup $version ($iscc)"
+          if ($version -ne $env:INNO_SETUP_VERSION) {
+            throw "Inno Setup is $version, not $env:INNO_SETUP_VERSION"
+          }
+      - name: Build the installer (setup.exe)
+        # setup.exe takes the windows-sekka version ([workspace.package] in Cargo.toml).
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = (Get-Location).Path
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$root" `
+            "/DBinDir=$root\target\release" `
+            "/DX86Dir=$root\target\i686-pc-windows-msvc\release" `
+            "/DDictDir=$root\target\master-dict" `
+            "/O$root\target\installer" installer\sekka.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = "target\installer\sekka-$version-setup.exe"
+          if (-not (Test-Path $setup)) { throw "$setup is missing" }
+          Get-Item $setup | Format-List Name, Length
+      - name: Upload setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-sekka-setup
+          path: windows-sekka/target/installer/sekka-*-setup.exe
+          if-no-files-found: error
 
   windows-sekka-tsf:
     name: windows-sekka TSF test host (spike, not a gate)
@@ -302,6 +405,11 @@ jobs:
     # until its [TSF-HOST] summary lines show it is stable; the author records them in
     # windows-sekka/docs/manual-check.md (A7). The test host writes a small master dictionary
     # and starts sekka-server.exe with it itself.
+    # Its --perf step starts the server with the full master dictionary (from the master-dict
+    # job) and prints [PERF] lines: the server's WorkingSetSize and PrivateUsage and the TIP's
+    # increase in the steady state, the activation time and the Ctrl-J latency. They are a
+    # record only: the limits in them never fail the step, and the author compares them by hand.
+    needs: master-dict
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -316,7 +424,13 @@ jobs:
           toolchain: 1.100.1
       - name: Build (release)
         run: cargo build --workspace --release --locked
+      - name: Download the master dictionary
+        uses: actions/download-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: windows-sekka/target/master-dict
       - name: Register the TIP
+        id: register
         run: |
           $dll = (Resolve-Path target\release\sekka_tip.dll).Path
           $p = Start-Process regsvr32 -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
@@ -324,6 +438,13 @@ jobs:
       - name: Run the TSF test host
         timeout-minutes: 5
         run: target\release\sekka-tsf-testhost.exe
+      - name: Record the performance with the full dictionary
+        # Runs even when the step above fails, so that the [PERF] lines still come out.
+        if: ${{ !cancelled() && steps.register.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          $dict = (Resolve-Path target\master-dict\master-dict.db).Path
+          target\release\sekka-tsf-testhost.exe --perf --master-dict "$dict"
       - name: Unregister the TIP
         if: always()
         run: |

@@ -35,9 +35,11 @@ pub use sid::current_user_sid;
 /// reading the settings file again ([`Request::ReloadSettings`],
 /// [`Response::Reloaded`]), the layout of the candidate window
 /// ([`CandidatePage::layout`], [`CandidateLayout`]) and the notice of a
-/// connection after the settings were read again ([`Output::notice`]). The
-/// server answers any other version with [`Response::Error`].
-pub const PROTOCOL_VERSION: u32 = 4;
+/// connection after the settings were read again ([`Output::notice`]).
+/// Version 5 added stopping the server ([`Request::Stop`],
+/// [`Response::Stopping`]). The server answers any other version with
+/// [`Response::Error`].
+pub const PROTOCOL_VERSION: u32 = 5;
 
 /// One Windows key event, as the TIP collects it
 ///
@@ -86,6 +88,9 @@ pub enum Request {
     /// new in version 4: read the settings file again and apply it to
     /// every connection
     ReloadSettings,
+    /// new in version 5: finish the requests queued before this one, save
+    /// the user dictionary, and end the server process
+    Stop,
 }
 
 /// What a key would do, the answer to [`Request::TestKey`]
@@ -239,6 +244,9 @@ pub enum Response {
         /// one the connections were told last; `None` otherwise
         notice: Option<String>,
     },
+    /// new in version 5: the answer to Stop, sent before the server saves
+    /// the user dictionary and ends
+    Stopping,
     /// The request could not be handled
     Error(String),
 }
@@ -339,6 +347,16 @@ pub fn pipe_sddl(user_sid: &str) -> String {
     format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user_sid})(A;;GRGW;;;AC)S:(ML;;NW;;;LW)")
 }
 
+/// The input profile of the text service, in the form `InstallLayoutOrTip`
+/// takes: `<LANGID>:{<CLSID>}{<profile GUID>}`
+///
+/// The TIP's LANGID (0x0411), the CLSID of its COM class and the GUID of its
+/// language profile. `sekka-server.exe --add-profile` and `--remove-profile`
+/// add it to and remove it from the calling user's input methods.
+// One line, so a plain text search finds the whole value.
+#[rustfmt::skip]
+pub const INPUT_PROFILE: &str = "0411:{E33736E7-1F00-45E5-A275-BA13BCDBD607}{CEF5A5CD-D367-46D4-B5DD-B2ECD7FD715F}";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,6 +391,7 @@ mod tests {
             Request::Click { index: 0 },
             Request::Click { index: 8 },
             Request::ReloadSettings,
+            Request::Stop,
         ];
         for request in requests {
             let bytes = encode_request(&request);
@@ -470,6 +489,7 @@ mod tests {
             Response::Reloaded {
                 notice: Some("Sekka: マスター辞書を開けませんでした".to_string()),
             },
+            Response::Stopping,
             Response::Error("bad".to_string()),
         ];
         for response in responses {
@@ -543,6 +563,26 @@ mod tests {
         }
         for (_, _, trustee) in dacl_entries(&sddl) {
             assert!(!["BU", "WD", "AU"].contains(&trustee.as_str()));
+        }
+    }
+
+    #[test]
+    fn input_profile_has_the_install_layout_or_tip_form() {
+        let (langid, guids) = INPUT_PROFILE.split_once(':').unwrap();
+        assert_eq!(langid, "0411");
+        let parts: Vec<&str> = guids
+            .strip_prefix('{')
+            .and_then(|g| g.strip_suffix('}'))
+            .unwrap()
+            .split("}{")
+            .collect();
+        assert_eq!(parts.len(), 2, "{INPUT_PROFILE}");
+        for guid in parts {
+            let groups: Vec<usize> = guid.split('-').map(str::len).collect();
+            assert_eq!(groups, [8, 4, 4, 4, 12], "{guid}");
+            assert!(guid
+                .chars()
+                .all(|c| c == '-' || c.is_ascii_digit() || c.is_ascii_uppercase()));
         }
     }
 }

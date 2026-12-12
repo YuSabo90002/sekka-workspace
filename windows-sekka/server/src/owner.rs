@@ -21,9 +21,9 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What a connection asks of the owner thread
 enum Command {
@@ -51,6 +51,55 @@ pub struct Server {
     commands: Sender<Command>,
     next_conn: Arc<AtomicU64>,
     owner: Option<JoinHandle<()>>,
+    stopped: StopSignal,
+}
+
+/// Tells, on any thread, that the owner thread of a [`Server`] has ended
+///
+/// It is set once the owner thread has freed every context, saved the user
+/// dictionary, stopped its worker and freed the dictionaries: after a
+/// [`Request::Stop`], or when the server is dropped.
+#[derive(Clone, Default)]
+pub struct StopSignal(Arc<(Mutex<bool>, Condvar)>);
+
+impl StopSignal {
+    fn set(&self) {
+        let (stopped, changed) = &*self.0;
+        *stopped.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        changed.notify_all();
+    }
+
+    /// Whether the owner thread has ended
+    pub fn is_set(&self) -> bool {
+        *self.0 .0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until the owner thread has ended
+    pub fn wait(&self) {
+        let (stopped, changed) = &*self.0;
+        let mut guard = stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        while !*guard {
+            guard = changed.wait(guard).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// Waits at most `timeout` until the owner thread has ended; whether it has
+    pub fn wait_timeout(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let (stopped, changed) = &*self.0;
+        let mut guard = stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        while !*guard {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            guard = changed
+                .wait_timeout(guard, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        true
+    }
 }
 
 impl Server {
@@ -90,12 +139,17 @@ impl Server {
         let (commands, receiver) = mpsc::channel();
         let (ready, opened) = mpsc::sync_channel(1);
         let to_owner = commands.clone();
+        let stopped = StopSignal::default();
+        let signal = stopped.clone();
         let owner = thread::Builder::new()
             .name("sekka-owner".to_string())
             .spawn(move || {
                 let owner = open(to_owner);
                 let _ = ready.send(());
+                // `run` frees everything it holds before it returns, so the
+                // user dictionary is saved and closed once the signal is set.
                 owner.run(receiver);
+                signal.set();
             })
             .expect("the owner thread starts");
         // An owner thread that died while opening drops `ready`; its server
@@ -105,6 +159,7 @@ impl Server {
             commands,
             next_conn: Arc::new(AtomicU64::new(1)),
             owner: Some(owner),
+            stopped,
         }
     }
 
@@ -116,6 +171,23 @@ impl Server {
             id,
             commands: open.then(|| self.commands.clone()),
         }
+    }
+
+    /// What tells that the owner thread has ended, for another thread to wait on
+    ///
+    /// A [`Request::Stop`] from any connection ends it; the pipe server waits
+    /// for that to end the process.
+    pub fn stop_signal(&self) -> StopSignal {
+        self.stopped.clone()
+    }
+
+    /// Waits at most `timeout` for the owner thread to end after a
+    /// [`Request::Stop`]; whether it has ended
+    ///
+    /// Once it returns true, every context is freed and the user dictionary
+    /// is saved and closed, so a new server can open the same one.
+    pub fn wait_stopped(&self, timeout: Duration) -> bool {
+        self.stopped.wait_timeout(timeout)
     }
 
     /// Stops the server: every context is freed and the user dictionary saved
@@ -291,6 +363,17 @@ impl Owner {
                     ..
                 } => self.reload_settings(reply),
                 Command::Call {
+                    request: Request::Stop,
+                    reply,
+                    ..
+                } => {
+                    // Every request queued before this one has been answered
+                    // (this thread answers them in order). The save below is
+                    // this thread's last work, so no key waits behind it.
+                    let _ = reply.send(Response::Stopping);
+                    break;
+                }
+                Command::Call {
                     conn,
                     request,
                     reply,
@@ -315,6 +398,10 @@ impl Owner {
         // Contexts share the dictionaries, so they go first.
         self.sessions.clear();
         self.save_user_dict();
+        // A reload's dictionaries still being opened, and old ones still to be
+        // saved and freed, are finished first. What the worker sends back now
+        // stays in `commands` and is freed with it, as are the requests that
+        // came after the stop: their callers get `Disconnected`.
         if let Some(worker) = self.worker.take() {
             worker.stop();
         }
