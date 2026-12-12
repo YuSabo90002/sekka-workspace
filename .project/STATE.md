@@ -5,7 +5,7 @@ milestone: publish-windows-sekka
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M028
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -487,3 +487,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-12 — build — plan defect repaired: T001 Verify の cargo metadata の JSON の前に dev shell のバナーを除く grep を挟んだ（確かめる中身は同じ）
+- 2026-12-12 — build — T002 blocked: ミラーの木で cargo update -p sekka が通らない（lock の sekka が path の項）。user ruling 2026-12-12: 「1」— E7 の cargo update -p sekka を cargo update --workspace に言い換え、その後は --locked
