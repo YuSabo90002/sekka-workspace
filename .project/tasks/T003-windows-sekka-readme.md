@@ -3,9 +3,9 @@ id: T003
 title: windows-sekka の日英の README を書き、日英の一致と必須の節を tools の検査で縛る
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: e25cc243d406353dd9d28c2ec74c52430af4adb2
 worktree: null
 task_branch: null
 files:
@@ -58,3 +58,19 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T003: `windows-sekka/README.md`（日本語）と `windows-sekka/README.en.md`（英語）を新規に書いた。節は 入れ方／Installation（リリースのページ・`SHA256SUMS`・`Get-FileHash`・入れる先・入力方式の一覧・上げ方・辞書サーバにつながらないときの知らせ）、消し方／Uninstallation（インストールされているアプリから削除、`%APPDATA%\Sekka` は残る、使用中の DLL は再起動）、未署名であることと警告／Unsigned binaries and warnings（### SmartScreen: Edge の「保持する」・「詳細情報」→「実行」をそのファイルについてだけ、### Smart App Control: 有効な環境では入れられない・設定を変えることは勧めない、SignPath の予定を1文）、操作／Usage（打鍵表5行・Ctrl-J の3つの意味・Ctrl-U/I/K・ガイド・Ctrl-G、### 選び直しと候補ウィンドウ〔操作表8行〕・### 単語登録・### SandS と sticky shift・### ヒントによる候補の絞り込み）、設定／Configuration（「Sekka の設定」・`config.json`・8項目の表・`docs/settings.md`）、ライセンス／License（GPL-3.0-or-later・GPL-2.0-or-later・`LICENSE`・`DICTIONARY` のリンク）。英語の見出しは release-notes.md が名指す "Unsigned binaries and warnings" と同じ。Windows で確かめていない fcitx5 の段落（Alt の確定・`/` の区切り・`>` の接頭辞・接尾辞・`wi`）は写さず、細則は fcitx5-sekka の README の操作の節へリンクした。Windows の違い（ガイドと登録の語はプリエディットの近くの小さな窓、ストアアプリの TIP はサーバを起こさない）は manual-check.md の M024・M025 の表に合わせた。`tools/tests/test_windows_readme.py` を新規に足した（E1: 見出しのレベルの列・表の行数の列・コードブロックが日英で同じ、見出しか表の行を1つ消すと食い違うことの自己検査、契約の見出しがちょうど1つ、E2、設定の8項目、ライセンス、N1 の未署名の節と全体で守りを切る字面の禁止、`Kanji` + Ctrl-J の行）。
+- 2026-12-12 — build_T003 Verify: task の Verify を primary worktree で実行し pass（pytest 61 passed、grep の見出し・字面の検査すべて通過、EXIT=0）。参考に `tools/tests` 全体も 305 passed。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  .............................................................            [100%]
+  61 passed in 0.07s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify' is dirty
+  ```
