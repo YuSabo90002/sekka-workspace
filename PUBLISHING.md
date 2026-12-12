@@ -26,10 +26,20 @@
 ルートにした。ローカルブランチ `pub/libsekka`、`pub/fcitx5-sekka` は公開リポジトリの現在の
 先頭を指す（2回目以降の公開で進む）。ルート commit はその履歴の親の無い commit として確かめる。
 
+windows-sekka も 2026-12-12 に下の「windows-sekka の初回公開」の手順で公開した（M028）。モノレポの
+`8b9b231` の `git commit-tree HEAD:windows-sekka` で作った英語の initial commit
+（`Initial commit: windows-sekka 0.1.0`、`cb94d8e`）を公開リポジトリ `YuSabo90002/windows-sekka` の
+`master` のルートにし、タグ `v0.1.0` を同じ commit に付けた。ローカルブランチ `pub/windows-sekka` は
+公開リポジトリの現在の先頭を指し、タグ `mirror/windows-sekka` はモノレポ側の公開した commit を指す。
+
 ```sh
 git rev-list --max-parents=0 pub/libsekka   # 公開リポジトリのルート commit
 git rev-parse pub/libsekka                  # 公開リポジトリの現在の先頭
 git rev-parse mirror/libsekka               # 現在の先頭に対応するモノレポ側の commit（タグ）
+
+git rev-list --max-parents=0 pub/windows-sekka   # 公開 windows-sekka のルート commit（cb94d8e）
+git rev-parse pub/windows-sekka                  # 公開 windows-sekka の現在の先頭
+git rev-parse mirror/windows-sekka               # 現在の先頭に対応するモノレポ側の commit（タグ。初回は 8b9b231）
 ```
 
 ## windows-sekka の初回公開

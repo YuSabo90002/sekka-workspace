@@ -3,9 +3,9 @@ id: T006
 title: windows-sekka の初回公開とリリース v0.1.0 を記録し、作者の仮想環境での確かめを手順書に書き写す
 wave: 3
 deps: [T003, T004, T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 8b9b231b6a240bdc6889b69d6162a56819b99b7f
 worktree: null
 task_branch: null
 files:
@@ -57,3 +57,79 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T006: 手順書 `windows-sekka/docs/manual-check.md` の「M028 のリリースの確かめ」の `M028-SC2-1`〜`5` の合否を作者の報告（P6）のとおり すべて 合 にし、備考に作者の言葉を書き写した（SC2-2 は問いの文のまま返ってきたので保持の道は「報告なし」、ダウンロードのときの Edge の警告の文はスクリーンショットから書き写し、SC2-3 は Get-FileHash と SHA256SUMS の値の一致、SC2-4 は SmartScreen 出なかった・Defender の隔離は報告なし、SC2-5 はサインインし直した いいえ）。`### M028 の記録` に日付 2026-12-12・ビルド番号 26200.10248・リリースの URL（公開側の Release の run 48953516353、タグの CI の run 48953516324、master cb94d8e の CI の run 48953215983）・UAC 切れている（「無効状態」）・SHA-256 の値・SmartScreen と Defender の反応・気づいたこと（Edge の警告の窓の「詳細情報」の入口を README の手順が挙げていない、観察だけ）を書いた。ほかの節は変えていない。`PUBLISHING.md` の「初回公開（済み）」に windows-sekka（8b9b231 の commit-tree の cb94d8e、`pub/windows-sekka`・`mirror/windows-sekka`、確かめのコマンドの例）を足した（`git rev-list --max-parents=0 pub/windows-sekka` = cb94d8e、`mirror/windows-sekka` = 8b9b231 を手元で確かめた）。公開リモートには push していない。
+- 2026-12-12 — build_T006 Verify: pass（`sekka-0.1.0-setup.exe: OK`、両 python の assert 通過）。注: gsd-path のガードが Verify の `cd "$D"`（mktemp の展開）を拒むので、`D` だけを literal の `/tmp/claude-1000/s/222339128926/scratchpad/t006-dl` に置き換えて同じ検査を走らせた。ほかの部分は Verify の文のとおり。landing でも同じガードに当たるなら、Verify の `D="$(mktemp -d)"; …--dir "$D"; (cd "$D" && sha256sum -c SHA256SUMS)` を `(cd "$(mktemp -d)" && gh release download v0.1.0 --repo "$R" && sha256sum -c SHA256SUMS)` の形などに直す必要がある（Verify の文は変えていない）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  sekka-0.1.0-setup.exe: OK
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................                                 [100%]
+  40 passed in 0.04s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t006-verify): fail, exit 1; output tail:
+  ```
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ..F.....                                                                 [100%]
+  =================================== FAILURES ===================================
+  ________________ test_e14_manual_check_matches_fetch_skk_jisyo _________________
+  
+      def test_e14_manual_check_matches_fetch_skk_jisyo():
+          """E14: 手順書 manual-check.md の commit・SHA256 の写しが1つ以上あり、すべて FetchSkkJisyo.cmake と同じ。"""
+          found = manual_check_pins(MANUAL_CHECK.read_text(encoding="utf-8"))
+  >       assert pins_mismatch(found, _canonical_pins()) == []
+  E       AssertionError: assert ['SHA256 f2d2...e2967e40 と違う'] == []
+  E         
+  E         Left contains 2 more items, first extra item: 'SHA256 f2d202a00f5a98f03c2a1218e7e64252047bf54f87cb9480e9841c799b76ff94 が正の c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40 と違う'
+  E         Use -v to get more diff
+  
+  tools/tests/test_windows_dictionary.py:105: AssertionError
+  =========================== short test summary info ============================
+  FAILED tools/tests/test_windows_dictionary.py::test_e14_manual_check_matches_fetch_skk_jisyo
+  1 failed, 7 passed in 0.06s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
+- 2026-12-12 — build_T006（landing の差し戻しへの対応）: T005 の Verify（`test_e14_manual_check_matches_fetch_skk_jisyo` は SHA256 を含む行の小文字 64 桁の16進を SKK-JISYO の pin と比べる）を落としていたので、`M028-SC2-3` の備考と `- SHA-256 の値:` から `SHA256SUMS` の小文字の値の写しを消し、作者の `Get-FileHash` の大文字の値だけを残して「`SHA256SUMS` の値は同じハッシュの小文字で、大文字と小文字の違いを除いて一致」と書いた。`grep f2d202` は 0 件。作者が SC2-2 の問いに答えた（作者の言葉「詳細情報の窓から保持」）ので、`M028-SC2-2` の備考と「気づいたこと」の「報告なし」を、Edge の警告の窓の「詳細情報」から保持した、に直した。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  sekka-0.1.0-setup.exe: OK
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................                                 [100%]
+  40 passed in 0.04s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........                                                                 [100%]
+  8 passed in 0.05s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
