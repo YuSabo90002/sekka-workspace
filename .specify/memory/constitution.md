@@ -35,7 +35,7 @@ windows-sekkaは公開ミラーで公開する）。
   libsekkaのC ABIを介してfcitx5フレームワークと統合する。
 - **windows-sekka/**: Rustで実装するWindows版。x64とx86のTSFテキストサービス（TIP）と、
   利用者ごとに1つの辞書サーバ（libsekkaをrlibでリンクし、名前付きパイプでTIPと
-  つながる）からなる。後のmilestoneで設定exeとインストーラを加える。公開ミラーはまだ無く、M028で立ち上げる予定。
+  つながる）からなる。設定exe（設定ファイルと設定のダイアログ）はM026で、インストーラ（Inno Setupのsetup.exe）はM027で加えた。公開ミラーはまだ無く、M028で立ち上げる予定。
 
 開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
 リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
@@ -216,7 +216,7 @@ windows-sekkaにも適用する。
   従うことを条件とする（MUST）: アプリのウィンドウに所有されるowned window、
   `ITfCandidateListUIElement`の実装、DPIを宣言しないこと、
   `EVENT_OBJECT_IME_SHOW`／`EVENT_OBJECT_IME_HIDE`／`EVENT_OBJECT_IME_CHANGE`の発行。
-- 設定は設定ファイルと設定のダイアログで行う（後のmilestone）。
+- 設定は設定ファイルと設定のダイアログで行う（M026で加えた）。
 - エラーの伝え方: 辞書サーバにつながらない（接続の失敗・応答の時間切れ・途中で
   切れた）、またはサーバが辞書を開けないと知らせてきた（`Response::Hello`の
   `notice`）とき、TIPは自前の小さなポップアップ（owned window、
@@ -346,4 +346,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.2.2 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12
+**Version**: 6.2.3 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12

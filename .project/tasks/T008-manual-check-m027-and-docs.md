@@ -3,9 +3,9 @@ id: T008
 title: 手順書を setup.exe で入れる形に書き直し（手で入れた版を外す手順、HKCU の Run の暫定手順を外す）、7つの surface の walkthrough の「M027 の確認の表」と記録欄・性能の記録の欄を足し、DOCS-AUDIT #2・#3（憲章 6.2.3）・#4（M023 の注記）と設定の文書の古い記述を直す
 wave: 2
 deps: [T003, T005, T007]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: 31cafed114ff3238bf32f687fbfd862961963ac5
 worktree: null
 task_branch: null
 files:
@@ -159,3 +159,28 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T008: 手順書の冒頭と準備 2〜5・7・9〜11 を setup.exe で入れる形に書き直した（準備の番号は M023〜M026 の表の参照のため保った。準備 3 は同梱の辞書の出どころと固定値の写し〔COMMIT=・SHA256=〕、準備 4 は前の版〔A: wave 1 の setup.exe の版、B: 手で入れた版〕を外す PowerShell〔Remove-ItemProperty を含む〕と C の確かめ、準備 5 は入れる・削除する・入れ直すの順〔T007〕と --stop の終了コード〔T006〕、準備 7 は HKLM の Run、準備 11 は版 5 への入れ替え）。「## M027 の確認の表」（M027-SC1-1〜7・SC4-1〜5・SC9-1〜5・SC5-1〜2・SC10-1〜2・SC3-1〜3・SC2-1〜3、Enter の期待は1回で確定して改行1つ）と「### M027 の記録」（UAC の状態・サインインし直したことの欄を足した）・「### M027 の性能の記録」を足し、DOCS-AUDIT #4 の注記を M023 の3つの節の見出しの直後に置いた。憲章の38・219行目を直して 6.2.3 に、settings.md の古い一文をスタートメニューの「Sekka の設定」に直した。Verify（dispatch_driver verify）: pass（manual-check ok、test_windows_dictionary 8 passed）。tools/tests 全体 239 passed。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  manual-check ok
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........                                                                 [100%]
+  8 passed in 0.05s
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
