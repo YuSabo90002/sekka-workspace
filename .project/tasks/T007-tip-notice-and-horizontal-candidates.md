@@ -3,9 +3,9 @@ id: T007
 title: TIP に接続中の知らせ（版 4 の Output.notice をポップアップに1回）と横並びの候補ウィンドウ（描画・寸法・x 座標のクリックの当たり判定）を足し、SandS の Space のタップの確定が CUAS の文脈でもキーの返却に乗らないことを TIP のテストで縛る
 wave: 2
 deps: [T006]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 5dadb2cf828f30abaa6b3e0d57c106e56355f631
 worktree: null
 task_branch: null
 files:
@@ -145,3 +145,73 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T007: 実装。`client.rs` は ProcessKey・Click・Reset の答えの `Output.notice` を `take_notice` で1回出す知らせにする（`take_server_notice`。Hello の notice と SERVER_DOWN_NOTICE の扱いは変えない。`tsf/mod.rs` の `show_notice` は打鍵・クリックの後に既に呼んでいるので変更なし）。純粋なモジュール `candidate_layout.rs`（`page_lines`・`arrange`・`Arrangement::candidate_at(x, y)`）を足し `lib.rs` で `pub mod`・doc の一覧に追加。1セルの行は全幅で y だけで引き（縦の従来どおり）、複数セルの行（横並び）は x で引き、隙間・ページの表示・余白・窓の外は None。`tsf/popup.rs` は `page.layout` が Horizontal のとき候補（ラベル付き）とページの表示を1行に並べ、寸法・描画の矩形・クリック（WM_LBUTTONUP の x, y）を `candidate_layout` で決める。Vertical の見た目とクリックは従来と同じ。`candidate_ui.rs`・`tsf/mod.rs` は変更不要で触っていない。テスト: `candidate_layout.rs` に `e11_` 5件、`tests/client.rs` に `e7_sands_tap_commits_without_giving_back_in_cuas`・`notice_of_a_reload_is_shown_once_at_the_next_key_in_process`・`layout_horizontal_page_is_the_servers_in_process`・`layout_vertical_by_default_in_process`。Verify（dispatch_driver verify）: pass（fmt・ホスト/x64/i686 の clippy・`cargo test --workspace` 緑、既存の e14・cuas_・sands_release_・replay_ も通過）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/54dcfa1a7ad5b4af/out/sekka_server-54dcfa1a7ad5b4af)
+       Running unittests src/main.rs (target/debug/build/sekka-server/afe653c2949585fd/out/sekka_server-afe653c2949585fd)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/f22772136855e80e/out/appcontainer-f22772136855e80e)
+       Running tests/candidates.rs (target/debug/build/sekka-server/614c7211992c97a7/out/candidates-614c7211992c97a7)
+       Running tests/registration.rs (target/debug/build/sekka-server/1bdba344a035936b/out/registration-1bdba344a035936b)
+       Running tests/reload.rs (target/debug/build/sekka-server/97364c35970576fd/out/reload-97364c35970576fd)
+       Running tests/sessions.rs (target/debug/build/sekka-server/30d38b874959ba87/out/sessions-30d38b874959ba87)
+       Running tests/settings.rs (target/debug/build/sekka-server/6e1f654a5aa5c1b2/out/settings-6e1f654a5aa5c1b2)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/9e4bb4480cd807aa/out/sekka_tip-9e4bb4480cd807aa)
+       Running tests/client.rs (target/debug/build/sekka-tip/d610aac7a56aea7b/out/client-d610aac7a56aea7b)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+       Running unittests src/main.rs (target/debug/build/sekka-imm-probe/522908e9cb110b15/out/sekka_imm_probe-522908e9cb110b15)
+       Running unittests src/lib.rs (target/debug/build/sekka-protocol/e8f16109216e55ed/out/sekka_protocol-e8f16109216e55ed)
+       Running unittests src/lib.rs (target/debug/build/sekka-server/54dcfa1a7ad5b4af/out/sekka_server-54dcfa1a7ad5b4af)
+       Running unittests src/main.rs (target/debug/build/sekka-server/afe653c2949585fd/out/sekka_server-afe653c2949585fd)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/f22772136855e80e/out/appcontainer-f22772136855e80e)
+       Running tests/candidates.rs (target/debug/build/sekka-server/614c7211992c97a7/out/candidates-614c7211992c97a7)
+       Running tests/registration.rs (target/debug/build/sekka-server/1bdba344a035936b/out/registration-1bdba344a035936b)
+       Running tests/reload.rs (target/debug/build/sekka-server/97364c35970576fd/out/reload-97364c35970576fd)
+       Running tests/sessions.rs (target/debug/build/sekka-server/30d38b874959ba87/out/sessions-30d38b874959ba87)
+       Running tests/settings.rs (target/debug/build/sekka-server/6e1f654a5aa5c1b2/out/settings-6e1f654a5aa5c1b2)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/ebef264f51f9674c/out/sekka_settings-ebef264f51f9674c)
+       Running tests/resource.rs (target/debug/build/sekka-settings/f134cf19f9e1f18e/out/resource-f134cf19f9e1f18e)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/9e4bb4480cd807aa/out/sekka_tip-9e4bb4480cd807aa)
+       Running tests/client.rs (target/debug/build/sekka-tip/d610aac7a56aea7b/out/client-d610aac7a56aea7b)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T012 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  
+  running 1 test
+  test e6_sands_in_process ... ok
+  
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.02s
+  
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/9e4bb4480cd807aa/out/sekka_tip-9e4bb4480cd807aa)
+       Running tests/client.rs (target/debug/build/sekka-tip/d610aac7a56aea7b/out/client-d610aac7a56aea7b)
+     Doc-tests sekka_tip
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running tests/settings.rs (target/debug/build/sekka-server/6e1f654a5aa5c1b2/out/settings-6e1f654a5aa5c1b2)
+  ```

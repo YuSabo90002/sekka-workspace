@@ -4,7 +4,9 @@
 
 //! The TIP's decisions against a real server: the key table, committing
 //! before a forwarded key, a slow server, a server that goes away, word
-//! registration, and (on Windows) servers started by two TIPs at once
+//! registration, a CUAS context, SandS, the notice of a reload of the
+//! settings, the candidate layout, and (on Windows) servers started by two
+//! TIPs at once
 //!
 //! Every test drives [`Client`] the way TSF does: the test stage first, the
 //! real stage only when the test stage said so, and a key that is not eaten
@@ -20,7 +22,8 @@
 use sekka::dictionary::dict_format::write_dict;
 use sekka::dictionary::DictEntry;
 use sekka_protocol::{
-    CallError, KeyInput, Output, PreeditState, Request, Response, Transport, PROTOCOL_VERSION,
+    CallError, CandidateLayout, KeyInput, Output, PreeditState, Request, Response, Transport,
+    PROTOCOL_VERSION,
 };
 use sekka_server::{Server, ServerConfig};
 use sekka_tip::client::{
@@ -1470,16 +1473,20 @@ fn collected_type<C: Connector>(client: &mut Client<C>, doc: &mut Document, text
     }
 }
 
-/// A server in this process with `{"SandS": true}` in its settings file
-fn sands_server(fixture: &Fixture) -> InProcess {
-    let config = fixture.config();
-    let settings = config
+/// Writes `json` into the fixture's settings file
+fn write_settings(fixture: &Fixture, json: &str) {
+    let settings = fixture
+        .config()
         .settings
-        .clone()
         .expect("the fixture names a settings file");
     std::fs::create_dir_all(settings.parent().expect("a folder")).expect("create the folder");
-    std::fs::write(&settings, r#"{"SandS": true}"#).expect("write the settings");
-    InProcess::start(config)
+    std::fs::write(&settings, json).expect("write the settings");
+}
+
+/// A server in this process with `{"SandS": true}` in its settings file
+fn sands_server(fixture: &Fixture) -> InProcess {
+    write_settings(fixture, r#"{"SandS": true}"#);
+    InProcess::start(fixture.config())
 }
 
 /// M026-W1-1: Space held, `k`, Space released, `anji`: the letters after the
@@ -1534,6 +1541,159 @@ fn sands_release_of_a_tap_commits_one_space_in_process() {
     collected_type(&mut client, &mut doc, "ka");
     assert_eq!(doc.preedit, "ka");
     assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// E7: a tap of Space with SandS on commits its space as a commit of the
+/// composition in a CUAS context too: the release is taken in the test stage,
+/// eaten in the real stage with `" "` to commit, and nothing is given back,
+/// neither the release nor the press; the letters typed next are processed
+/// as usual, with nothing left to give back
+#[test]
+fn e7_sands_tap_commits_without_giving_back_in_cuas() {
+    let fixture = Fixture::new("e7-sands-cuas");
+    let server = sands_server(&fixture);
+    for cuas in [true, false] {
+        let mut client = in_process_client(&server);
+        let mut doc = Document::default();
+
+        let pressed = collected_space(false);
+        assert!(client.test_key(pressed), "cuas {cuas}: the press is taken");
+        let action = client.process_key_in(pressed, cuas);
+        assert!(action.eaten, "cuas {cuas}: the press is held");
+        assert_eq!(action.returned, None, "cuas {cuas}: the press stays");
+        write_action(&mut doc, action);
+
+        let released = collected_space(true);
+        assert!(
+            client.test_key(released),
+            "cuas {cuas}: the test stage takes the release"
+        );
+        let action = client.process_key_in(released, cuas);
+        assert!(action.eaten, "cuas {cuas}: the release is eaten");
+        assert_eq!(action.returned, None, "cuas {cuas}: nothing is given back");
+        assert_eq!(
+            action.edit.as_ref().map(|edit| edit.commit.as_str()),
+            Some(" "),
+            "cuas {cuas}: one space is committed"
+        );
+        write_action(&mut doc, action);
+        assert_eq!(doc.text, " ");
+        assert_eq!(doc.preedit, "");
+
+        cuas_type(&mut client, &mut doc, "ka", cuas);
+        assert_eq!(doc.preedit, "ka", "cuas {cuas}: typing goes on");
+        assert_eq!(doc.text, " ");
+        // Only the letters' key-ups the server passes reach the application;
+        // no Space and no key-down does.
+        assert!(
+            doc.keys.iter().all(|&(vk, up)| up && vk != 0x20),
+            "cuas {cuas}: {:?}",
+            doc.keys
+        );
+        assert!(doc.notices.is_empty(), "cuas {cuas}: {:?}", doc.notices);
+    }
+    server.stop();
+}
+
+/// Sends `ReloadSettings` on a connection of its own, as the settings dialog
+/// does, and returns the notice of the answer
+fn reload_settings(server: &InProcess) -> Option<String> {
+    let timeout = Duration::from_secs(10);
+    let mut raw = server.clone().connect(timeout).unwrap();
+    let hello = raw.call(
+        &Request::Hello {
+            version: PROTOCOL_VERSION,
+        },
+        timeout,
+    );
+    assert!(matches!(hello, Ok(Response::Hello { .. })), "{hello:?}");
+    match raw.call(&Request::ReloadSettings, timeout) {
+        Ok(Response::Reloaded { notice }) => notice,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// SC5: a reload that finds the settings file broken tells the connected TIP
+/// at its next key, once; the key after that tells nothing
+#[test]
+fn notice_of_a_reload_is_shown_once_at_the_next_key_in_process() {
+    let fixture = Fixture::new("notice-reload");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "ka");
+    assert!(client.is_connected());
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+
+    write_settings(&fixture, "{ broken");
+    let told = reload_settings(&server).expect("a broken file is told");
+
+    let key = letter('n');
+    assert!(client.test_key(key));
+    assert_eq!(client.take_notice(), None, "the test stage carries none");
+    let action = client.process_key(key);
+    assert!(action.eaten);
+    assert_eq!(
+        client.take_notice(),
+        Some(told.clone()),
+        "told once, as the server sent it"
+    );
+    assert!(told.starts_with("Sekka: "), "{told}");
+
+    for c in ['n', 'j', 'i'] {
+        let key = if c == 'n' {
+            release(letter(c))
+        } else {
+            letter(c)
+        };
+        if client.test_key(key) {
+            client.process_key(key);
+        }
+        assert_eq!(client.take_notice(), None, "{c}: not told again");
+    }
+    assert_eq!(client.preedit(), "kanji");
+    server.stop();
+}
+
+/// SC4: with `"CandidateLayout": "Horizontal"` the page the client hands on
+/// says so, and is otherwise the server's page as it came (candidates,
+/// labels, selection)
+#[test]
+fn layout_horizontal_page_is_the_servers_in_process() {
+    let fixture = Fixture::new("layout-horizontal");
+    write_settings(&fixture, r#"{"CandidateLayout": "Horizontal"}"#);
+    let server = InProcess::start(fixture.config());
+    let expected = server_output(&server, &kanji_window_keys())
+        .candidates
+        .expect("the server opens a page");
+    assert_eq!(expected.layout, CandidateLayout::Horizontal);
+
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    let page = doc.view.candidates.clone().expect("a page");
+    assert_eq!(page, expected, "the server's page, unchanged");
+    assert_eq!(page.layout, CandidateLayout::Horizontal);
+    assert_eq!(page.candidates[..3], ["漢字", "感じ", "幹事"]);
+    assert_eq!(
+        page.labels,
+        ["a. ", "s. ", "d. ", "f. ", "j. ", "k. ", "l. "]
+    );
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// Without a settings file the page is vertical, as before
+#[test]
+fn layout_vertical_by_default_in_process() {
+    let fixture = Fixture::new("layout-vertical");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    let page = doc.view.candidates.clone().expect("a page");
+    assert_eq!(page.layout, CandidateLayout::Vertical);
     server.stop();
 }
 
