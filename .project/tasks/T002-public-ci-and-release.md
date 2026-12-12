@@ -3,9 +3,9 @@ id: T002
 title: 公開 windows-sekka の ci・release・release-notes を書き、ミラーの木が公開 libsekka v0.14.0 で単独に通ることを確かめる
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 9b2af9a680c0a842d64ce61c4b22ab6388c5d5da
 worktree: null
 task_branch: null
 files:
@@ -70,3 +70,27 @@ Heavy: yes
 - 2026-12-12 — build_T002: ci.yml・release.yml・release-notes.md・.gitignore・tools/tests/test_windows_public_workflows.py を書いた（workflow はいずれも `cargo update -p sekka` を最初の `--locked` の前に置く形）。tools/tests は全 284 件緑（新規 60 件を含む）。Verify の前半（pytest 60 passed・公開 libsekka の v0.14.0 タグ・capi.rs の3関数・release run success・.gitignore・release-notes）は通った。
 - 2026-12-12 — build_T002: BLOCKED（計画の欠陥、INTENT Risks「`cargo update -p sekka` が想定と違う解き方をし…」が実際に起きた）。`git archive HEAD windows-sekka` のミラーの木（`[patch]` 無し）で `cargo update -p sekka` が `error: package ID specification \`sekka\` did not match any packages`（exit 101）で落ちる。`windows-sekka/Cargo.lock` の `sekka` の項は source の行の無い path の項で、`[patch]` 無しでは git の依存と別物とみなされ、前の resolve に `sekka` が居ないため。代わりに同じ木で `cargo update --workspace` を打つと、lock の差分は `sekka` の項への `source = "git+https://github.com/YuSabo90002/libsekka?tag=v0.14.0#67d27c49…"` の1行の追加だけで（ほかの依存は lock のまま）、続く `cargo metadata --locked`（sekka の source は `git+https://github.com/YuSabo90002/libsekka?tag=v0.14.0#…`）・`cargo fmt --all --check`・clippy 3つ（Linux・x86_64-pc-windows-msvc・i686 の TIP）・`cargo test --locked --workspace` はすべて通った。直し方（要承認、E7 の裁定の字面と Verify の両方が `cargo update -p sekka` を名指すため coder は変えない）: (1) INTENT E7・task の Approach/AC4・Verify の `cargo update -p sekka` を `cargo update --workspace`（workspace の member だけを更新し、lock に無い `sekka` の git の項を解き足す。ほかの依存は lock のまま）に替え、ci.yml・release.yml・test_e7_ の字面も同じに直す。あるいは (2) `windows-sekka/Cargo.lock` を変えずに済む別の手（例: `cargo update -p sekka` の前に何か）を計画が選ぶ。Verify の該当箇所の具体的な直し: `cargo update -p sekka;` → `cargo update --workspace;`。
 - 2026-12-12 — orchestrator: 試行1（ci.yml・release.yml・release-notes.md・.gitignore・test_windows_public_workflows.py）を退避して primary を基に戻し、task を pending に戻した。E7 の `cargo update -p sekka` がミラーの木で通らないので、作者の裁定「1」（`cargo update --workspace` に言い換え）で INTENT の訂正と計画の直しに回す。
+- 2026-12-12 — build_T002（試行2）: 試行1の下書きを写し、C3 に合わせて ci.yml・release.yml の Windows のジョブの段を `cargo update --workspace`（名前とコメントも）にし、`test_e7_` を `cargo update --workspace` がちょうど1つ最初の `--locked` の段より前にあること・`cargo update -p sekka`（と `-p`/`--package` 付きの `cargo update`）がどの workflow にも無いことを縛る形に直した（ci の metadata の検査と冒頭の説明も同じ）。Verify を書かれたとおりに実行して exit 0: pytest 60 passed（test_windows_public_workflows.py と test_public_workflows.py）、公開 libsekka の v0.14.0 タグ・capi.rs の3関数・release run success・.gitignore・release-notes、ミラーの木で `cargo update --workspace`（`Adding sekka v0.14.0 (…?tag=v0.14.0#67d27c49)` の1件だけ）→ metadata --locked・fmt・clippy 3つ・`cargo test --locked --workspace` 全緑、sekka の source の確認、base 79c54f9 からの diff なし。tools/tests 全体も 284 passed。モノレポの `windows-sekka/Cargo.lock` は変えていない。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+       Running tests/candidates.rs (target/debug/build/sekka-server/9ef49eae5434124b/out/candidates-9ef49eae5434124b)
+       Running tests/full_dict.rs (target/debug/build/sekka-server/07b869c1653a4b18/out/full_dict-07b869c1653a4b18)
+       Running tests/registration.rs (target/debug/build/sekka-server/87a2352d729c08ae/out/registration-87a2352d729c08ae)
+       Running tests/reload.rs (target/debug/build/sekka-server/0130612bd119dbf7/out/reload-0130612bd119dbf7)
+       Running tests/sessions.rs (target/debug/build/sekka-server/58d786bfe3bbf1d2/out/sessions-58d786bfe3bbf1d2)
+       Running tests/settings.rs (target/debug/build/sekka-server/84cd29f5988b40b5/out/settings-84cd29f5988b40b5)
+       Running tests/stop.rs (target/debug/build/sekka-server/230c441f4c9cd3bb/out/stop-230c441f4c9cd3bb)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/4f423a531019eff3/out/sekka_settings-4f423a531019eff3)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/d701a6ad1979a8ba/out/sekka_settings-d701a6ad1979a8ba)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/676153a552692e9d/out/keyname-676153a552692e9d)
+       Running tests/resource.rs (target/debug/build/sekka-settings/b34c3cf1158b526f/out/resource-b34c3cf1158b526f)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/52b5527f3b276a03/out/sekka_tip-52b5527f3b276a03)
+       Running tests/client.rs (target/debug/build/sekka-tip/49bec9a1102cd5da/out/client-49bec9a1102cd5da)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```
