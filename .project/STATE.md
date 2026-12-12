@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: settings-and-sands
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -455,3 +455,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — user ruling 2026-12-12: "承認" — T012（TIP の離しの文字）を段 1 に足し T005 を T012 の後にする計画の直しを承認
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
+- 2026-12-12 — ship — build done; final review pending
