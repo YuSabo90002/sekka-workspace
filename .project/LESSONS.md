@@ -24,3 +24,6 @@
 - 026-settings-and-sands — TIP は離したキーの文字を `ToUnicodeEx` に key-up の印（0x8000）を付けて求めていたので空になり、文字だけで読み替える Space の離しがサーバに届かず、SandS で大文字のままになった（先行確認で見つかり T012 で直した）。サーバの統合テストは離しにも文字を付けて送っていたので見逃した。キーの離しに意味のある機能を足すときは、TSF の集め方どおりの離し（文字の有無を含む）を TIP の経路で流すテストを置く。
 - 026-settings-and-sands — 手順書の期待は TIP の作りを見落としやすい: 別の窓（設定のダイアログ）にフォーカスを移すと TIP が composition を終えるので「打ちかけのまま保存しても残る」は手では確かめられない（E3）。Win キーとの組み合わせは Windows が先に取ってダイアログがフォーカスを失う（N7）。フォーカスが移る手順を含む行は、TIP の OnSetFocus と OS の先取りを前提に期待を書く。
 - 026-settings-and-sands — 構造体に項目を足す Interface contract は、その構造体を全項目で組み立てている宣言外のファイル（T006 の server/src/cli.rs）で preflight が止まる。planner は足す項目の構造体リテラルを grep して `files` に入れる。
+- 027-installer-and-dictionary — CI の版の確かめで実行ファイルのファイルの版（`VersionInfo`）を読むと、Inno Setup の `ISCC.exe` は 0.0.0.0 を返す。入れた版はアンインストールの記録（`DisplayVersion`）から読む（T010）。
+- 027-installer-and-dictionary — テスト用ホストが `ITfKeystrokeMgr` の `TestKeyDown`／`KeyDown` を直に呼ぶ道では、TIP が最初の打鍵を受けない（CI でも作者の VM でも同じ）。TSF を通す計測は `SendInput` の道で打鍵を送る。性能の記録が CI で出ないときは、同じ exe を作者の VM で走らせて CI の環境のせいかを先に切り分ける（T011）。
+- 027-installer-and-dictionary — 憲章 IV の起動時間は「サーバが動いている前提」なので、計測ではサーバが打鍵に答えられるのを確かめてから Activate の時計を始める。辞書を開く時間を起動時間に混ぜない（T010）。

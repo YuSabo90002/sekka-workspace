@@ -233,8 +233,8 @@ Open questions
 Goal: Inno Setup の setup.exe で、x64 と x86 の TIP・辞書サーバ・設定のダイアログ・生成したマスター辞書を入れて登録し、削除もでき、入れた版でメモ帳・Edge・32 ビットのアプリ・ストアアプリの全操作と性能の上限を確かめられる。
 Depends on: [M025, M026]
 Surfaces: setup.exe のインストーラ, Windows のインストールされているアプリの一覧, スタートメニューの設定のショートカット, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/027-installer-and-dictionary
 Integrated: null
 
 Scope: in
