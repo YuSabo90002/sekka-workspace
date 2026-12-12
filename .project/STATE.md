@@ -486,3 +486,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — planning started
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
+- 2026-12-12 — build — plan defect repaired: T001 Verify の cargo metadata の JSON の前に dev shell のバナーを除く grep を挟んだ（確かめる中身は同じ）

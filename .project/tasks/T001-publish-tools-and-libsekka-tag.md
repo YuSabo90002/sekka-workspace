@@ -64,7 +64,7 @@ M028 は公開ミラー `windows-sekka` を立ち上げる。公開の道具は 
 ## Verify
 
 ```bash
-set -e; export LC_ALL=C; nix develop --command python3 -m pytest -p no:cacheprovider -q tools/tests/test_bump_version.py tools/tests/test_mirror.py tools/tests/test_windows_publish.py ; nix develop --command python3 -m pytest -p no:cacheprovider -q tools/tests; grep -qxF '    windows-sekka) remote=windows-sekka-public ;;' tools/mirror.sh; test "$(grep -hF 'sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v0.14.0" }' windows-sekka/config/Cargo.toml windows-sekka/server/Cargo.toml windows-sekka/settings/Cargo.toml windows-sekka/tip/Cargo.toml windows-sekka/tsf-testhost/Cargo.toml | wc -l)" = 5; ! grep -rnF 'v0.13.0' windows-sekka --include=Cargo.toml; grep -qxF 'version = "0.1.0"' windows-sekka/Cargo.toml; nix develop --command bash -c 'cd windows-sekka && cargo metadata --locked --format-version 1' | python3 -c 'import json,sys; s=[p for p in json.load(sys.stdin)["packages"] if p["name"]=="sekka"]; assert len(s)==1 and s[0]["source"] is None and s[0]["version"]=="0.14.0", s'; git diff --quiet 79c54f981b7b944c39fd604ec3f123fdf7a649ba -- libsekka fcitx5-sekka e2e .github/workflows/ci.yml .cargo/config.toml
+set -e; export LC_ALL=C; nix develop --command python3 -m pytest -p no:cacheprovider -q tools/tests/test_bump_version.py tools/tests/test_mirror.py tools/tests/test_windows_publish.py ; nix develop --command python3 -m pytest -p no:cacheprovider -q tools/tests; grep -qxF '    windows-sekka) remote=windows-sekka-public ;;' tools/mirror.sh; test "$(grep -hF 'sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v0.14.0" }' windows-sekka/config/Cargo.toml windows-sekka/server/Cargo.toml windows-sekka/settings/Cargo.toml windows-sekka/tip/Cargo.toml windows-sekka/tsf-testhost/Cargo.toml | wc -l)" = 5; ! grep -rnF 'v0.13.0' windows-sekka --include=Cargo.toml; grep -qxF 'version = "0.1.0"' windows-sekka/Cargo.toml; nix develop --command bash -c 'cd windows-sekka && cargo metadata --locked --format-version 1' | grep '^{' | python3 -c 'import json,sys; s=[p for p in json.load(sys.stdin)["packages"] if p["name"]=="sekka"]; assert len(s)==1 and s[0]["source"] is None and s[0]["version"]=="0.14.0", s'; git diff --quiet 79c54f981b7b944c39fd604ec3f123fdf7a649ba -- libsekka fcitx5-sekka e2e .github/workflows/ci.yml .cargo/config.toml
 ```
 
 Heavy: no
@@ -72,3 +72,30 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T001: 実装。`tools/mirror.sh` の case に `windows-sekka) remote=windows-sekka-public ;;`。`tools/bump_version.py` に `windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]` の枝（`[workspace.package]` の版と、members の `[package] name` から引いた8 crate の lock の版。`--libsekka` は5つの依存の行が1行ずつ・同じタグ・`YuSabo90002/libsekka` がほかに無いことを先に確かめる。docstring・metavar を3つに）。`test_bump_version.py` に `test_e9_` のテスト（BASE f16c486 には windows-sekka が無く、既存の「lock が無ければ飛ばす」テストが頼るので、別の fixture `WINDOWS_BASE` = 79c54f9 の libsekka 0.14.0・lock の sekka 0.14.0 の木を使う）。`test_mirror.py` の `Mono` に prefix を足し（既定 libsekka、既存テストは不変）、windows-sekka の push とタグのテストを追加。`tools/tests/test_windows_publish.py` を新規（`test_e10_` 2件・mirror.sh の case・SUBTREES が2つのまま）。5つの Cargo.toml は `python3 tools/bump_version.py windows-sekka --libsekka 0.14.0` の出力で書き換え。`windows-sekka/Cargo.lock` は `cargo metadata --locked` が通るので変えていない。
+- 2026-12-12 — build_T001: Verify 実行。pytest 3ファイル 74 passed、`tools/tests` 263 passed、mirror.sh の grep・5行の v0.14.0・v0.13.0 無し・版 0.1.0・`git diff --quiet 79c54f9 -- libsekka fcitx5-sekka e2e .github/workflows/ci.yml .cargo/config.toml` はすべて通る。`cargo metadata --locked` は rc=0 で、出力の JSON から sekka は1つ・source None・0.14.0（manifest は手元の libsekka/Cargo.toml）を確かめた。ただし Verify の `nix develop --command bash -c '... cargo metadata ...' | python3 -c 'json.load(...)'` は、ルートの `flake.nix` の shellHook が「sekka-fcitx5 開発環境」などのバナーを標準出力に無条件で出すため JSON の前にバナーが混ざり、`json.load` が `JSONDecodeError: Expecting value: line 1 column 1` で落ちる（`set -e` の下で Verify は失敗）。`flake.nix` はこの task の files に無いので直せない。BLOCKED: Verify の定義の不具合（files の外）。直し方の例: `nix develop --command bash -c 'cd windows-sekka && cargo metadata --locked --format-version 1' | sed -n '/^{/,$p' | python3 -c ...`、または `nix develop --command bash -c 'cd windows-sekka && cargo metadata ... | python3 -c ...'` のように python を dev shell の中で同じパイプに入れる。
+- 2026-12-12 — orchestrator: plan defect の直し（Verify）。dev shell の shellHook が標準出力にバナーを出すので、`cargo metadata` の JSON の前に `grep '^{'` を挟んだ（確かめる中身は変えない、build_T001 の報告どおり）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 97%]
+  ..                                                                       [100%]
+  74 passed in 2.52s
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................................................ [ 27%]
+  ........................................................................ [ 54%]
+  ........................................................................ [ 82%]
+  ...............................................                          [100%]
+  263 passed in 3.32s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  ```
+- 2026-12-12 — orchestrator: 試行1の差分（tools・windows-sekka の11ファイル、patch の sha256 761951af…13ba）は Verify の欠陥だけで落ちたので、差分を退避して primary を基に戻し、task を pending に戻した。再試行では同じ差分を当て直す（1回の記録した redispatch）。
