@@ -5,7 +5,7 @@ milestone: installer-and-dictionary
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M027
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -471,3 +471,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — build recovery: {"base": "1ef530f1e2f537459bf41a31b945798a8a1ff0ff", "branch": "gsd-path/M027", "kind": "plan", "source": "build"}
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
+- 2026-12-12 — build — T010 の後の CI（run 48927210386）と作者の VM でも --perf の最初の Shift-K が TIP に届かない。VM の spike では ITfKeystrokeMgr の直接の呼び方が 5 回とも否、SendInput が 3 回とも合。利用者の裁定「(1)」: build-repair で T011（--perf の打鍵を SendInput に変える）を wave 1 に足す
