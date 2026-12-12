@@ -14,7 +14,7 @@ Project verify: `nix build ./libsekka --no-link && nix build ./fcitx5-sekka --ov
 
 ## Wave 1 — 前提を潰す（辞書の生成と受け渡し・インストーラの入れる道・性能の記録の行）と先行確認
 
-Goal: SYNTHESIS「For the planner」の wave 1 の3つの前提を潰す。(1) T001 が、ルート CI の ubuntu のジョブ `master-dict` で固定の SKK-JISYO.L から `master-dict.db` を作って artifact `sekka-master-dict` で Windows のジョブに渡し、Windows の CI でその辞書を開いて変換するテスト（E12）、libsekka の `ImmutableFileDict::open` を Windows で `FILE_SHARE_READ` に絞るテスト（E13）、固定値の写しの一致の検査（E14）、`windows-sekka/LICENSE`・`DICTIONARY` を置く。(2) T002 が Inno Setup の記述 `windows-sekka/installer/sekka.iss` の入れる道（配置・regserver・HKLM の Run・スタートメニューの設定のショートカット・ライセンスの表示・利用者の権限での入力方式への追加とサーバの起動）と、それに要るサーバのコマンドライン `--add-profile`・`--remove-profile`（`InstallLayoutOrTip`）を作り、`windows-latest` で版を固定した Inno Setup で setup.exe を作って artifact `windows-sekka-setup` に上げる。(3) T003 が TSF のテスト用ホストにフル辞書の定常状態での性能の記録の行 `[PERF]`（E11）を足し、合否に入らない `windows-sekka-tsf` ジョブで出す。T004 が手順書に「M027 のインストーラの先行確認」（手で入れた版を外す → setup.exe で入れる → 入力方式の一覧・メモ帳の `Kanji` + Ctrl-J・Notepad++ の 32 ビット版・スタートメニュー・サインインし直し）を足し、作者がこの wave の Windows の CI の artifact で確かめた結果を T005 が書き写す。否なら T005 は否のまま書いて止まり（Verify が落ちる）、インストーラの決定（管理者のインストーラから利用者の権限で `InstallLayoutOrTip` を呼ぶ形、配置）を作り直す（NEEDS-USER）。層: T001 → T002 → T003・T004 → T005（作者の確認の後）。CI の辞書の受け渡し・インストーラの登録の道・libsekka の辞書の開き方（複数のプロセスからの読み取り＝並行性）に触れ、wave 1 なので full。wave review は Windows の CI の run が結論を出してから判定する（LESSONS 024）。
+Goal: SYNTHESIS「For the planner」の wave 1 の3つの前提を潰す。(1) T001 が、ルート CI の ubuntu のジョブ `master-dict` で固定の SKK-JISYO.L から `master-dict.db` を作って artifact `sekka-master-dict` で Windows のジョブに渡し、Windows の CI でその辞書を開いて変換するテスト（E12）、libsekka の `ImmutableFileDict::open` を Windows で `FILE_SHARE_READ` に絞るテスト（E13）、固定値の写しの一致の検査（E14）、`windows-sekka/LICENSE`・`DICTIONARY` を置く。(2) T002 が Inno Setup の記述 `windows-sekka/installer/sekka.iss` の入れる道（配置・regserver・HKLM の Run・スタートメニューの設定のショートカット・ライセンスの表示・利用者の権限での入力方式への追加とサーバの起動）と、それに要るサーバのコマンドライン `--add-profile`・`--remove-profile`（`InstallLayoutOrTip`）を作り、`windows-latest` で版を固定した Inno Setup で setup.exe を作って artifact `windows-sekka-setup` に上げる。(3) T003 が TSF のテスト用ホストにフル辞書の定常状態での性能の記録の行 `[PERF]`（E11）を足し、合否に入らない `windows-sekka-tsf` ジョブで出す。T004 が手順書に「M027 のインストーラの先行確認」（手で入れた版を外す → setup.exe で入れる → 入力方式の一覧・メモ帳の `Kanji` + Ctrl-J・Notepad++ の 32 ビット版・スタートメニュー・サインインし直し）を足し、作者がこの wave の Windows の CI の artifact で確かめた結果を T005 が書き写す。否なら T005 は否のまま書いて止まり（Verify が落ちる）、インストーラの決定（管理者のインストーラから利用者の権限で `InstallLayoutOrTip` を呼ぶ形、配置）を作り直す（NEEDS-USER）。層: T001 → T002 → T003・T004 → T010 → T005（作者の確認の後）。T010 は build-repair（Windows の CI の run 48923743527 の2つの失敗。利用者の裁定「(1) build-repair で T010（Inno Setup の版の確かめ方と性能の計測の最初の打鍵）を wave 1 に足し、T005 を T010 の後にする」）: ルート CI の Inno Setup の版を ISCC.exe のファイルの版の情報（0.0.0.0）でなく実際に入った版で確かめて setup.exe を作れるようにし、性能の記録では、テスト用ホストが起こしたサーバがフル辞書で打鍵に答えられるようになるまで Activate の時計の前に待つ（憲章 IV「辞書サーバが動いている状態で」の前提。準備の時間は `[TSF-HOST]` の記録の行に別に出す）。CI の辞書の受け渡し・インストーラの登録の道・libsekka の辞書の開き方（複数のプロセスからの読み取り＝並行性）に触れ、wave 1 なので full。wave review は Windows の CI の run が結論を出してから判定する（LESSONS 024）。
 Review depth: full
 
 ## Wave 2 — 停止・削除・入れ直しと、入れた版での通しの手確認の表
@@ -127,12 +127,14 @@ Walkthrough:
 | SC6 | T003 | AC1 |
 | SC6 | T003 | AC2 |
 | SC6 | T009 | AC2 |
+| SC6 | T010 | AC2 |
 | SC7 | T001 | AC1 |
 | SC7 | T001 | AC2 |
 | SC7 | T001 | AC3 |
 | SC7 | T006 | AC2 |
 | SC8 | T001 | AC5 |
 | SC8 | T002 | AC3 |
+| SC8 | T010 | AC1 |
 | SC9 | T008 | AC6 |
 | SC9 | T009 | AC1 |
 | SC10 | T008 | AC7 |
@@ -156,7 +158,10 @@ Walkthrough:
 - T003 → T001（data）: tsf ジョブが T001 の Interface contract の `needs: master-dict` と artifact `sekka-master-dict` を取り、フル辞書でテスト用ホストを走らせる。
 - T003 → T002（files の重なり）: 両方が `.github/workflows/ci.yml` を書く（T002 は windows-sekka ジョブ、T003 は windows-sekka-tsf ジョブ）。T003 は T002 のデータを使わない。T003 の land には T001・T002 の Verify も走る。
 - T004 → T002（data と前提の効果）: 先行確認の手順が T002 の Interface contract の artifact `windows-sekka-setup`・`sekka-0.1.0-setup.exe`・配置（`C:\Program Files\Sekka`・`C:\Program Files (x86)\Sekka`）・スタートメニューの「Sekka の設定」・HKLM の Run を書く。reviewer は手順書の名前と `sekka.iss` が合うことで見る。
-- T005 → T004（files の重なりと前提の効果）: T005 は T004 が形を決めた「M027 のインストーラの先行確認」の合否・備考の列と「M027 の先行確認の記録」欄を埋める。加えて、wave 1 の T001〜T004 の land の後の Windows の CI の run の artifact `windows-sekka-setup` を作者が仮想環境で入れて表を打ち、結果を報告したこと（前提の効果）が要る。orchestrator はその報告（日付・Windows のビルド番号・CI の run の URL・UAC の状態・SmartScreen と Defender の反応・各行の合否と備考・気づいたこと）を T005 の brief に渡し、無いうちは T005 を dispatch せず作者に頼む。否があれば T005 は否のまま書き写して止まり、orchestrator は NEEDS-USER として作者に返す（インストーラの決定の作り直し）。
+- T005 → T004（files の重なりと前提の効果）: T005 は T004 が形を決めた「M027 のインストーラの先行確認」の合否・備考の列と「M027 の先行確認の記録」欄を埋める。加えて、wave 1 の T001〜T004 と T010 の land の後の Windows の CI の run の artifact `windows-sekka-setup` を作者が仮想環境で入れて表を打ち、結果を報告したこと（前提の効果）が要る。orchestrator はその報告（日付・Windows のビルド番号・CI の run の URL・UAC の状態・SmartScreen と Defender の反応・各行の合否と備考・気づいたこと）を T005 の brief に渡し、無いうちは T005 を dispatch せず作者に頼む。否があれば T005 は否のまま書き写して止まり、orchestrator は NEEDS-USER として作者に返す（インストーラの決定の作り直し）。
+- T010 → T002（files の重なりと data）: T010 は T002 が書いた ci.yml の `windows-sekka` ジョブの段 `Install Inno Setup` と `tools/tests/test_windows_installer.py` の `test_ci_installs_pinned_inno_setup` を直す。setup.exe（T002 の Interface contract）はこの段が通って初めて作られる。T010 の land には T001・T002 の Verify も走る（T002 の Verify は版の読み方を縛らない）。
+- T010 → T003（files の重なりと data）: T010 は T003 が書いた `windows-sekka/tsf-testhost/src/host/mod.rs` の `first_key` と `windows-sekka/tsf-testhost/src/perf.rs` を直し、T003 の Interface contract の `[PERF]` の3行の形を変えずに出す。T010 の land には T003 の Verify も走る（`e11_` のテストと行の形はそのまま）。
+- T005 → T010（前提の効果）: 作者の先行確認は artifact `windows-sekka-setup` の setup.exe を使い、それは T010 が Inno Setup の版の確かめを直した後の Windows の CI の run で初めてできる（run 48923743527 では作られなかった）。orchestrator は T010 の land の後の run の artifact で作者に頼み、その run の URL を T005 の brief に渡す。
 - T006 → T002（files の重なり、wave をまたぐ）: T006 は T002 が `Action` を足した `server/src/cli.rs`・`server/src/main.rs`・`server/src/lib.rs`・`protocol/src/lib.rs` に `Action::Stop` と版 5 を足す。T006 の land には T002 の Verify も走る。
 - T007 → T006（data）: インストーラの削除と入れ直しが T006 の Interface contract の `sekka-server.exe --stop` と終了コード（0・3・4）と時間切れ 5 秒を使う。
 - T007 → T002（files の重なり）: T007 は T002 が作った `windows-sekka/installer/sekka.iss` と `tools/tests/test_windows_installer.py` を広げる。T007 の land には T001・T002 の Verify も走る（T002 の Verify は入れる道の検査だけで、削除の道を足しても落ちない）。
@@ -165,7 +170,7 @@ Walkthrough:
 - T008 → T003（data）: 「M027 の性能の記録」の欄の項目が T003 の Interface contract の `[PERF]` の3行の形を書く。
 - T009 → T008（files の重なりと前提の効果）: T009 は T008 が形を決めた「M027 の確認の表」の合否・備考の列と「M027 の記録」「M027 の性能の記録」欄を埋める。加えて、wave 2 の land の後の Windows の CI の run の artifact を作者が仮想環境で入れて表を打ち、結果を報告したこと（前提の効果）が要る。orchestrator はその報告と、同じコミットの `windows-sekka-tsf` ジョブのログの `[PERF]` の3行を T009 の brief に渡し、無いうちは T009 を dispatch しない。T009 の land には T004・T005・T008 の Verify も走る。
 - T009 → T003（data）: T009 は T003 の Interface contract の `[PERF]` の行の形で値を読み、上限（45000 KiB 以下・200ms 以下・100ms 未満）と比べる。
-- files を後の task と共有する task（T004 → T005 → T008 → T009、T002 → T007、T002 → T006、T001 → T002 → T003）の Verify は、自分が足した・直した行・節・名前の有無と、前の milestone の部分が base ed6ed2c のままであることだけを見て、後の task が合否の列と記録欄を埋めても、型に項目を足しても、節を足しても落ちないようにした（LESSONS 022）。ファイル全体の `cmp` は後で誰も触らない新しいファイル（`windows-sekka/LICENSE`）だけに使い、HEAD との `git diff` は置かない（比べるのは固定の base ed6ed2c1a6d3a88ae0b8926588b98b47ea1404c7）。
+- files を後の task と共有する task（T004 → T005 → T008 → T009、T002 → T007、T002 → T006、T001 → T002 → T003、T002・T003 → T010）の Verify は、自分が足した・直した行・節・名前の有無と、前の milestone の部分が base ed6ed2c のままであることだけを見て、後の task が合否の列と記録欄を埋めても、型に項目を足しても、節を足しても落ちないようにした（LESSONS 022）。ファイル全体の `cmp` は後で誰も触らない新しいファイル（`windows-sekka/LICENSE`）だけに使い、HEAD との `git diff` は置かない（比べるのは固定の base ed6ed2c1a6d3a88ae0b8926588b98b47ea1404c7）。
 
 ## 決めたこと（planner）
 
@@ -196,5 +201,5 @@ Walkthrough:
 
 ## 利用者の判断が要る点
 
-1. 作者の先行確認（wave 1 の T001〜T004 の land の後）: その Windows の CI の run の artifact `windows-sekka-setup` の `sekka-0.1.0-setup.exe` を仮想環境に入れ、手順書の「M027 のインストーラの先行確認」の行を打って結果（日付・Windows のビルド番号・CI の run の URL・UAC の状態・SmartScreen と Defender の反応・各行の合否と備考）を報告してほしい。T005 が手順書に書き写す。否があれば NEEDS-USER（インストーラの決定の作り直し）。
+1. 作者の先行確認（wave 1 の T001〜T004 と T010 の land の後）: その Windows の CI の run の artifact `windows-sekka-setup` の `sekka-0.1.0-setup.exe` を仮想環境に入れ、手順書の「M027 のインストーラの先行確認」の行を打って結果（日付・Windows のビルド番号・CI の run の URL・UAC の状態・SmartScreen と Defender の反応・各行の合否と備考）を報告してほしい。T005 が手順書に書き写す。否があれば NEEDS-USER（インストーラの決定の作り直し）。
 2. 作者の M027 の通しの手確認（wave 2 の land の後）: その run の artifact `windows-sekka-setup` で、手順書の「M027 の確認の表」を上から打って結果を報告してほしい（前の版は表の最初の行のとおりに外す）。T009 が手順書に書き写す。性能の記録は同じコミットの `windows-sekka-tsf` ジョブのログの `[PERF]` の行を使う（出ていなければ同じコミットで再実行、3 回続けて出なければ止めて作者に聞く、E11）。上限を超えたら止めて作者に聞く（E10、憲章 IV の見直しは作者の判断）。

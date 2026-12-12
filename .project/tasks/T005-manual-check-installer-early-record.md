@@ -2,7 +2,7 @@
 id: T005
 title: 作者が wave 1 の Windows の CI の artifact の setup.exe で打った「M027 のインストーラの先行確認」の結果を、手順書の合否・備考の列と「M027 の先行確認の記録」欄に書き写す（否があれば否のまま書いて止まる）
 wave: 1
-deps: [T004]
+deps: [T004, T010]
 status: pending
 agent: null
 base: null
@@ -16,7 +16,7 @@ files:
 
 ## Context
 
-wave 1 の前提（setup.exe で入れて変換できるか、管理者のインストーラから利用者の入力方式に Sekka が足されるか、x86 の TIP の配置、サインインし直してもサーバが起きているか）は、作者が Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか確かめられない。T004 が手順書 `windows-sekka/docs/manual-check.md` に「## M027 のインストーラの先行確認」（`M027-W1-1`〜`M027-W1-9`）と「### M027 の先行確認の記録」を足した。作者は wave 1 の T001〜T004 の land の後の Windows の CI の run（使い捨てのブランチ `wip/m027-ci` の draft PR）の artifact `windows-sekka-setup` を仮想環境で入れ、表を打って結果を報告する。INTENT Constraints のとおり、記録は作者の報告をもとに手順書の記録欄（md）に書く（PR のコメントは task にしない）。LESSONS 024: 作者の記録が会話だけにあると final review が unverifiable にする。
+wave 1 の前提（setup.exe で入れて変換できるか、管理者のインストーラから利用者の入力方式に Sekka が足されるか、x86 の TIP の配置、サインインし直してもサーバが起きているか）は、作者が Windows 11 / x64 の仮想環境（WinBoat、UAC が切れていてアプリは High）でしか確かめられない。T004 が手順書 `windows-sekka/docs/manual-check.md` に「## M027 のインストーラの先行確認」（`M027-W1-1`〜`M027-W1-9`）と「### M027 の先行確認の記録」を足した。作者は wave 1 の T001〜T004 と T010 の land の後の Windows の CI の run（使い捨てのブランチ `wip/m027-ci` の draft PR）の artifact `windows-sekka-setup` を仮想環境で入れ、表を打って結果を報告する。run 48923743527（T010 の前）では Inno Setup の版の確かめが 0.0.0.0 を読んで落ち、setup.exe が作られなかった。T010 がその確かめを直した後の run の artifact を使い、記録の CI の run の URL もその run にする。INTENT Constraints のとおり、記録は作者の報告をもとに手順書の記録欄（md）に書く（PR のコメントは task にしない）。LESSONS 024: 作者の記録が会話だけにあると final review が unverifiable にする。
 
 この task の正の入力は、orchestrator が brief で渡す作者の報告（日付・Windows のビルド番号・CI の run の URL・UAC の状態・手で入れた版を外したこと・SmartScreen と Defender の反応・各行の合否と備考・気づいたこと）。報告が無いうちは dispatch しない（PLAN の Dependency notes）。
 

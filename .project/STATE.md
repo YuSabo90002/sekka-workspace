@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: installer-and-dictionary
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M027
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -467,3 +467,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-12 — build — wave 1 の Windows の CI（run 48923743527）で T002 の Inno Setup の版の確かめ方（ISCC.exe のファイルの版が 0.0.0.0）と T003 の性能の計測（最初の Shift-K が TIP に届かない）が失敗。利用者の裁定「(1)」: build-repair で T010 を wave 1 に足し T005 を T010 の後にする
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "1ef530f1e2f537459bf41a31b945798a8a1ff0ff", "branch": "gsd-path/M027", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — plan approved
