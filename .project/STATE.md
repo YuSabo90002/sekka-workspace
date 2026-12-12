@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: installer-and-dictionary
-phase: plan
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
+status: active
 branch: gsd-path/M027
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -475,3 +475,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — build plan repair requested
 - 2026-12-12 — plan — build recovery: {"base": "b7d80c28dc420f647a8799f271ec146a7d93aa57", "branch": "gsd-path/M027", "kind": "plan", "source": "build"}
 - 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
