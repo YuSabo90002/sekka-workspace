@@ -27,3 +27,6 @@
 - 027-installer-and-dictionary — CI の版の確かめで実行ファイルのファイルの版（`VersionInfo`）を読むと、Inno Setup の `ISCC.exe` は 0.0.0.0 を返す。入れた版はアンインストールの記録（`DisplayVersion`）から読む（T010）。
 - 027-installer-and-dictionary — テスト用ホストが `ITfKeystrokeMgr` の `TestKeyDown`／`KeyDown` を直に呼ぶ道では、TIP が最初の打鍵を受けない（CI でも作者の VM でも同じ）。TSF を通す計測は `SendInput` の道で打鍵を送る。性能の記録が CI で出ないときは、同じ exe を作者の VM で走らせて CI の環境のせいかを先に切り分ける（T011）。
 - 027-installer-and-dictionary — 憲章 IV の起動時間は「サーバが動いている前提」なので、計測ではサーバが打鍵に答えられるのを確かめてから Activate の時計を始める。辞書を開く時間を起動時間に混ぜない（T010）。
+- 028-publish-windows-sekka — 公開ミラーの木（ルートの `[patch]` が無い）では、モノレポの `Cargo.lock` の path の項に `cargo update -p <crate>` が合わず「did not match any packages」で止まる。lock の解き直しは `cargo update --workspace` にし、計画の前に `git archive HEAD <subtree>` で取り出した木で一度打って確かめる。
+- 028-publish-windows-sekka — dev shell（`nix develop --command`）は shellHook のバナーを標準出力に出すので、その出力を JSON などのパーサに直接渡す Verify は必ず落ちる。パーサに渡す前に行を絞るか、ファイルに書き出してから読む。
+- 028-publish-windows-sekka — 手順書に写す値の形が、同じファイルを読む別の検査の抜き出しの規則に当たることがある（setup.exe の小文字の SHA-256 を `SHA256` を含む行に書くと、辞書の固定値の写しの検査が拾った）。記録欄の書き方は、そのファイルを読むテストの抜き出しの規則を見てから決める。

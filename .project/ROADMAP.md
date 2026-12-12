@@ -275,8 +275,8 @@ Open questions
 Goal: libsekka の版上げと公開の後に公開ミラー `windows-sekka` を立ち上げ、公開タグの libsekka だけで単独にビルドでき、日英の README と setup.exe を載せたリリースを出す。
 Depends on: [M027]
 Surfaces: 公開リポジトリ windows-sekka の GitHub ページ, windows-sekka のリリースのページ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/028-publish-windows-sekka
 Integrated: null
 
 Scope: in
