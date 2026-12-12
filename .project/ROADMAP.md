@@ -194,8 +194,8 @@ Open questions
 Goal: `%APPDATA%\Sekka\config.json` の設定ファイルと設定のダイアログ（fcitx5-sekka の8項目）を足して変更を次の打鍵からすぐ効かせ、SandS と sticky shift をメモ帳と Edge で Linux 版と同じに使えるようにする。
 Depends on: [M024]
 Surfaces: 設定のダイアログ, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/026-settings-and-sands
 Integrated: null
 
 Scope: in
