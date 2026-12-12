@@ -14,7 +14,7 @@ Project verify: `nix build ./libsekka --no-link && nix build ./fcitx5-sekka --ov
 
 ## Wave 1 — 前提を潰す（公開 libsekka v0.14.0 の上でのミラーの木の単独ビルド）と公開の道具
 
-Goal: SYNTHESIS「For the planner」の wave-1 blocker を潰す。dispatch の前に、作者の承認の上で既存の公開の経路を一度通す（LESSONS 016、下の「公開の順序」P1）: `origin/master` から libsekka 0.14.0 を公開してタグ `v0.14.0` を付け、公開 libsekka の `nix.yml`・`release.yml` が緑になる。続けて P2（fcitx5-sekka 0.14.0 の flake.lock の PR と公開）を wave 1 の間に済ませる（どの task もこれに依らない）。T001 が `tools/mirror.sh`・`tools/bump_version.py` を windows-sekka に広げ（E9・E10）、`bump_version.py windows-sekka --libsekka 0.14.0` で5つの git 依存のタグを `v0.14.0` にし、モノレポの `[patch]` での `--locked` が通ることを確かめる。T002 が公開側の ci・release・release-notes・`.gitignore` を書き（E6・E7・E8）、Verify で `git archive` したミラーの木（ルートの `[patch]` 無し）が `cargo update -p sekka` の後に公開 libsekka v0.14.0 で `--locked` の fmt・clippy（Linux・x86_64 と i686 の Windows のターゲット）・test を通すことを Linux で確かめる（Windows のターゲットの clippy が、windows-sekka が呼ぶ C ABI の関数が公開 v0.14.0 にあることを型で縛る）。否なら（`cargo update -p sekka` が想定と違う解き方をする、関数が足りない）、Cargo.lock の扱い（Q4 (a)）か libsekka の公開の版を作り直す（NEEDS-USER）。層: P1 → T001 → T002。公開の流れと CI の定義（公開物の形）に触れ、wave 1 なので full。land の後のルート CI（使い捨てのブランチ `wip/m028-ci` の draft PR）の Windows のジョブが `[patch]` とタグ `v0.14.0` で緑であることを、run が結論を出してから判定する（LESSONS 024、SC5）。
+Goal: SYNTHESIS「For the planner」の wave-1 blocker を潰す。dispatch の前に、作者の承認の上で既存の公開の経路を一度通す（LESSONS 016、下の「公開の順序」P1）: `origin/master` から libsekka 0.14.0 を公開してタグ `v0.14.0` を付け、公開 libsekka の `nix.yml`・`release.yml` が緑になる。続けて P2（fcitx5-sekka 0.14.0 の flake.lock の PR と公開）を wave 1 の間に済ませる（どの task もこれに依らない）。T001 が `tools/mirror.sh`・`tools/bump_version.py` を windows-sekka に広げ（E9・E10）、`bump_version.py windows-sekka --libsekka 0.14.0` で5つの git 依存のタグを `v0.14.0` にし、モノレポの `[patch]` での `--locked` が通ることを確かめる。T002 が公開側の ci・release・release-notes・`.gitignore` を書き（E6・E7・E8）、Verify で `git archive` したミラーの木（ルートの `[patch]` 無し）が `cargo update --workspace` の後に公開 libsekka v0.14.0 で `--locked` の fmt・clippy（Linux・x86_64 と i686 の Windows のターゲット）・test を通すことを Linux で確かめる（Windows のターゲットの clippy が、windows-sekka が呼ぶ C ABI の関数が公開 v0.14.0 にあることを型で縛る）。否なら（`cargo update --workspace` が想定と違う解き方をする、関数が足りない）、Cargo.lock の扱い（Q4 (a)）か libsekka の公開の版を作り直す（NEEDS-USER）。層: P1 → T001 → T002。公開の流れと CI の定義（公開物の形）に触れ、wave 1 なので full。land の後のルート CI（使い捨てのブランチ `wip/m028-ci` の draft PR）の Windows のジョブが `[patch]` とタグ `v0.14.0` で緑であることを、run が結論を出してから判定する（LESSONS 024、SC5）。
 Review depth: full
 
 ## Wave 2 — 公開する中身（README・手順書の表・公開の手順・憲章）
@@ -80,9 +80,11 @@ Walkthrough:
 | E9 | T001 | tools/tests/test_bump_version.py::test_e9_ |
 | E10 | T001 | tools/tests/test_windows_publish.py::test_e10_ |
 
-<!-- E7 は静的な形（各ジョブで `cargo update -p sekka` が `--locked` の段より前）を test_e7_ で縛り、実際に解けることは T002 の Verify がミラーの木を `git archive` して Linux で確かめ、Windows では公開側の CI の run（T006 の Verify）が確かめる。E9・E10 は tmp の木（fixture）と実の木の両方で縛る。 -->
+<!-- E7 は静的な形（各ジョブで `cargo update --workspace` が `--locked` の段より前）を test_e7_ で縛り、実際に解けることは T002 の Verify がミラーの木を `git archive` して Linux で確かめ、Windows では公開側の CI の run（T006 の Verify）が確かめる。E9・E10 は tmp の木（fixture）と実の木の両方で縛る。 -->
 
 ## Dependency notes
+
+- build recovery（2026-12-12、INTENT C3）: T002 の試行1でミラーの木の `cargo update -p sekka` が lock の path の項に合わず止まったので、E7 と T002・T004・T006 の `cargo update -p sekka` を `cargo update --workspace` に言い換えた。task の構成・依存・wave は変えない。T002 の試行1の成果物（ci.yml・release.yml・release-notes.md・.gitignore・test_windows_public_workflows.py）は再試行の下書きとして渡す。
 
 - P1（公開 libsekka v0.14.0、前提の効果）→ T001・T002: T001 がタグを `v0.14.0` にした後、モノレポの `[patch]` があっても cargo は git の依存の元（`https://github.com/YuSabo90002/libsekka` のタグ `v0.14.0`）を一度取りにいく（M023 T004 の記録: 初回の解決でネットワークが要る）。公開の前はタグが無く、T001 の Verify の `cargo metadata --locked` が落ちる。T002 の Verify はミラーの木を公開 v0.14.0 で解く。orchestrator は P1 が済み、`git ls-remote https://github.com/YuSabo90002/libsekka refs/tags/v0.14.0` が SHA を返し、公開 libsekka の `release.yml` の run が緑になってから T001 を dispatch する。
 - T002 → T001（data と前提の効果）: T002 の release は T001 の Interface contract の依存の行の形（`tag = "v<X.Y.Z>"`）から libsekka のタグを読んで `sekka-dict-tool` を取る。T002 の Verify の単独ビルドは T001 が land したタグ `v0.14.0` の木を `git archive` する。reviewer は release.yml のタグの読み方と5つの Cargo.toml の行が合うことで見る。

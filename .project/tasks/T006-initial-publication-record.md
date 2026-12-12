@@ -44,7 +44,7 @@ wave 2 の review の pass の後に、作者が空の public リポジトリ `Y
 
 1. SC1: 公開リポジトリ `YuSabo90002/windows-sekka` の既定のブランチ `master` の根の `README.md` と `README.en.md` が、モノレポの `windows-sekka/README.md`・`windows-sekka/README.en.md` と1字も違わず（T003 の SC1 の中身と E1 がそのまま公開されている）、根に `LICENSE` と `DICTIONARY` がある（N2）。公開リポジトリのすべてのコミットのメッセージが ASCII だけ（N3 の機械で見られる分）。`PUBLISHING.md` の「初回公開（済み）」に windows-sekka（`pub/windows-sekka`・`mirror/windows-sekka`）がある。
 2. SC2: 公開リポジトリのリリース `v0.1.0` の添付がちょうど `sekka-0.1.0-setup.exe` と `SHA256SUMS` で、取ってきた2つで `sha256sum -c SHA256SUMS` が通り、公開側の `release.yml` のタグ `v0.1.0` の run が success。手順書の「M028 のリリースの確かめ」の `M028-SC2-` の全行の合否が `合` で、`### M028 の記録` に日付（YYYY-MM-DD）・Windows のビルド番号・リリースの URL `https://github.com/YuSabo90002/windows-sekka/releases/tag/v0.1.0`・SmartScreen と Defender の反応（出なかったときは「出なかった」）が作者の報告のとおりに書かれている。
-3. SC3: 公開リポジトリの `master` の先頭のコミットで、公開側の `ci.yml` の run が success（モノレポの `[patch]` なしで、`cargo update -p sekka` の後に `--locked` で fmt・clippy・build・test）。
+3. SC3: 公開リポジトリの `master` の先頭のコミットで、公開側の `ci.yml` の run が success（モノレポの `[patch]` なしで、`cargo update --workspace` の後に `--locked` で fmt・clippy・build・test）。
 
 ## Verify
 
