@@ -277,6 +277,12 @@ REWORDED = {
 SPLIT_BASE = "fccefd5"
 SPLIT_SUBTREES = ["libsekka", "fcitx5-sekka", "windows-sekka"]
 TABLE_RULE_RE = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
+# 版上げ（bump_version.py）は SONAME の版を書き換えるので、分ける前の行と比べるときは版を伏せる
+SONAME_RE = re.compile(r"libsekka\.so\.\d+\.\d+")
+
+
+def _mask_soname(line):
+    return SONAME_RE.sub("libsekka.so.X.Y", line)
 
 # README を docs/ に分けたときに書き換えた行（(サブツリー, 言語) → 分ける前の字面）。ここに名指した
 # 行だけを「分ける前の文面」の検査から除く。
@@ -388,8 +394,11 @@ def _sections(lines: list) -> list:
 def test_分ける前の文面は変わっていない(subtree, lang):
     """分ける前の README の行が、同じ言語の README か docs/ の文書に残り、節ごとに1つのファイルで同じ順に並ぶ。"""
     reworded = SPLIT_REWORDED.get((subtree, lang), set())
-    baseline = _show(SPLIT_BASE, f"{subtree}/{README[lang]}").splitlines()
-    files = {p: p.read_text(encoding="utf-8").splitlines() for p in _lang_files(subtree, lang)}
+    baseline = [_mask_soname(line) for line in _show(SPLIT_BASE, f"{subtree}/{README[lang]}").splitlines()]
+    files = {
+        p: [_mask_soname(line) for line in p.read_text(encoding="utf-8").splitlines()]
+        for p in _lang_files(subtree, lang)
+    }
     everything = {line for lines in files.values() for line in lines}
     for line in baseline:
         if line not in reworded:
