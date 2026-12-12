@@ -235,7 +235,7 @@ Depends on: [M025, M026]
 Surfaces: setup.exe のインストーラ, Windows のインストールされているアプリの一覧, スタートメニューの設定のショートカット, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
 Status: shipped
 Archive: .project/archive/027-installer-and-dictionary
-Integrated: null
+Integrated: 79c54f981b7b944c39fd604ec3f123fdf7a649ba
 
 Scope: in
 - マスター辞書の生成: ubuntu のジョブで libsekka の `sekka-dict-tool` により、固定コミットと SHA256 の SKK-JISYO.L から `master-dict.db` を作り、Windows のジョブに渡す。固定値は `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` が正で、windows-sekka には写しを置き、一致を `tools/tests/` の検査で縛る。GPL-2.0-or-later の派生物としての `DICTIONARY` の告知を同梱する
@@ -275,7 +275,7 @@ Open questions
 Goal: libsekka の版上げと公開の後に公開ミラー `windows-sekka` を立ち上げ、公開タグの libsekka だけで単独にビルドでき、日英の README と setup.exe を載せたリリースを出す。
 Depends on: [M027]
 Surfaces: 公開リポジトリ windows-sekka の GitHub ページ, windows-sekka のリリースのページ
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
