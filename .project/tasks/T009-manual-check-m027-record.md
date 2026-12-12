@@ -3,9 +3,9 @@ id: T009
 title: 作者が wave 2 の Windows の CI の artifact の setup.exe で打った「M027 の確認の表」の結果と、windows-sekka-tsf ジョブのログの [PERF] の3行を、手順書の合否・備考の列と「M027 の記録」「M027 の性能の記録」欄に書き写す（否の行・上限を超えた値があればそのまま書いて止まる）
 wave: 3
 deps: [T003, T008]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T009
+base: c0cc851e4423062302f814e481928f99dfd29b5f
 worktree: null
 task_branch: null
 files:
@@ -120,3 +120,32 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T009: 作者の報告（brief）から「## M027 の確認の表」の27行の合否をすべて 合、備考に SC1-1（準備 4 の A の後に空の `C:\Program Files\Sekka` が残り手で消した）・SC1-5（サインインし直した: はい）・SC5-2（期待どおり）・SC3-2／SC2-1（再起動を求められた、案内の文は控えていない）・SC2-3（空のフォルダ: 無し）を書いた。「### M027 の記録」の10項目を埋めた（winver 26200.10248、setup.exe の run 48936185790 / 07ae984、UAC 切れている、SmartScreen・Defender 出ない、気づいたこと なし）。「### M027 の性能の記録」に setup.exe と同じコミットの run 48936185790 の `windows-sekka-tsf` ジョブの `[PERF]` の3行を `gh run view --log` のログからそのまま写し（brief の値と一致）、判定を書いた（sum_kib 43876 ≤ 45000、activate 7.122ms ≤ 200、latency 中央値 1.811ms・最大 2.060ms < 100）。参考に run 48932665246（b05b163）の3行も判定の後に書いた。古い表の合否の列は変えていない。Verify（dispatch_driver verify）: pass（stdout `ok`）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  manual-check ok
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........                                                                 [100%]
+  8 passed in 0.05s
+  ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t009-verify' is dirty
+  ```
