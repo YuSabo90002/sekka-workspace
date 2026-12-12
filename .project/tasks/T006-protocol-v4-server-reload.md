@@ -12,6 +12,7 @@ files:
   - windows-sekka/protocol/src/lib.rs
   - windows-sekka/server/src/lib.rs
   - windows-sekka/server/src/owner.rs
+  - windows-sekka/server/src/cli.rs
   - windows-sekka/server/src/session.rs
   - windows-sekka/server/tests/common/mod.rs
   - windows-sekka/server/tests/reload.rs
@@ -228,3 +229,5 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T006: blocked（preflight、製品コードは未変更）。Interface contract の `ServerConfig` に `pub dictionary_open_delay: Duration` を足すと、宣言外の `windows-sekka/server/src/cli.rs` の `CommandLine::server_config`（73行目）が `ServerConfig { master_dict, user_dict, settings, reply_delay }` を全項目の構造体リテラルで作っているため、フィールド不足でコンパイルが通らない（`..Default::default()` も無い）。直すには `cli.rs` に `dictionary_open_delay: Duration::ZERO`（または `..ServerConfig::default()`）の1行を足す必要があり、`cli.rs` が task の `files` に無い。ほかの構造体リテラル・`Response` の網羅的な `match` は宣言内（server/src/owner.rs の tests・server/tests・testsupport・tip）か `Ok(other)` の受けがある（tsf-testhost/src/host/mod.rs）ので問題なし。対処案: `windows-sekka/server/src/cli.rs` を `files` に足す（期待と CLI の引数は変えず、リテラルに新しい項目を足すだけ）。
+- 2026-12-12 orchestrator: 計画の欠陥の直し（build-native の documented plan defect、`files` だけ）。Interface contract が `ServerConfig` に `dictionary_open_delay` を足すが、`windows-sekka/server/src/cli.rs` の `CommandLine::server_config` が全項目を名指しで組み立てるので、cli.rs を `files` に足した（直すのはその構造体リテラルに `dictionary_open_delay: Duration::ZERO` の1行を足すことだけで、コマンドラインの指定と期待は変えない）。cli.rs は段 1 の T002（done）だけが持ち、段 2 の他の task と重ならない。status を pending に戻して出し直す。
