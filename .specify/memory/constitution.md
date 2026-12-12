@@ -1,21 +1,23 @@
 <!--
   同期影響レポート
   ==================
-  バージョン変更: 6.2.0 → 6.2.1（PATCH: 現状に合わせた明確化。M024 の inspect の DOCS-AUDIT の
-  裁定「#3 fix-doc（6.2.1）、#4 fix-doc（6.2.1）」（2026-12-09））
+  バージョン変更: 6.2.3 → 6.2.4（PATCH: 現状に合わせた明確化。M028 の define の裁定「7a」
+  （INTENT Q7 (a)、2026-12-12）。承認は milestone の PR のコメント）
   変更した箇所:
-    - 基本方針の windows-sekka の説明と、プロジェクト構成の構成図の windows-sekka/ の行: 公開
-      ミラーが既にあるかのような記述を、公開ミラーはまだ無く M028 で立ち上げる予定である旨に
-      直した（#3）。公開する前提の規定（基本方針の冒頭の将来の形、公開サブツリーのコメントを
-      英語にする規定）は変えない
-    - 原則 IV: Windows の指標を計測する milestone の番号を、取りやめた旧 program の番号から
-      現在の ROADMAP の番号（M027、installer-and-dictionary）に合わせた（#4）。数値と指標は不変
+    - 基本方針の windows-sekka の説明と、プロジェクト構成の構成図の windows-sekka/ の行:
+      「公開ミラーはまだ無く、M028 で立ち上げる予定」を、公開ミラー YuSabo90002/windows-sekka
+      （M028 で立ち上げた）で公開している形に直した。基本方針の冒頭の将来の形と、公開サブツリーの
+      コメントを英語にする規定は変えない
+    - 原則 IV の Windows の箇条: M027 の初回の実測（ルート CI の run 48936185790、head 07ae984 の
+      [PERF] の行。メモリの和 43876 KiB ≒ 43.9MB・Activate 7.122ms・遅延の中央値 1.811ms と
+      最大値 2.060ms）と、5MB 刻みの見直しの結果（上限は 45MB のまま。Activate 200ms・遅延 100ms
+      も不変）を書き足した。数値の上限と指標は不変
   変更された原則: なし（規定・数値・品質ゲートの表は不変）
   追加セクション: なし
   削除セクション: なし
   テンプレート更新状況: .specify/templates/ は削除済み（対象なし）。CLAUDE.md の構成表の
-    windows-sekka/ の行と「言語」の節を同じ task で更新（DOCS-AUDIT #1・#2）
-  保留TODO: Windows の指標の計測は M027 で行う
+    windows-sekka/ の行と版上げのコマンドを同じ task で更新
+  保留TODO: なし（Windows の指標の計測は M027 で済んだ）
 -->
 
 # sekka-fcitx5 憲章
@@ -35,7 +37,7 @@ windows-sekkaは公開ミラーで公開する）。
   libsekkaのC ABIを介してfcitx5フレームワークと統合する。
 - **windows-sekka/**: Rustで実装するWindows版。x64とx86のTSFテキストサービス（TIP）と、
   利用者ごとに1つの辞書サーバ（libsekkaをrlibでリンクし、名前付きパイプでTIPと
-  つながる）からなる。設定exe（設定ファイルと設定のダイアログ）はM026で、インストーラ（Inno Setupのsetup.exe）はM027で加えた。公開ミラーはまだ無く、M028で立ち上げる予定。
+  つながる）からなる。設定exe（設定ファイルと設定のダイアログ）はM026で、インストーラ（Inno Setupのsetup.exe）はM027で加えた。公開ミラー（`YuSabo90002/windows-sekka`）はM028で立ち上げ、そこで公開している。
 
 開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
 リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
@@ -71,7 +73,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 │   │   └── ...
 │   ├── test/                      # GoogleTest
 │   └── CMakeLists.txt
-└── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラーは M028 で立ち上げる予定）
+└── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラー YuSabo90002/windows-sekka）
 ```
 
 ### 責務分離
@@ -257,7 +259,11 @@ fcitx5の標準APIと設定機構に従うことで、ユーザーは他のfcitx
 - 起動時間（fcitx5モジュール読み込みから入力可能状態まで）は200msを
   超えてはならない（MUST NOT）。辞書の遅延ロードを許容する（MAY）。
 - Windows（windows-sekka）では、上の数値を次の指標に当てる。計測はM027で行い、
-  初回の実測の後にLinuxと同じく5MB刻みで見直す。
+  初回の実測の後にLinuxと同じく5MB刻みで見直す。M027の初回の実測（ルートCIの
+  run 48936185790、head 07ae984の`[PERF]`の行）は、メモリの和が43876KiB（≒43.9MB、
+  MBは1000KiBと数える）、起動時間（Activate）が7.122ms、遅延が中央値1.811ms・最大値
+  2.060msだった。見直しの結果、メモリの上限は43.9MBを5MB刻みで切り上げた45MBのままとし、
+  起動時間の200msと遅延の100msも変えない。
   - メモリ: 辞書サーバのプロセスの`GetProcessMemoryInfo`の`WorkingSetSize`と、
     テスト用ホストでのSekka有りと無しの`WorkingSetSize`の差（TIPの増分）の和が
     45MBを超えてはならない（MUST NOT）。`PrivateUsage`も記録する。測る時点は
@@ -346,4 +352,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.2.3 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12
+**Version**: 6.2.4 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12

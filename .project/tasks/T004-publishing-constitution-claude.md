@@ -3,9 +3,9 @@ id: T004
 title: PUBLISHING.md に windows-sekka の公開を足し、憲章を 6.2.4 に改訂し、CLAUDE.md を公開ミラーのある形に直す
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: bd2543809a23f121638ca6b66f05572e72dd2c55
 worktree: null
 task_branch: null
 files:
@@ -71,3 +71,20 @@ Heavy: no
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T004: PUBLISHING.md に windows-sekka を足した（表の行、`## windows-sekka の初回公開` の節〔空の public リポジトリ→`git remote add`→`git commit-tree HEAD:windows-sekka` の英語の initial commit→`pub/windows-sekka`→`master` へ push→`mirror/windows-sekka`→CI の緑→`pub/windows-sekka:refs/tags/v<版>`、`--no-tags`・`subtree split --onto` を使わない・ローカルタグ `v0.1.0` との重なり・ガードと `mirror/*` タグ〕、「2回目以降」の `<name>`、「版の運用」の git 依存のタグ・`[patch]`・`cargo update --workspace` の後の `--locked`・`bump_version.py windows-sekka`、「公開の順序とタグ」の手順 6〜8 と公開側の ci・release）。既存の libsekka・fcitx5-sekka の手順の文は変えていない。憲章を 6.2.4 に（同期影響レポート、基本方針と構成図の公開ミラー、IV に M027 の実測〔run 48936185790、43.9MB・7.122ms・1.811ms・2.060ms〕と見直しの結果〔45MB のまま、200ms・100ms も不変〕、版の行）。CLAUDE.md の windows-sekka の行を「公開ミラーあり」に、版上げの例に windows-sekka を足した。test_readme_install.py は e186de3 の PUBLISHING.md の2行（「private」「2つのサブディレクトリ」）だけを `REWORDED` で字面で除いた。
+- 2026-12-12 — build_T004: モノレポが 2026-12-12 に public になったので、PUBLISHING.md の古い文を最小限直した: 冒頭の「（`sekka-workspace`、private）」（上の除外の1行）と、「PR の取り込み」の「private のままでは rulesets も使えないので」（e186de3 に無い行）を、ブランチ保護も rulesets も設定していない旨に。憲章・CLAUDE.md には private の記述は無かった。
+- 2026-12-12 — build_T004: Verify を primary worktree で実行し pass（pytest 40 passed、grep と憲章の python の検査、`git diff --quiet 79c54f9 -- libsekka fcitx5-sekka e2e` すべて通過、終了コード 0）。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  ........................................                                 [100%]
+  40 passed in 0.05s
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+  ```

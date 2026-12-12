@@ -1,12 +1,14 @@
 # 公開リポジトリへのミラー手順
 
-このリポジトリ（`sekka-workspace`、private）が開発の canonical である。公開しているのは
-2つのサブディレクトリだけで、どちらも**ミラー**であり、直接コミットしない。
+このリポジトリ（`sekka-workspace`）が開発の canonical である。公開しているのは
+3つのサブディレクトリだけで、どれも**ミラー**であり、直接コミットしない（モノレポ自体も
+2026-12-12 から public だが、公開の単位はこのミラーで、公開履歴は英語のまま）。
 
 | サブツリー | 公開リポジトリ | 可視性 |
 |---|---|---|
 | `libsekka/` | `YuSabo90002/libsekka` | public |
 | `fcitx5-sekka/` | `YuSabo90002/fcitx5-sekka` | public |
+| `windows-sekka/` | `YuSabo90002/windows-sekka` | public |
 | `e2e/`、`.project/`、`.planning/`、`flake.nix` | 公開しない | — |
 
 ## なぜミラーなのか
@@ -30,6 +32,78 @@ git rev-parse pub/libsekka                  # 公開リポジトリの現在の�
 git rev-parse mirror/libsekka               # 現在の先頭に対応するモノレポ側の commit（タグ）
 ```
 
+## windows-sekka の初回公開
+
+windows-sekka は libsekka・fcitx5-sekka と同じ形のミラーとして出す（M028）。公開の履歴に
+モノレポの日本語のメッセージや `windows-sekka/` の外のファイル（`.project/`・`tools/`・ルートの
+`.cargo/config.toml` など）を出さないよう、木はサブツリーだけ（`HEAD:windows-sekka`）の親なしの
+commit に英語のメッセージを付けて始める。`git subtree split --onto` は使わない（下の「公開の順序と
+タグ」の注意のとおり、日本語のコミットがまるごと出る）。
+
+公開側の CI（`ci.yml`）と release（`release.yml`）は公開 libsekka のタグ（5つの `Cargo.toml` の
+`tag = "v<版>"`）でビルドするので、そのタグの公開 libsekka を先に出しておく。secret は要らない
+（release は `GITHUB_TOKEN` で Release を作る）。
+
+1. 作者が GitHub に空の public リポジトリ `YuSabo90002/windows-sekka` を作る。README・LICENSE・
+   .gitignore を足さない（足すと最初の push が既存の履歴とぶつかる）。
+2. モノレポの根で公開リモートを足す。fetch するときは `--no-tags` を付ける。
+
+   ```sh
+   git remote add windows-sekka-public https://github.com/YuSabo90002/windows-sekka.git
+   ```
+
+3. `git commit-tree HEAD:windows-sekka` で親なしの英語の initial commit を作る。メッセージは
+   `-m` か `-F <ファイル>` で英語で渡す（モノレポのコミットのメッセージを流用しない）。
+
+   ```sh
+   root=$(git commit-tree HEAD:windows-sekka -m "Initial commit: windows-sekka <版>")
+   git log --format='%h %an %aI %s' "$root"    # 英語のメッセージ、親なしを確かめる
+   git ls-tree --name-only "$root"             # windows-sekka/ の中身だけ（.project/ などが無い）
+   ```
+
+4. その commit を `pub/windows-sekka` にする。
+
+   ```sh
+   git branch pub/windows-sekka "$root"
+   ```
+
+5. 公開リポジトリの `master` に押す。
+
+   ```sh
+   git push windows-sekka-public pub/windows-sekka:refs/heads/master
+   ```
+
+6. 公開した位置をモノレポのタグ `mirror/windows-sekka` に記録する（`tools/mirror.sh` が次回の
+   差分の起点に使う）。
+
+   ```sh
+   git tag mirror/windows-sekka HEAD
+   ```
+
+7. 公開側の `CI` の workflow が `master` の push で緑になるのを待つ
+   （例: `gh run list --repo YuSabo90002/windows-sekka --branch master`）。
+8. 緑になったら版のタグを押す。`<版>` は `windows-sekka/Cargo.toml` の `[workspace.package]` の
+   `version`。タグの push で `Release` の workflow が動き、Release を作る。
+
+   ```sh
+   git push windows-sekka-public pub/windows-sekka:refs/tags/v<版>
+   ```
+
+**ローカルタグとの名前の重なり**: モノレポにはローカルタグ `v0.1.0` など古い版のタグがあり、
+windows-sekka の版（例 `0.1.0`）と名前が重なる。windows-sekka のタグはローカルに作らず、必ず
+refspec `pub/windows-sekka:refs/tags/v<版>` で直接押す。`git push windows-sekka-public v<版>` や
+`--tags` は使わない（モノレポの古い `v0.1.0` が公開リポジトリに出る）。
+
+**ガードと `mirror/*` タグ**: `tools/mirror.sh --push` と上の 6 は、モノレポの HEAD を
+`mirror/<name>` にする。HEAD が出荷していない milestone のコミット（`.project/STATE.md` が
+shipped でない）だと、GSD Path の pre-push のガードは origin への `mirror/<name>` の push を止める
+（タグは許可された ref に入らない）。公開リモートへの push は、公開のコミットが STATE を持たないので
+ガードに止められない。milestone の途中で bound branch から出したとき（M028 の windows-sekka の
+初回公開）は、origin へタグを押さず、PR を `master` に取り込んだ後に `master` で
+`tools/mirror.sh windows-sekka --messages <dir> --push` を打ち直してから
+`git push -f origin mirror/windows-sekka` する（再生するものが無ければ `nothing new to replay` と
+出て、`mirror/windows-sekka` が `master` の HEAD に進む）。
+
 ## PR の取り込み（merge）
 
 公開は `master` に取り込んだ後に行う。GSD Path の ship は `gsd-path/M###` から `master` への
@@ -44,12 +118,15 @@ PR を作り（またはすでにある PR を使い）、人が merge するま
    squash merge はしない。
 
 例外は、PR に文書化されたメンテナの明示的な承認があるときだけである（憲章「開発ワークフロー」）。
-`master` は保護されておらず、private のままでは rulesets も使えないので、必須チェックで
-強制できない。この手順を守ることだけが CI を通してから merge する仕組みである。
+`master` にはブランチ保護も rulesets も設定していない（モノレポは 2026-12-12 まで private で、
+どちらも使えなかった）ので、必須チェックで強制していない。この手順を守ることだけが CI を通してから merge する仕組みである。
 
 ## 2回目以降
 
 `tools/mirror.sh <name> [--messages <dir>] [--push]`（引数の順は問わない）を使う。
+`<name>` は `libsekka`・`fcitx5-sekka`・`windows-sekka` のどれか（公開リモートはそれぞれ
+`libsekka-public`・`fcitx5-sekka-public`・`windows-sekka-public`）。windows-sekka も
+`tools/mirror.sh windows-sekka --messages <dir> --push` で出す。
 
 スクリプトは `mirror/<name>..HEAD` のうち当該サブツリーを触ったコミットを1本ずつ
 `pub/<name>` の上に再生する。author 名・メール・author date は元のコミットのまま写す。
@@ -90,7 +167,7 @@ git log --format='%h %an %aI %s' pub/libsekka
 
 ### 版の運用
 
-libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分の版を持つ。番号をそろえる
+libsekka と fcitx5-sekka と windows-sekka は、それぞれ自分の版を持つ。番号をそろえる
 必要は無い。
 
 - fcitx5-sekka は libsekka に `fcitx5-sekka/CMakeLists.txt` の
@@ -108,6 +185,16 @@ libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分�
   出してよい。.deb・.rpm の利用者は libsekka だけを入れ替えればよい。Nix の利用者に新しい
   libsekka が届くのは、fcitx5-sekka の依存を上げて出したとき（`flake.nix` のタグと `flake.lock`
   が新しい libsekka を指したとき）である。
+- windows-sekka は libsekka に、5つの `Cargo.toml`（`config`・`server`・`settings`・`tip`・
+  `tsf-testhost`）の git 依存のタグ（`sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<版>" }`）
+  で依存する。モノレポではルートの `.cargo/config.toml` の `[patch]` がこの依存を手元の
+  `libsekka/` に差し替えるので、公開する前にタグを上げてよい。ただし公開 libsekka にそのタグが
+  無い間は公開 windows-sekka の CI が落ちるので、libsekka を先に出す。SONAME の規則は無い
+  （libsekka を rlib でリンクする）。
+- `windows-sekka/Cargo.lock` はモノレポの `sekka` の項（path の項）のまま1つだけ持つ。公開側の
+  `ci.yml` と `release.yml` は、まず `cargo update --workspace` で workspace の crate（`sekka` の項は
+  公開のタグに解き直される）だけを解き直し、ほかの依存は lock の版のまま `--locked` でビルドする。
+  `cargo update -p sekka` はミラーの木では使えない。
 
 版上げは `tools/bump_version.py` で行う（モノレポの根で打つ。`tools/` は公開しない）。
 
@@ -116,6 +203,8 @@ libsekka と fcitx5-sekka（将来の Windows 版も）は、それぞれ自分�
 python3 tools/bump_version.py libsekka 0.14.0
 # fcitx5-sekka の自分の版と、依存する libsekka の版を上げる（どちらか片方だけでもよい）
 python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
+# windows-sekka の自分の版と、依存する公開 libsekka のタグを上げる（どちらか片方だけでもよい）
+python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
 ```
 
 - 書き換えた・消したファイルを1行に1つ出して終了コード 0 で終わる。版が `X.Y.Z` の形でない・
@@ -126,6 +215,9 @@ python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
 - `--libsekka` で依存を上げると `fcitx5-sekka/flake.lock` を消す。公開までモノレポに lock は
   無いが、モノレポの CI は fcitx5-sekka の flake を `--override-input libsekka ./libsekka` で
   ビルドするので困らない。lock は下の手順 2 と 3 の間で作り直し、PR で `master` に入れる。
+- windows-sekka の自分の版を指定すると、`windows-sekka/Cargo.toml` の `[workspace.package]` の
+  `version` と、`windows-sekka/Cargo.lock` の workspace の crate の版を書き換える。`--libsekka` は
+  5つの `Cargo.toml` の `tag = "v<版>"` を書き換える（5つのタグがそろっていなければ止まる）。
 - 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
 
 ### 公開の順序とタグ
@@ -197,6 +289,19 @@ python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
 5. モノレポの `mirror/*` タグを origin へ更新する
    （`git push -f origin mirror/libsekka mirror/fcitx5-sekka`）。
 
+windows-sekka は libsekka の後に出す（libsekka → fcitx5-sekka → windows-sekka の順）。fcitx5-sekka
+には依存しないので、fcitx5-sekka を出さないときは 3〜5 の fcitx5-sekka の分を飛ばしてよい。初回は
+「windows-sekka の初回公開」の節で出し、2回目以降は次のとおり。
+
+6. windows-sekka を `--messages` 付きで `--push` する
+   （`./tools/mirror.sh windows-sekka --messages /tmp/sekka-msgs --push`）。
+7. 公開 windows-sekka の `CI` が緑になったら `v<版>` を付ける。ローカルタグ（`v0.1.0` など）と
+   名前が重なるので、必ず refspec で直接押す
+   （例: `git push windows-sekka-public pub/windows-sekka:refs/tags/v0.1.0`。
+   `git push windows-sekka-public v<版>` や `--tags` は使わない）。
+8. モノレポの `mirror/windows-sekka` タグを origin へ更新する
+   （`git push -f origin mirror/windows-sekka`）。
+
 `v*` のタグの push（2 と 4）で、そのリポジトリの公開 CI が動く。
 
 - `nix.yml` がタグのツリーを `nix build` し、結果を Cachix の `sekka` へ push する
@@ -210,7 +315,22 @@ python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
 - 再実行はタグの付いた同じコミットの workflow で走るので、workflow や版の誤りは同じタグの
   再実行では直らない。直したコミットを公開し、新しい版のタグを付ける（公開したタグを付け替えない）。
 
+windows-sekka の公開側の workflow は、公開リポジトリの根の `.github/workflows/` にある2つ
+（モノレポでは `windows-sekka/.github/workflows/`）で、どちらも Windows（`windows-latest`）の
+ビルドは `cargo update --workspace` の後に `--locked` で行う。
+
+- `ci.yml`（`name: CI`）は `master` の push・`v*` タグの push・`master` への pull_request で動き、
+  fmt・clippy・ビルド（x64 と x86 の TIP）・テストを通す。
+- `release.yml`（`name: Release`）は `v*` タグの push だけで動く。タグの版を `Cargo.toml` の
+  `[workspace.package]` の `version` と照らし（check-version）、一致すれば Linux でマスター辞書を
+  作り、Windows で setup.exe を作り、Release `windows-sekka v<版>` を作って
+  `sekka-<版>-setup.exe` と `SHA256SUMS`（`sha256sum` の出力の形）の2つを添付する。本文は
+  `.github/release-notes.md`。Release を手で作らない。
+- 同じタグで再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、重複しない。
+  ページは `https://github.com/YuSabo90002/windows-sekka/releases/tag/v<版>`。
+
 公開リモート（`libsekka-public`・`fcitx5-sekka-public`）を fetch するときは `--no-tags` を付ける（既定のタグの自動追従が、取り込んだ公開コミットを指す版タグ（例: `v0.7.0`）をローカルに作り直すため）。
+`windows-sekka-public` も同じく `--no-tags` で fetch する（例: `git fetch --no-tags windows-sekka-public`）。
 
 **`git subtree split --onto` は使えない。** `--onto` を付けてもフィルタ済みの履歴全体を
 作り直し、既存の英語 initial commit を無視するため、公開リポジトリにモノレポの日本語コミットが

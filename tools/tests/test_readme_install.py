@@ -15,7 +15,8 @@
 - N3: fcitx5-sekka の README のライセンスの節が辞書（SKK-JISYO.L、skk-dev/dict）の GPL-2.0 以降を示す。
 - C5: PUBLISHING.md に Cachix の準備・`CACHIX_AUTH_TOKEN`・`nix flake lock ./fcitx5-sekka` の段が
   正しい順にあり、Release の作られ方と再実行の扱いがある。
-- 既存の文面を変えていない: e186de3 の各行が今のファイルに同じ順で残っている。
+- 既存の文面を変えていない: e186de3 の各行が今のファイルに同じ順で残っている（事実でなくなった
+  行は `REWORDED` に字面で名指して除く）。
 """
 
 import re
@@ -229,6 +230,16 @@ def test_fcitx5_sekka_の辞書のライセンス(lang):
     assert ("GPL-2.0 以降" if lang == "ja" else "GPL-2.0-or-later") in license_section
 
 
+# e186de3 の行のうち、事実でなくなったので書き換えた行（M028: windows-sekka を3つ目の公開ミラーに
+# 足し、モノレポが public になった）。ここに名指した字面の行だけを「既存の文面」の検査から除く。
+REWORDED = {
+    "PUBLISHING.md": {
+        "このリポジトリ（`sekka-workspace`、private）が開発の canonical である。公開しているのは",
+        "2つのサブディレクトリだけで、どちらも**ミラー**であり、直接コミットしない。",
+    },
+}
+
+
 def _baseline(path: str) -> str:
     return subprocess.run(
         ["git", "show", f"{BASELINE}:{path}"],
@@ -244,6 +255,8 @@ def test_既存の文面は変わっていない(path):
     current = (REPO_ROOT / path).read_text(encoding="utf-8").splitlines()
     it = iter(current)
     for line in _baseline(path).splitlines():
+        if line in REWORDED.get(path, set()):
+            continue
         assert any(line == c for c in it), f"{path}: 既存の行が消えたか順が変わった: {line!r}"
 
 
