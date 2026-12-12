@@ -8,13 +8,25 @@ authors.workspace = true
 publish = false
 build = "build.rs"
 
+[lib]
+name = "sekka_settings"
+path = "src/lib.rs"
+
 [[bin]]
 name = "sekka-settings"
 path = "src/main.rs"
 
+[dependencies]
+sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v0.13.0" }
+sekka-config.workspace = true
+sekka-protocol.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

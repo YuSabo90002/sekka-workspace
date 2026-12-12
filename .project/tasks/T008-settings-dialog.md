@@ -3,9 +3,9 @@ id: T008
 title: 設定のダイアログで fcitx5-sekka の8項目を編集し（キーの欄は「キーを押して設定」の捕捉、OS が先に取るキーは受け付けない）、不正な値は保存せず、一時ファイルと置き換えで config.json に保存してパイプでサーバに読み直しを送る
 wave: 2
 deps: [T002, T003, T006]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: 2de2c1805ee3f1a9733ed2817de202ed77a7e58f
 worktree: null
 task_branch: null
 files:
@@ -217,3 +217,73 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T008: `sekka-settings` に lib（`sekka_settings`）を足し、純粋な部分を `keyname.rs`（fcitx5 の書き方の名前の表。修飾は Control・Alt・Shift・Super の順、文字に含まれる Shift は落とし、Ctrl/Alt/Super の英字は小文字）・`capture.rs`（`sekka_keysym_from_windows_key` で読み、N7 の判定: Super を含む組み合わせ・Win キー・Alt+Tab・Alt+Esc・Ctrl+Esc・Ctrl+Shift+Esc・Ctrl+Alt+Delete を受け付けず、修飾キーだけは待ち続ける）・`form.rs`（`sekka_config::check` が返す項目があれば保存せず項目名を出す、`sekka_config::save` で保存、開くときの既定値に戻した項目の行、変換キーの追加の重複・16個の上限、sticky/ヒントのキーの可否）・`reload.rs`（Hello → `ReloadSettings`、待ち 2 秒・10 秒、届いた・サーバが居ない・失敗の結果の行）に置き、Win32 の部分を `#[cfg(windows)]` の `dialog.rs`（`DialogBoxParamW`、8項目のコントロール、「キーを押して…」のボタンを `SetWindowSubclass` で捕捉し `WM_GETDLGCODE` で全キーを受ける、手続きのパニックは `catch_unwind`）に置いた。`settings.rc` に8項目のコントロールを足し、`IDD_SETTINGS` は lib に移した。依存に `sekka`・`sekka-config`・`sekka-protocol` と windows の feature（Controls・Input_KeyboardAndMouse・Shell）を足し、`Cargo.lock` を合わせた。テスト: `tests/keyname.rs` の `round_trip_`（固定の表の VK・印字できる ASCII・Latin-1 ほかの全修飾の組み合わせで libsekka の読み取りと一致）、`capture.rs` の `n7_`、`form.rs` の `form_`、`reload.rs` の `reload_`。Verify（dispatch_driver verify、--with-regressions を含む）: pass（exit 0、T003 等の回帰も 0）。ダイアログの実の表示・捕捉・保存・読み直しは Windows の CI のビルドと作者の手確認（T009）で確かめる。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/b45507d11fc712fc/out/appcontainer-b45507d11fc712fc)
+       Running tests/candidates.rs (target/debug/build/sekka-server/5ac12e7470fec740/out/candidates-5ac12e7470fec740)
+       Running tests/registration.rs (target/debug/build/sekka-server/0697fdfdb5884a0f/out/registration-0697fdfdb5884a0f)
+       Running tests/reload.rs (target/debug/build/sekka-server/cbd93395bba92e2e/out/reload-cbd93395bba92e2e)
+       Running tests/sessions.rs (target/debug/build/sekka-server/cec08654efeaaccb/out/sessions-cec08654efeaaccb)
+       Running tests/settings.rs (target/debug/build/sekka-server/fac3a66be8b51330/out/settings-fac3a66be8b51330)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/505b11f7463dc08a/out/sekka_settings-505b11f7463dc08a)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/c91e41c612c45d91/out/sekka_settings-c91e41c612c45d91)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/8ae20bffde6906c7/out/keyname-8ae20bffde6906c7)
+       Running tests/resource.rs (target/debug/build/sekka-settings/23d4d267704fea6f/out/resource-23d4d267704fea6f)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/f78b6031a269a3a6/out/sekka_tip-f78b6031a269a3a6)
+       Running tests/client.rs (target/debug/build/sekka-tip/583b16add9002eb0/out/client-583b16add9002eb0)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+  ```
+- 2026-12-12 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+       Running unittests src/main.rs (target/debug/build/sekka-server/b761ef13f81b8a80/out/sekka_server-b761ef13f81b8a80)
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/b45507d11fc712fc/out/appcontainer-b45507d11fc712fc)
+       Running tests/candidates.rs (target/debug/build/sekka-server/5ac12e7470fec740/out/candidates-5ac12e7470fec740)
+       Running tests/registration.rs (target/debug/build/sekka-server/0697fdfdb5884a0f/out/registration-0697fdfdb5884a0f)
+       Running tests/reload.rs (target/debug/build/sekka-server/cbd93395bba92e2e/out/reload-cbd93395bba92e2e)
+       Running tests/sessions.rs (target/debug/build/sekka-server/cec08654efeaaccb/out/sessions-cec08654efeaaccb)
+       Running tests/settings.rs (target/debug/build/sekka-server/fac3a66be8b51330/out/settings-fac3a66be8b51330)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/505b11f7463dc08a/out/sekka_settings-505b11f7463dc08a)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/c91e41c612c45d91/out/sekka_settings-c91e41c612c45d91)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/8ae20bffde6906c7/out/keyname-8ae20bffde6906c7)
+       Running tests/resource.rs (target/debug/build/sekka-settings/23d4d267704fea6f/out/resource-23d4d267704fea6f)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/f78b6031a269a3a6/out/sekka_tip-f78b6031a269a3a6)
+       Running tests/client.rs (target/debug/build/sekka-tip/583b16add9002eb0/out/client-583b16add9002eb0)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+  ```
+- 2026-12-12 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+       Running tests/appcontainer.rs (target/debug/build/sekka-server/b45507d11fc712fc/out/appcontainer-b45507d11fc712fc)
+       Running tests/candidates.rs (target/debug/build/sekka-server/5ac12e7470fec740/out/candidates-5ac12e7470fec740)
+       Running tests/registration.rs (target/debug/build/sekka-server/0697fdfdb5884a0f/out/registration-0697fdfdb5884a0f)
+       Running tests/reload.rs (target/debug/build/sekka-server/cbd93395bba92e2e/out/reload-cbd93395bba92e2e)
+       Running tests/sessions.rs (target/debug/build/sekka-server/cec08654efeaaccb/out/sessions-cec08654efeaaccb)
+       Running tests/settings.rs (target/debug/build/sekka-server/fac3a66be8b51330/out/settings-fac3a66be8b51330)
+       Running unittests src/lib.rs (target/debug/build/sekka-settings/505b11f7463dc08a/out/sekka_settings-505b11f7463dc08a)
+       Running unittests src/main.rs (target/debug/build/sekka-settings/c91e41c612c45d91/out/sekka_settings-c91e41c612c45d91)
+       Running tests/keyname.rs (target/debug/build/sekka-settings/8ae20bffde6906c7/out/keyname-8ae20bffde6906c7)
+       Running tests/resource.rs (target/debug/build/sekka-settings/23d4d267704fea6f/out/resource-23d4d267704fea6f)
+       Running unittests src/main.rs (target/debug/build/sekka-testsupport/087f05a003976196/out/sekka_pipe_probe-087f05a003976196)
+       Running unittests src/lib.rs (target/debug/build/sekka-tip/f78b6031a269a3a6/out/sekka_tip-f78b6031a269a3a6)
+       Running tests/client.rs (target/debug/build/sekka-tip/583b16add9002eb0/out/client-583b16add9002eb0)
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+     Doc-tests sekka_config
+     Doc-tests sekka_protocol
+     Doc-tests sekka_server
+     Doc-tests sekka_settings
+     Doc-tests sekka_tip
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+  ```

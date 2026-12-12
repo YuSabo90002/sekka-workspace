@@ -14,7 +14,7 @@ use windows::Win32::System::LibraryLoader::{
 };
 use windows::Win32::UI::WindowsAndMessaging::RT_DIALOG;
 
-/// The dialog template id; `IDD_SETTINGS` in `src/main.rs` and `settings.rc`.
+/// The dialog template id; `IDD_SETTINGS` in `src/lib.rs` and `settings.rc`.
 const IDD_SETTINGS: u16 = 100;
 
 #[test]
