@@ -355,9 +355,23 @@ jobs:
           choco install innosetup --version=$env:INNO_SETUP_VERSION --allow-downgrade -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-          $version = (Get-Item $iscc).VersionInfo.ProductVersion
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe is missing at $iscc" }
+          # ISCC.exe's file version information reads 0.0.0.0, so the installed version is
+          # the DisplayVersion of Inno Setup's uninstall entry (WOW6432Node on 64-bit Windows).
+          $keys = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          )
+          $version = $null
+          foreach ($key in $keys) {
+            $entry = Get-ItemProperty -Path $key -Name DisplayVersion -ErrorAction SilentlyContinue
+            if ($entry -and $entry.DisplayVersion) { $version = "$($entry.DisplayVersion)"; break }
+          }
+          if (-not $version) {
+            throw "the installed Inno Setup version could not be read (no DisplayVersion of Inno Setup 6_is1)"
+          }
           Write-Output "Inno Setup $version ($iscc)"
-          if (-not $version.StartsWith($env:INNO_SETUP_VERSION)) {
+          if ($version -ne $env:INNO_SETUP_VERSION) {
             throw "Inno Setup is $version, not $env:INNO_SETUP_VERSION"
           }
       - name: Build the installer (setup.exe)

@@ -301,15 +301,28 @@ def _index(job: dict, name: str) -> int:
 
 
 def test_ci_installs_pinned_inno_setup():
-    """版は ci.yml の1か所（ジョブの `env:` の `INNO_SETUP_VERSION`）に固定し、それで入れて版をログに出す。"""
+    """版は ci.yml の1か所（ジョブの `env:` の `INNO_SETUP_VERSION`）に固定し、それで入れる。
+
+    入った版は ISCC.exe のファイルの版の情報（`VersionInfo`、0.0.0.0 と出る）でなく、
+    アンインストールのレジストリの `Inno Setup 6_is1` の `DisplayVersion`（64 ビットの Windows では
+    WOW6432Node の下）から読んでログに出し、固定の版と一致しないとき・読めないときに落とす。
+    """
     job = _job()
     version = str(job["env"]["INNO_SETUP_VERSION"])
     assert re.fullmatch(r"6\.\d+\.\d+", version), version
     assert ROOT_CI.read_text(encoding="utf-8").count(version) == 1
     run = job["steps"][_index(job, "Install Inno Setup")]["run"]
     assert "choco install innosetup --version=$env:INNO_SETUP_VERSION" in run
-    assert "Write-Output" in run and "VersionInfo" in run
-    assert "throw" in run
+    assert "VersionInfo" not in run
+    after_install = run.split("choco install", 1)[1].split("\n", 1)[1]
+    assert "Inno Setup 6_is1" in after_install and "DisplayVersion" in after_install
+    assert "WOW6432Node" in after_install
+    assert re.search(r"Write-Output \"Inno Setup \$version", after_install)
+    # 一致しないとき（固定の版と比べる）と、読めないとき（版が無い）の両方で throw する。
+    assert re.search(
+        r"if \(\$version -ne \$env:INNO_SETUP_VERSION\) \{\s*throw ", after_install
+    )
+    assert re.search(r"if \(-not \$version\) \{\s*throw ", after_install)
 
 
 def test_ci_builds_setup_from_the_cargo_version():

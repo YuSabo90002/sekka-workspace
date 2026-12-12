@@ -3,9 +3,9 @@ id: T010
 title: build-repair — ルート CI の Inno Setup の版の確かめを実際に入った版で行い（6.5.4 でなければ落とす）、性能の記録（--perf）では、テスト用ホストが起こしたサーバがフル辞書で打鍵に答えられるようになってから Activate の時計を始める
 wave: 1
 deps: [T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T010
+base: 0e4150b96d0d5f365f46fe97cc7ee66e773dd2f5
 worktree: null
 task_branch: null
 files:
@@ -92,3 +92,29 @@ cd windows-sekka; cargo fmt --all --check; cargo clippy --offline --locked --wor
 
 - 2026-12-12 — created by planner (build-repair, run 48923743527)
 - 2026-12-12 — planner: orchestrator の憲章 IV との照合で (b) を訂正（送り直しをやめ、Activate の時計の前にサーバの準備を待つ）
+- 2026-12-12 — build_T010: 原因の確かめ（読んだ行）。(1) サーバ: `server/src/pipe_server.rs` の `run` は `Server::start(config)` の後にパイプを作り、`server/src/owner.rs` の `Server::spawn` は owner スレッドの `Owner::open`（設定・`DictHandle::open_master`/`open_user`）が終わるまで戻らない。よって Hello に答えるサーバは辞書を開き終えている。(2) 最初の文脈: 接続ごとの `Command::Open` → `Session::new`（`server/src/session.rs`）は `sekka_context_new` と `sekka_context_set_dictionaries`（libsekka `capi.rs` 1692〜、`context.rs` 1556 の `set_dictionaries` は Arc を並べ替えるだけ）と `apply` で、辞書を読まない。(3) 最初の打鍵: Shift-K の `TestKey`（`query_key_event`、文脈の複製）と `ProcessKey`（`handle_key_event`→`process_key_event`）は辞書を引かない。辞書を引くのは `build_conversion`→`build_candidate_list_for`（`lookup_dictionary*`）だけで、打鍵ごとの `output()` の `guide()` も `guide_text_at` が `guide_deadline`（変換キーで初めて開く、`context.rs` 1447）の無い新しい文脈では None を返す。よって「最初の文脈の作成」「最初の引きの mmap の読み込み」は 100ms を超える原因にならない（コードの上で）。(4) TIP: `tip/src/tsf/mod.rs` の `ActivateEx` は `Client::new` だけで接続せず、最初の打鍵の `test_key`（`tip/src/client.rs`）が `ensure_connected`（`PipeClient::connect`＋Hello）と `TestKey` を、実段の `process` が `ProcessKey` を、それぞれ `KEY_BUDGET`（100ms）内で行い、超えると `lose_connection`→`fall_back` でキーを素通しする（製品の仕様どおりの振る舞い）。(5) テスト用ホスト: run 48923743527 の段 `Record the performance` は 50.404→50.880 の約 0.48 秒で、その中でサーバの起動・`await_hello`・TSF の起動・Activate・最初の `K` が起きている。つまり起動から数百 ms のサーバ（新しいプロセス・最初のパイプの接続とスレッド・コードのページの最初の読み込み）に、新しい接続の最初の打鍵（接続＋Hello＋TestKey＋ProcessKey の往復）を投げている。結論: 製品のコードに打鍵の答えを 100ms 超にする決まった処理は見つからない。起動直後のサーバの立ち上がりの遅れを、Hello だけで「打鍵に答えられる」とみなしたテスト用ホストの前提（憲章 IV の「辞書サーバが動いている状態で」が満たされていない）が原因と見る。サーバ・TIP は変えない。（コードからの推定。Windows の run で確かめる。準備の後にも素通しされれば製品の側の起動直後の遅れとして wave review・orchestrator に回す）
+- 2026-12-12 — build_T010: 実装。ci.yml の `Install Inno Setup` は `VersionInfo` をやめ、`HKLM:\SOFTWARE\WOW6432Node\...\Uninstall\Inno Setup 6_is1`（無ければ WOW6432Node なし）の `DisplayVersion` を読んで `Write-Output` し、読めなければ・`$env:INNO_SETUP_VERSION` と `-ne` なら throw（choco の行・固定の1か所・setup.exe の段は不変）。`test_ci_installs_pinned_inno_setup` を合わせた。`perf.rs` に `SERVER_READY_LIMIT`（30 秒）・`ServerReady`（`reached` だけが作る）・`server_ready_line`・`ActivateClock::start(&ServerReady)` と `e11_server_ready_*`（2つ）・`e11_activate_clock_*`（1つ）を足した。`host/mod.rs` は `start_perf_server` の後に `await_ready`（ホスト自身の新しい接続ごとに Hello・Shift-K の TestKey・ProcessKey を送り、接続から ProcessKey の答えまでが `KEY_BUDGET` 以内になるまで 50ms おきに繰り返し、毎回 Reset して閉じる。サーバの起動から 30 秒で `[PERF] fail`）を行い、`[TSF-HOST] perf server-ready ms=… probes=…` を出してから `run_perf` に入る。`measure` は Sekka 無しの WorkingSetSize の後に `ActivateClock::start(ready)` で時計を始め、`first_key` は `clock.elapsed()` を返す。素通しはそのまま `[PERF] fail`（送り直しなし）。`[PERF]` の行の形・ci.yml の `windows-sekka-tsf` ジョブは不変。unsafe は `MapVirtualKeyW` の1か所（SAFETY 付き）。
+- 2026-12-12 — build_T010: Verify（dispatch_driver verify）pass（exit 0、ci ok・pytest 19 passed・fmt・clippy 両ターゲット・sekka-tsf-testhost の 19 テスト、e11_ は 10）。Windows の振る舞いは land の後の CI の run で見る。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+     Compiling windows-implement v0.60.2
+     Compiling windows-interface v0.59.3
+     Compiling sekka-settings v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/settings)
+      Checking windows-core v0.62.2
+      Checking windows-collections v0.3.2
+      Checking windows-numerics v0.3.1
+      Checking windows-future v0.3.2
+      Checking windows v0.62.2
+      Checking sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/libsekka)
+      Checking sekka-config v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/config)
+      Checking sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/protocol)
+      Checking sekka-imm-probe v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/imm-probe)
+      Checking sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/server)
+      Checking sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/tip)
+      Checking sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/testsupport)
+      Checking sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/tsf-testhost)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.45s
+     Compiling sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t010-verify/windows-sekka/tsf-testhost)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+  ```

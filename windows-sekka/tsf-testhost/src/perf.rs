@@ -11,7 +11,7 @@
 //! record only: the exit code never depends on whether a limit is exceeded.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The limit of the server's working set plus the TIP's increase, in KiB
 /// (45 MB, counting 1 MB as 1000 KiB as `e2e/test_rss_budget.py` does)
@@ -153,6 +153,74 @@ pub fn latency_line(samples: &[Duration]) -> Result<String, String> {
     ))
 }
 
+/// How long the server the host started may take to answer keys in time
+/// (counted from its start)
+pub const SERVER_READY_LIMIT: Duration = Duration::from_secs(30);
+
+/// The server the host started answers keys in time, with the full
+/// dictionary: the precondition of the activation clock ("the dictionary
+/// server is running", constitution IV)
+///
+/// Only the host's wait for the server makes one ([`ServerReady::reached`]),
+/// and [`ActivateClock::start`] needs one, so the clock cannot start before
+/// the server is ready.
+#[derive(Debug)]
+pub struct ServerReady {
+    /// When the server was found ready
+    at: Instant,
+    /// From the server's start until then
+    waited: Duration,
+    /// How many readiness probes were sent
+    probes: u32,
+}
+
+impl ServerReady {
+    /// The server started at `launched` is ready now, after `probes` probes
+    pub fn reached(launched: Instant, probes: u32) -> ServerReady {
+        let at = Instant::now();
+        ServerReady {
+            at,
+            waited: at.saturating_duration_since(launched),
+            probes,
+        }
+    }
+
+    /// The `[TSF-HOST] perf server-ready` line of this wait
+    pub fn line(&self) -> String {
+        server_ready_line(self.waited, self.probes)
+    }
+}
+
+/// The record line of the wait for the server (a record only, no limit),
+/// printed before the `[PERF]` lines
+pub fn server_ready_line(waited: Duration, probes: u32) -> String {
+    format!(
+        "[TSF-HOST] perf server-ready ms={} probes={probes}",
+        ms(waited)
+    )
+}
+
+/// The activation clock: it starts only once the server is ready, so the
+/// time it gives never includes the wait for the server
+#[derive(Debug)]
+pub struct ActivateClock {
+    started: Instant,
+}
+
+impl ActivateClock {
+    /// Starts the clock now; `ready` proves the server is ready
+    pub fn start(ready: &ServerReady) -> ActivateClock {
+        ActivateClock {
+            started: Instant::now().max(ready.at),
+        }
+    }
+
+    /// The time since the clock started
+    pub fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+}
+
 /// The line printed instead of the record when something could not be
 /// measured
 pub fn fail_line(reason: &str) -> String {
@@ -245,6 +313,46 @@ mod tests {
             fail_line("the server did not answer"),
             "[PERF] fail the server did not answer"
         );
+    }
+
+    #[test]
+    fn e11_server_ready_line_in_milliseconds_with_the_probe_count() {
+        assert_eq!(
+            server_ready_line(Duration::ZERO, 0),
+            "[TSF-HOST] perf server-ready ms=0.000 probes=0"
+        );
+        assert_eq!(
+            server_ready_line(Duration::from_micros(123_456), 3),
+            "[TSF-HOST] perf server-ready ms=123.456 probes=3"
+        );
+    }
+
+    #[test]
+    fn e11_server_ready_line_is_not_a_perf_line() {
+        let line = ServerReady::reached(Instant::now(), 1).line();
+        assert!(
+            line.starts_with("[TSF-HOST] perf server-ready ms="),
+            "{line}"
+        );
+        assert!(line.ends_with(" probes=1"), "{line}");
+        assert!(!line.starts_with("[PERF]"), "{line}");
+    }
+
+    #[test]
+    fn e11_activate_clock_starts_only_after_the_server_is_ready() {
+        // A server that took a long time to become ready: the wait is in the
+        // ready line, never in the activation clock.
+        let wait = Duration::from_secs(5);
+        let launched = Instant::now()
+            .checked_sub(wait)
+            .expect("the clock is far enough from its origin");
+        let ready = ServerReady::reached(launched, 4);
+        assert!(ready.waited >= wait);
+        let clock = ActivateClock::start(&ready);
+        assert!(clock.started >= ready.at);
+        assert!(clock.started > launched);
+        assert!(clock.elapsed() < wait, "{:?}", clock.elapsed());
+        assert!(clock.elapsed() < ready.waited);
     }
 
     #[test]
