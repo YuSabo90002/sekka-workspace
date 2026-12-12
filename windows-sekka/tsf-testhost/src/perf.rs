@@ -221,6 +221,29 @@ impl ActivateClock {
     }
 }
 
+/// The left Shift key (`VK_LSHIFT`)
+const VK_LSHIFT: u16 = 0xA0;
+
+/// The left Ctrl key (`VK_LCONTROL`)
+const VK_LCONTROL: u16 = 0xA2;
+
+/// The real input of one `--perf` stroke, as `(virtual key, is release)` in
+/// the order it goes into one `SendInput`: the modifiers go down (Shift, then
+/// Ctrl), the key goes down and up, then the modifiers go up in the reverse
+/// order. No pause is put between them, so no fixed wait is added to a
+/// measured time.
+pub fn perf_key_sequence(vk: u16, shift: bool, ctrl: bool) -> Vec<(u16, bool)> {
+    let modifiers: Vec<u16> = [(shift, VK_LSHIFT), (ctrl, VK_LCONTROL)]
+        .into_iter()
+        .filter_map(|(held, key)| held.then_some(key))
+        .collect();
+    let mut sequence: Vec<(u16, bool)> = modifiers.iter().map(|&key| (key, false)).collect();
+    sequence.push((vk, false));
+    sequence.push((vk, true));
+    sequence.extend(modifiers.iter().rev().map(|&key| (key, true)));
+    sequence
+}
+
 /// The line printed instead of the record when something could not be
 /// measured
 pub fn fail_line(reason: &str) -> String {
@@ -353,6 +376,45 @@ mod tests {
         assert!(clock.started > launched);
         assert!(clock.elapsed() < wait, "{:?}", clock.elapsed());
         assert!(clock.elapsed() < ready.waited);
+    }
+
+    #[test]
+    fn e11_perf_keys_plain_letter_is_one_press_and_one_release() {
+        assert_eq!(
+            perf_key_sequence(0x4B, false, false),
+            [(0x4B, false), (0x4B, true)]
+        );
+    }
+
+    #[test]
+    fn e11_perf_keys_shift_wraps_the_key() {
+        assert_eq!(
+            perf_key_sequence(0x4B, true, false),
+            [(0xA0, false), (0x4B, false), (0x4B, true), (0xA0, true)]
+        );
+    }
+
+    #[test]
+    fn e11_perf_keys_ctrl_j_wraps_the_key() {
+        assert_eq!(
+            perf_key_sequence(0x4A, false, true),
+            [(0xA2, false), (0x4A, false), (0x4A, true), (0xA2, true)]
+        );
+    }
+
+    #[test]
+    fn e11_perf_keys_modifiers_go_up_in_the_reverse_order() {
+        assert_eq!(
+            perf_key_sequence(0x4A, true, true),
+            [
+                (0xA0, false),
+                (0xA2, false),
+                (0x4A, false),
+                (0x4A, true),
+                (0xA2, true),
+                (0xA0, true)
+            ]
+        );
     }
 
     #[test]

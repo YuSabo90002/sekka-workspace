@@ -9,8 +9,8 @@
 mod store;
 
 use crate::perf::{
-    activate_line, fail_line, latency_line, memory_line, ActivateClock, Memory, ServerReady,
-    LATENCY_SAMPLES, SERVER_READY_LIMIT, STEADY_ROUNDS,
+    activate_line, fail_line, latency_line, memory_line, perf_key_sequence, ActivateClock, Memory,
+    ServerReady, LATENCY_SAMPLES, SERVER_READY_LIMIT, STEADY_ROUNDS,
 };
 use crate::script::{
     ctrl_state_diag_line, failure_diag_line, key_lparam, letters, run_line, script, sendinput_line,
@@ -27,7 +27,7 @@ use sekka_tip::client::KEY_BUDGET;
 use sekka_tip::launch::{launch_server, LaunchedServer};
 use sekka_tip::modifiers::SHIFT;
 use sekka_tip::{CLSID_TEXT_SERVICE, GUID_PROFILE, LANGID_JAPANESE};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
@@ -970,22 +970,25 @@ fn run_perf(
 }
 
 impl Tsf {
-    /// The three record lines, once the server is `ready`: the host's working
-    /// set before the profile is activated; the activation up to the first key
-    /// in the preedit (the clock starts only after `ready`); the 20
-    /// words converted [`STEADY_ROUNDS`] times; the memory of the server and
-    /// the host in that steady state; then [`LATENCY_SAMPLES`] Ctrl-J
-    /// latencies. Nothing measured is left out.
+    /// The three record lines, once the server is `ready`: the host window
+    /// comes to the front with the keyboard focus (every key of this mode is
+    /// real input, [`perf_send`]); the host's working set before the profile
+    /// is activated; the activation up to the first key in the preedit (the
+    /// clock starts only after `ready`); the 20 words converted
+    /// [`STEADY_ROUNDS`] times; the memory of the server and the host in that
+    /// steady state; then [`LATENCY_SAMPLES`] Ctrl-J latencies. Nothing
+    /// measured is left out.
     fn measure(&self, server: HANDLE, ready: &ServerReady) -> Result<[String; 3], String> {
+        self.bring_to_front()?;
         let host_without_sekka = host_working_set()?;
 
         let clock = ActivateClock::start(ready);
         self.activate_profile()?;
-        let activate = self.with_document(|doc, context| self.first_key(doc, context, &clock))?;
+        let activate = self.with_document(|doc, context| first_key(doc, context, &clock))?;
 
         for _ in 0..STEADY_ROUNDS {
             for word in WORDS {
-                self.with_document(|doc, context| self.convert(word, doc, context))?;
+                self.with_document(|doc, context| convert(word, doc, context))?;
             }
         }
         let (server_working_set, server_private_usage) = memory_of(server)?;
@@ -998,7 +1001,7 @@ impl Tsf {
         };
 
         let latencies = (0..LATENCY_SAMPLES)
-            .map(|_| self.with_document(|doc, context| self.ctrl_j_latency(doc, context)))
+            .map(|_| self.with_document(ctrl_j_latency))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok([
@@ -1007,116 +1010,127 @@ impl Tsf {
             latency_line(&latencies)?,
         ])
     }
+}
 
-    /// Types `K` and waits until it is in an open composition; the time on
-    /// `clock`. A `K` that goes to the application fails at once (it is never
-    /// sent again). Then finishes `Kanji` + Ctrl-J + Enter and checks it.
-    fn first_key(
-        &self,
-        doc: &Rc<RefCell<Document>>,
-        context: &ITfContext,
-        clock: &ActivateClock,
-    ) -> Result<Duration, String> {
-        let strokes = letters("Kanji");
-        let first = strokes[0];
-        if self.send(first)? {
-            return Err(format!(
-                "{} went to the application instead of the TIP (no answer from the server?)",
-                first.name()
-            ));
-        }
-        let in_preedit =
-            wait_for(|| Ok(!doc.borrow().text().is_empty() && has_composition(context)?))?;
-        let elapsed = clock.elapsed();
-        if !in_preedit {
-            return Err(format!("{} did not reach the preedit", first.name()));
-        }
-        self.type_letters(&strokes[1..])?;
-        if self.send(CTRL_J)? {
-            return Err("Ctrl-J went to the application instead of the TIP".into());
-        }
-        check_after_ctrl_j(doc, context)?;
-        if !self.send(ENTER)? {
-            return Err("Enter did not go on to the application after the commit".into());
-        }
-        check_after_enter(doc, context)?;
-        Ok(elapsed)
-    }
+/// Puts one `--perf` stroke into the input stream with a single `SendInput`
+/// (the order of [`perf_key_sequence`], no pause in between); the message
+/// loop of [`wait_for`] then takes it to TSF and the TIP
+fn perf_send(stroke: Stroke) -> RunOutcome {
+    let inputs: Vec<INPUT> = perf_key_sequence(stroke.vk, stroke.shift, stroke.ctrl)
+        .into_iter()
+        .map(|(vk, is_release)| key_input(vk, is_release))
+        .collect();
+    inject(&inputs)
+}
 
-    /// Converts `word` with Ctrl-J and commits it with Enter
-    fn convert(&self, word: &str, doc: &Rc<RefCell<Document>>, context: &ITfContext) -> RunOutcome {
-        self.type_letters(&letters(word))?;
-        let before = doc.borrow().text();
-        if self.send(CTRL_J)? {
-            return Err(format!("Ctrl-J after {word} went to the application"));
-        }
-        let after = doc.borrow().text();
-        if after == before || !has_composition(context)? {
-            return Err(format!(
-                "{word} was not converted: the document is {after:?} after Ctrl-J"
-            ));
-        }
-        if !self.send(ENTER)? {
-            return Err(format!(
-                "Enter after {word} did not go on to the application"
-            ));
-        }
-        if has_composition(context)? {
-            return Err(format!(
-                "the composition of {word} is still open after Enter"
-            ));
-        }
-        Ok(())
-    }
+/// The error of a letter the TIP did not take
+fn went_to_application(stroke: Stroke) -> String {
+    format!(
+        "{} went to the application instead of the TIP (no answer from the server?)",
+        stroke.name()
+    )
+}
 
-    /// Types `Kanji`, then times Ctrl-J from right before its press goes to
-    /// `ITfKeystrokeMgr::KeyDown` until the text store first sees the
-    /// document change; then commits with Enter, so the preedit is empty
-    fn ctrl_j_latency(
-        &self,
-        doc: &Rc<RefCell<Document>>,
-        context: &ITfContext,
-    ) -> Result<Duration, String> {
-        self.type_letters(&letters("Kanji"))?;
-        let pressed = Cell::new(None);
-        let forwarded = self.send_with(CTRL_J, || {
-            doc.borrow_mut().clear_changed();
-            pressed.set(Some(Instant::now()));
-        })?;
-        let pressed = pressed
-            .get()
-            .ok_or("the TIP did not want Ctrl-J (TestKeyDown)")?;
-        if forwarded {
-            return Err("Ctrl-J went to the application instead of the TIP".into());
-        }
-        if !wait_for(|| Ok(doc.borrow().changed_at().is_some()))? {
-            return Err("the document did not change after Ctrl-J".into());
-        }
-        let changed = doc
-            .borrow()
-            .changed_at()
-            .ok_or("the document did not change after Ctrl-J")?;
-        let latency = changed.saturating_duration_since(pressed);
-        check_after_ctrl_j(doc, context)?;
-        if !self.send(ENTER)? {
-            return Err("Enter did not go on to the application after the commit".into());
-        }
-        check_after_enter(doc, context)?;
-        Ok(latency)
-    }
+/// Sends `stroke` and waits until the preedit has more characters than
+/// before, in an open composition; whether it did within
+/// [`PERF_KEY_TIMEOUT`]. A key that does not get there is never sent again.
+fn send_letter(
+    stroke: Stroke,
+    doc: &Rc<RefCell<Document>>,
+    context: &ITfContext,
+) -> Result<bool, String> {
+    let before = doc.borrow().text().chars().count();
+    perf_send(stroke)?;
+    wait_for(|| Ok(doc.borrow().text().chars().count() > before && has_composition(context)?))
+}
 
-    /// Types letters the TIP must eat
-    fn type_letters(&self, strokes: &[Stroke]) -> RunOutcome {
-        for &stroke in strokes {
-            if self.send(stroke)? {
-                return Err(format!(
-                    "{} went to the application instead of the TIP (no answer from the server?)",
-                    stroke.name()
-                ));
-            }
-        }
-        Ok(())
+/// Types `K` and waits until it is in an open composition; the time on
+/// `clock`. A `K` that does not reach the preedit fails at once (it is never
+/// sent again). Then finishes `Kanji` + Ctrl-J + Enter and checks it.
+fn first_key(
+    doc: &Rc<RefCell<Document>>,
+    context: &ITfContext,
+    clock: &ActivateClock,
+) -> Result<Duration, String> {
+    let strokes = letters("Kanji");
+    let first = strokes[0];
+    let in_preedit = send_letter(first, doc, context)?;
+    let elapsed = clock.elapsed();
+    if !in_preedit {
+        return Err(went_to_application(first));
     }
+    type_letters(&strokes[1..], doc, context)?;
+    perf_send(CTRL_J)?;
+    wait_for(|| Ok(doc.borrow().text() == EXPECTED && has_composition(context)?))?;
+    check_after_ctrl_j(doc, context)?;
+    commit(context)?;
+    check_after_enter(doc, context)?;
+    Ok(elapsed)
+}
+
+/// Converts `word` with Ctrl-J and commits it with Enter
+fn convert(word: &str, doc: &Rc<RefCell<Document>>, context: &ITfContext) -> RunOutcome {
+    type_letters(&letters(word), doc, context)?;
+    let before = doc.borrow().text();
+    perf_send(CTRL_J)?;
+    wait_for(|| Ok(doc.borrow().text() != before))?;
+    let after = doc.borrow().text();
+    if after == before || !has_composition(context)? {
+        return Err(format!(
+            "{word} was not converted: the document is {after:?} after Ctrl-J"
+        ));
+    }
+    commit(context)?;
+    if has_composition(context)? {
+        return Err(format!(
+            "the composition of {word} is still open after Enter"
+        ));
+    }
+    Ok(())
+}
+
+/// Types `Kanji`, then times Ctrl-J from right before it goes into
+/// `SendInput` until the text store first sees the document change; then
+/// commits with Enter, so the preedit is empty
+fn ctrl_j_latency(doc: &Rc<RefCell<Document>>, context: &ITfContext) -> Result<Duration, String> {
+    type_letters(&letters("Kanji"), doc, context)?;
+    doc.borrow_mut().clear_changed();
+    let pressed = Instant::now();
+    perf_send(CTRL_J)?;
+    if !wait_for(|| Ok(doc.borrow().changed_at().is_some()))? {
+        return Err("the document did not change after Ctrl-J".into());
+    }
+    let changed = doc
+        .borrow()
+        .changed_at()
+        .ok_or("the document did not change after Ctrl-J")?;
+    let latency = changed.saturating_duration_since(pressed);
+    wait_for(|| Ok(doc.borrow().text() == EXPECTED && has_composition(context)?))?;
+    check_after_ctrl_j(doc, context)?;
+    commit(context)?;
+    check_after_enter(doc, context)?;
+    Ok(latency)
+}
+
+/// Sends Enter and waits until the composition is closed (the caller checks
+/// the document)
+fn commit(context: &ITfContext) -> RunOutcome {
+    perf_send(ENTER)?;
+    wait_for(|| Ok(!has_composition(context)?)).map(|_| ())
+}
+
+/// Types letters the TIP must take into the preedit
+fn type_letters(
+    strokes: &[Stroke],
+    doc: &Rc<RefCell<Document>>,
+    context: &ITfContext,
+) -> RunOutcome {
+    for &stroke in strokes {
+        if !send_letter(stroke, doc, context)? {
+            return Err(went_to_application(stroke));
+        }
+    }
+    Ok(())
 }
 
 /// Runs the message loop until `ready` holds, for at most

@@ -3,9 +3,9 @@ id: T011
 title: build-repair — テスト用ホストの性能の記録（--perf）の打鍵（Activate の時計の下の最初の K、Kanji、20語×3周、Ctrl-J の 23 回、Enter）を、spike で通った SendInput の道で送る（測るものと [PERF] の行の形は変えない）
 wave: 1
 deps: [T010]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T011
+base: acc92d6db779383a0928b55fdbc98a5c6ed00479
 worktree: null
 task_branch: null
 files:
@@ -76,3 +76,29 @@ nix develop --command bash -c 'set -euo pipefail; export CARGO_NET_OFFLINE=true;
 ## Log
 
 - 2026-12-12 — created by planner (build-repair, run 48927210386)
+- 2026-12-12 — build_T011: `perf.rs` に純粋な `perf_key_sequence`（Shift 0xA0 → Ctrl 0xA2 → キー押す → 離す → 修飾キーを逆順に離す）と `e11_perf_keys_` のテスト4つを足した。`host/mod.rs` の `--perf` は `measure` の頭で `bring_to_front`（Sekka 無しの WorkingSetSize と時計の前）、打鍵はすべて自由関数 `perf_send`（列を1回の `SendInput` に入れる、`SETTLE` なし、数が合わなければ `inject` の `environment: ...`）。文字は `send_letter` が preedit の文字数の増加と composition を `wait_for` で待ち、来なければ送り直さず `... went to the application instead of the TIP (no answer from the server?)`。Ctrl-J は文書が `EXPECTED` になるのを待って `check_after_ctrl_j`、Enter は composition が閉じるのを待って `check_after_enter`。遅延は `clear_changed` → 時刻 → `perf_send(CTRL_J)` → `changed_at`。`ServerReady` → `ActivateClock::start(ready)` → `activate_profile` → 最初の `K` の順、`latency_line`、spike の `run`・`run_sendinput`・`send_input`・`send`・`send_with` は変えていない。
+- 2026-12-12 — build_T011: 直の道が落ちる理由はコードからは確定できない。読めたこと: TIP（`tip/src/tsf/keys.rs` の `collect`）は修飾キーを `GetKeyState` で読み、それがスレッドのキーボード状態を入力キューに合わせ直すので、`SetKeyboardState` だけで置いた Shift・Ctrl はメッセージを通さない直の道では TIP に届かない可能性がある。ただ `fail` の文言は TestKeyDown/KeyDown が食べなかったこと（`tip/src/tsf/mod.rs` の `test_key` は client が無いと `unwrap_or(false)`）なので、TIP がホストのサーバにつながらなかった（入れた版のサーバを起こした件、run 2 からの `server_alive=no`）のが主因の可能性もある。TIP・サーバは files の外なので直していない。
+- 2026-12-12 — build_T011: Verify（dispatch_driver verify）pass（routes ok、fmt・clippy 両ターゲット、23 テスト通過、e11_ 14 件・e11_perf_keys_ 4 件、ok）。Windows での証拠は land 後の CI の windows-sekka-tsf ジョブ。
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+     Compiling windows-implement v0.60.2
+     Compiling windows-interface v0.59.3
+     Compiling sekka-settings v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/settings)
+      Checking windows-core v0.62.2
+      Checking windows-numerics v0.3.1
+      Checking windows-future v0.3.2
+      Checking windows-collections v0.3.2
+      Checking windows v0.62.2
+      Checking sekka v0.14.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/libsekka)
+      Checking sekka-config v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/config)
+      Checking sekka-protocol v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/protocol)
+      Checking sekka-imm-probe v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/imm-probe)
+      Checking sekka-server v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/server)
+      Checking sekka-tip v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tip)
+      Checking sekka-testsupport v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/testsupport)
+      Checking sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tsf-testhost)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.83s
+     Compiling sekka-tsf-testhost v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t011-verify/windows-sekka/tsf-testhost)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+       Running unittests src/main.rs (target/debug/build/sekka-tsf-testhost/f6e005476a47be80/out/sekka_tsf_testhost-f6e005476a47be80)
+  ```
