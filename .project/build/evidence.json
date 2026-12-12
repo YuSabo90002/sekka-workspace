@@ -1,0 +1,152 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "254e643442db8da442a74a112899707ff819a9bb",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "1b98a62a56a862e23b60166c5e58f86836d0833a",
+            "commit": "10ad867f65baae20a4da41a5327ea7c6332b59ec",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T001: \u516c\u958b\u306e\u9053\u5177\uff08mirror.sh\u30fbbump_version.py\uff09\u3092 windows-sekka \u306b\u5e83\u3052\u30015\u3064\u306e git \u4f9d\u5b58\u3092 libsekka v0.14.0 \u306b\u3059\u308b"
+      },
+      "landed_commit": "10ad867f65baae20a4da41a5327ea7c6332b59ec",
+      "reasons": [],
+      "task": {
+        "base": "1b98a62a56a862e23b60166c5e58f86836d0833a",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-publish-tools-and-libsekka-tag.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "9b2af9a680c0a842d64ce61c4b22ab6388c5d5da",
+            "commit": "175526d4d5306ab167b9ed1282e0f8c8ceea99b0",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T002: \u516c\u958b windows-sekka \u306e ci\u30fbrelease\u30fbrelease-notes \u3092\u66f8\u304d\u3001\u30df\u30e9\u30fc\u306e\u6728\u304c\u516c\u958b libsekka v0.14.0 \u3067\u5358\u72ec\u306b\u901a\u308b\u3053\u3068\u3092\u78ba\u304b\u3081\u308b"
+      },
+      "landed_commit": "175526d4d5306ab167b9ed1282e0f8c8ceea99b0",
+      "reasons": [],
+      "task": {
+        "base": "9b2af9a680c0a842d64ce61c4b22ab6388c5d5da",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-public-ci-and-release.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "e25cc243d406353dd9d28c2ec74c52430af4adb2",
+            "commit": "d91a4a86c32055529adfc607ea9cf0683eb0fa53",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T003: windows-sekka \u306e\u65e5\u82f1\u306e README \u3092\u66f8\u304d\u3001\u65e5\u82f1\u306e\u4e00\u81f4\u3068\u5fc5\u9808\u306e\u7bc0\u3092 tools \u306e\u691c\u67fb\u3067\u7e1b\u308b"
+      },
+      "landed_commit": "d91a4a86c32055529adfc607ea9cf0683eb0fa53",
+      "reasons": [],
+      "task": {
+        "base": "e25cc243d406353dd9d28c2ec74c52430af4adb2",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-windows-sekka-readme.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "bd2543809a23f121638ca6b66f05572e72dd2c55",
+            "commit": "e4c48a44a424e8d31c65e2c35ea473f3781a4871",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T004: PUBLISHING.md \u306b windows-sekka \u306e\u516c\u958b\u3092\u8db3\u3057\u3001\u61b2\u7ae0\u3092 6.2.4 \u306b\u6539\u8a02\u3057\u3001CLAUDE.md \u3092\u516c\u958b\u30df\u30e9\u30fc\u306e\u3042\u308b\u5f62\u306b\u76f4\u3059"
+      },
+      "landed_commit": "e4c48a44a424e8d31c65e2c35ea473f3781a4871",
+      "reasons": [],
+      "task": {
+        "base": "bd2543809a23f121638ca6b66f05572e72dd2c55",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-publishing-constitution-claude.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "8e39d91563a77820338dc57e68dbc6443fefc10a",
+            "commit": "ca9c1dbc989ebe649345fb45ef56007f45990759",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T005: \u624b\u9806\u66f8\u306e\u7f72\u540d\u306e\u884c\u3092\u76f4\u3057\u3001\u300cM028 \u306e\u30ea\u30ea\u30fc\u30b9\u306e\u78ba\u304b\u3081\u300d\u306e\u8868\u3068\u8a18\u9332\u6b04\u3092\u8db3\u3059"
+      },
+      "landed_commit": "ca9c1dbc989ebe649345fb45ef56007f45990759",
+      "reasons": [],
+      "task": {
+        "base": "8e39d91563a77820338dc57e68dbc6443fefc10a",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-manual-check-m028-release.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M028",
+        "candidates": [
+          {
+            "base": "8b9b231b6a240bdc6889b69d6162a56819b99b7f",
+            "commit": "f085e3453db23b7b51260140b0f14f81afd5e09c",
+            "valid": true
+          }
+        ],
+        "head": "254e643442db8da442a74a112899707ff819a9bb",
+        "subject": "T006: windows-sekka \u306e\u521d\u56de\u516c\u958b\u3068\u30ea\u30ea\u30fc\u30b9 v0.1.0 \u3092\u8a18\u9332\u3057\u3001\u4f5c\u8005\u306e\u4eee\u60f3\u74b0\u5883\u3067\u306e\u78ba\u304b\u3081\u3092\u624b\u9806\u66f8\u306b\u66f8\u304d\u5199\u3059"
+      },
+      "landed_commit": "f085e3453db23b7b51260140b0f14f81afd5e09c",
+      "reasons": [],
+      "task": {
+        "base": "8b9b231b6a240bdc6889b69d6162a56819b99b7f",
+        "id": "T006",
+        "status": "done",
+        "task_file": ".project/tasks/T006-initial-publication-record.md"
+      }
+    }
+  ]
+}
