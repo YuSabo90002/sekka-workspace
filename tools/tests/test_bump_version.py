@@ -1,7 +1,8 @@
 """版上げのコマンド（tools/bump_version.py）を tmp の木で確かめる（INTENT SC4・E7〜E10）。
 
 木は `git archive f16c486`（libsekka 0.12.1・fcitx5-sekka 0.12.1、flake.lock あり）を tmp に
-書き出して作り、コマンドを subprocess で `--root <tmp>` 付きで打つ。PLAN.md の Surface
+書き出して作り（SONAME を書いた `libsekka/docs/install*.md` は README を分けた後のファイルなので、
+今のものを SONAME だけ BASE の版に替えて足す）、コマンドを subprocess で `--root <tmp>` 付きで打つ。PLAN.md の Surface
 contract の Walkthrough 1〜4 をなぞる。
 - E7: パッチ版だけの上げでは SONAME の箇所を書き換えない。
 - E8: `X.Y.Z` の形でない版・引数なしは何も書き換えずに 0 以外。
@@ -28,8 +29,8 @@ BASE = "f16c48654934f1514258aab4ae57966204fe9eff"
 EXPORTED = ["libsekka", "fcitx5-sekka", ".github/ci/packages.sh"]
 
 SONAME_FILES = [
-    "libsekka/README.md",
-    "libsekka/README.en.md",
+    "libsekka/docs/install.md",
+    "libsekka/docs/install.en.md",
     ".github/ci/packages.sh",
     "fcitx5-sekka/packaging/nfpm.yaml",
 ]
@@ -37,6 +38,9 @@ CMAKELISTS = "fcitx5-sekka/CMakeLists.txt"
 METAINFO = "fcitx5-sekka/org.fcitx.Fcitx5.Addon.Sekka.metainfo.xml.in"
 FLAKE_NIX = "fcitx5-sekka/flake.nix"
 FLAKE_LOCK = "fcitx5-sekka/flake.lock"
+# README を docs/ に分けた後に SONAME を書いているファイル。BASE の木には無いので、今の
+# ファイルを、SONAME を BASE の版のものに替えて木に足す。
+SPLIT_DOCS = ["libsekka/docs/install.md", "libsekka/docs/install.en.md"]
 
 
 @pytest.fixture(scope="module")
@@ -58,6 +62,13 @@ def tree(tmp_path, base_archive) -> Path:
             tar.extractall(root, filter="data")
         else:
             tar.extractall(root)
+    current_soname = _base_soname((REPO_ROOT / "libsekka/Cargo.toml").read_text(encoding="utf-8"))
+    base_soname = _base_soname((root / "libsekka/Cargo.toml").read_text(encoding="utf-8"))
+    for rel in SPLIT_DOCS:
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert current_soname in text, rel
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text.replace(current_soname, base_soname), encoding="utf-8")
     return root
 
 

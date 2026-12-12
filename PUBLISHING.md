@@ -235,9 +235,9 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
 `fcitx5-sekka` の公開 CI は公開 `libsekka` の `v<版>` タグでビルドするので、libsekka を先に出す。
 
 最初のリリースの前に、作者が手で次を済ませておく（GSD Path の milestone の中では行わない）。
-公開側の `nix.yml` と README はこれを前提にしている。
+公開側の `nix.yml` と `docs/install.md`（README から分けたインストールの文書）はこれを前提にしている。
 
-- Cachix に公開キャッシュ `sekka`（<https://sekka.cachix.org>）を作る。README は公開鍵の値を
+- Cachix に公開キャッシュ `sekka`（<https://sekka.cachix.org>）を作る。`docs/install.md` は公開鍵の値を
   書かず、このページに出る鍵を写すよう案内している。
 - キャッシュ `sekka` へ push できる auth token を Cachix で作り、公開2リポジトリ
   （`YuSabo90002/libsekka`・`YuSabo90002/fcitx5-sekka`）の Actions の secret

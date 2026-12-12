@@ -210,7 +210,7 @@ jobs:
     name: windows-sekka (Rust, Windows)
     # The Windows dictionary server, its protocol and the test probe, on Windows x64. The
     # [patch] in the root .cargo/config.toml builds them against this checkout's libsekka/.
-    # The tests run fcitx5-sekka's README key table over the real pipe and connect from a
+    # The tests run the key table in fcitx5-sekka/docs/usage.md over the real pipe and connect from a
     # client inside an AppContainer; they start sekka-server.exe and sekka-pipe-probe.exe
     # from target/debug, so the debug build comes before the tests.
     # The x86 TIP (sekka_tip.dll for 32-bit applications) is built for i686-pc-windows-msvc

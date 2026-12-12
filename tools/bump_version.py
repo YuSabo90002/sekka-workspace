@@ -48,8 +48,8 @@ CARGO_LOCK = "libsekka/Cargo.lock"
 WINDOWS_CARGO_LOCK = "windows-sekka/Cargo.lock"
 # SONAME（libsekka.so.<接尾辞>）を書いた箇所。
 SONAME_FILES = [
-    "libsekka/README.md",
-    "libsekka/README.en.md",
+    "libsekka/docs/install.md",
+    "libsekka/docs/install.en.md",
     ".github/ci/packages.sh",
     "fcitx5-sekka/packaging/nfpm.yaml",
 ]

@@ -367,7 +367,7 @@ def test_release_notes_contents():
     assert text.isascii()
     for needle in (
         "sekka-<version>-setup.exe", "SHA256SUMS", "Windows 11", "x64", "x86", "32-bit",
-        "not code-signed", "README", "GPL-3.0-or-later", "GPL-2.0-or-later", "SKK-JISYO.L",
+        "not code-signed", "docs/install.en.md#unsigned-binaries-and-warnings", "GPL-3.0-or-later", "GPL-2.0-or-later", "SKK-JISYO.L",
         "https://github.com/skk-dev/dict", "LICENSE", "DICTIONARY", "Get-FileHash",
     ):
         assert needle in text, needle
