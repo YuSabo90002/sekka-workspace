@@ -23,6 +23,12 @@
 //! same way, and a key given back that comes round to the key sink again goes
 //! to the application without reaching the server.
 //!
+//! The user is told once when the server cannot be reached, when its
+//! `Hello` tells a problem other than the last one, and when an output
+//! carries a notice (a reload of the settings found a problem; the server
+//! puts each one on a connection only once). [`Client::take_notice`] hands
+//! it to the text service, which shows it in its notice popup.
+//!
 //! It runs on any platform over any [`Transport`]; the TSF layer (Windows only)
 //! only maps its results onto TSF. What the user sees besides the document
 //! (the candidate window, the guide) is the server's snapshot in [`View`],
@@ -182,7 +188,8 @@ pub struct Client<C: Connector> {
     /// The keys being given back to the application (a CUAS context)
     replay: ReplayTracker,
     throttle: StartThrottle,
-    /// The notice to show, taken by [`Client::take_notice`]
+    /// The notice to show, taken by [`Client::take_notice`]: the server is
+    /// unreachable, its `Hello` told a new problem, or an output carried one
     notice: Option<String>,
     /// The last notice the server sent in `Hello`
     server_notice: Option<String>,
@@ -373,7 +380,7 @@ impl<C: Connector> Client<C> {
         if self.conn.is_some() {
             let deadline = Instant::now() + self.config.key_budget;
             match self.call(&Request::Reset, deadline) {
-                Ok(Response::Output(_)) => {}
+                Ok(Response::Output(output)) => self.take_server_notice(&output),
                 Ok(_) | Err(_) => self.lose_connection(),
             }
         }
@@ -508,6 +515,7 @@ impl<C: Connector> Client<C> {
     /// carries, with `eaten` deciding the answer to TSF
     fn action(&mut self, output: Output, eaten: impl FnOnce(&Output) -> bool) -> KeyAction {
         let eaten = eaten(&output);
+        self.take_server_notice(&output);
         let edit = self.apply(&output);
         KeyAction {
             eaten,
@@ -521,6 +529,18 @@ impl<C: Connector> Client<C> {
                 candidates: output.candidates,
                 guide: output.guide,
             },
+        }
+    }
+
+    /// Keeps the notice the server's `output` carries (a problem a reload of
+    /// the settings found) to be shown once
+    ///
+    /// The server puts each notice on a connection's output only once, so
+    /// every one that comes is shown; the notice of `Hello` and the one of an
+    /// unreachable server are unaffected.
+    fn take_server_notice(&mut self, output: &Output) {
+        if output.notice.is_some() {
+            self.notice.clone_from(&output.notice);
         }
     }
 

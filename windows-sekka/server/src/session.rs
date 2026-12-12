@@ -9,62 +9,154 @@
 //! its own.
 
 use sekka::capi::{self, SekkaContextFfi, SekkaDictionaryFfi};
+use sekka_config::{parse_key, Settings};
 use sekka_protocol::{
-    CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request, Response, Verdict,
-    PROTOCOL_VERSION,
+    CandidateLayout, CandidatePage, Guide, KeyInput, Output, PreeditState, Registration, Request,
+    Response, Verdict, PROTOCOL_VERSION,
 };
-use std::ffi::{c_char, c_int, CStr};
-
-/// The hint key every connection gets: `;` (keysym `0x3B`) with no modifier
-///
-/// A server constant until the settings of M026 can change it. libsekka's own
-/// default for a new context (hints off) stays as it is.
-const HINT_KEYSYM: u32 = 0x3B;
+use std::ffi::{c_char, c_int, CStr, CString};
 
 /// A libsekka input context, freed on drop
 pub(crate) struct Session {
     ctx: *mut SekkaContextFfi,
+    /// The settings' CandidateLayout, carried on every candidate page
+    layout: CandidateLayout,
+    /// The line this connection's next output carries once (after a reload
+    /// found a problem the connection has not been told)
+    notice: Option<String>,
 }
 
 impl Session {
     /// A new context on `dicts` (higher priority first; null entries are
-    /// skipped by libsekka)
+    /// skipped by libsekka), with `settings` applied
     ///
     /// `None` when libsekka cannot create a context.
-    pub(crate) fn new(dicts: &[*mut SekkaDictionaryFfi]) -> Option<Session> {
+    pub(crate) fn new(dicts: &[*mut SekkaDictionaryFfi], settings: &Settings) -> Option<Session> {
         let ctx = capi::sekka_context_new();
         if ctx.is_null() {
             return None;
         }
-        let mut dicts = dicts.to_vec();
-        // SAFETY: `ctx` is a fresh context; `dicts` holds `len` entries, each
-        // null or a live dictionary handle owned by the owner thread, which
-        // outlives every context.
-        unsafe {
-            capi::sekka_context_set_dictionaries(ctx, dicts.as_mut_ptr(), dicts.len() as c_int)
+        let mut session = Session {
+            ctx,
+            layout: CandidateLayout::default(),
+            notice: None,
         };
-        // SAFETY: `ctx` is a fresh, live context.
-        unsafe { capi::sekka_context_set_hint_key_with_modifiers(ctx, HINT_KEYSYM, 0) };
-        Some(Session { ctx })
+        session.set_dictionaries(dicts);
+        session.apply(settings);
+        Some(session)
+    }
+
+    /// Hands the context `dicts` (higher priority first; null entries are
+    /// skipped by libsekka) in place of the ones it had
+    ///
+    /// libsekka resets the context: its preedit is thrown away.
+    pub(crate) fn set_dictionaries(&mut self, dicts: &[*mut SekkaDictionaryFfi]) {
+        let mut dicts = dicts.to_vec();
+        // SAFETY: `self.ctx` is a live context owned by this session; `dicts`
+        // holds `len` entries, each null or a live dictionary handle owned by
+        // the owner thread, which keeps it until no context uses it.
+        unsafe {
+            capi::sekka_context_set_dictionaries(self.ctx, dicts.as_mut_ptr(), dicts.len() as c_int)
+        };
+    }
+
+    /// The connection's next output carries `notice` (replacing one it has
+    /// not carried yet); `None` takes that one back
+    pub(crate) fn tell(&mut self, notice: Option<String>) {
+        self.notice = notice;
+    }
+
+    /// Hands `settings` to libsekka, as fcitx5-sekka's `applyKeyOptions` does
+    ///
+    /// Each value goes as it is; libsekka decides what it means (a key it does
+    /// not take turns that feature off). A forward that a key release asks for
+    /// (a SandS Space tapped alone) always becomes a commit of its character:
+    /// a TSF text service cannot send a key press to the application after it
+    /// has eaten the press.
+    ///
+    /// Applied again to a context in use (a reload), the preedit stays, and a
+    /// Space held down and a pending sticky shift are dropped, as libsekka's
+    /// setting functions document.
+    pub(crate) fn apply(&mut self, settings: &Settings) {
+        self.layout = match settings.candidate_layout {
+            sekka_config::CandidateLayout::Vertical => CandidateLayout::Vertical,
+            sekka_config::CandidateLayout::Horizontal => CandidateLayout::Horizontal,
+        };
+        let trigger_keys = settings
+            .trigger_keys
+            .iter()
+            .filter_map(|key| parse_key(key))
+            .flat_map(|(keysym, modifiers)| [keysym, modifiers])
+            .collect::<Vec<u32>>();
+        // SAFETY: `self.ctx` is a live context owned by this session;
+        // `trigger_keys` holds `2 * (len / 2)` readable values.
+        unsafe {
+            capi::sekka_context_set_trigger_keys(
+                self.ctx,
+                trigger_keys.as_ptr(),
+                trigger_keys.len() / 2,
+            )
+        };
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_sands(self.ctx, c_int::from(settings.sands)) };
+        let (keysym, modifiers) = parse_key(&settings.sticky_shift_key).unwrap_or((0, 0));
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_sticky_key(self.ctx, keysym, modifiers) };
+        let (keysym, modifiers) = parse_key(&settings.hint_key).unwrap_or((0, 0));
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_hint_key_with_modifiers(self.ctx, keysym, modifiers) };
+        if let Ok(keys) = CString::new(settings.selection_keys.as_str()) {
+            // SAFETY: as above; `keys` is NUL-terminated and outlives the call.
+            unsafe { capi::sekka_context_set_selection_keys(self.ctx, keys.as_ptr()) };
+        }
+        // SAFETY: as above.
+        unsafe { capi::sekka_context_set_release_forward_as_text(self.ctx, 1) };
     }
 
     /// The response to `request`
     ///
     /// `notice` is the line `Hello` carries when something is wrong with the
-    /// dictionaries.
+    /// dictionaries or the settings. A `Hello` tells it, so a notice the
+    /// connection was to carry in its next output is dropped.
+    ///
+    /// [`Request::ReloadSettings`] concerns every connection, so the owner
+    /// thread answers it; a session given one answers with an error.
     pub(crate) fn respond(&mut self, request: &Request, notice: Option<&str>) -> Response {
         match request {
-            Request::Hello { version } if *version == PROTOCOL_VERSION => Response::Hello {
-                version: PROTOCOL_VERSION,
-                notice: notice.map(str::to_string),
-            },
+            Request::Hello { version } if *version == PROTOCOL_VERSION => {
+                self.notice = None;
+                Response::Hello {
+                    version: PROTOCOL_VERSION,
+                    notice: notice.map(str::to_string),
+                }
+            }
             Request::Hello { version } => Response::Error(format!(
                 "protocol version {version} is not supported (the server speaks {PROTOCOL_VERSION})"
             )),
             Request::TestKey(key) => Response::Verdict(self.test_key(key)),
-            Request::ProcessKey(key) => Response::Output(self.process_key(key)),
-            Request::Reset => Response::Output(self.reset()),
-            Request::Click { index } => Response::Output(self.click(*index)),
+            Request::ProcessKey(key) => {
+                let output = self.process_key(key);
+                Response::Output(self.with_notice(output))
+            }
+            Request::Reset => {
+                let output = self.reset();
+                Response::Output(self.with_notice(output))
+            }
+            Request::Click { index } => {
+                let output = self.click(*index);
+                Response::Output(self.with_notice(output))
+            }
+            Request::ReloadSettings => {
+                Response::Error("ReloadSettings is answered by the server, not a session".into())
+            }
+        }
+    }
+
+    /// `output` with the notice this connection is to carry once, taken out
+    fn with_notice(&mut self, output: Output) -> Output {
+        Output {
+            notice: self.notice.take(),
+            ..output
         }
     }
 
@@ -155,6 +247,7 @@ impl Session {
             candidates: self.candidate_page(),
             guide: self.guide(),
             registration,
+            notice: None,
         }
     }
 
@@ -245,6 +338,7 @@ impl Session {
             page: u32::try_from(page).unwrap_or(0),
             page_count: u32::try_from(page_count).unwrap_or(0),
             first_index,
+            layout: self.layout,
         })
     }
 

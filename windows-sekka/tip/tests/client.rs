@@ -4,7 +4,9 @@
 
 //! The TIP's decisions against a real server: the key table, committing
 //! before a forwarded key, a slow server, a server that goes away, word
-//! registration, and (on Windows) servers started by two TIPs at once
+//! registration, a CUAS context, SandS, the notice of a reload of the
+//! settings, the candidate layout, and (on Windows) servers started by two
+//! TIPs at once
 //!
 //! Every test drives [`Client`] the way TSF does: the test stage first, the
 //! real stage only when the test stage said so, and a key that is not eaten
@@ -20,7 +22,8 @@
 use sekka::dictionary::dict_format::write_dict;
 use sekka::dictionary::DictEntry;
 use sekka_protocol::{
-    CallError, KeyInput, Output, PreeditState, Request, Response, Transport, PROTOCOL_VERSION,
+    CallError, CandidateLayout, KeyInput, Output, PreeditState, Request, Response, Transport,
+    PROTOCOL_VERSION,
 };
 use sekka_server::{Server, ServerConfig};
 use sekka_tip::client::{
@@ -80,7 +83,10 @@ impl Fixture {
         ServerConfig {
             master_dict: Some(self.master_dict()),
             user_dict: Some(self.user_dict()),
+            // Not there: the developer's own settings never reach a test
+            settings: Some(self.dir.join("settings").join("config.json")),
             reply_delay: Duration::ZERO,
+            dictionary_open_delay: Duration::ZERO,
         }
     }
 }
@@ -1424,6 +1430,270 @@ fn cuas_write_failed_leaves_nothing_given_back_in_process() {
     key_given_back(&mut client, &mut doc, release(enter()), "");
     assert_eq!(doc.text, "漢字⏎");
     assert_eq!(doc.keys, [(0x0D, false), (0x0D, true)], "one down, one up");
+    server.stop();
+}
+
+// --- SandS: the release of Space as the key sink collects it ---
+
+/// A key event as `keys::collect` assembles it from the key sink's `wParam`
+/// and `lParam`, with `ToUnicodeEx` stood in for by a function that, like it,
+/// gives no character for a scan code with the key-up bit (`0x8000`) set
+fn collected(vk: u32, scan: u32, is_release: bool, c: char) -> KeyInput {
+    let up = if is_release { (1 << 30) | (1 << 31) } else { 0 };
+    let lparam = 1 | ((scan as usize) << 16) | up;
+    sekka_tip::key_event::key_input(vk as usize, lparam, is_release, 0, |_, scan, _| {
+        if scan & 0x8000 != 0 {
+            0
+        } else {
+            c as u32
+        }
+    })
+}
+
+/// Space (VK_SPACE, scan code 0x39) pressed or released
+fn collected_space(is_release: bool) -> KeyInput {
+    collected(0x20, 0x39, is_release, ' ')
+}
+
+/// A lower-case letter pressed and released, as collected
+fn collected_type<C: Connector>(client: &mut Client<C>, doc: &mut Document, text: &str) {
+    for c in text.chars() {
+        let vk = c.to_ascii_uppercase() as u32;
+        // The scan codes of the US layout for the letters the tests type
+        let scan = match c {
+            'a' => 0x1E,
+            'i' => 0x17,
+            'j' => 0x24,
+            'k' => 0x25,
+            'n' => 0x31,
+            _ => panic!("no scan code for {c}"),
+        };
+        tsf_key(client, doc, collected(vk, scan, false, c), &c.to_string());
+        tsf_key(client, doc, collected(vk, scan, true, c), "");
+    }
+}
+
+/// Writes `json` into the fixture's settings file
+fn write_settings(fixture: &Fixture, json: &str) {
+    let settings = fixture
+        .config()
+        .settings
+        .expect("the fixture names a settings file");
+    std::fs::create_dir_all(settings.parent().expect("a folder")).expect("create the folder");
+    std::fs::write(&settings, json).expect("write the settings");
+}
+
+/// A server in this process with `{"SandS": true}` in its settings file
+fn sands_server(fixture: &Fixture) -> InProcess {
+    write_settings(fixture, r#"{"SandS": true}"#);
+    InProcess::start(fixture.config())
+}
+
+/// M026-W1-1: Space held, `k`, Space released, `anji`: the letters after the
+/// release stay lower case (`Kanji`, not `KANJI`), and Ctrl-J gives 漢字
+#[test]
+fn sands_release_ends_the_shift_in_process() {
+    let fixture = Fixture::new("sands-release-shift");
+    let server = sands_server(&fixture);
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    assert!(tested && eaten, "the press of Space is held");
+    collected_type(&mut client, &mut doc, "k");
+    assert_eq!(doc.preedit, "K", "k with Space held is upper case");
+    let released = collected_space(true);
+    assert_eq!(released.ch, ' ' as u32, "the release carries the space");
+    let (tested, _) = tsf_key(&mut client, &mut doc, released, "");
+    assert!(tested, "the test stage takes the release of Space");
+    collected_type(&mut client, &mut doc, "anji");
+    assert_eq!(doc.preedit, "Kanji", "lower case after Space is released");
+
+    tsf_key(&mut client, &mut doc, ctrl_j(), "^J");
+    assert_eq!(doc.preedit, "漢字");
+    assert_eq!(doc.text, "", "nothing reached the application");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// M026-W1-2: Space pressed and released alone commits one space, and held
+/// down (auto-repeat) still one
+#[test]
+fn sands_release_of_a_tap_commits_one_space_in_process() {
+    let fixture = Fixture::new("sands-release-tap");
+    let server = sands_server(&fixture);
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+
+    tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    let (tested, eaten) = tsf_key(&mut client, &mut doc, collected_space(true), "");
+    assert!(tested && eaten, "the release of the tap is eaten");
+    assert_eq!(doc.text, " ", "one space is committed");
+    assert_eq!(doc.preedit, "");
+
+    for _ in 0..3 {
+        tsf_key(&mut client, &mut doc, collected_space(false), " ");
+    }
+    tsf_key(&mut client, &mut doc, collected_space(true), "");
+    assert_eq!(doc.text, "  ", "one more space for a held Space");
+
+    // Letters after the taps are typed as they are.
+    collected_type(&mut client, &mut doc, "ka");
+    assert_eq!(doc.preedit, "ka");
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// E7: a tap of Space with SandS on commits its space as a commit of the
+/// composition in a CUAS context too: the release is taken in the test stage,
+/// eaten in the real stage with `" "` to commit, and nothing is given back,
+/// neither the release nor the press; the letters typed next are processed
+/// as usual, with nothing left to give back
+#[test]
+fn e7_sands_tap_commits_without_giving_back_in_cuas() {
+    let fixture = Fixture::new("e7-sands-cuas");
+    let server = sands_server(&fixture);
+    for cuas in [true, false] {
+        let mut client = in_process_client(&server);
+        let mut doc = Document::default();
+
+        let pressed = collected_space(false);
+        assert!(client.test_key(pressed), "cuas {cuas}: the press is taken");
+        let action = client.process_key_in(pressed, cuas);
+        assert!(action.eaten, "cuas {cuas}: the press is held");
+        assert_eq!(action.returned, None, "cuas {cuas}: the press stays");
+        write_action(&mut doc, action);
+
+        let released = collected_space(true);
+        assert!(
+            client.test_key(released),
+            "cuas {cuas}: the test stage takes the release"
+        );
+        let action = client.process_key_in(released, cuas);
+        assert!(action.eaten, "cuas {cuas}: the release is eaten");
+        assert_eq!(action.returned, None, "cuas {cuas}: nothing is given back");
+        assert_eq!(
+            action.edit.as_ref().map(|edit| edit.commit.as_str()),
+            Some(" "),
+            "cuas {cuas}: one space is committed"
+        );
+        write_action(&mut doc, action);
+        assert_eq!(doc.text, " ");
+        assert_eq!(doc.preedit, "");
+
+        cuas_type(&mut client, &mut doc, "ka", cuas);
+        assert_eq!(doc.preedit, "ka", "cuas {cuas}: typing goes on");
+        assert_eq!(doc.text, " ");
+        // Only the letters' key-ups the server passes reach the application;
+        // no Space and no key-down does.
+        assert!(
+            doc.keys.iter().all(|&(vk, up)| up && vk != 0x20),
+            "cuas {cuas}: {:?}",
+            doc.keys
+        );
+        assert!(doc.notices.is_empty(), "cuas {cuas}: {:?}", doc.notices);
+    }
+    server.stop();
+}
+
+/// Sends `ReloadSettings` on a connection of its own, as the settings dialog
+/// does, and returns the notice of the answer
+fn reload_settings(server: &InProcess) -> Option<String> {
+    let timeout = Duration::from_secs(10);
+    let mut raw = server.clone().connect(timeout).unwrap();
+    let hello = raw.call(
+        &Request::Hello {
+            version: PROTOCOL_VERSION,
+        },
+        timeout,
+    );
+    assert!(matches!(hello, Ok(Response::Hello { .. })), "{hello:?}");
+    match raw.call(&Request::ReloadSettings, timeout) {
+        Ok(Response::Reloaded { notice }) => notice,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// SC5: a reload that finds the settings file broken tells the connected TIP
+/// at its next key, once; the key after that tells nothing
+#[test]
+fn notice_of_a_reload_is_shown_once_at_the_next_key_in_process() {
+    let fixture = Fixture::new("notice-reload");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    type_text(&mut client, &mut doc, "ka");
+    assert!(client.is_connected());
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+
+    write_settings(&fixture, "{ broken");
+    let told = reload_settings(&server).expect("a broken file is told");
+
+    let key = letter('n');
+    assert!(client.test_key(key));
+    assert_eq!(client.take_notice(), None, "the test stage carries none");
+    let action = client.process_key(key);
+    assert!(action.eaten);
+    assert_eq!(
+        client.take_notice(),
+        Some(told.clone()),
+        "told once, as the server sent it"
+    );
+    assert!(told.starts_with("Sekka: "), "{told}");
+
+    for c in ['n', 'j', 'i'] {
+        let key = if c == 'n' {
+            release(letter(c))
+        } else {
+            letter(c)
+        };
+        if client.test_key(key) {
+            client.process_key(key);
+        }
+        assert_eq!(client.take_notice(), None, "{c}: not told again");
+    }
+    assert_eq!(client.preedit(), "kanji");
+    server.stop();
+}
+
+/// SC4: with `"CandidateLayout": "Horizontal"` the page the client hands on
+/// says so, and is otherwise the server's page as it came (candidates,
+/// labels, selection)
+#[test]
+fn layout_horizontal_page_is_the_servers_in_process() {
+    let fixture = Fixture::new("layout-horizontal");
+    write_settings(&fixture, r#"{"CandidateLayout": "Horizontal"}"#);
+    let server = InProcess::start(fixture.config());
+    let expected = server_output(&server, &kanji_window_keys())
+        .candidates
+        .expect("the server opens a page");
+    assert_eq!(expected.layout, CandidateLayout::Horizontal);
+
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    let page = doc.view.candidates.clone().expect("a page");
+    assert_eq!(page, expected, "the server's page, unchanged");
+    assert_eq!(page.layout, CandidateLayout::Horizontal);
+    assert_eq!(page.candidates[..3], ["漢字", "感じ", "幹事"]);
+    assert_eq!(
+        page.labels,
+        ["a. ", "s. ", "d. ", "f. ", "j. ", "k. ", "l. "]
+    );
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    server.stop();
+}
+
+/// Without a settings file the page is vertical, as before
+#[test]
+fn layout_vertical_by_default_in_process() {
+    let fixture = Fixture::new("layout-vertical");
+    let server = InProcess::start(fixture.config());
+    let mut client = in_process_client(&server);
+    let mut doc = Document::default();
+    open_window(&mut client, &mut doc);
+    let page = doc.view.candidates.clone().expect("a page");
+    assert_eq!(page.layout, CandidateLayout::Vertical);
     server.stop();
 }
 

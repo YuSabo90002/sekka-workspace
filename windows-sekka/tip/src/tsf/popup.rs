@@ -16,9 +16,13 @@
 //! `EVENT_OBJECT_IME_CHANGE`, hiding it `EVENT_OBJECT_IME_HIDE`.
 //!
 //! The candidates are drawn in the server's order with the server's labels,
-//! as they came: nothing is reordered, filtered or left out. A click on a
-//! candidate hands its absolute index to the click handler (the text service);
-//! the popup itself decides nothing.
+//! as they came: nothing is reordered, filtered or left out. The page's
+//! layout ([`CandidatePage::layout`], from the server) puts them one per row
+//! (vertical) or all on one row, each after its label, with the page counter
+//! at the end of the row (horizontal); [`crate::candidate_layout`] decides
+//! where each cell goes and which candidate a click hits. A click on a
+//! candidate hands its absolute index to the click handler (the text
+//! service); the popup itself decides nothing.
 //!
 //! While a word is being registered, the popup shows libsekka's prompt (grey)
 //! on one row, the word being assembled with a vertical bar at its cursor on
@@ -32,10 +36,11 @@
 //! and no edit session is opened from the timer, so it cannot touch the text
 //! of whatever application or field has the focus by then.
 
+use crate::candidate_layout::{arrange, page_lines, Arrangement, Cell as LayoutCell, Spacing};
 use crate::client::RegistrationView;
 use crate::dll::module_handle;
 use crate::placement::{popup_position, Rect};
-use sekka_protocol::CandidatePage;
+use sekka_protocol::{CandidateLayout, CandidatePage};
 use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
@@ -46,8 +51,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, GetSysColor, GetSysColorBrush, GetTextExtentPoint32W, InvalidateRect,
     MonitorFromRect, ReleaseDC, SelectObject, SetBkMode, SetTextColor, COLOR_GRAYTEXT,
     COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, DRAW_TEXT_FORMAT,
-    DT_CALCRECT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, HFONT, HGDIOBJ, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, TRANSPARENT,
+    DT_CALCRECT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, HDC, HFONT, HGDIOBJ,
+    MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, TRANSPARENT,
 };
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -69,12 +74,20 @@ const PADDING: i32 = 4;
 /// Space above and below the text of a row, in pixels
 const ROW_GAP: i32 = 2;
 
+/// Space between two candidates on one row (the horizontal window), in pixels
+const CELL_GAP: i32 = 12;
+
+/// Space left and right of the text inside a cell of the horizontal window's
+/// row, in pixels
+const CELL_INSET: i32 = 3;
+
 /// The id of the timer that hides a line of text
 const HIDE_TIMER: usize = 1;
 
 /// What the popup shows
 pub(crate) enum Content {
-    /// The candidate window: one candidate per row, top to bottom
+    /// The candidate window: one candidate per row, top to bottom, or all on
+    /// one row, as the page's layout says
     Candidates(CandidatePage),
     /// One line of text, as it is (the real-time guide)
     Text(String),
@@ -89,7 +102,8 @@ pub(crate) type ClickHandler = Rc<dyn Fn(u32)>;
 /// What happens after the timer of [`hide_after`] hid the popup
 pub(crate) type ExpireHandler = Rc<dyn Fn()>;
 
-/// One row as it is drawn
+/// One cell as it is drawn: a row of its own, or a candidate or the page
+/// counter on the row of the horizontal window
 #[derive(Clone)]
 struct Row {
     /// The text (UTF-16)
@@ -105,6 +119,9 @@ struct Row {
     /// The cursor in `text` (UTF-16 units) for the word being registered,
     /// drawn as a vertical bar
     cursor: Option<u32>,
+    /// Whether it is a cell of the horizontal window's row, which keeps
+    /// [`CELL_INSET`] of room on each side of its text
+    padded: bool,
 }
 
 impl Row {
@@ -117,6 +134,7 @@ impl Row {
             counter: false,
             prompt: false,
             cursor: None,
+            padded: false,
         }
     }
 }
@@ -128,10 +146,10 @@ thread_local! {
     static OWNER: Cell<Option<HWND>> = const { Cell::new(None) };
     /// Whether it is shown
     static SHOWN: Cell<bool> = const { Cell::new(false) };
-    /// The rows it draws
+    /// The cells it draws, line by line, left to right
     static ROWS: RefCell<Vec<Row>> = const { RefCell::new(Vec::new()) };
-    /// The height of one row
-    static ROW_HEIGHT: Cell<i32> = const { Cell::new(1) };
+    /// Where the cells go, and which candidate a click hits
+    static ARRANGEMENT: RefCell<Arrangement> = RefCell::new(Arrangement::default());
     /// The font it draws with
     static FONT: Cell<Option<HFONT>> = const { Cell::new(None) };
     /// What a click on a candidate does
@@ -196,14 +214,14 @@ pub(crate) fn show(content: &Content, anchor: Rect, owner: HWND) {
         // The candidate window and a registration stay until they are closed.
         stop_timer();
     }
-    let rows = rows(content);
+    let lines = rows(content);
     let font = font();
-    let (width, row_height) = measure(&rows, font);
-    let rows_count = i32::try_from(rows.len()).unwrap_or(i32::MAX);
-    let height = row_height.saturating_mul(rows_count) + 2 * PADDING + 2;
-    let width = width + 2 * PADDING + 2;
-    ROWS.with(|r| *r.borrow_mut() = rows);
-    ROW_HEIGHT.with(|h| h.set(row_height));
+    let arrangement = arrange(&measure(&lines, font), SPACING);
+    // The border takes one pixel on each side.
+    let width = arrangement.width + 2;
+    let height = arrangement.height + 2;
+    ROWS.with(|r| *r.borrow_mut() = lines.into_iter().flatten().collect());
+    ARRANGEMENT.with(|a| *a.borrow_mut() = arrangement);
     let (x, y) = popup_position(anchor, width, height, work_area(anchor));
 
     let owner = (!owner.is_invalid()).then_some(owner);
@@ -264,6 +282,7 @@ pub(crate) fn close() {
     set_click_handler(None);
     set_expire_handler(None);
     ROWS.with(|r| r.borrow_mut().clear());
+    ARRANGEMENT.with(|a| *a.borrow_mut() = Arrangement::default());
     if let Some(font) = FONT.with(Cell::take) {
         // SAFETY: the font was created by `font` and is no longer selected.
         let _ = unsafe { DeleteObject(HGDIOBJ(font.0)) };
@@ -328,32 +347,50 @@ fn notify(event: u32, hwnd: HWND) {
     unsafe { NotifyWinEvent(event, hwnd, OBJID_CLIENT.0, CHILDID_SELF as i32) };
 }
 
-/// The rows of `content`: for the candidate window, each candidate after its
-/// label in the server's order, then the page counter
-fn rows(content: &Content) -> Vec<Row> {
+/// The spacing of the popup's rows and cells
+const SPACING: Spacing = Spacing {
+    padding: PADDING,
+    row_gap: ROW_GAP,
+    cell_gap: CELL_GAP,
+};
+
+/// The lines of `content`, each its cells left to right: for the candidate
+/// window, each candidate after its label in the server's order, then the
+/// page counter, one per line or all on one line as the page's layout says
+fn rows(content: &Content) -> Vec<Vec<Row>> {
     match content {
-        Content::Candidates(page) => candidate_rows(page),
-        Content::Text(text) => vec![Row::plain(text)],
+        Content::Candidates(page) => candidate_lines(page),
+        Content::Text(text) => vec![vec![Row::plain(text)]],
         Content::Registration(lines, page) => {
             let mut rows = vec![
-                Row {
+                vec![Row {
                     prompt: true,
                     ..Row::plain(&lines.prompt)
-                },
-                Row {
+                }],
+                vec![Row {
                     cursor: Some(lines.cursor),
                     ..Row::plain(&lines.word)
-                },
+                }],
             ];
             if let Some(page) = page {
-                rows.extend(candidate_rows(page));
+                rows.extend(candidate_lines(page));
             }
             rows
         }
     }
 }
 
-/// The rows of a candidate page: each candidate after its label in the
+/// The lines of a candidate page, as its layout puts them
+fn candidate_lines(page: &CandidatePage) -> Vec<Vec<Row>> {
+    let padded = page.layout == CandidateLayout::Horizontal;
+    let rows = candidate_rows(page)
+        .into_iter()
+        .map(|row| Row { padded, ..row })
+        .collect();
+    page_lines(page.layout, rows)
+}
+
+/// The cells of a candidate page: each candidate after its label in the
 /// server's order, then the page counter
 fn candidate_rows(page: &CandidatePage) -> Vec<Row> {
     let mut rows: Vec<Row> = page
@@ -381,40 +418,64 @@ fn candidate_rows(page: &CandidatePage) -> Vec<Row> {
     rows
 }
 
-/// The width of the widest row and the height of one row
-fn measure(rows: &[Row], font: Option<HFONT>) -> (i32, i32) {
-    let mut width = 0;
-    let mut height = 1;
-    // SAFETY: the screen DC is released below; the font is selected only for
-    // the measurement and the previous one restored.
+/// The extent of each cell's text, line by line, with the room a cell of the
+/// horizontal window's row keeps around its text
+fn measure(lines: &[Vec<Row>], font: Option<HFONT>) -> Vec<Vec<LayoutCell>> {
+    // SAFETY: the screen DC is released below.
+    let dc = unsafe { GetDC(None) };
+    // SAFETY: `dc` is live; the font is selected only for the measurement and
+    // the previous one restored below.
+    let previous = font.map(|f| unsafe { SelectObject(dc, HGDIOBJ(f.0)) });
+    let measured = lines
+        .iter()
+        .map(|line| {
+            line.iter()
+                .map(|row| {
+                    let (width, height) = text_extent(dc, row);
+                    let room = if row.padded { 2 * CELL_INSET } else { 0 };
+                    LayoutCell {
+                        width: width + room,
+                        height,
+                        index: row.index,
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    // SAFETY: `dc` came from GetDC above and goes back once, with its font
+    // restored.
     unsafe {
-        let dc = GetDC(None);
-        let previous = font.map(|f| SelectObject(dc, HGDIOBJ(f.0)));
-        for row in rows {
-            // DT_CALCRECT does not draw, but the text must still be mutable.
-            let mut text = if row.text.is_empty() {
-                vec![u16::from(b' ')]
-            } else {
-                row.text.clone()
-            };
-            let mut rect = RECT::default();
-            DrawTextW(
-                dc,
-                &mut text,
-                &mut rect,
-                DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
-            );
-            // Room for the cursor bar after the last character of a word.
-            let bar = if row.cursor.is_some() { 3 } else { 0 };
-            width = width.max(rect.right - rect.left + bar);
-            height = height.max(rect.bottom - rect.top);
-        }
         if let Some(previous) = previous {
             SelectObject(dc, previous);
         }
         ReleaseDC(None, dc);
     }
-    (width, height + 2 * ROW_GAP)
+    measured
+}
+
+/// The width and height of `row`'s text on `dc`, with room for a word's
+/// cursor bar
+fn text_extent(dc: HDC, row: &Row) -> (i32, i32) {
+    // DT_CALCRECT does not draw, but the text must still be mutable.
+    let mut text = if row.text.is_empty() {
+        vec![u16::from(b' ')]
+    } else {
+        row.text.clone()
+    };
+    let mut rect = RECT::default();
+    // SAFETY: `dc` is the measuring screen DC of `measure`; `text` and `rect`
+    // outlive the call.
+    unsafe {
+        DrawTextW(
+            dc,
+            &mut text,
+            &mut rect,
+            DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+        )
+    };
+    // Room for the cursor bar after the last character of a word.
+    let bar = if row.cursor.is_some() { 3 } else { 0 };
+    (rect.right - rect.left + bar, rect.bottom - rect.top)
 }
 
 /// The work area of the monitor `anchor` is on (the nearest one)
@@ -480,19 +541,15 @@ fn font() -> Option<HFONT> {
     Some(font)
 }
 
-/// The absolute index of the candidate at client height `y`, if any
-fn candidate_at(y: i32) -> Option<u32> {
-    if y < PADDING {
-        return None;
-    }
-    let row_height = ROW_HEIGHT.with(Cell::get).max(1);
-    let row = usize::try_from((y - PADDING) / row_height).ok()?;
-    ROWS.with(|r| r.borrow().get(row).and_then(|row| row.index))
+/// The absolute index of the candidate at client point (`x`, `y`), if any
+fn candidate_at(x: i32, y: i32) -> Option<u32> {
+    ARRANGEMENT.with(|a| a.borrow().candidate_at(x, y))
 }
 
-/// A click at client height `y`: the handler gets the clicked candidate
-fn click(y: i32) {
-    let Some(index) = candidate_at(y) else {
+/// A click at client point (`x`, `y`): the handler gets the clicked
+/// candidate
+fn click(x: i32, y: i32) {
+    let Some(index) = candidate_at(x, y) else {
         return;
     };
     // The handler is taken out of the cell first: it shows or hides this
@@ -526,9 +583,11 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
         WM_LBUTTONDOWN => Some(LRESULT(0)),
         WM_LBUTTONUP => {
-            // The y coordinate is the signed high word of the lParam.
+            // The x and y coordinates are the signed low and high words of
+            // the lParam.
+            let x = i32::from(lparam.0 as u32 as u16 as i16);
             let y = i32::from((lparam.0 as u32 >> 16) as u16 as i16);
-            click(y);
+            click(x, y);
             Some(LRESULT(0))
         }
         WM_TIMER if wparam.0 == HIDE_TIMER => {
@@ -554,13 +613,14 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-/// Draws the rows on the window colours, the selected one highlighted, a
-/// prompt grey and a word's cursor as a vertical bar
+/// Draws the cells where the arrangement puts them, on the window colours,
+/// the selected candidate highlighted, a prompt and the page counter grey and
+/// a word's cursor as a vertical bar
 fn paint(hwnd: HWND) {
     let font = FONT.with(Cell::get);
-    let row_height = ROW_HEIGHT.with(Cell::get);
-    // The rows are copied out so no borrow is held while GDI runs.
+    // The cells are copied out so no borrow is held while GDI runs.
     let rows: Vec<Row> = ROWS.with(|r| r.borrow().clone());
+    let rects = ARRANGEMENT.with(|a| a.borrow().rects());
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: a WM_PAINT of `hwnd`; BeginPaint and EndPaint pair up, and the
     // font is restored before the DC goes back.
@@ -571,21 +631,24 @@ fn paint(hwnd: HWND) {
         FillRect(dc, &client, GetSysColorBrush(COLOR_WINDOW));
         SetBkMode(dc, TRANSPARENT);
         let previous = font.map(|f| SelectObject(dc, HGDIOBJ(f.0)));
-        let mut top = client.top + PADDING;
-        for Row {
-            mut text,
-            selected,
-            counter,
-            prompt,
-            cursor,
-            ..
-        } in rows
+        for (
+            Row {
+                mut text,
+                selected,
+                counter,
+                prompt,
+                cursor,
+                padded,
+                ..
+            },
+            place,
+        ) in rows.into_iter().zip(rects)
         {
             let row = RECT {
-                left: client.left + PADDING,
-                top,
-                right: client.right - PADDING,
-                bottom: top + row_height,
+                left: client.left + place.left,
+                top: client.top + place.top,
+                right: client.left + place.right,
+                bottom: client.top + place.bottom,
             };
             let colour = if selected {
                 FillRect(dc, &row, GetSysColorBrush(COLOR_HIGHLIGHT));
@@ -596,9 +659,10 @@ fn paint(hwnd: HWND) {
                 COLOR_WINDOWTEXT
             };
             SetTextColor(dc, COLORREF(GetSysColor(colour)));
+            let inset = if padded { CELL_INSET } else { 1 };
             let mut inner = RECT {
-                left: row.left + 1,
-                right: row.right - 1,
+                left: row.left + inset,
+                right: row.right - inset,
                 ..row
             };
             let align = if counter {
@@ -631,7 +695,6 @@ fn paint(hwnd: HWND) {
                 };
                 FillRect(dc, &bar, GetSysColorBrush(COLOR_WINDOWTEXT));
             }
-            top += row_height;
         }
         if let Some(previous) = previous {
             SelectObject(dc, previous);

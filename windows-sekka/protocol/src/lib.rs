@@ -31,9 +31,13 @@ pub use sid::current_user_sid;
 ///
 /// Version 2 added the candidate window, the real-time guide and the preedit
 /// state to [`Output`], and [`Request::Click`]. Version 3 added word
-/// registration ([`Output::registration`], [`Registration`]). The server
-/// answers any other version with [`Response::Error`].
-pub const PROTOCOL_VERSION: u32 = 3;
+/// registration ([`Output::registration`], [`Registration`]). Version 4 added
+/// reading the settings file again ([`Request::ReloadSettings`],
+/// [`Response::Reloaded`]), the layout of the candidate window
+/// ([`CandidatePage::layout`], [`CandidateLayout`]) and the notice of a
+/// connection after the settings were read again ([`Output::notice`]). The
+/// server answers any other version with [`Response::Error`].
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// One Windows key event, as the TIP collects it
 ///
@@ -79,6 +83,9 @@ pub enum Request {
         /// The absolute index of the clicked candidate
         index: u32,
     },
+    /// new in version 4: read the settings file again and apply it to
+    /// every connection
+    ReloadSettings,
 }
 
 /// What a key would do, the answer to [`Request::TestKey`]
@@ -112,6 +119,16 @@ pub enum PreeditState {
     Converted,
 }
 
+/// new in version 4: how the candidate window lays out its candidates
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CandidateLayout {
+    /// One candidate a row, from the top down
+    #[default]
+    Vertical,
+    /// The candidates in one row, from left to right
+    Horizontal,
+}
+
 /// The shown page of the candidate window, exactly as libsekka built it
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CandidatePage {
@@ -127,6 +144,8 @@ pub struct CandidatePage {
     pub page_count: u32,
     /// The absolute index of `candidates[0]`
     pub first_index: u32,
+    /// new in version 4: the CandidateLayout of the settings
+    pub layout: CandidateLayout,
 }
 
 /// The real-time guide and how long it stays
@@ -188,6 +207,9 @@ pub struct Output {
     pub guide: Option<Guide>,
     /// new in version 3: Some while registering a word, None otherwise
     pub registration: Option<Registration>,
+    /// new in version 4: one line for the user, Some once per connection
+    /// after a reload found a problem with the settings or the dictionaries
+    pub notice: Option<String>,
 }
 
 /// A response from the server, one per request
@@ -210,6 +232,13 @@ pub enum Response {
     /// The answer to [`Request::ProcessKey`], [`Request::Reset`] and
     /// [`Request::Click`]
     Output(Output),
+    /// new in version 4: the answer to ReloadSettings, sent once the
+    /// settings are applied and any dictionary change is done or has failed
+    Reloaded {
+        /// The line about the problems the reload found, when it is not the
+        /// one the connections were told last; `None` otherwise
+        notice: Option<String>,
+    },
     /// The request could not be handled
     Error(String),
 }
@@ -343,6 +372,7 @@ mod tests {
             Request::Reset,
             Request::Click { index: 0 },
             Request::Click { index: 8 },
+            Request::ReloadSettings,
         ];
         for request in requests {
             let bytes = encode_request(&request);
@@ -377,6 +407,9 @@ mod tests {
                     remaining_ms: 29_999,
                 }),
                 registration: None,
+                notice: Some(
+                    "Sekka: config.json の HintKey が正しくないので既定値にしました".to_string(),
+                ),
             }),
             Response::Output(Output {
                 eaten: true,
@@ -392,9 +425,11 @@ mod tests {
                     page: 1,
                     page_count: 2,
                     first_index: 7,
+                    layout: CandidateLayout::Vertical,
                 }),
                 guide: None,
                 registration: None,
+                notice: None,
             }),
             Response::Output(Output {
                 eaten: true,
@@ -410,6 +445,7 @@ mod tests {
                     page: 0,
                     page_count: 1,
                     first_index: 0,
+                    layout: CandidateLayout::Horizontal,
                 }),
                 guide: None,
                 registration: Some(Registration {
@@ -418,6 +454,7 @@ mod tests {
                     word: "石𠮟".to_string(),
                     cursor: 3,
                 }),
+                notice: None,
             }),
             Response::Output(Output {
                 eaten: true,
@@ -429,6 +466,10 @@ mod tests {
                 ..Output::default()
             }),
             Response::Output(Output::default()),
+            Response::Reloaded { notice: None },
+            Response::Reloaded {
+                notice: Some("Sekka: マスター辞書を開けませんでした".to_string()),
+            },
             Response::Error("bad".to_string()),
         ];
         for response in responses {

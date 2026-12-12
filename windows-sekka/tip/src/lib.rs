@@ -14,9 +14,13 @@
 //! The crate has two layers:
 //!
 //! - the decisions, on any platform: [`client`] (what each key does, and what
-//!   happens when the server is missing, slow or gone), [`cursor`] (the
-//!   preedit cursor in UTF-16), [`modifiers`] (the modifier mask and the
-//!   keyboard states of one key event), [`placement`] (where the candidate
+//!   happens when the server is missing, slow or gone), [`candidate_layout`]
+//!   (where each cell of the candidate window goes, vertical or horizontal,
+//!   and which candidate a click hits), [`cursor`] (the
+//!   preedit cursor in UTF-16), [`key_event`] (assembling one key event from
+//!   the key sink's callback, a release carrying the characters of its
+//!   press), [`modifiers`] (the modifier mask and the keyboard states of one
+//!   key event), [`placement`] (where the candidate
 //!   window goes), [`start_policy`] (which TIP may start the server),
 //!   [`transitory`] (how to tell a context of the IMM32 compatibility layer,
 //!   CUAS, apart, and how the real stage answers a key in one) and [`replay`]
@@ -52,8 +56,10 @@
 //! Nothing typed, previewed or committed goes anywhere but to the pipe and the
 //! document.
 
+pub mod candidate_layout;
 pub mod client;
 pub mod cursor;
+pub mod key_event;
 pub mod modifiers;
 pub mod placement;
 pub mod replay;

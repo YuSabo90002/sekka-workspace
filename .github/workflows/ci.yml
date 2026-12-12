@@ -184,6 +184,9 @@ jobs:
     # The IMM32 diagnostic window (sekka-imm-probe.exe) is built for both: the x64 one comes
     # with the workspace release build, the x86 one is built, linted and import-checked on
     # i686 and shipped next to the x86 TIP. Its tests run on x64 only.
+    # The settings dialog (sekka-settings.exe) is x64 only: it comes with the workspace
+    # release build, its build script embeds settings.rc with embed-resource (rc.exe), and
+    # its test checks that the dialog resource is in the executable.
     runs-on: windows-latest
     defaults:
       run:
@@ -225,10 +228,10 @@ jobs:
       - name: Check that the release binaries do not import the C runtime DLLs
         # windows-sekka/.cargo/config.toml links the C runtime statically, because a fresh
         # Windows has no Visual C++ Redistributable. Read the PE import tables (normal and
-        # delay-load) of the release sekka_tip.dll (x64 and x86), sekka-server.exe and the x86
-        # sekka-imm-probe.exe, list them in the log, and fail on any VCRUNTIME*.dll or
-        # api-ms-win-crt-*.dll import or a missing file. The x86 binaries are PE32, whose data
-        # directories start 16 bytes earlier.
+        # delay-load) of the release sekka_tip.dll (x64 and x86), sekka-server.exe,
+        # sekka-settings.exe and the x86 sekka-imm-probe.exe, list them in the log, and fail
+        # on any VCRUNTIME*.dll or api-ms-win-crt-*.dll import or a missing file. The x86
+        # binaries are PE32, whose data directories start 16 bytes earlier.
         shell: bash
         run: |
           python -c '
@@ -269,6 +272,7 @@ jobs:
                   failed = True
           sys.exit(1 if failed else 0)
           ' target/release/sekka_tip.dll target/release/sekka-server.exe \
+            target/release/sekka-settings.exe \
             target/i686-pc-windows-msvc/release/sekka_tip.dll \
             target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
       - name: Test

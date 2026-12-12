@@ -11,7 +11,7 @@ Sekka（モードレスのローマ字かな漢字変換）の開発用モノレ
 |---|---|
 | `libsekka/` | Rust の変換ライブラリ（状態機械・ローマ字・候補・辞書）と C ABI。公開ミラーあり |
 | `fcitx5-sekka/` | C++ の fcitx5 アドオン。`libsekka` を fcitx5 の UI に写す薄い層。公開ミラーあり |
-| `windows-sekka/` | Rust の Windows 版（x64 の TSF の TIP と辞書サーバ）。`libsekka` を rlib でリンクする。Windows のビルドとテストは GitHub Actions の `windows-latest`。公開ミラーはまだ無く、M028 で立ち上げる予定 |
+| `windows-sekka/` | Rust の Windows 版（x64 と x86 の TSF の TIP と辞書サーバ）。`libsekka` を rlib でリンクする。Windows のビルドとテストは GitHub Actions の `windows-latest`。公開ミラーはまだ無く、M028 で立ち上げる予定 |
 | `e2e/` | 隔離した fcitx5 に DBus で接続する pytest の E2E |
 | `tools/` | 公開ミラー用のスクリプト（`tools/mirror.sh`、手順は `PUBLISHING.md`）・版上げ（`bump_version.py`）・コミット件名の判定（`commitlint.py`） |
 | `.project/` | GSD Path のパイプラインの状態と成果物 |

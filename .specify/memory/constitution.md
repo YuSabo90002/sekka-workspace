@@ -33,7 +33,7 @@ windows-sekkaは公開ミラーで公開する）。
   辞書管理、入力状態管理、候補リスト構築を担当する。
 - **fcitx5-sekka/**: C++で実装するfcitx5フロントエンドモジュール。
   libsekkaのC ABIを介してfcitx5フレームワークと統合する。
-- **windows-sekka/**: Rustで実装するWindows版。x64のTSFテキストサービス（TIP）と、
+- **windows-sekka/**: Rustで実装するWindows版。x64とx86のTSFテキストサービス（TIP）と、
   利用者ごとに1つの辞書サーバ（libsekkaをrlibでリンクし、名前付きパイプでTIPと
   つながる）からなる。後のmilestoneで設定exeとインストーラを加える。公開ミラーはまだ無く、M028で立ち上げる予定。
 
@@ -170,7 +170,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
   `windows-latest`で回さなければならない（MUST）。
 - TSFを通すテスト用ホストのテストは、`windows-latest`で安定して動くときだけ
   ゲートに入れる。
-- メモ帳・Edge・（後のmilestoneの）32ビットのアプリ・ストアアプリでの動作は、
+- メモ帳・Edge・32ビットのアプリ（x86のTIP）・ストアアプリでの動作は、
   仮想環境での手確認の手順書（打鍵と期待結果の表、記録欄）で確かめなければ
   ならない（MUST）。
 
@@ -318,7 +318,7 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 |--------|----------|-------------|---------------|
 | フォーマット | `cargo fmt --check` | - | `cargo fmt --check` |
 | 静的解析 | `cargo clippy` 警告ゼロ | - | `cargo clippy` 警告ゼロ（`windows-latest`） |
-| ビルド | `cargo build --release` | `-Wall -Wextra -Werror` | `windows-latest` で x64 の辞書サーバと TIP をビルド |
+| ビルド | `cargo build --release` | `-Wall -Wextra -Werror` | `windows-latest` で x64 の辞書サーバと x64・x86 の TIP をビルド |
 | ユニットテスト | `cargo test`（`capi.rs`のC ABIテストを含む） | GoogleTest 全通過 | `windows-latest` で `cargo test` 全通過 |
 | 統合テスト | - | `e2e/`（隔離した fcitx5 に DBus で接続）で全通過 | `windows-latest` で辞書サーバの統合テスト（パイプで打鍵表、AppContainer からの接続）全通過 |
 | Windows | `windows-latest` で `cargo fmt --check`・`cargo clippy` 警告ゼロ・`cargo build --release`・`cargo test` | - | （上の各行が `windows-latest`） |
@@ -346,4 +346,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.2.1 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-09
+**Version**: 6.2.2 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12

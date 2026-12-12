@@ -21,3 +21,6 @@
 - 025-word-registration-everywhere — HKCU の Run で起こすサーバは、サインインの直後に Windows の起動の遅延があり、その間の打鍵は英字のまま入り知らせが出る（INTENT C2 で受け入れた）。遅延の無い起こし方は M027 で選ぶ。Alt+Tab でメモ帳が composition を終えて読みを残すのは SC1 の許す形（OnKillThreadFocus で読みを消す修正は後の milestone）。
 - 025-word-registration-everywhere — review の sidecar を集める（collect-artifact）前に primary にコミットすると、primary の HEAD が base とずれて集められない。集めて検査してからコミットする。reviewer が sidecar に一時のファイルを残すと集められず、ガードが削除を止めるので、brief で一時のファイルを sidecar の外（scratchpad）に置くよう指示する。
 - 025-word-registration-everywhere — task を land した後に ledger の差分をコミットしないまま次の task に進むと、その task の verify-ledger の行が残らない（T002・T005）。land ごとに `build: record verify ledger` を必ずコミットする。
+- 026-settings-and-sands — TIP は離したキーの文字を `ToUnicodeEx` に key-up の印（0x8000）を付けて求めていたので空になり、文字だけで読み替える Space の離しがサーバに届かず、SandS で大文字のままになった（先行確認で見つかり T012 で直した）。サーバの統合テストは離しにも文字を付けて送っていたので見逃した。キーの離しに意味のある機能を足すときは、TSF の集め方どおりの離し（文字の有無を含む）を TIP の経路で流すテストを置く。
+- 026-settings-and-sands — 手順書の期待は TIP の作りを見落としやすい: 別の窓（設定のダイアログ）にフォーカスを移すと TIP が composition を終えるので「打ちかけのまま保存しても残る」は手では確かめられない（E3）。Win キーとの組み合わせは Windows が先に取ってダイアログがフォーカスを失う（N7）。フォーカスが移る手順を含む行は、TIP の OnSetFocus と OS の先取りを前提に期待を書く。
+- 026-settings-and-sands — 構造体に項目を足す Interface contract は、その構造体を全項目で組み立てている宣言外のファイル（T006 の server/src/cli.rs）で preflight が止まる。planner は足す項目の構造体リテラルを grep して `files` に入れる。

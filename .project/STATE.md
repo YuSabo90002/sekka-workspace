@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: word-registration-everywhere
+milestone: settings-and-sands
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M025
+branch: gsd-path/M026
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/025-word-registration-everywhere
+archive: .project/archive/026-settings-and-sands
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -442,3 +442,20 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — ship — final gate passed; shipping approval pending
 - 2026-12-11 — ship — user ruling 2026-12-11: 「Archive and ship」
 - 2026-12-11 — shipped — archive preflight passed; shipment recorded
+- 2026-12-11 — inspect — next milestone bound: gsd-path/M026 at base 06c39c3e0ca17d9d744107247870c05b4a1c1427; previous archive .project/archive/025-word-registration-everywhere, ship 404c5d962a57ecbdc5b32a295da410edab5adefa, integration 06c39c3e0ca17d9d744107247870c05b4a1c1427, build branch gsd-path/M025
+- 2026-12-11 — inspect — inspection artifacts passed
+- 2026-12-11 — define — define started (milestone, brownfield)
+- 2026-12-11 — define — milestone intent approved
+- 2026-12-11 — plan — planning started
+- 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
+- 2026-12-12 — build — manual check M026-W1: SandS で Space を押したまま英字を打つと以後すべて大文字のまま（TIP の keys::collect が離したキーの文字を 0 にし Space の離しがサーバで読み替えられず libsekka に届かない）; user ruling 2026-12-12: "(1)" — TIP で直す task を段 1 に足して直し、先行確認をやり直す
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "142c0ee83137a40780da6d1c8454fc19259e5e40", "branch": "gsd-path/M026", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — user ruling 2026-12-12: "承認" — T012（TIP の離しの文字）を段 1 に足し T005 を T012 の後にする計画の直しを承認
+- 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
+- 2026-12-12 — ship — build done; final review pending
+- 2026-12-12 — ship — final gate passed; shipping approval pending
+- 2026-12-12 — ship — user ruling 2026-12-12: "出荷する"
+- 2026-12-12 — shipped — archive preflight passed; shipment recorded

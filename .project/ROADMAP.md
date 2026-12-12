@@ -156,7 +156,7 @@ Depends on: [M024]
 Surfaces: Win11 仮想環境のメモ帳, Win11 仮想環境の Edge, Notepad++ の 32 ビット版, AppContainer のストアアプリ
 Status: shipped
 Archive: .project/archive/025-word-registration-everywhere
-Integrated: null
+Integrated: 06c39c3e0ca17d9d744107247870c05b4a1c1427
 
 Scope: in
 - 単語登録の3つの表示（読み・プロンプト・組み立て中の語）を、M024 で決めた置き場所と表示属性で出す。登録中の入れ子の打鍵、登録の確定と取消が libsekka の状態機械どおりに動くこと
@@ -194,8 +194,8 @@ Open questions
 Goal: `%APPDATA%\Sekka\config.json` の設定ファイルと設定のダイアログ（fcitx5-sekka の8項目）を足して変更を次の打鍵からすぐ効かせ、SandS と sticky shift をメモ帳と Edge で Linux 版と同じに使えるようにする。
 Depends on: [M024]
 Surfaces: 設定のダイアログ, Win11 仮想環境のメモ帳, Win11 仮想環境の Edge
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/026-settings-and-sands
 Integrated: null
 
 Scope: in
