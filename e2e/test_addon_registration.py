@@ -3,7 +3,8 @@
 D-107の配布メタデータ4点修正（Configurable=Trueの入力メソッド側追加、実体の無い
 アイコン指定の削除、[Addon/Dependencies]の追加、未置換プレースホルダの辞書リスト
 ファイル削除）を、`Controller1.AvailableInputMethods` / `GetAddonsV2` / 両URIの
-`GetConfig` で実測して固定する。
+`GetConfig` で実測して固定する。アイコンは2026-12-14に実体（`fcitx-sekka.svg`）を
+入れて、`Icon=fcitx-sekka`を戻した。
 
 05-RESEARCH.md Common Pitfalls Pitfall 3（`AvailableInputMethods`の末尾boolが
 実装前はFalse）とPitfall 4（`.conf.in.in`の二重置換漏れ）、`## Assumptions Log`
@@ -13,8 +14,11 @@ A1（`GetAddonsV2`の末尾2つの`as`配列のどちらが必須依存かは未
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
+from conftest import SEKKA_PREFIX
 from dbus_helpers import (
     SEKKA_ADDON_URI,
     SEKKA_IM_URI,
@@ -37,7 +41,8 @@ def _sekka_row(rows):
 def test_入力メソッド一覧のsekka行が設定可能フラグを立てている(mini_dict_db, sekka_session_factory):
     """Pitfall 3: 実装前の実測は
     `('sekka', 'Sekka', '', 'fcitx-sekka', '石', 'ja', False)` で末尾boolがFalse、
-    アイコン列（4番目）が実体の無い`fcitx-sekka`だった。両方を実測で確認する。
+    アイコン列（4番目）が実体の無い`fcitx-sekka`だった。末尾boolを実測で確認する。
+    アイコン列は下の`test_入力メソッドのアイコン名にアイコンの実体がある`で確かめる。
     """
     session = sekka_session_factory(dict_path=mini_dict_db)
     conn = session.conn
@@ -49,10 +54,30 @@ def test_入力メソッド一覧のsekka行が設定可能フラグを立てて
     assert row[1] == "Sekka", f"2番目の要素(name)が想定と異なる（実測: {row}）"
     assert row[5] == "ja", f"5番目の要素(langCode)が想定と異なる（実測: {row}）"
     assert row[6] is True, f"末尾bool(Configurable)がまだFalse（実測: {row}）"
-    assert row[3] != "fcitx-sekka", (
-        f"アイコン列が実体の無い名前のまま（実測: {row[3]!r}）。"
-        "fcitx5が既定のアイコン名を補うかどうかは未実測だった（D-107④）"
-    )
+
+
+ICON_PATH = SEKKA_PREFIX / "share" / "icons" / "hicolor" / "scalable" / "apps" / "fcitx-sekka.svg"
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_入力メソッドのアイコン名にアイコンの実体がある(mini_dict_db, sekka_session_factory):
+    """D-107④で外したアイコンを戻した。入力メソッド一覧のアイコン列が`fcitx-sekka`で、
+    その名前のアイコンが`cmake --install`でhicolorテーマのscalableに入っていることを
+    確かめる。アイコンはどの描画系でも同じに見えるよう、メッシュグラデーションと
+    scriptを含まない素のSVGでなければならない（Inkscapeのメッシュは librsvg・Qt で
+    描かれず、背景が抜ける）。
+    """
+    session = sekka_session_factory(dict_path=mini_dict_db)
+    row = _sekka_row(available_input_methods(session.conn))
+    print(f"[available_input_methods] sekka行の実測: {row}")
+    assert row[3] == "fcitx-sekka", f"アイコン列が想定と異なる（実測: {row[3]!r}）"
+
+    assert ICON_PATH.is_file(), f"アイコンが入っていない: {ICON_PATH}（cmake --install を確かめる）"
+    root = ET.parse(ICON_PATH).getroot()
+    assert root.tag == "{http://www.w3.org/2000/svg}svg", f"SVGでない（根の要素: {root.tag}）"
+    tags = {el.tag.rsplit("}", 1)[-1] for el in root.iter()}
+    assert not tags & {"meshgradient", "script"}, f"素のSVGでない（要素: {sorted(tags)}）"
 
 
 @pytest.mark.e2e

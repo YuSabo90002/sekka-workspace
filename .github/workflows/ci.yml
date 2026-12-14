@@ -319,6 +319,18 @@ jobs:
             target/release/sekka-settings.exe \
             target/i686-pc-windows-msvc/release/sekka_tip.dll \
             target/i686-pc-windows-msvc/release/sekka-imm-probe.exe
+      - name: Check that the TIP and the settings executable carry the Sekka icon
+        # The icon of Sekka in the list of input methods is icon 0 of sekka_tip.dll (tip.rc,
+        # register.rs), and the settings dialog shows the one of sekka-settings.exe
+        # (settings.rc). ExtractIconExW with index -1 counts the icons of a file; each must
+        # carry exactly one.
+        run: |
+          Add-Type -Namespace Sekka -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconExW(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
+          foreach ($file in 'target\release\sekka_tip.dll', 'target\i686-pc-windows-msvc\release\sekka_tip.dll', 'target\release\sekka-settings.exe') {
+            $count = [Sekka.Shell]::ExtractIconExW((Resolve-Path $file).Path, -1, $null, $null, 0)
+            Write-Output "${file}: $count icon(s)"
+            if ($count -ne 1) { throw "$file must carry exactly one icon (found $count)" }
+          }
       - name: Download the master dictionary
         uses: actions/download-artifact@v4
         with:
@@ -435,6 +447,15 @@ jobs:
           $dll = (Resolve-Path target\release\sekka_tip.dll).Path
           $p = Start-Process regsvr32 -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "regsvr32 failed with $($p.ExitCode)" }
+      - name: Check the icon of the language profile
+        # register.rs gives the profile the icon 0 of the DLL itself.
+        run: |
+          $dll = (Resolve-Path target\release\sekka_tip.dll).Path
+          $key = 'HKLM:\SOFTWARE\Microsoft\CTF\TIP\{E33736E7-1F00-45E5-A275-BA13BCDBD607}\LanguageProfile\0x00000411\{CEF5A5CD-D367-46D4-B5DD-B2ECD7FD715F}'
+          $entry = Get-ItemProperty -Path $key
+          Write-Output "IconFile: $($entry.IconFile)", "IconIndex: $($entry.IconIndex)"
+          if ($entry.IconFile -ne $dll) { throw "IconFile is not the DLL: $($entry.IconFile)" }
+          if ($entry.IconIndex -ne 0) { throw "IconIndex is not 0: $($entry.IconIndex)" }
       - name: Run the TSF test host
         timeout-minutes: 5
         run: target\release\sekka-tsf-testhost.exe
