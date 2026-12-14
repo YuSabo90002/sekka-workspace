@@ -3,22 +3,21 @@
 #
 # Usage: tools/mirror.sh <prefix> [--messages <dir>] [--push]   (options in any order)
 #        tools/mirror.sh <prefix>                    # prepare only (no push)
-#        tools/mirror.sh <prefix> --messages <dir>   # prepare with English messages
+#        tools/mirror.sh <prefix> --messages <dir>   # prepare with replaced messages
 #        tools/mirror.sh <prefix> --messages <dir> --push
 #
-# The public history is "one English root commit + one commit per monorepo commit that
+# The public history is "one root commit + one commit per monorepo commit that
 # touched the subtree". `git subtree split --onto` does not produce that: it rewrites the
 # whole filtered history and ignores the existing root, so the mirror would suddenly grow
 # every Japanese commit of the monorepo. This script replays commit by commit instead,
 # keeping the original author name, email and author date.
 #
-# Messages: monorepo commit messages are Japanese, the public history is English. For each
-# replayed commit, <dir>/<full monorepo commit SHA>.txt (when it exists) supplies the public
-# message; otherwise the original message is used. Before anything is replayed, every
-# commit to replay is checked: a commit without a message file whose original message
-# (subject or body) holds any non-ASCII byte, or a commit whose message file is empty or
-# whitespace only, stops the run. All such SHAs are printed, and pub/<prefix> and the
-# mirror/<prefix> tag are left untouched.
+# Messages: the public history uses the monorepo commit messages (Japanese) as they are.
+# For each replayed commit, <dir>/<full monorepo commit SHA>.txt (when it exists) replaces
+# the message; otherwise the original message is used. Before anything is replayed, every
+# commit to replay is checked: a commit whose message file is empty or whitespace only
+# stops the run. All such SHAs are printed, and pub/<prefix> and the mirror/<prefix> tag
+# are left untouched.
 #
 # State it relies on:
 #   pub/<prefix>     branch pointing at the current public head (the graft point)
@@ -96,13 +95,11 @@ for c in "${commits[@]}"; do
         if [ -z "$(tr -d '[:space:]' < "$file")" ]; then
             bad+=("$c (message file is empty: $file)")
         fi
-    elif [ -n "$(git log -1 --format=%B "$c" | LC_ALL=C tr -d '\000-\177')" ]; then
-        bad+=("$c (non-ASCII message and no message file)")
     fi
 done
 
 if [ "${#bad[@]}" -gt 0 ]; then
-    echo "$prefix: refusing to replay; give an English message in <dir>/<sha>.txt for:" >&2
+    echo "$prefix: refusing to replay; the message file is empty for:" >&2
     for b in "${bad[@]}"; do
         echo "  $b" >&2
     done
