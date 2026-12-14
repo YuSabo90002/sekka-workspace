@@ -2,7 +2,8 @@
 
 このリポジトリ（`sekka-workspace`）が開発の canonical である。公開しているのは
 3つのサブディレクトリだけで、どれも**ミラー**であり、直接コミットしない（モノレポ自体も
-2026-12-12 から public だが、公開の単位はこのミラーで、公開履歴は英語のまま）。
+2026-12-12 から public だが、公開の単位はこのミラーである）。公開履歴のメッセージは、2026-12-14 から
+モノレポの日本語のメッセージをそのまま使う（それより前の公開履歴は英語）。
 
 | サブツリー | 公開リポジトリ | 可視性 |
 |---|---|---|
@@ -110,7 +111,7 @@ shipped でない）だと、GSD Path の pre-push のガードは origin への
 （タグは許可された ref に入らない）。公開リモートへの push は、公開のコミットが STATE を持たないので
 ガードに止められない。milestone の途中で bound branch から出したとき（M028 の windows-sekka の
 初回公開）は、origin へタグを押さず、PR を `master` に取り込んだ後に `master` で
-`tools/mirror.sh windows-sekka --messages <dir> --push` を打ち直してから
+`tools/mirror.sh windows-sekka --push` を打ち直してから
 `git push -f origin mirror/windows-sekka` する（再生するものが無ければ `nothing new to replay` と
 出て、`mirror/windows-sekka` が `master` の HEAD に進む）。
 
@@ -136,21 +137,22 @@ PR を作り（またはすでにある PR を使い）、人が merge するま
 `tools/mirror.sh <name> [--messages <dir>] [--push]`（引数の順は問わない）を使う。
 `<name>` は `libsekka`・`fcitx5-sekka`・`windows-sekka` のどれか（公開リモートはそれぞれ
 `libsekka-public`・`fcitx5-sekka-public`・`windows-sekka-public`）。windows-sekka も
-`tools/mirror.sh windows-sekka --messages <dir> --push` で出す。
+`tools/mirror.sh windows-sekka --push` で出す。
 
 スクリプトは `mirror/<name>..HEAD` のうち当該サブツリーを触ったコミットを1本ずつ
 `pub/<name>` の上に再生する。author 名・メール・author date は元のコミットのまま写す。
 
-### メッセージ: モノレポは日本語、公開は英語
+### メッセージ: モノレポのメッセージをそのまま出す
 
-モノレポのコミットメッセージは日本語（GSD Path の `T###: …` など）で、公開履歴には英語の
-メッセージを出す。公開用の英語メッセージは `--messages <dir>` で渡す。
+2026-12-14 から、公開履歴にはモノレポのコミットメッセージ（日本語、末尾の `Co-Authored-By` などの
+行も含む）をそのまま出す。それより前の公開履歴は英語のメッセージで出していて、書き換えない。
 
-- `<dir>/<モノレポのコミットの完全な SHA>.txt` があるコミットは、そのファイルの内容を
-  メッセージにして再生する（仮名を引用した英語メッセージでもよい）。
-- ファイルが無いコミットは元のメッセージで再生する。ただし元のメッセージ（件名か本文）に
-  ASCII 以外の文字が1つでもあれば、またはファイルが空（空白だけ）なら、1本目を再生する前に
-  該当するコミットの SHA をすべて表示して 0 以外で終わる。`pub/<name>` もタグも変わらない。
+- メッセージを差し替えたいコミット（ほかのサブツリーのことしか書いていないなど）だけ、
+  `--messages <dir>` の `<dir>/<モノレポのコミットの完全な SHA>.txt` に差し替えのメッセージを書く。
+  そのファイルがあるコミットは、その内容をメッセージにして再生する。
+- ファイルが無いコミットは元のメッセージで再生する。
+- ファイルが空（空白だけ）なら、1本目を再生する前に該当するコミットの SHA をすべて表示して
+  0 以外で終わる。`pub/<name>` もタグも変わらない。
 
 手順:
 
@@ -158,17 +160,18 @@ PR を作り（またはすでにある PR を使い）、人が merge するま
 # 1. 再生されるコミットを確かめる
 git log --format='%H %s' --reverse mirror/libsekka..HEAD -- libsekka
 
-# 2. SHA ごとに英語メッセージを書く（ディレクトリはリポジトリの外でよい）
-mkdir -p /tmp/sekka-msgs
-$EDITOR /tmp/sekka-msgs/<完全な SHA>.txt
+# 2. --push なしで pub/libsekka へ載せる
+./tools/mirror.sh libsekka
 
-# 3. --push なしで pub/libsekka へ載せ、公開される履歴を確かめる
-./tools/mirror.sh libsekka --messages /tmp/sekka-msgs
+# 3. 公開される履歴を確かめる
 git log --format='%h %an %aI %s' pub/libsekka
 
 # 4. push して mirror/libsekka を進める
-./tools/mirror.sh libsekka --messages /tmp/sekka-msgs --push
+./tools/mirror.sh libsekka --push
 ```
+
+差し替えるときは、2・4 に `--messages /tmp/sekka-msgs` を足し、そのディレクトリに SHA ごとの
+ファイルを置く（ディレクトリはリポジトリの外でよい）。
 
 `--push` なしの実行は何度くり返してもよい。2回目以降は `pub/<name>` の tree と一致する
 ところから再開するので、同じコミットを重ねて積まない（再生するものが無ければ
@@ -245,7 +248,7 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
   を打ち、token は標準入力で渡す）。token の値はリポジトリ・コミット・ログに書かない。
   secret が無くても `nix.yml` は失敗せず、Cachix へ push しないだけになる。
 
-1. libsekka を `--messages` 付きで `--push` する。
+1. libsekka を `--push` する。
 2. 公開 libsekka に軽量タグ `v<版>` を付ける。モノレポのローカルタグと名前が重ならない
    よう、ローカルにタグを作らず refspec で直接押す
    （例: `git push libsekka-public pub/libsekka:refs/tags/v0.7.0`）。
@@ -272,8 +275,7 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
 
       `bin/check_libsekka_tag.sh` は `flake.nix` のタグと `flake.lock` の
       `nodes.libsekka.original.ref` が `v` + `bin/sekka_version.sh` の版と一致すれば 0 で終わる。
-   3. このコミットも公開される fcitx5-sekka の履歴に入るので、3 の `--messages` にその英語の
-      メッセージを用意する。
+   3. このコミットも公開される fcitx5-sekka の履歴に、そのままのメッセージで入る。
    4. このコミットを PR で `master` に入れる。`master` へ直接 push しない。ブランチを push して
       `gh pr create` で PR を出し、「PR の取り込み（merge）」の節のとおり `gh pr checks <PR> --watch`
       ですべての checks が成功したのを確かめてから、merge commit か rebase merge で取り込む
@@ -287,13 +289,13 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
 
       merge したら `master` を origin の `master` に合わせ（`git switch master` の後
       `git pull --ff-only`）、その `master` で手順 3 に進む。rebase merge ではコミットの SHA が
-      変わるので、`--messages` のファイル名は `master` に入った後の SHA で用意する。
+      変わるので、`--messages` で差し替えるときのファイル名は `master` に入った後の SHA で用意する。
 
    lock を作り直すのは、fcitx5-sekka の依存（`GITHUB_ACTION_BUILD_SEKKA_VERSION`）を上げて
    出すときだけである。依存を上げていなければ `master` に lock が残っているので、この段は要らない。
    libsekka のパッチ版だけを出すとき（「版の運用」）は、この段も手順 3・4 も要らない。
 
-3. fcitx5-sekka を `--messages` 付きで `--push` する。
+3. fcitx5-sekka を `--push` する。
 4. 公開 fcitx5-sekka に同じく `v<版>` を付ける
    （例: `git push fcitx5-sekka-public pub/fcitx5-sekka:refs/tags/v0.7.0`）。
 5. モノレポの `mirror/*` タグを origin へ更新する
@@ -303,8 +305,8 @@ windows-sekka は libsekka の後に出す（libsekka → fcitx5-sekka → windo
 には依存しないので、fcitx5-sekka を出さないときは 3〜5 の fcitx5-sekka の分を飛ばしてよい。初回は
 「windows-sekka の初回公開」の節で出し、2回目以降は次のとおり。
 
-6. windows-sekka を `--messages` 付きで `--push` する
-   （`./tools/mirror.sh windows-sekka --messages /tmp/sekka-msgs --push`）。
+6. windows-sekka を `--push` する
+   （`./tools/mirror.sh windows-sekka --push`）。
 7. 公開 windows-sekka の `CI` が緑になったら `v<版>` を付ける。ローカルタグ（`v0.1.0` など）と
    名前が重なるので、必ず refspec で直接押す
    （例: `git push windows-sekka-public pub/windows-sekka:refs/tags/v0.1.0`。
@@ -353,8 +355,8 @@ windows-sekka の公開側の workflow は、公開リポジトリの根の `.gi
 
 - 公開リポジトリへ直接コミットしない。外部からの PR は cherry-pick でモノレポへ取り込み、
   そのうえで押し直す。
-- 公開に出るメッセージは英語にする。モノレポのコミットは日本語のままでよく、英語の
-  メッセージは `--messages` で渡す（指定の無い日本語のコミットは `tools/mirror.sh` が止める）。
+- 公開に出るメッセージは、2026-12-14 からモノレポのメッセージ（日本語）をそのまま使う。
+  差し替えたいコミットだけ `--messages` で渡す。
 - `fcitx5-sekka` の CI は `YuSabo90002/libsekka` の `v<version>` タグを参照する。
   `fcitx5-sekka/CMakeLists.txt` の `# GITHUB_ACTION_BUILD_SEKKA_VERSION=` を更新したら、
   libsekka 側に同じバージョンのタグがあることを確認する。

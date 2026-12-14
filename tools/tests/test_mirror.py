@@ -154,39 +154,28 @@ def test_メッセージファイルの内容で再生しauthorは元のまま(m
     assert mono.git("rev-parse", "pub/libsekka^{tree}") == mono.git("rev-parse", f"{sha}:libsekka")
 
 
-def test_仮名を引用した英語メッセージも指定すれば通る(mono, msgdir):
-    sha = mono.commit("T001: 「ゐ」を yi で出す\n")
-    (msgdir / f"{sha}.txt").write_text("feat: type ゐ with yi\n", encoding="utf-8")
+def test_E1_日本語の件名と本文はファイルが無ければそのまま再生(mono, msgdir):
+    msg = "feat: 大文字の救済を足す\n\n本文も日本語。é も通す。\n"
+    sha = mono.commit(msg)
     r = mono.run_mirror("libsekka", "--messages", str(msgdir))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert mono.pub_log("%s") == "feat: type ゐ with yi"
+    assert mono.pub_log("%B").strip() == msg.strip()
+    assert mono.pub_log("%aI") == mono.git("log", "-1", "--format=%aI", sha)
 
 
-def test_E1_件名に非ASCIIがありファイルが無ければ止める(mono, msgdir):
-    before = mono.pub()
-    sha = mono.commit("T001: 日本語の件名\n")
-    r = mono.run_mirror("libsekka", "--messages", str(msgdir))
-    assert r.returncode != 0
-    assert sha in r.stderr
-    assert mono.pub() == before
-
-
-def test_E1_本文だけに非ASCIIがあっても止める(mono, msgdir):
-    before = mono.pub()
-    sha = mono.commit("fix: ascii subject\n\nbody with one non-ASCII char: é\n")
-    r = mono.run_mirror("libsekka", "--messages", str(msgdir))
-    assert r.returncode != 0
-    assert sha in r.stderr
-    assert mono.pub() == before
-
-
-def test_E1_messages無しでも非ASCIIなら止める(mono):
-    before = mono.pub()
-    sha = mono.commit("T001: 日本語の件名\n")
+def test_E1_messages無しでも日本語のメッセージをそのまま再生(mono):
+    mono.commit("T001: 日本語の件名\n")
     r = mono.run_mirror("libsekka")
-    assert r.returncode != 0
-    assert sha in r.stderr
-    assert mono.pub() == before
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert mono.pub_log("%s") == "T001: 日本語の件名"
+
+
+def test_E1_ファイルがあれば日本語の別のメッセージに差し替える(mono, msgdir):
+    sha = mono.commit("chore: libsekka・fcitx5-sekka を 0.16.0 にする\n")
+    (msgdir / f"{sha}.txt").write_text("chore(libsekka): 0.16.0 にする\n", encoding="utf-8")
+    r = mono.run_mirror("libsekka", "--messages", str(msgdir))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert mono.pub_log("%s") == "chore(libsekka): 0.16.0 にする"
 
 
 @pytest.mark.parametrize("content", ["", "   \n\t\n"], ids=["空", "空白だけ"])
@@ -204,9 +193,10 @@ def test_E3_途中のコミットで止まるとき1本も再生しない(mono, 
     before = mono.pub()
     ok = mono.commit("fix: plain ascii message\n")
     bad1 = mono.commit("T001: 日本語その1\n")
-    mid = mono.commit("T002: 日本語だがファイルあり\n")
-    (msgdir / f"{mid}.txt").write_text("fix: english\n", encoding="utf-8")
+    (msgdir / f"{bad1}.txt").write_text("", encoding="utf-8")
+    mid = mono.commit("T002: 日本語でファイル無し\n")
     bad2 = mono.commit("T003: 日本語その2\n")
+    (msgdir / f"{bad2}.txt").write_text("  \n", encoding="utf-8")
     r = mono.run_mirror("libsekka", "--messages", str(msgdir))
     assert r.returncode != 0
     # 該当する SHA をすべて出し、問題の無いコミットは出さない
@@ -296,7 +286,8 @@ def test_pushありではremoteとタグが進む(mono, msgdir):
 def test_止まったときはpushもしない(mono, msgdir):
     remote_before = mono.bare_master()
     tag_before = mono.git("rev-parse", "mirror/libsekka")
-    mono.commit("T001: 日本語\n")
+    sha = mono.commit("T001: 日本語\n")
+    (msgdir / f"{sha}.txt").write_text("", encoding="utf-8")
     r = mono.run_mirror("libsekka", "--messages", str(msgdir), "--push")
     assert r.returncode != 0
     assert mono.bare_master() == remote_before

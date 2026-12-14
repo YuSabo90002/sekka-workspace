@@ -74,4 +74,5 @@ python3 tools/bump_version.py windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 - コミットは Conventional Commits（GSD Path が付ける `build:` などの接頭辞は英語のまま）。
   例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
   `roadmap:`・`attest:` も通る。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
-- 公開ミラーに出るメッセージは英語。`tools/mirror.sh --messages <dir>` で渡す（`PUBLISHING.md`）。
+- 公開ミラーに出るメッセージは、2026-12-14 からモノレポの日本語のメッセージをそのまま使う。
+  差し替えたいコミットだけ `tools/mirror.sh --messages <dir>` で渡す（`PUBLISHING.md`）。
