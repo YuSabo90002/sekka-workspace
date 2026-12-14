@@ -14,7 +14,7 @@ UpdateClientSideUI（候補ウィンドウのラベル・候補・選択位置�
 （`SEKKA_E2E_REQUIRE_FULLDICT=1` の下では fail になり、黙って抜けない）。
 
 設定は `Controller1.SetConfig` で変える（`e2e/test_hint_narrowing.py` と同じ方法）。
-`SelectionKeys` は `asdfjkl`（既定）か `1234567890`、`CandidateLayout` は `Vertical`
+`SelectionKeys` は文字列で、ここでは `asdfjkl`（既定）か `1234567890`（記号を含む値は `e2e/test_selection_keys_symbols.py`）、`CandidateLayout` は `Vertical`
 （既定）か `Horizontal`。layoutHint は fcitx5 の `CandidateLayoutHint`
 （NotSet=0・Vertical=1・Horizontal=2）。
 """

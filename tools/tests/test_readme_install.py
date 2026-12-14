@@ -304,12 +304,16 @@ SPLIT_REWORDED = {
         "`XDG_DATA_DIRS` から見つかるので、辞書パスの設定は要らない（「辞書の探索」を参照）。",
         "では、下の「ビルド」の節のとおりソースからビルドする。",
         "| 辞書パス | 空（自動で探す。「辞書の探索」を参照） |",
+        # 選択キーを文字列（記号も可）にしたときに書き換えた行。
+        "| 候補を選ぶキー（`SelectionKeys`） | `asdfjkl`（中段の `a s d f j k l`、1ページ7件）。`1234567890`（数字、1ページ10件）も選べる |",
     },
     ("fcitx5-sekka", "en"): {
         'separate dictionary is needed. See "License" for the source and license of the dictionary.',
         '"Dictionary search").',
         'Tumbleweed or Debian testing), build from source as described in "Building" below.',
         '| Dictionary path | empty (searched automatically; see "Dictionary search") |',
+        # 選択キーを文字列（記号も可）にしたときに書き換えた行。
+        "| Candidate selection keys (`SelectionKeys`) | `asdfjkl` (the home row `a s d f j k l`, 7 per page). `1234567890` (the digits, 10 per page) can also be chosen |",
     },
     # 「fcitx5-sekka の README の操作の節」を docs/usage の操作の節に直した行と、README の設定の節を
     # 既存の docs/settings.md に重ねずに合わせたので消えた行（設定の表は docs/settings*.md の
