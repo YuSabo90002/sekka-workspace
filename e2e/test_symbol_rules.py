@@ -1,4 +1,5 @@
-"""記号の規則（SKK（ddskk）の z の規則と、SKKFEP の丸数字 c1〜c0）の隔離 DBus E2E。
+"""記号の規則（SKK（ddskk）の z の規則とかなモードの鉤括弧 `[`・`]`、SKKFEP の丸数字 c1〜c0）の
+隔離 DBus E2E。
 
 規則の網羅は libsekka の単体テスト（romaji.rs・context.rs・capi.rs）が担う。ここでは
 規則が隔離した fcitx5 の打鍵経路（C ABI を含む）の端まで届くことを、少数の入力で
@@ -68,6 +69,8 @@ def _選び直しの候補列(conn, addr, queue) -> list:
         ("z(", "（"),
         ("c1", "①"),
         ("c0", "⑩"),
+        ("[", "「"),
+        ("]", "」"),
     ],
 )
 def test_規則ちょうど1つの入力はCtrl_Jで記号が第1候補になり次のキーで確定する(
@@ -128,6 +131,40 @@ def test_別の語を変換した後に打った規則は入力の全体とし�
     step = drain_all(conn, queue, settle=0.1)
     first = "".join(text for text, _fmt in step["UpdateFormattedPreedit"][-1].body[0])
     assert first == "…", f"kore Ctrl-J z. Ctrl-J の第1候補: 実測 {first!r}"
+
+
+@pytest.mark.e2e
+def test_鉤括弧で語をくくる(sekka_session):
+    """打鍵列: `[ C-j k o r e C-j ] C-j Enter`。
+
+    `[` の Ctrl-J で「、`]` の Ctrl-J で」が第1候補になり、それぞれ次のキーで確定する。
+    確定は「・これ・」の順に届く。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert _変換してプリエディットを返す(conn, addr, queue, "[") == "「"
+    assert all(send_text(conn, addr, "kore"))
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("「",)], f"k で確定した文字列: {_コミット列(step)}"
+    queue.clear()
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+    # `]` で「これ」が確定し、新しい入力は `]` だけになる。
+    assert all(send_text(conn, addr, "]"))
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("これ",)], f"] で確定した文字列: {_コミット列(step)}"
+    queue.clear()
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    step = drain_all(conn, queue, settle=0.1)
+    first = "".join(text for text, _fmt in step["UpdateFormattedPreedit"][-1].body[0])
+    assert first == "」", f"] Ctrl-J の第1候補: 実測 {first!r}"
+    queue.clear()
+    assert process_key(conn, addr, KEYSYM["Return"]) is True
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("」",)], f"Enter で確定した文字列: {_コミット列(step)}"
 
 
 @pytest.mark.e2e
