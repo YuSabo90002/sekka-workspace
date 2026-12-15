@@ -325,6 +325,14 @@ SPLIT_REWORDED = {
         "| 辞書パス | 空（自動で探す。「辞書の探索」を参照） |",
         # 選択キーを文字列（記号も可）にしたときに書き換えた行。
         "| 候補を選ぶキー（`SelectionKeys`） | `asdfjkl`（中段の `a s d f j k l`、1ページ7件）。`1234567890`（数字、1ページ10件）も選べる |",
+        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
+        "ただし、Ctrl-J で第1候補を置いた直後に Ctrl-U・Ctrl-I・Ctrl-K で表示を替えてから開いたときは",
+        "Ctrl-I・Ctrl-K でカタカナの候補に、候補ウィンドウを開かずに表示が替わる（`Kanji` Ctrl-J Ctrl-K →",
+        "カンジ）。何も確定せず、替わった語は次のキーで確定する（生成したひらがな・カタカナは学習しない）。",
+        "その読みに目当ての種類の候補が無ければ何も変えない。続けて Ctrl-J を押すと、替わった候補を選んだ",
+        "状態で選び直しが始まる。このときのほかの Ctrl＋英字（Ctrl-A・Ctrl-L・Ctrl-E など）は、表示中の語を",
+        "確定してからアプリへ渡す。",
+        "Ctrl-U・Ctrl-I・Ctrl-K は同じに働き（入れ子ではいちばん内側の段だけ）、替わった語は次のキーで",
     },
     ("fcitx5-sekka", "en"): {
         'separate dictionary is needed. See "License" for the source and license of the dictionary.',
@@ -333,6 +341,20 @@ SPLIT_REWORDED = {
         '| Dictionary path | empty (searched automatically; see "Dictionary search") |',
         # 選択キーを文字列（記号も可）にしたときに書き換えた行。
         "| Candidate selection keys (`SelectionKeys`) | `asdfjkl` (the home row `a s d f j k l`, 7 per page). `1234567890` (the digits, 10 per page) can also be chosen |",
+        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
+        "is when the display was switched with Ctrl-U, Ctrl-I or Ctrl-K right after Ctrl-J placed the",
+        "first candidate (see below): then the switched candidate is selected and the window opens on",
+        "the page that holds it.",
+        "switches the display to the hiragana candidate and Ctrl-I or Ctrl-K to the katakana",
+        "candidate, without opening the candidate window (`Kanji` Ctrl-J Ctrl-K → カンジ). Nothing is",
+        "committed; the switched word is committed by the next key (generated hiragana and katakana are",
+        "not learned). If the reading has no candidate of that kind, nothing changes. Pressing Ctrl-J",
+        "next starts reselection with the switched candidate selected. The other Ctrl + letter keys at",
+        "this point (Ctrl-A, Ctrl-L, Ctrl-E and so on) commit the displayed word and then pass the key",
+        "to the application.",
+        "nothing for a conversion with okurigana. While building the word to register, Ctrl-U, Ctrl-I",
+        "and Ctrl-K right after Ctrl-J work the same way (only in the innermost step when registrations",
+        "are nested), and the switched word goes in at the word's cursor with the next key. The label",
     },
     # 「fcitx5-sekka の README の操作の節」を docs/usage の操作の節に直した行と、README の設定の節を
     # 既存の docs/settings.md に重ねずに合わせたので消えた行（設定の表は docs/settings*.md の
@@ -354,6 +376,10 @@ SPLIT_REWORDED = {
         "| 候補の配置（`CandidateLayout`） | `Vertical`（縦）。`Horizontal`（横）も選べる |",
         "設定ファイルに正しくない値があると、その項目だけ既定値になり、入力位置の近くに知らせが1回出る。ダイアログの",
         "使い方・設定ファイルの書き方・キーの書き方は [docs/settings.md](docs/settings.md) にある。",
+        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
+        "Ctrl-K でカタカナの候補に、候補ウィンドウを開かずに表示が替わる（`Kanji` Ctrl-J Ctrl-K → カンジ）。",
+        "何も確定せず、替わった語は次のキーで確定する（生成したひらがな・カタカナは学習しない）。",
+        "先頭の候補を選んでいる（Ctrl-U・Ctrl-I・Ctrl-K で表示を替えてから開いたときは、替えた候補を選ぶ）。",
     },
     ("windows-sekka", "en"): {
         "[Usage](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/README.en.md#usage) section of",
@@ -373,6 +399,12 @@ SPLIT_REWORDED = {
         "When the settings file has an invalid value, only that item falls back to its default, and a",
         "notice appears once near the input position. How to use the dialog, how to write the settings",
         "file and how to write keys are described in [docs/settings.md](docs/settings.md) (in Japanese).",
+        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
+        "the display to the hiragana candidate and Ctrl-I or Ctrl-K to the katakana candidate, without",
+        "opening the candidate window (`Kanji` Ctrl-J Ctrl-K → カンジ). Nothing is committed; the switched",
+        "word is committed by the next key (generated hiragana and katakana are not learned).",
+        "first candidate of the first page is selected (when the display was switched with Ctrl-U, Ctrl-I",
+        "or Ctrl-K before it opened, the switched candidate is selected).",
     },
 }
 
