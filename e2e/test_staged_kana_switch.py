@@ -7,6 +7,10 @@ SC6・E1〜E5・E9・N1・N2・N9）の隔離DBus E2E。
 - SC2: 選び直しの間のスペースと `q` は特別なキーでなくなった。スペースは選んでいる候補に
   空白を付けて確定し、`q` は選んでいる候補を確定して次のローマ字になる。
 - SC6: 単語登録のポップアップのいちばん内側の段でも SC1 と同じに動く。
+- Ctrl-L（半角英字）・Ctrl-E（全角英字）も、Ctrl-J の直後に Ctrl-U・Ctrl-I・Ctrl-K と同じく
+  表示を替える（選び直しの間と同じキー）。
+- Ctrl-U・Ctrl-I・Ctrl-K・Ctrl-L・Ctrl-E は、Ctrl-J を経ずにローマ字を打っている途中でも、
+  Ctrl-J とそのキーを続けて打ったのと同じ確定表示にする。その種類の候補が無ければ何もしない。
 
 候補はフル辞書（SKK-JISYO.L 由来）の固定の版で確かめた（2026-11-28 の
 `inspect-candidates`: `Kanji` → 漢字、生成候補 かんじ・カンジ。`123` の候補は
@@ -268,22 +272,142 @@ def test_目当ての種類の候補が無ければ切り替えは何も変え�
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
-@pytest.mark.parametrize("letter", ["a", "l", "e"])
-def test_CtrlJの直後のほかのCtrl英字は今までどおり確定してアプリへ渡す(
-    sekka_session_factory, fulldict_db, letter
-):
-    """打鍵列: `K a n j i C-j C-a`（`C-l`・`C-e` も、N1）。
+def test_CtrlJの直後のCtrlAは今までどおり確定してアプリへ渡す(sekka_session_factory, fulldict_db):
+    """打鍵列: `K a n j i C-j C-a`（N1）。
 
-    Ctrl-J の直後の Ctrl-A・Ctrl-L・Ctrl-E は変わらず、表示中の「漢字」を確定してから
-    キーをアプリへ渡す（D-12）。
+    Ctrl-J の直後の Ctrl-A は変わらず、表示中の「漢字」を確定してからキーをアプリへ渡す
+    （D-12）。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     _確定表示にする(session)
 
+    handled, step = _ctrl(session, "a")
+    assert handled is True
+    assert _コミット列(step) == [("漢字",)], f"C-a: 実測 {_コミット列(step)}"
+    assert "ForwardKey" in step, "C-a: アプリへ渡っていない"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.parametrize(("letter", "expected"), [("l", "Kanji"), ("e", "Ｋａｎｊｉ")])
+def test_CtrlJの直後のCtrlLとCtrlEで半角英字と全角英字に替わりEnterで確定する(
+    sekka_session_factory, fulldict_db, letter, expected
+):
+    """打鍵列: `K a n j i C-j C-l Enter`（`C-e` も）。
+
+    Ctrl-L は半角英字の候補に、Ctrl-E は全角英字の候補に、候補ウインドウを開かずに表示を
+    替える。何も確定せず、アプリへも渡らない。Enter で替わった語が確定する。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    _確定表示にする(session)
+
+    assert _切り替える(session, letter, expected, f"C-{letter}") == expected
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [(expected,)], f"実測: {_コミット列(step)}"
+
+
+# --- Ctrl-J を経ずに、打っている途中のローマ字で -----------------------------------
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+@pytest.mark.parametrize(
+    ("letter", "expected"),
+    [
+        ("u", "かんじ"),
+        ("i", "カンジ"),
+        ("k", "カンジ"),
+        ("l", "Kanji"),
+        ("e", "Ｋａｎｊｉ"),
+    ],
+)
+def test_打っている途中のローマ字がCtrlJを経ずにその種類の候補になりEnterで確定する(
+    sekka_session_factory, fulldict_db, letter, expected
+):
+    """打鍵列: `K a n j i C-i Enter`（`C-u`・`C-k`・`C-l`・`C-e` も）。
+
+    Ctrl-J を打たずに、ローマ字のプリエディットから直接その種類の候補を確定表示にする
+    （`K a n j i C-j C-i` と同じ）。何も確定せず、アプリへも渡らず、候補ウインドウは
+    開かない。Enter で語が確定し、Enter はアプリへ渡る。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    step = _文字列を打つ(session, "Kanji")
+    assert _preedit(step) == "Kanji"
+
     handled, step = _ctrl(session, letter)
     assert handled is True
-    assert _コミット列(step) == [("漢字",)], f"C-{letter}: 実測 {_コミット列(step)}"
-    assert "ForwardKey" in step, f"C-{letter}: アプリへ渡っていない"
+    _何も出ない(step, f"C-{letter}")
+    _ウインドウは閉じている(step, f"C-{letter}")
+    assert _preedit(step) == expected, f"C-{letter} の実測: {_preedit(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [(expected,)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" in step, "Enter がアプリへ渡っていない"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+def test_打っている途中のCtrlIの後のCtrlJはカタカナを選んで候補ウインドウを開く(
+    sekka_session_factory, fulldict_db
+):
+    """打鍵列: `K a n j i C-i C-j`。
+
+    Ctrl-I の後の Ctrl-J は、Ctrl-J の後の Ctrl-I の後と同じく、カタカナを選んだ状態で
+    候補ウインドウを開く。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    _文字列を打つ(session, "Kanji")
+    _ctrl(session, "i")
+    handled, step = _ctrl(session, "j")
+    assert handled is True
+    _何も出ない(step, "C-i の後の C-j")
+    shown = _候補(step)
+    assert shown is not None and shown[0], "候補ウインドウが開いていない"
+    candidates, cursor = shown
+    assert candidates[cursor] == "カンジ", f"選んでいる候補の実測: {candidates[cursor]!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+def test_打っている途中のCtrlIの後のBackSpaceはローマ字に戻す(sekka_session_factory, fulldict_db):
+    """打鍵列: `K a n j i C-i BackSpace`。
+
+    BackSpace は、Ctrl-J の後と同じく、最後の1文字を消したローマ字に戻す（D-160）。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    _文字列を打つ(session, "Kanji")
+    _ctrl(session, "i")
+    handled, step = _打つ(session, KEYSYM["BackSpace"])
+    assert handled is True
+    _何も出ない(step, "C-i の後の BackSpace")
+    assert _preedit(step) == "Kanj", f"実測: {_preedit(step)!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.fulldict
+def test_打っている途中でもその種類の候補が無ければCtrlIは何もしない(
+    sekka_session_factory, fulldict_db
+):
+    """打鍵列: `1 2 3 C-u C-i C-k Enter`。
+
+    `123` の候補にはひらがな・カタカナが無い。Ctrl-U・Ctrl-I・Ctrl-K は消費されるが、
+    ローマ字は打ったまま残り、何も確定せず、アプリにも渡らない。Enter で `123` がそのまま
+    確定する。
+    """
+    session = sekka_session_factory(dict_path=fulldict_db)
+    _文字列を打つ(session, "123")
+    for letter in ("u", "i", "k"):
+        handled, step = _ctrl(session, letter)
+        assert handled is True, f"C-{letter}: 消費されるはず"
+        _何も出ない(step, f"C-{letter}")
+        assert _preedit(step) in (None, "123"), f"C-{letter} の実測: {_preedit(step)!r}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled is True
+    assert _コミット列(step) == [("123",)], f"実測: {_コミット列(step)}"
 
 
 # --- SC2: 選び直しの間のスペースと q -------------------------------------------------
@@ -564,18 +688,19 @@ def test_入れ子の登録ではいちばん内側の段の表示だけが替�
 
 @pytest.mark.e2e
 @pytest.mark.fulldict
-def test_登録中に内側に何も表示していないときのCtrlUとCtrlIとCtrlKは何もしない(
+def test_登録中に内側に何も無いときのCtrlUとCtrlIとCtrlKとCtrlLとCtrlEは何もしない(
     sekka_session_factory, fulldict_db
 ):
-    """打鍵列: `S e k k a C-j C-r C-u C-i C-k K a C-u C-k`（N9）。
+    """打鍵列: `S e k k a C-j C-r C-u C-i C-k C-l C-e K a C-k`（N9）。
 
-    内側に確定表示が無いとき（何も打っていない・ローマ字を打ちかけ）の Ctrl-U・Ctrl-I・
-    Ctrl-K は、今までどおり消費して何もしない（D-177）。単語も内側の状態も変わらない。
+    内側に確定表示もローマ字も無いときの Ctrl-U・Ctrl-I・Ctrl-K・Ctrl-L・Ctrl-E は、
+    今までどおり消費して何もしない（D-177）。単語も内側の状態も変わらない。ローマ字を
+    打ちかけなら、登録の外と同じく、その段で直接その種類の候補になる。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
     _登録を始める(session)
 
-    for letter in ("u", "i", "k"):
+    for letter in ("u", "i", "k", "l", "e"):
         handled, step = _ctrl(session, letter)
         assert handled is True, f"空の C-{letter}"
         _何も出ない(step, f"空の C-{letter}")
@@ -584,10 +709,4 @@ def test_登録中に内側に何も表示していないときのCtrlUとCtrlI�
             assert panel[0] == "", f"空の C-{letter}: 実測 {panel[0]!r}"
 
     _文字列を打つ(session, "Ka")
-    for letter in ("u", "k"):
-        handled, step = _ctrl(session, letter)
-        assert handled is True, f"打ちかけの C-{letter}"
-        _何も出ない(step, f"打ちかけの C-{letter}")
-        panel = _panel(step)
-        if panel is not None:
-            assert panel[0] == "Ka", f"打ちかけの C-{letter}: 実測 {panel[0]!r}"
+    _登録中に切り替える(session, "k", "カ", "登録 ", "打ちかけの C-k")
