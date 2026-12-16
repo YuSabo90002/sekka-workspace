@@ -860,6 +860,79 @@ def test_再帰登録の内側の取消は外側のCtrlR直前の状態へ戻る
     assert panel_auxup == "", f"実測: {panel_auxup}"
 
 
+#: fcitx5 の `TextFormatFlag::Underline`（textformatflags.h、1 << 3）。
+#: UpdateClientSideUI の入力パネルのプリエディットには、このビットがそのまま
+#: 載る（実測）。
+_UNDERLINE = 1 << 3
+
+#: ← のキーシム（keysymdef.h の XK_Left）。
+_KEY_LEFT = 0xFF51
+
+
+def _下線つきの区切り(segments) -> list:
+    """`a(si)` を `(テキスト, 下線があるか)` の列にする。"""
+    return [(text, bool(flag & _UNDERLINE)) for text, flag in segments]
+
+
+def _パネルの単語(step):
+    """UpdateClientSideUI の最後の署名の入力パネルの単語（body[0]）を
+    `_下線つきの区切り` の形で返す。無ければ None。"""
+    signals = step.get("UpdateClientSideUI")
+    if not signals:
+        return None
+    return _下線つきの区切り(signals[-1].body[0])
+
+
+@pytest.mark.e2e
+def test_登録中の単語は打っている途中と変換中の部分だけに下線が付く(
+    sekka_session_factory, registration_dict_db
+):
+    """打鍵列: `S e k k a C-j C-r S e k i C-j B i C-j Left Left K a`。
+    入力パネルの単語のうち、いちばん内側の段が打っている途中か変換中の部分
+    だけに下線が付き、組み立て済みの部分には付かない（#7）。
+    """
+    session = sekka_session_factory(dict_path=registration_dict_db)
+
+    _文字列を打つ(session, "Sekka")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
+    assert handled
+
+    step = _文字列を打つ(session, "Seki")
+    assert _パネルの単語(step) == [("Seki", True)], f"実測: {_パネルの単語(step)}"
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _パネルの単語(step) == [("石", True)], f"実測: {_パネルの単語(step)}"
+
+    step = _文字列を打つ(session, "Bi")
+    assert _パネルの単語(step) == [
+        ("石", False),
+        ("Bi", True),
+    ], f"実測: {_パネルの単語(step)}"
+
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _パネルの単語(step) == [
+        ("石", False),
+        ("火", True),
+    ], f"実測: {_パネルの単語(step)}"
+
+    # ← で「火」を単語に入れてからカーソルが動き、打っている途中の部分は無い。
+    handled, step = _打つ(session, _KEY_LEFT)
+    assert handled
+    handled, step = _打つ(session, _KEY_LEFT)
+    assert handled
+    assert _パネルの単語(step) == [("石火", False)], f"実測: {_パネルの単語(step)}"
+
+    step = _文字列を打つ(session, "Ka")
+    assert _パネルの単語(step) == [
+        ("Ka", True),
+        ("石火", False),
+    ], f"実測: {_パネルの単語(step)}"
+
+
 @pytest.mark.e2e
 def test_登録中のBackSpaceは内側が空なら単語欄の末尾を消す(
     sekka_session_factory, registration_dict_db
