@@ -530,59 +530,56 @@ def test_単語欄が空のEnterは何もしない(sekka_session_factory, regist
 
 
 @pytest.mark.e2e
-def test_送り仮名つきの入力ではCtrlRは何もしない(
+def test_送り仮名つきの入力では語幹を登録し同じ子音の活用で第1候補になる(
     sekka_session_factory, registration_dict_db
 ):
-    """打鍵列: `K a K u C-j C-r Enter`、続けて `K a k u C-j C-r Esc`。
-    送り仮名つきの入力（見出しが「かk」になる形）では C-r は消費するだけで
-    表示・確定・転送を何も変えない（D-169）。送りなしで打ち直せば登録に
-    入れる。
+    """打鍵列: `K a K u C-j C-r I s h i C-j k u C-j Enter`、続けて
+    `K a K i C-j Enter`。送り仮名つきの入力でも C-r で登録に入り、入力位置の
+    読みは語幹と送り仮名を `*` でつないだ「か*く」になる（#5）。組み立てた
+    単語「石く」の終わりの送り仮名「く」を除いた「石」が見出し「かk」に入り、
+    アプリへは語幹と打った送り仮名の「石く」が1回だけ確定する。同じ子音の
+    `KaKi` は「石き」が第1候補になる。
     """
     session = sekka_session_factory(dict_path=registration_dict_db)
 
     step = _文字列を打つ(session, "KaKu")
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled
-    client_preedit_before = _client_preedit(step)
-    assert client_preedit_before is not None
-    p = _テキスト(client_preedit_before)
-    assert p, "実測: 空のpreedit"
 
     handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
     assert handled
-    assert (
-        _コミット列(step) == []
-    ), f"D-169の拒否でCommitStringが出てはいけない: {_コミット列(step)}"
+    assert _コミット列(step) == [], f"C-rでCommitStringが出てはいけない: {_コミット列(step)}"
     assert "ForwardKey" not in step
-    client_preedit = _client_preedit(step)
-    if client_preedit is not None:
-        assert _テキスト(client_preedit) == p, f"実測: {client_preedit}"
-    panel = _panel(step)
-    if panel is not None:
-        _preedit, panel_auxup, _candidates = panel
-        assert "登録" not in panel_auxup, f"実測: {panel_auxup}"
-
-    # 外側はふつうに続く: KaKu の確定はD-03どおり。
-    handled, step = _打つ(session, KEYSYM["Return"])
-    assert handled
-    assert _コミット列(step) == [(p,)], f"実測: {_コミット列(step)}"
-
-    # 送りなしで打ち直せば普通に登録に入れる。
-    step = _文字列を打つ(session, "Kaku")
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled
-    handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
-    assert handled
     panel = _panel(step)
     assert panel is not None
     _preedit, panel_auxup, _candidates = panel
     assert panel_auxup == "登録 ", f"実測: {panel_auxup}"
     client_preedit = _client_preedit(step)
     assert client_preedit is not None
-    assert _テキスト(client_preedit) == "かく", f"実測: {client_preedit}"
+    assert _テキスト(client_preedit) == "か*く", f"実測: {client_preedit}"
 
-    handled, step = _打つ(session, KEYSYM["Escape"])
+    step = _文字列を打つ(session, "Ishi")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled
+    step = _文字列を打つ(session, "ku")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    assert _コミット列(step) == [], f"内側の確定がアプリへ出てはいけない: {_コミット列(step)}"
+
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("石く",)], f"実測: {_コミット列(step)}"
+    assert "ForwardKey" not in step
+
+    step = _文字列を打つ(session, "KaKi")
+    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
+    assert handled
+    client_preedit = _client_preedit(step)
+    assert client_preedit is not None
+    assert _テキスト(client_preedit) == "石き", f"実測: {client_preedit}"
+    handled, step = _打つ(session, KEYSYM["Return"])
+    assert handled
+    assert _コミット列(step) == [("石き",)], f"実測: {_コミット列(step)}"
 
 
 @pytest.mark.e2e
