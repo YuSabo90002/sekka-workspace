@@ -333,6 +333,8 @@ SPLIT_REWORDED = {
         "状態で選び直しが始まる。このときのほかの Ctrl＋英字（Ctrl-A・Ctrl-L・Ctrl-E など）は、表示中の語を",
         "確定してからアプリへ渡す。",
         "Ctrl-U・Ctrl-I・Ctrl-K は同じに働き（入れ子ではいちばん内側の段だけ）、替わった語は次のキーで",
+        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
+        "送り仮名付きの変換では Ctrl-R は何もしない。登録する単語を組み立てる段でも、Ctrl-J の直後の",
     },
     ("fcitx5-sekka", "en"): {
         'separate dictionary is needed. See "License" for the source and license of the dictionary.',
@@ -355,6 +357,8 @@ SPLIT_REWORDED = {
         "nothing for a conversion with okurigana. While building the word to register, Ctrl-U, Ctrl-I",
         "and Ctrl-K right after Ctrl-J work the same way (only in the innermost step when registrations",
         "are nested), and the switched word goes in at the word's cursor with the next key. The label",
+        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
+        "Ctrl-R, and moving the focus away ends registration without committing anything. Ctrl-R does",
     },
     # 「fcitx5-sekka の README の操作の節」を docs/usage の操作の節に直した行と、README の設定の節を
     # 既存の docs/settings.md に重ねずに合わせたので消えた行（設定の表は docs/settings*.md の
@@ -380,6 +384,9 @@ SPLIT_REWORDED = {
         "Ctrl-K でカタカナの候補に、候補ウィンドウを開かずに表示が替わる（`Kanji` Ctrl-J Ctrl-K → カンジ）。",
         "何も確定せず、替わった語は次のキーで確定する（生成したひらがな・カタカナは学習しない）。",
         "先頭の候補を選んでいる（Ctrl-U・Ctrl-I・Ctrl-K で表示を替えてから開いたときは、替えた候補を選ぶ）。",
+        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
+        "になる。Esc（または Ctrl-G）で取り消すと Ctrl-R を押す直前の状態へ戻る。送り仮名付きの変換では Ctrl-R",
+        "は何もしない。登録する単語の中では ← → Home End でカーソルを動かせ、BackSpace・Delete で1文字ずつ消せる。",
     },
     ("windows-sekka", "en"): {
         "[Usage](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/README.en.md#usage) section of",
@@ -405,6 +412,8 @@ SPLIT_REWORDED = {
         "word is committed by the next key (generated hiragana and katakana are not learned).",
         "first candidate of the first page is selected (when the display was switched with Ctrl-U, Ctrl-I",
         "or Ctrl-K before it opened, the switched candidate is selected).",
+        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
+        "the state right before Ctrl-R. Ctrl-R does nothing for a conversion with okurigana. Inside the word",
     },
 }
 
