@@ -1,4 +1,4 @@
-"""fcitx5 本体の入力メソッド名の表示（auxUp に Label の `'石'`）を、隔離プロファイルが
+"""fcitx5 本体の入力メソッド名の表示（auxUp に Label の `'✦'`）を、隔離プロファイルが
 止めていることの回帰テスト（M003 T001）。
 
 原因: fcitx5 5.1.16 は入力メソッドのグループが変わると、30ms 後のタイマーで、
@@ -6,7 +6,7 @@
 `InputMethodGroupChanged` の watcher と `showInputMethodInformation`）。既定は
 `ShowInputMethodInformation=True`（globalconfig.cpp）。起動時のグループの読み込みも
 このきっかけになり、CPU が混むとテストの FocusIn より後に届いて、打鍵の後の最後の
-`UpdateClientSideUI` の auxUp が `'石'` になる。`test_realtime_guide.py` の
+`UpdateClientSideUI` の auxUp が `'✦'` になる。`test_realtime_guide.py` の
 `_aux(step) == ""` が「実測 '石'」で落ちたのはこれによる。
 
 `e2e/conftest.py` の `_write_profile` が隔離 `XDG_CONFIG_HOME/fcitx5/config` に
@@ -45,7 +45,7 @@ def test_入力メソッドのグループが変わってもauxUpに入力メソ
 ):
     """Controller1 の SetInputMethodGroupInfo で、隔離プロファイルと同じ中身の
     グループを書き戻す。fcitx5 は現在のグループの変更として扱い、表示の設定が
-    有効なら30ms 後に auxUp へ Label（`'石'`）を出し、1秒後に消す。設定で止めて
+    有効なら30ms 後に auxUp へ Label（`'✦'`）を出し、1秒後に消す。設定で止めて
     あれば、どの UpdateClientSideUI の auxUp も空のまま。"""
     session = sekka_session_factory(dict_path=mini_dict_db)
     drain_all(session.conn, session.queue)

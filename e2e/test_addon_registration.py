@@ -52,6 +52,7 @@ def test_入力メソッド一覧のsekka行が設定可能フラグを立てて
     print(f"[available_input_methods] sekka行の実測: {row}")
 
     assert row[1] == "Sekka", f"2番目の要素(name)が想定と異なる（実測: {row}）"
+    assert row[4] == "✦", f"4番目の要素(label)が想定と異なる（実測: {row}）"
     assert row[5] == "ja", f"5番目の要素(langCode)が想定と異なる（実測: {row}）"
     assert row[6] is True, f"末尾bool(Configurable)がまだFalse（実測: {row}）"
 
