@@ -230,12 +230,12 @@ def _write_profile(config_dir: Path) -> None:
         "0=Default\n",
         encoding="utf-8",
     )
-    # M003 T001: fcitx5 本体の入力メソッド名の表示（auxUp に Label の '石' を1秒）を
+    # M003 T001: fcitx5 本体の入力メソッド名の表示（auxUp に Label の '✦' を1秒）を
     # 切る。fcitx5 5.1.16 は起動時のグループの読み込みから30ms 後のタイマーで、
     # フォーカスのある IC にこの表示を出す（instance.cpp の InputMethodGroupChanged
     # の watcher と showInputMethodInformation。既定は globalconfig.cpp の
     # ShowInputMethodInformation=True）。CPU が混むとテストの FocusIn より後に届き、
-    # 打鍵の後の最後の UpdateClientSideUI の auxUp が '石' になって、auxUp が空で
+    # 打鍵の後の最後の UpdateClientSideUI の auxUp が '✦' になって、auxUp が空で
     # あることを確かめる assert（test_realtime_guide.py）が落ちる。Sekka ありの起動と
     # sekka を外した基準の起動の両方がこの関数を通るので、条件は両者でそろう。
     # 書き先は隔離 HOME の下の XDG_CONFIG_HOME だけ。[Behavior] のほかのキーは書かない。
