@@ -21,9 +21,9 @@
 - windows-sekka: 自分の版を指定すると `windows-sekka/Cargo.toml` の `[workspace.package]` の
   `version` と、`windows-sekka/Cargo.lock` の workspace の crate（各 member の `Cargo.toml` の
   `[package]` の `name`）の項の `version` を書き換える（`--locked` でビルドするため。`sekka` の
-  項は変えない）。`--libsekka` を指定すると、5つの crate の `Cargo.toml` の
+  項は変えない）。`--libsekka` を指定すると、4つの crate の `Cargo.toml` の
   `sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<X.Y.Z>" }` のタグの版を
-  書き換える（5つが同じ URL・同じタグで1行ずつあることを先に確かめる）。SONAME は扱わない。
+  書き換える（4つが同じ URL・同じタグで1行ずつあることを先に確かめる）。SONAME は扱わない。
 
 書き換えは決まった行の数字だけで、ほかの行は変えない。書き換え先を全部読み、検証が全部
 通ってから書き込む。成功すると書き換えた・消したファイルの根からの相対パスを1行に1つ
@@ -64,7 +64,6 @@ WINDOWS_SEKKA_DEP_FILES = [
     "windows-sekka/server/Cargo.toml",
     "windows-sekka/settings/Cargo.toml",
     "windows-sekka/tip/Cargo.toml",
-    "windows-sekka/tsf-testhost/Cargo.toml",
 ]
 
 PROJECT_RE = re.compile(r"^(project\(fcitx5-sekka VERSION )([^ ]+)( LANGUAGES CXX\))$", re.M)
@@ -79,7 +78,7 @@ RELEASES_RE = re.compile(r"^(\s*)<releases>\n", re.M)
 WINDOWS_SEKKA_DEP_RE = re.compile(
     r'^(sekka = \{ git = "https://github\.com/YuSabo90002/libsekka", tag = "v)([^"]+)(" \})$', re.M
 )
-# 5つのほかの書き方も含めて、公開 libsekka への依存の行を数える。
+# 4つのほかの書き方も含めて、公開 libsekka への依存の行を数える。
 LIBSEKKA_URL_RE = re.compile(r"YuSabo90002/libsekka")
 
 
@@ -319,7 +318,7 @@ def bump_windows_sekka(tree: Tree, version, libsekka) -> None:
             found.append((rel, text, m))
         tags = sorted({m.group(2) for _, _, m in found})
         if len(tags) != 1:
-            raise BumpError(f"windows-sekka の5つの sekka の依存のタグがそろっていない（{', '.join(tags)}）")
+            raise BumpError(f"windows-sekka の4つの sekka の依存のタグがそろっていない（{', '.join(tags)}）")
         require_newer(libsekka, tags[0], "--libsekka")
         for rel, text, m in found:
             tree.write(rel, replace_value(text, m, libsekka))

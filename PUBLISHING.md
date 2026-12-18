@@ -51,7 +51,7 @@ windows-sekka は libsekka・fcitx5-sekka と同じ形のミラーとして出�
 commit に英語のメッセージを付けて始める。`git subtree split --onto` は使わない（下の「公開の順序と
 タグ」の注意のとおり、日本語のコミットがまるごと出る）。
 
-公開側の CI（`ci.yml`）と release（`release.yml`）は公開 libsekka のタグ（5つの `Cargo.toml` の
+公開側の CI（`ci.yml`）と release（`release.yml`）は公開 libsekka のタグ（4つの `Cargo.toml` の
 `tag = "v<版>"`）でビルドするので、そのタグの公開 libsekka を先に出しておく。secret は要らない
 （release は `GITHUB_TOKEN` で Release を作る）。
 
@@ -198,8 +198,7 @@ libsekka と fcitx5-sekka と windows-sekka は、それぞれ自分の版を持
   出してよい。.deb・.rpm の利用者は libsekka だけを入れ替えればよい。Nix の利用者に新しい
   libsekka が届くのは、fcitx5-sekka の依存を上げて出したとき（`flake.nix` のタグと `flake.lock`
   が新しい libsekka を指したとき）である。
-- windows-sekka は libsekka に、5つの `Cargo.toml`（`config`・`server`・`settings`・`tip`・
-  `tsf-testhost`）の git 依存のタグ（`sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<版>" }`）
+- windows-sekka は libsekka に、4つの `Cargo.toml`（`config`・`server`・`settings`・`tip`）の git 依存のタグ（`sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<版>" }`）
   で依存する。モノレポではルートの `.cargo/config.toml` の `[patch]` がこの依存を手元の
   `libsekka/` に差し替えるので、公開する前にタグを上げてよい。ただし公開 libsekka にそのタグが
   無い間は公開 windows-sekka の CI が落ちるので、libsekka を先に出す。SONAME の規則は無い
@@ -230,7 +229,7 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
   ビルドするので困らない。lock は下の手順 2 と 3 の間で作り直し、PR で `master` に入れる。
 - windows-sekka の自分の版を指定すると、`windows-sekka/Cargo.toml` の `[workspace.package]` の
   `version` と、`windows-sekka/Cargo.lock` の workspace の crate の版を書き換える。`--libsekka` は
-  5つの `Cargo.toml` の `tag = "v<版>"` を書き換える（5つのタグがそろっていなければ止まる）。
+  4つの `Cargo.toml` の `tag = "v<版>"` を書き換える（4つのタグがそろっていなければ止まる）。
 - 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
 
 ### 公開の順序とタグ

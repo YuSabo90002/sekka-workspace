@@ -1,7 +1,7 @@
 """windows-sekka の公開の道具と依存の形を実の木で静的に検査する（M028 の INTENT SC4、E10、Scope: out）。
 
-- E10（held-out）: windows-sekka の5つの crate（config・server・settings・tip・tsf-testhost）の `Cargo.toml` の
-  `sekka` は、すべて `https://github.com/YuSabo90002/libsekka` の同じタグを指す git 依存で、5つのほかに
+- E10（held-out）: windows-sekka の4つの crate（config・server・settings・tip）の `Cargo.toml` の
+  `sekka` は、すべて `https://github.com/YuSabo90002/libsekka` の同じタグを指す git 依存で、4つのほかに
   `YuSabo90002/libsekka` への依存が無い。1か所でも違えば落ちる（モノレポの libsekka の版との一致は縛らない）。
 - `tools/mirror.sh` の case が prefix `windows-sekka` を remote `windows-sekka-public` に写す。
 - Scope: out: windows-sekka を Linux の検査の `SUBTREES`（`test_public_workflows.py`・`test_readme_install.py`）に
@@ -16,7 +16,7 @@ WINDOWS = REPO_ROOT / "windows-sekka"
 MIRROR = REPO_ROOT / "tools" / "mirror.sh"
 TESTS = REPO_ROOT / "tools" / "tests"
 
-DEP_CRATES = ["config", "server", "settings", "tip", "tsf-testhost"]
+DEP_CRATES = ["config", "server", "settings", "tip"]
 LIBSEKKA_URL = "https://github.com/YuSabo90002/libsekka"
 DEP_RE = re.compile(r'^sekka = \{ git = "' + re.escape(LIBSEKKA_URL) + r'", tag = "(v[0-9]+\.[0-9]+\.[0-9]+)" \}$', re.M)
 
@@ -26,14 +26,14 @@ def _cargo_tomls() -> list:
     return sorted(p for p in WINDOWS.rglob("Cargo.toml") if "target" not in p.relative_to(WINDOWS).parts)
 
 
-def test_e10_five_dependencies_point_to_the_same_public_tag():
+def test_e10_four_dependencies_point_to_the_same_public_tag():
     tags = {}
     for crate in DEP_CRATES:
         text = (WINDOWS / crate / "Cargo.toml").read_text(encoding="utf-8")
         found = DEP_RE.findall(text)
         assert len(found) == 1, f"{crate}/Cargo.toml の sekka の git 依存の行が1つでない: {found}"
         tags[crate] = found[0]
-    assert len(set(tags.values())) == 1, f"5つの sekka の依存のタグがそろっていない: {tags}"
+    assert len(set(tags.values())) == 1, f"4つの sekka の依存のタグがそろっていない: {tags}"
 
 
 def test_e10_no_other_dependency_on_public_libsekka():
