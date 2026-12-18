@@ -271,11 +271,11 @@ def test_e8_check_version_compares_workspace_package_version():
 
 
 def test_release_dictionary_from_published_libsekka_tag():
-    """辞書は5つの依存の行から読んだタグの公開 libsekka の sekka-dict-tool と installer/master-dict.sh で作る。"""
+    """辞書は4つの依存の行から読んだタグの公開 libsekka の sekka-dict-tool と installer/master-dict.sh で作る。"""
     job = _load(RELEASE)["jobs"]["master-dict"]
     i_tag = _run_index(job, "tag = ")
     run = _steps(job)[i_tag]["run"]
-    for crate in ("config", "server", "settings", "tip", "tsf-testhost"):
+    for crate in ("config", "server", "settings", "tip"):
         assert f"{crate}/Cargo.toml" in run, crate
     assert "https://github.com/YuSabo90002/libsekka" in run
     i_tool = _run_index(job, "--bin sekka-dict-tool")

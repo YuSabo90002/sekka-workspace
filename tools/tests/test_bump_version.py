@@ -403,7 +403,8 @@ def test_libsekka_bump_skips_missing_windows_lock(tree):
 #
 # BASE の木には windows-sekka が無い（上の「lock が無ければ飛ばす」のテストがそれに頼る）ので、
 # windows-sekka の枝は別の木で確かめる。WINDOWS_BASE は M027 の取り込み（windows-sekka 0.1.0、
-# 5つの依存は tag = "v0.13.0"、libsekka 0.14.0 で windows-sekka/Cargo.lock の sekka の項と同じ版）。
+# 依存は tag = "v0.13.0"、libsekka 0.14.0 で windows-sekka/Cargo.lock の sekka の項と同じ版）。
+# その木の tsf-testhost にも依存の行があるが、#54 で依存を外したので版上げの対象は4つ（tsf-testhost は変わらない）。
 
 WINDOWS_BASE = "79c54f981b7b944c39fd604ec3f123fdf7a649ba"
 WINDOWS_MEMBERS = ["config", "imm-probe", "protocol", "server", "settings", "testsupport", "tip", "tsf-testhost"]
@@ -421,7 +422,6 @@ WINDOWS_DEP_FILES = [
     "windows-sekka/server/Cargo.toml",
     "windows-sekka/settings/Cargo.toml",
     "windows-sekka/tip/Cargo.toml",
-    "windows-sekka/tsf-testhost/Cargo.toml",
 ]
 WINDOWS_CRATES = [
     "sekka-config",
@@ -496,7 +496,7 @@ def test_e9_windows_sekka_own_version_only(wtree):
 
 
 def test_e9_windows_sekka_libsekka_only(wtree):
-    """E9: --libsekka だけ。5つの Cargo.toml のタグの行だけが変わり、SONAME の箇所は変わらない。"""
+    """E9: --libsekka だけ。4つの Cargo.toml のタグの行だけが変わり、SONAME の箇所は変わらない。"""
     before = _snapshot(wtree)
     result = _run(wtree, "windows-sekka", "--libsekka", "0.14.0")
     assert result.returncode == 0, result.stderr
@@ -508,7 +508,7 @@ def test_e9_windows_sekka_libsekka_only(wtree):
 
 
 def test_e9_windows_sekka_both(wtree):
-    """E9: 両方。Cargo.toml・lock・5つの Cargo.toml が変わり、ほかは変わらない。"""
+    """E9: 両方。Cargo.toml・lock・4つの Cargo.toml が変わり、ほかは変わらない。"""
     before = _snapshot(wtree)
     result = _run(wtree, "windows-sekka", "0.2.0", "--libsekka", "0.14.0")
     assert result.returncode == 0, result.stderr
@@ -552,7 +552,7 @@ def test_e9_windows_sekka_rejects_without_changes(wtree, args):
 
 
 def test_e9_windows_sekka_rejects_mismatched_tags(wtree):
-    """E10 の形: 5つのタグがそろっていなければ、--libsekka は何も書き換えない。"""
+    """E10 の形: 4つのタグがそろっていなければ、--libsekka は何も書き換えない。"""
     rel = WINDOWS_DEP_FILES[2]
     path = wtree / rel
     path.write_text(_text(wtree, rel).replace(_dep_line("0.13.0"), _dep_line("0.12.1")), encoding="utf-8")
@@ -565,7 +565,7 @@ def test_e9_windows_sekka_rejects_mismatched_tags(wtree):
 
 
 def test_e9_windows_sekka_rejects_missing_dependency_line(wtree):
-    """E10 の形: 5つのうち1つに依存の行が無ければ、--libsekka は何も書き換えない。"""
+    """E10 の形: 4つのうち1つに依存の行が無ければ、--libsekka は何も書き換えない。"""
     rel = WINDOWS_DEP_FILES[0]
     path = wtree / rel
     path.write_text(_text(wtree, rel).replace(_dep_line("0.13.0") + "\n", ""), encoding="utf-8")
