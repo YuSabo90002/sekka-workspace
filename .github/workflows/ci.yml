@@ -411,19 +411,17 @@ jobs:
           if-no-files-found: error
 
   windows-sekka-tsf:
-    name: windows-sekka TSF test host (spike, not a gate)
-    # A spike for the fourth test layer: the registered TIP driven through TSF by a test host
-    # (ITfKeystrokeMgr) on the hosted runner. It does not gate merges (continue-on-error)
-    # until its [TSF-HOST] summary lines show it is stable; the author records them in
-    # windows-sekka/docs/manual-check.md (A7). The test host writes a small master dictionary
-    # and starts sekka-server.exe with it itself.
-    # Its --perf step starts the server with the full master dictionary (from the master-dict
-    # job) and prints [PERF] lines: the server's WorkingSetSize and PrivateUsage and the TIP's
-    # increase in the steady state, the activation time and the Ctrl-J latency. They are a
-    # record only: the limits in them never fail the step, and the author compares them by hand.
+    name: windows-sekka TSF test host
+    # The fourth test layer: the registered TIP driven through TSF by a test host on the hosted
+    # runner. The test host starts sekka-server.exe with the full master dictionary (from the
+    # master-dict job), types 20 words as real input (SendInput) and converts them with Ctrl-J
+    # three times, checking the document each time, then prints [PERF] lines: the server's
+    # WorkingSetSize and PrivateUsage and the TIP's increase in the steady state, the
+    # activation time and the Ctrl-J latency. A key that does not reach the TIP or a failed
+    # conversion fails the step; the limits in the [PERF] lines are a record only and never
+    # fail it (the author compares them by hand, windows-sekka/docs/manual-check.md).
     needs: master-dict
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 30
     defaults:
       run:
@@ -442,7 +440,6 @@ jobs:
           name: sekka-master-dict
           path: windows-sekka/target/master-dict
       - name: Register the TIP
-        id: register
         run: |
           $dll = (Resolve-Path target\release\sekka_tip.dll).Path
           $p = Start-Process regsvr32 -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
@@ -456,12 +453,7 @@ jobs:
           Write-Output "IconFile: $($entry.IconFile)", "IconIndex: $($entry.IconIndex)"
           if ($entry.IconFile -ne $dll) { throw "IconFile is not the DLL: $($entry.IconFile)" }
           if ($entry.IconIndex -ne 0) { throw "IconIndex is not 0: $($entry.IconIndex)" }
-      - name: Run the TSF test host
-        timeout-minutes: 5
-        run: target\release\sekka-tsf-testhost.exe
-      - name: Record the performance with the full dictionary
-        # Runs even when the step above fails, so that the [PERF] lines still come out.
-        if: ${{ !cancelled() && steps.register.outcome == 'success' }}
+      - name: Convert through TSF and record the performance with the full dictionary
         timeout-minutes: 10
         run: |
           $dict = (Resolve-Path target\master-dict\master-dict.db).Path
