@@ -1,0 +1,190 @@
+"""隔離の不変条件（N1・E7）: 門番が漏れを拒むこと、起こしたプロセスが不変条件を満たすこと、
+並列のテストが何も共有しないこと。
+
+門番の陰性の検査は ibus-daemon を起こさない（起こさないこと自体が門番の役目）。
+"""
+
+import os
+import pathlib
+import tempfile
+
+import pytest
+
+from conftest import (
+    BUS_PREFIX,
+    ROOT_PREFIX,
+    _read_proc_cmdline,
+    _read_proc_environ,
+    assert_ibus_isolation,
+    build_daemon_argv,
+    build_daemon_env,
+    processes_in_group,
+)
+from ibus_helpers import CONTROL_MASK, KEYVAL_RETURN, keycode_of
+
+
+@pytest.fixture()
+def gate_root():
+    """門番の検査用の隔離の一時ディレクトリ（中身は作らない）。"""
+    root = pathlib.Path(tempfile.mkdtemp(dir="/tmp", prefix=ROOT_PREFIX))
+    yield root
+    root.rmdir()
+
+
+@pytest.fixture()
+def good(gate_root):
+    env = build_daemon_env(gate_root, f"unix:abstract={BUS_PREFIX}gate,guid=0")
+    argv = build_daemon_argv("ibus-daemon", gate_root)
+    return gate_root, env, argv
+
+
+def test_正しい環境と引数は門番を通る(good):
+    root, env, argv = good
+    assert_ibus_isolation(env, argv, root)
+
+
+@pytest.mark.parametrize("name", ["IBUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"])
+@pytest.mark.parametrize("value", ["unix:path=/tmp/leak", ""])
+def test_IBUS_ADDRESSや表示の変数が漏れると拒む(good, name, value):
+    root, env, argv = good
+    env = dict(env, **{name: value})
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_DATA_DIRS",
+        "XDG_RUNTIME_DIR",
+        "IBUS_ADDRESS_FILE",
+        "IBUS_COMPONENT_PATH",
+    ],
+)
+def test_隔離先の外を指すHOMEやXDGを拒む(good, name):
+    root, env, argv = good
+    env = dict(env, **{name: "/home/someone/.config"})
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+@pytest.mark.parametrize("name", ["HOME", "XDG_CONFIG_HOME", "IBUS_ADDRESS_FILE"])
+def test_隔離先の変数が欠けると拒む(good, name):
+    root, env, argv = good
+    env = dict(env)
+    del env[name]
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+@pytest.mark.parametrize(
+    "bus",
+    ["unix:path=/run/user/1000/bus", "unix:abstract=other-bus,guid=0", ""],
+)
+def test_自前でないバスを拒む(good, bus):
+    root, env, argv = good
+    env = dict(env, DBUS_SESSION_BUS_ADDRESS=bus)
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+@pytest.mark.parametrize("extra", ["--replace", "-r", "--xim", "--single"])
+def test_危険な引数を拒む(good, extra):
+    root, env, argv = good
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv + [extra], root)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["--cache=none", "--config=disable", "--panel=disable", "--emoji-extension=disable"],
+)
+def test_必要な引数が欠けると拒む(good, missing):
+    root, env, argv = good
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, [a for a in argv if a != missing], root)
+
+
+def test_cacheがnoneでないと拒む(good):
+    root, env, argv = good
+    argv = [a if a != "--cache=none" else "--cache=auto" for a in argv]
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+def test_ソケットが隔離先の外だと拒む(good):
+    root, env, argv = good
+    argv = [a if not a.startswith("--address=") else "--address=unix:tmpdir=/tmp" for a in argv]
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, root)
+
+
+def test_隔離の一時ディレクトリでない隔離先を拒む(good):
+    _root, env, argv = good
+    with pytest.raises(AssertionError):
+        assert_ibus_isolation(env, argv, pathlib.Path("/tmp"))
+
+
+@pytest.mark.e2e_ibus
+def test_起こしたibus_daemonとエンジンの環境と引数が不変条件を満たす(isolated_ibus):
+    root = isolated_ibus.root
+    daemon_pid = isolated_ibus.daemon.pid
+    daemon_argv = _read_proc_cmdline(daemon_pid)
+    daemon_env = _read_proc_environ(daemon_pid)
+    assert_ibus_isolation(daemon_env, daemon_argv, root)
+
+    engines = isolated_ibus.engine_pids()
+    assert len(engines) == 1, f"エンジンが1つでない: {engines}"
+    engine_env = _read_proc_environ(engines[0])
+    # エンジンは ibus-daemon の環境をそのまま継ぐ。引数はエンジンのものではないので、
+    # 門番には ibus-daemon の引数を渡して環境だけを見る。
+    assert_ibus_isolation(engine_env, daemon_argv, root)
+    assert _read_proc_cmdline(engines[0])[1:] == ["--ibus"]
+    # エンジンは ibus-daemon のプロセスグループに入っている（後始末で一緒に止まる）。
+    assert os.getpgid(engines[0]) == daemon_pid
+
+
+@pytest.mark.e2e_ibus
+def test_同時に起こした2つの隔離は何も共有せず互いに干渉しない(isolated_ibus, isolated_ibus_factory):
+    # E7: テストごとに自前の dbus-daemon と ibus-daemon。2つを同時に動かして比べる。
+    first = isolated_ibus
+    second = isolated_ibus_factory()
+
+    assert first.root != second.root
+    assert first.bus_address != second.bus_address
+    assert first.ibus_address != second.ibus_address
+    assert first.address_file != second.address_file
+    assert first.address_file.is_relative_to(first.root)
+    assert second.address_file.is_relative_to(second.root)
+    assert first.daemon.pid != second.daemon.pid
+    assert set(first.engine_pids()).isdisjoint(second.engine_pids())
+
+    # 交互に打っても、それぞれのプリエディットは自分の打鍵だけを映す。
+    a, b = first.session, second.session
+    a.type_text("Kan")
+    b.type_text("ka")
+    a.type_text("ji")
+    assert [e for e in b.events if e[0] == "preedit"][-1][1] != [e for e in a.events if e[0] == "preedit"][-1][1]
+    a.tap(ord("j"), keycode_of(ord("j")), CONTROL_MASK)
+    assert [e for e in a.events if e[0] == "preedit"][-1] == ("preedit", "漢字", 2, True)
+    b.clear_events()
+    b.tap(KEYVAL_RETURN, keycode_of(KEYVAL_RETURN))
+    assert ("commit", "漢字") not in b.events
+
+
+@pytest.mark.e2e_ibus
+def test_後始末でプロセスグループごと止まり一時ディレクトリが消える(master_dict_db):
+    from conftest import start_isolated_ibus
+
+    with start_isolated_ibus(master_dict_db) as iso:
+        pgid = iso.daemon.pid
+        dbus_pgid = iso.dbus.pid
+        root = iso.root
+        assert iso.engine_pids()
+    assert processes_in_group(pgid) == []
+    assert processes_in_group(dbus_pgid) == []
+    assert not root.exists()

@@ -3,9 +3,9 @@ id: T004
 title: e2e-ibus に隔離した ibus-daemon の E2E のハーネスと歩く骨組みのテストを作って pytest-xdist で通し、ルート CI に ibus-sekka と e2e-ibus のジョブを足す
 wave: 1
 deps: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 6cd255e51d825d28c12a3515ae23afa4414d1306
 worktree: null
 task_branch: null
 files:
@@ -106,3 +106,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — coder (build_T004): `e2e-ibus/` を新設。`conftest.py` はテストごとに `tempfile.mkdtemp(dir="/tmp", prefix="sekka-ibus-")` の下に HOME・XDG・component のディレクトリ・`IBUS_ADDRESS_FILE` を作り、servicedir の無い自前の dbus-daemon（policy は `e2e/conftest.py` の `_DBUS_CONF_TEMPLATE` を写したもの、バス名 `sekka-ibus-e2e-<pid>-<uuid>`、環境は PATH・HOME・LANG だけ）と、空から組んだ環境（許す変数の一覧を assert）の ibus-daemon（`--panel=disable --emoji-extension=disable --config=disable --cache=none --address=unix:tmpdir=<root>/s --verbose`、`start_new_session=True`）を起こす。起動の前に門番 `assert_ibus_isolation(env, argv, root)`（自前のバス・HOME/XDG/IBUS_ADDRESS_FILE/IBUS_COMPONENT_PATH が隔離先の下・XDG_DATA_DIRS は隔離先の下か読むだけの /nix/store（nix の ibus-daemon のラッパーが前に足すため）・IBUS_ADDRESS/DISPLAY/WAYLAND_DISPLAY のキーが無い・`--replace`/`-r`/`--xim`/`--single` が無く4つの disable/none がある・ソケットが隔離先の下）を通す。component は `sekka.xml.in` の `@ENGINE_EXEC@` を置き換えて置き、辞書は worker ごとに1回 `sekka-dict-tool convert` したものを `XDG_DATA_DIRS/ibus-sekka/master-dict.db` に写す。実行ファイルが無ければ build のコマンドを示して fail。後始末は ibus-daemon と dbus-daemon をプロセスグループごと SIGTERM（残れば SIGKILL）し一時ディレクトリを消す。失敗したテストの報告に daemon のログの末尾を足す（`pytest_runtest_makereport`）。fixture は Interface contract の `ibus_sekka`、ほかに `isolated_ibus`・`isolated_ibus_factory`・`master_dict_db`。`ibus_helpers.py` は jeepney で、接続の直後に signal のフィルタを張り、返答ごとにフィルタの中身を `events` に移してから `("reply", …)` を足す。FocusOut/FocusIn/Reset は返答の後 0.2 秒静かになるまで受け取る。`.github/workflows/ci.yml` の末尾に `ibus-sekka`・`e2e-ibus` を足し（既存の10は不変）、`.github/ci/e2e-ibus.sh` は pacman → `tester` → 2つの build → `runuser -u tester -- env HOME=… python3 -m pytest -p no:cacheprovider -rA -n auto`。`tools/tests/test_public_workflows.py` の `test_root_ci_jobs` の一覧に2つ足した。`e2e/`・`.github/ci/e2e.sh` は触れていない。実の `~/.config/ibus` などのパスはハーネスに無い。
+  - 手元（dev shell、ibus 1.5.33）: `pytest -n 4 test_walking_skeleton.py test_isolation_invariants.py` 37 passed（0.7 秒台）、`-n 8` の全体を5回続けて 37 passed ×5、後に `/tmp/sekka-ibus-*` とエンジンのプロセスは残っていない。`[patch]` の検査のスクリプトは手元で `sekka comes from …/libsekka/Cargo.toml`。Arch のコンテナ（ibus 1.5.35）と CI では未実行（AC6 は land の後に orchestrator）。
+  - Verify（`dispatch_driver.py verify --task-id T004`）: status pass、exit 0（tools/tests 39 passed、e2e-ibus 37 passed。この出力はエビデンスではない）。
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling async-trait v0.1.92
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling polling v3.12.0
+     Compiling tracing v0.1.45
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling enumflags2 v0.7.12
+     Compiling zcheapstr v1.4.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/libsekka)
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 11.59s
+  ```
