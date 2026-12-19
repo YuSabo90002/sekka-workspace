@@ -508,3 +508,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-19 — plan — planning started
 - 2026-12-19 — plan — plan approved
 - 2026-12-19 — build — build started
+- 2026-12-19 — build — plan defect repaired: T002 Approach named an out-of-repo path (fcitx5 key.cpp); reworded as prose

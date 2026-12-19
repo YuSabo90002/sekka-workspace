@@ -25,7 +25,7 @@ IBus はエンジンに正規化していない `(keyval, keycode, state)` を�
 
 ## Approach
 
-- 規則の正は「fcitx5 自身の IBus フロントエンドが同じ値から作る `Key(keyval, state & ~RELEASE)` に、fcitx5-sekka の `keyEvent` の読み方（`fcitx5-sekka/src/sekka.cpp:89-121`: Shift は rawKey から、Ctrl・Alt・Super は normalize 後から、Alt だけのときは rawKey の keysym）を当てた結果と同じ」。具体の規則は Interface contract のとおり。fcitx5 の `Key::normalize()`（fcitx5 `src/lib/fcitx-utils/key.cpp:493-534`、evidence-domain.md § libsekka の normalize_key は fcitx5 の normalize と細部が違う）を読み、表のテストの期待値を合わせる。
+- 規則の正は「fcitx5 自身の IBus フロントエンドが同じ値から作る `Key(keyval, state & ~RELEASE)` に、fcitx5-sekka の `keyEvent` の読み方（`fcitx5-sekka/src/sekka.cpp:89-121`: Shift は rawKey から、Ctrl・Alt・Super は normalize 後から、Alt だけのときは rawKey の keysym）を当てた結果と同じ」。具体の規則は Interface contract のとおり。fcitx5 の `Key::normalize()`（上流の fcitx5 のソースの fcitx-utils の key.cpp の 493〜534 行。リポジトリの外、evidence-domain.md § libsekka の normalize_key は fcitx5 の normalize と細部が違う）を読み、表のテストの期待値を合わせる。
 - 新しい関数は既存の `normalize_key`（変換キーの比較用）を流用しない。既存の関数（`normalize_key`・`keysym_from_windows_key`・C ABI の57関数）の形と意味は変えない（CHARTER veto、憲章「FFI境界規約」）。
 - 修飾を4ビットに絞るのは必須（生の state を渡すと、`modifiers == 0` で判定する SandS が M031 で IBus だけ壊れる。evidence-domain.md § libsekka は修飾をほぼビット検査で読むが、SandS の判定は `modifiers == 0`）。
 - C ABI は `sekka_keysym_from_windows_key`（`libsekka/src/capi.rs:2810` 付近）と同じ作り: 出力ポインタの NULL を先に見て 0 を返し、本体を `catch_unwind` で包み、doc コメントに Arguments・Returns・Safety を書く。`unsafe` は `capi.rs` の中だけ。
