@@ -2,14 +2,19 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The IBus serialized types ibus-sekka sends: `IBusText` and its empty
-//! `IBusAttrList`
+//! The IBus serialized types ibus-sekka sends: `IBusText`, its
+//! `IBusAttrList` and the `IBusAttribute` of the preedit underline
 //!
 //! An IBus serializable object goes over D-Bus as a structure that starts with
 //! its type name and an `a{sv}` of attachments. `IBusText` adds its string and
 //! an `IBusAttrList` in a variant: `(sa{sv}sv)`. `IBusAttrList` adds an array
-//! of `IBusAttribute` variants: `(sa{sv}av)`. M029 sends no attributes (no
-//! underline), so the list is always empty.
+//! of `IBusAttribute` variants: `(sa{sv}av)`. `IBusAttribute` adds its type,
+//! value, start index and end index: `(sa{sv}uuuu)`.
+//!
+//! A non-empty preedit carries one single underline over its whole text (from
+//! 0 to its number of characters, i.e. code points), so the user can tell it
+//! from committed text. Committed text and an empty preedit carry no
+//! attributes.
 
 use std::collections::HashMap;
 use zbus::zvariant::{Structure, Value};
@@ -20,25 +25,72 @@ pub const IBUS_TEXT_TYPE: &str = "IBusText";
 /// The type name an `IBusAttrList` carries
 pub const IBUS_ATTR_LIST_TYPE: &str = "IBusAttrList";
 
-/// An empty `IBusAttrList`: `("IBusAttrList", {}, [])`
-pub fn empty_attr_list() -> Structure<'static> {
+/// The type name an `IBusAttribute` carries
+pub const IBUS_ATTRIBUTE_TYPE: &str = "IBusAttribute";
+
+/// `IBUS_ATTR_TYPE_UNDERLINE` of ibusattribute.h
+pub const IBUS_ATTR_TYPE_UNDERLINE: u32 = 1;
+
+/// `IBUS_ATTR_UNDERLINE_SINGLE` of ibusattribute.h
+pub const IBUS_ATTR_UNDERLINE_SINGLE: u32 = 1;
+
+/// An `IBusAttrList` holding `attributes`: `("IBusAttrList", {}, [<attr>, ...])`
+fn attr_list(attributes: Vec<Value<'static>>) -> Structure<'static> {
     Structure::from((
         IBUS_ATTR_LIST_TYPE,
         HashMap::<String, Value<'static>>::new(),
-        Vec::<Value<'static>>::new(),
+        attributes,
     ))
 }
 
-/// `text` as an `IBusText` with no attributes, in the variant the `text`
-/// argument of `CommitText` and `UpdatePreeditText` takes:
-/// `("IBusText", {}, text, <("IBusAttrList", {}, [])>)`
-pub fn ibus_text(text: &str) -> Value<'static> {
+/// An empty `IBusAttrList`: `("IBusAttrList", {}, [])`
+pub fn empty_attr_list() -> Structure<'static> {
+    attr_list(Vec::new())
+}
+
+/// A single underline from `start` to `end` (in characters):
+/// `("IBusAttribute", {}, 1, 1, start, end)`
+pub fn underline_attribute(start: u32, end: u32) -> Structure<'static> {
+    Structure::from((
+        IBUS_ATTRIBUTE_TYPE,
+        HashMap::<String, Value<'static>>::new(),
+        IBUS_ATTR_TYPE_UNDERLINE,
+        IBUS_ATTR_UNDERLINE_SINGLE,
+        start,
+        end,
+    ))
+}
+
+/// `text` with the attribute list `attrs` as the variant an `IBusText`
+/// argument takes: `("IBusText", {}, text, <attrs>)`
+fn text_with_attrs(text: &str, attrs: Structure<'static>) -> Value<'static> {
     Value::new(Structure::from((
         IBUS_TEXT_TYPE,
         HashMap::<String, Value<'static>>::new(),
         text.to_owned(),
-        Value::new(empty_attr_list()),
+        Value::new(attrs),
     )))
+}
+
+/// `text` as an `IBusText` with no attributes, in the variant the `text`
+/// argument of `CommitText` takes:
+/// `("IBusText", {}, text, <("IBusAttrList", {}, [])>)`
+pub fn ibus_text(text: &str) -> Value<'static> {
+    text_with_attrs(text, empty_attr_list())
+}
+
+/// The preedit `text` as an `IBusText`, in the variant the `text` argument of
+/// `UpdatePreeditText` takes: a non-empty text carries one single underline
+/// from 0 to its number of characters (code points); an empty text carries no
+/// attributes
+pub fn preedit_ibus_text(text: &str) -> Value<'static> {
+    if text.is_empty() {
+        return ibus_text(text);
+    }
+    // A preedit longer than u32::MAX characters cannot exist; saturate anyway.
+    let end = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+    let underline = Value::new(underline_attribute(0, end));
+    text_with_attrs(text, attr_list(vec![underline]))
 }
 
 #[cfg(test)]
@@ -118,5 +170,77 @@ mod tests {
         let value = ibus_text("");
         assert_eq!(value.value_signature().to_string(), "(sa{sv}sv)");
         assert_eq!(fields(&value)[2], Value::from(""));
+    }
+
+    /// The attribute variants of the `IBusAttrList` inside an `IBusText`
+    fn attributes(text: &Value<'_>) -> Vec<Value<'static>> {
+        let f = fields(text);
+        assert_eq!(f.len(), 4);
+        let list = match &f[3] {
+            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
+            other => panic!("the attribute list is not a variant: {other:?}"),
+        };
+        let list_fields = fields(&list);
+        assert_eq!(list_fields[0], Value::from(IBUS_ATTR_LIST_TYPE));
+        match &list_fields[2] {
+            Value::Array(a) => {
+                assert_eq!(a.signature().to_string(), "av");
+                a.iter().map(|v| v.try_to_owned().unwrap().into()).collect()
+            }
+            other => panic!("not an array: {other:?}"),
+        }
+    }
+
+    /// The structure inside one attribute variant
+    fn attribute_structure(attr: &Value<'_>) -> Value<'static> {
+        match attr {
+            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
+            Value::Structure(_) => attr.try_to_owned().unwrap().into(),
+            other => panic!("not an attribute: {other:?}"),
+        }
+    }
+
+    fn assert_single_underline(text: &str, end: u32) {
+        let value = preedit_ibus_text(text);
+        assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
+        assert_eq!(fields(&value)[2], Value::from(text));
+        let attrs = attributes(&value);
+        assert_eq!(attrs.len(), 1, "exactly one attribute: {attrs:?}");
+        let attr = attribute_structure(&attrs[0]);
+        assert_eq!(attr.value_signature().to_string(), "(sa{sv}uuuu)");
+        let f = fields(&attr);
+        assert_eq!(f.len(), 6);
+        assert_eq!(f[0], Value::from("IBusAttribute"));
+        match &f[1] {
+            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            other => panic!("not a dict: {other:?}"),
+        }
+        assert_eq!(f[2], Value::from(1u32), "type: underline");
+        assert_eq!(f[3], Value::from(1u32), "value: single");
+        assert_eq!(f[4], Value::from(0u32), "start index");
+        assert_eq!(f[5], Value::from(end), "end index");
+    }
+
+    #[test]
+    fn preedit_kanji_has_one_single_underline_to_2() {
+        assert_single_underline("漢字", 2);
+    }
+
+    #[test]
+    fn preedit_romaji_has_one_single_underline_to_4() {
+        assert_single_underline("kanj", 4);
+    }
+
+    #[test]
+    fn empty_preedit_has_no_attributes() {
+        let value = preedit_ibus_text("");
+        assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
+        assert!(attributes(&value).is_empty());
+    }
+
+    #[test]
+    fn committed_text_has_no_attributes() {
+        assert!(attributes(&ibus_text("漢字")).is_empty());
+        assert!(attributes(&ibus_text("kanj")).is_empty());
     }
 }

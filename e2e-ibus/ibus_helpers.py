@@ -70,6 +70,20 @@ def _ibus_text(variant) -> str:
     return value[2]
 
 
+def _ibus_text_attrs(variant) -> List[Tuple[int, int, int, int]]:
+    """IBusText の variant `(sa{sv}sv)` から属性の列 `[(type, value, start_index, end_index), ...]` を取り出す。
+
+    IBusText の4番目が IBusAttrList の variant `(sa{sv}av)`、その3番目が IBusAttribute の variant
+    の配列で、各 IBusAttribute `(sa{sv}uuuu)` の3〜6番目が type・value・start・end。
+    """
+    _signature, value = variant
+    _list_signature, attr_list = value[3]
+    attrs = []
+    for _attr_signature, attr in attr_list[2]:
+        attrs.append((int(attr[2]), int(attr[3]), int(attr[4]), int(attr[5])))
+    return attrs
+
+
 def _engine_name(variant) -> str:
     """IBusEngineDesc の variant から name（3番目の要素）を取り出す。"""
     _signature, value = variant
@@ -85,12 +99,17 @@ class IBusSession:
 
     `events` は届いた順の記録で、要素は `("commit", text)`・
     `("preedit", text, cursor_pos, visible)`・`("reply", handled)` のどれか。
+
+    `preedit_attrs` は `preedit` の事象ごとに、そのプリエディットの属性の列
+    `[(type, value, start_index, end_index), ...]` を届いた順に足した記録（`events` の
+    `preedit` の要素と同じ数・同じ順）。`clear_events()` で `events` と一緒に空にする。
     """
 
     def __init__(self, ibus_address: str, *, daemon_log: pathlib.Path) -> None:
         self.ibus_address = ibus_address
         self.daemon_log = daemon_log
         self.events: List[tuple] = []
+        self.preedit_attrs: List[List[Tuple[int, int, int, int]]] = []
         self._conn: DBusConnection = open_dbus_connection(bus=ibus_address)
         # どの呼び出しよりも先にシグナルのフィルタを張る（モジュールの説明を参照）。
         self._filter = self._conn.filter(MatchRule(type="signal"), bufsize=10000)
@@ -155,6 +174,7 @@ class IBusSession:
     def clear_events(self) -> None:
         self._move_signals()
         self.events.clear()
+        self.preedit_attrs.clear()
 
     def focus_out(self) -> None:
         self._call(self._ic_addr(), "FocusOut")
@@ -220,3 +240,4 @@ class IBusSession:
             elif member in ("UpdatePreeditText", "UpdatePreeditTextWithMode"):
                 text, cursor_pos, visible = msg.body[0], msg.body[1], msg.body[2]
                 self.events.append(("preedit", _ibus_text(text), int(cursor_pos), bool(visible)))
+                self.preedit_attrs.append(_ibus_text_attrs(text))

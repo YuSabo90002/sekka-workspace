@@ -14,7 +14,7 @@
 //!
 //! Nothing here logs a key, a preedit or a committed string.
 
-use crate::ibus_text::ibus_text;
+use crate::ibus_text::{ibus_text, preedit_ibus_text};
 use crate::sekka_ffi::{key_from_ibus, Context};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, PoisonError};
@@ -156,7 +156,7 @@ async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], preedit: Option<&
     if let Some(preedit) = preedit {
         let sent = SekkaEngine::update_preedit_text(
             emitter,
-            ibus_text(&preedit.text),
+            preedit_ibus_text(&preedit.text),
             preedit.cursor,
             preedit.visible,
             PREEDIT_MODE_CLEAR,

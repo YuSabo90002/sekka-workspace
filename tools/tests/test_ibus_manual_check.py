@@ -5,6 +5,9 @@
 - 確認の表に E9-1・SC4-1・SC4-2・SC4-3・SC5-1・SC5-2・SC5-3 の行が5列（id・手順・期待・合否・備考）である。
 - 準備に `NIX_DISK_IMAGE`・`nixosConfigurations.ibus-sekka-manual-check`・`run-sekka-ibus-vm` がある。
 - 記録欄に日付・コミット・nixpkgs の rev・ibus の版・GNOME の版・PR のコメントの欄がある。
+- 準備5のマスター辞書の確かめ方が /proc の maps を見る形で、journalctl を使わない。
+- E9: 確認の表の7行の合否が「合」か「否」で埋まり、M029 の記録の日付・nixpkgs の rev・版・マスター辞書の
+  パスが埋まり、作者が後で書く欄（パッチの後の SC4-2 の打ち直し・入れる前の設定・外す手順の結果）がある。
 - ユーザー辞書の注（fcitx5 と同時に動かすと学習しない、知らせは M031。SYNTHESIS User rulings R1）がある。
 - N4: ホストの IBus・fcitx5 の設定や dconf に触れる手順が無い。
 - `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
@@ -114,7 +117,15 @@ def test_preparation_names_vm_and_disk_outside_repo():
     assert "run-sekka-ibus-vm" in prep
     assert re.search(r'NIX_DISK_IMAGE="\$HOME/[^"]+"', prep), "NIX_DISK_IMAGE がリポジトリの外（$HOME の下）を指していない"
     assert "--out-link /tmp/" in prep, "out-link がリポジトリの外に無い"
-    assert "master dictionary" in prep, "マスター辞書が見つかったことの確かめ方が無い"
+
+
+def test_preparation_finds_master_dict_via_proc_maps():
+    """準備5: マスター辞書はエンジンの /proc/<pid>/maps で見る（ibus-daemon はエンジンの標準エラーを捨てる）。"""
+    prep = _section("準備")
+    assert "grep -i dic /proc/$(pgrep -f engine-sekka)/maps" in prep, "準備5に /proc の maps を見るコマンドが無い"
+    for word in ["/proc/", "maps", "pgrep -f engine-sekka", "master-dict.db"]:
+        assert word in prep, f"準備5に {word!r} が無い"
+    assert "journalctl" not in _doc(), "手順書に journalctl が残っている"
 
 
 def test_prior_settings_section():
@@ -147,6 +158,50 @@ def test_record_fields():
     assert "M029" in record
     for field in ["日付:", "コミット:", "nixpkgs の rev:", "ibus の版:", "GNOME", "PR のコメント"]:
         assert field in record, f"記録欄に {field!r} の欄が無い"
+
+
+def _record_field(record: str, label: str) -> str:
+    """記録欄の `- <label>: <値>` の行の値（行が無ければ失敗）。"""
+    m = re.search(rf"^- {re.escape(label)}:(.*)$", record, re.M)
+    assert m, f"記録欄に「{label}:」の欄が無い"
+    return m.group(1).strip()
+
+
+def test_e9_table_results_recorded():
+    """E9: 確認の表の7行の合否がどれも「合」か「否」で空でない（作者の 2026-12-19 の記録）。"""
+    rows = _table_rows()
+    for row_id in ROW_IDS:
+        assert rows[row_id][3] in ("合", "否"), f"{row_id} の合否が「合」か「否」でない: {rows[row_id][3]!r}"
+
+
+def test_e9_m029_record_filled():
+    """E9: M029 の記録の日付・nixpkgs の rev・ibus の版・GNOME の版・マスター辞書のパスが埋まっている。"""
+    record = _section("記録欄")
+    assert re.search(r"^### M029 の記録$", record, re.M)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", _record_field(record, "日付")), "日付が YYYY-MM-DD でない"
+    assert re.search(r"[0-9a-f]{40}", _record_field(record, "`flake.lock` の nixpkgs の rev")), "nixpkgs の rev が無い"
+    assert re.search(r"\d+\.\d+", _record_field(record, "仮想環境の ibus の版")), "ibus の版が無い"
+    assert re.search(r"\d+\.\d+", _record_field(record, "仮想環境の GNOME（gnome-shell）の版")), "GNOME の版が無い"
+    assert "master-dict.db" in _record_field(record, "マスター辞書のパス（準備 5 の /proc の maps）")
+    assert _record_field(record, "気づいたこと"), "気づいたことが空"
+
+
+def test_e9_author_fields_after_land_exist():
+    """E9・N4: 作者が land の後に書く欄（SC4-2 の打ち直し・入れる前の設定の2項・外す手順の結果）がある。
+
+    欄の有無だけを見る（作者が埋めても空でも落ちない）。
+    """
+    record = _section("記録欄")
+    m = re.search(r"^### パッチの後の SC4-2 の打ち直し$(.*?)(?=^### |\Z)", record, re.M | re.S)
+    assert m, "記録欄に「パッチの後の SC4-2 の打ち直し」の欄が無い"
+    for label in ["日付", "確かめたコミット", "合否", "備考"]:
+        _record_field(m.group(1), label)
+    m = re.search(r"^### 外す手順を行った結果$(.*?)(?=^### |\Z)", record, re.M | re.S)
+    assert m, "記録欄に「外す手順を行った結果」の欄が無い"
+    _record_field(m.group(1), "結果")
+    prior = _section("入れる前の設定")
+    _record_field(prior, "入力ソースの一覧")
+    _record_field(prior, "動いている入力メソッドのフレームワーク")
 
 
 def test_user_dictionary_note_r1():
