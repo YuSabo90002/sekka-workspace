@@ -335,6 +335,12 @@ SPLIT_REWORDED = {
         "Ctrl-U・Ctrl-I・Ctrl-K は同じに働き（入れ子ではいちばん内側の段だけ）、替わった語は次のキーで",
         # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
         "送り仮名付きの変換では Ctrl-R は何もしない。登録する単語を組み立てる段でも、Ctrl-J の直後の",
+        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
+        "Ctrl-J を押してから30秒の間は、ローマ字を打つたびに、いま Ctrl-J を押したら出る第1候補が",
+        "入力パネルの上の行に `[日本語]` の形で出る（`Nihongo` → [日本語]、`nihongo` → [にほんご]）。",
+        "第1候補の表示中と選び直し中は出ない。30秒は Ctrl-J を押すたびに戻る。30秒たつか、Ctrl-G を",
+        "押すか、フォーカスが移ると消え、次に Ctrl-J を押すまで出ない。Ctrl-G のほかの働き（ローマ字を",
+        "そのまま確定する、選び直しを取り消す）は変わらない。設定項目は無い。",
     },
     ("fcitx5-sekka", "en"): {
         'separate dictionary is needed. See "License" for the source and license of the dictionary.',
@@ -359,6 +365,14 @@ SPLIT_REWORDED = {
         "are nested), and the switched word goes in at the word's cursor with the next key. The label",
         # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
         "Ctrl-R, and moving the focus away ends registration without committing anything. Ctrl-R does",
+        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
+        "For 30 seconds after Ctrl-J, each time you type romaji, the first candidate that Ctrl-J would",
+        "give right now is shown on the top line of the input panel in the form `[日本語]` (`Nihongo` →",
+        "[日本語], `nihongo` → [にほんご]). It is not shown while the first candidate is displayed or",
+        "during reselection. The 30 seconds start over each time you press Ctrl-J. The guide disappears",
+        "when the 30 seconds run out, when you press Ctrl-G, or when the focus moves away, and does not",
+        "appear again until the next Ctrl-J. Ctrl-G's other effects (committing the romaji as it is,",
+        "cancelling a reselection) are unchanged. There is no setting for it.",
     },
     # 「fcitx5-sekka の README の操作の節」を docs/usage の操作の節に直した行と、README の設定の節を
     # 既存の docs/settings.md に重ねずに合わせたので消えた行（設定の表は docs/settings*.md の
@@ -387,6 +401,11 @@ SPLIT_REWORDED = {
         # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
         "になる。Esc（または Ctrl-G）で取り消すと Ctrl-R を押す直前の状態へ戻る。送り仮名付きの変換では Ctrl-R",
         "は何もしない。登録する単語の中では ← → Home End でカーソルを動かせ、BackSpace・Delete で1文字ずつ消せる。",
+        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
+        "Ctrl-J を押してから30秒の間は、ローマ字を打つたびに、いま Ctrl-J を押したら出る第1候補がプリエディットの",
+        "近くの小さな窓に `[日本語]` の形で出る（`Nihongo` → [日本語]、`nihongo` → [にほんご]）。30秒たつか、",
+        "Ctrl-G を押すか、フォーカスが移ると消える。ローマ字を打っている途中の Ctrl-G は、ローマ字をそのまま",
+        "確定する。",
     },
     ("windows-sekka", "en"): {
         "[Usage](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/README.en.md#usage) section of",
@@ -414,6 +433,11 @@ SPLIT_REWORDED = {
         "or Ctrl-K before it opened, the switched candidate is selected).",
         # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
         "the state right before Ctrl-R. Ctrl-R does nothing for a conversion with okurigana. Inside the word",
+        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
+        "For 30 seconds after Ctrl-J, each time you type romaji, the first candidate that Ctrl-J would give",
+        "right now is shown in a small window near the preedit in the form `[日本語]` (`Nihongo` →",
+        "[日本語], `nihongo` → [にほんご]). It disappears when the 30 seconds run out, when you press Ctrl-G,",
+        "or when the focus moves away. Ctrl-G while typing romaji commits the romaji as it is.",
     },
 }
 

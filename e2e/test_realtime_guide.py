@@ -1,4 +1,4 @@
-"""リアルタイムガイド（Phase 16、GUIDE-01〜05、TEST-08）の隔離DBus E2E（トレーサー）。
+"""リアルタイムガイド（Phase 16、GUIDE-01〜05、TEST-08。常時表示に改めた）の隔離DBus E2E。
 
 D-233: このファイルは Phase 16 が新しく作る E2E で、`e2e/conftest.py` と
 `e2e/dbus_helpers.py` は import だけして変えない（補助はこのファイルに置く。
@@ -8,10 +8,10 @@ UpdateFormattedPreedit（アプリの入力位置の preedit）、CommitString �
 実機の fcitx5 には触れない（`sekka_session_factory` が隔離HOME・隔離DBusで
 起動する）。
 
-各テストは `sekka_session_factory` が起動した fcitx5 に繋ぐので、30秒の窓は
-そのテストの最初のトリガー（Ctrl-J）から始まる。通常のテストは30秒に届かない。
-日本語に変換する行は `Nihongo`／`Eigo`（先頭大文字）で打つ（全小文字の入力は
-ひらがなが第1候補になる v1.0 からの仕様）。
+ガイドに窓は無く、ローマ字を打てば Ctrl-J を押す前から出る。子音を打ちかけている
+間は直前のガイドを保ち、打たずに約400ms たつと、いま Ctrl-J を押したら出るもの
+（英字のままなら何も出さない）に変わる。日本語に変換する行は `Nihongo`／`Eigo`
+（先頭大文字）で打つ（全小文字の入力はひらがなが第1候補になる v1.0 からの仕様）。
 """
 
 import statistics
@@ -45,10 +45,13 @@ KEY_SLASH = 0x2F
 #: `CAPS_FOR_E2E` に足して使う（他のテストモジュールからは import しない）。
 _CAP_CLIENT_UNFOCUS_COMMIT = 1 << 5
 
-# Phase 16 のリアルタイムガイド E2E 専用。既存の E2E 用辞書は使わず、中身も変えない。
-_DICT_SKK = """;; Phase 16 のリアルタイムガイド E2E 専用。
+# リアルタイムガイド E2E 専用。既存の E2E 用辞書は使わず、中身も変えない。
+# `th` は SKK-JISYO.L にある英字の見出しの項目（th /θ;theta/…）の代わりで、子音を
+# 打ちかけて止まったときに、いま Ctrl-J を押したら出るもの（θ）が出ることを見る。
+_DICT_SKK = """;; リアルタイムガイド E2E 専用。
 にほんご /日本語/
 えいご /英語/
+th /θ/
 """
 
 
@@ -142,29 +145,25 @@ def _メソッドを呼ぶ(session, method_name):
     return step
 
 
-def _消えるまで待つ(session, 基準時刻, 上限):
-    """打鍵なしで `UpdateClientSideUI`（auxUp が空）が届くまでの、基準時刻からの秒数
-    を返す。`上限` 秒（基準時刻から）までに届かなければ None。
+def _変わるまで待つ(session, 基準時刻, 上限):
+    """打鍵なしで `UpdateClientSideUI` が届くまで待ち、`(基準時刻からの秒数, auxUp の
+    テキスト)` を返す。`上限` 秒（基準時刻から）までに届かなければ `(None, None)`。
 
-    `drain_all` の `hard_timeout`（5秒）では31秒を待てないので、`recv_messages` を
-    締切まで自前で回す（研究 Pitfall 7）。auxUp が空でない信号（ガイドが残っている）
-    は読み捨てて待ち続ける。
+    打鍵なしの再描画は C++ の1回きりのタイマーが出す。`drain_all` は信号が途切れると
+    戻るので使わず、`recv_messages` を締切まで自前で回す。
     """
     end = 基準時刻 + 上限
     while time.monotonic() < end:
         try:
-            session.conn.recv_messages(timeout=0.2)
+            session.conn.recv_messages(timeout=0.05)
         except TimeoutError:
             continue
         for sig in list(session.queue):
-            if (
-                sig.header.fields.get(HeaderFields.member) == "UpdateClientSideUI"
-                and _テキスト(sig.body[2]) == ""
-            ):
+            if sig.header.fields.get(HeaderFields.member) == "UpdateClientSideUI":
                 session.queue.clear()
-                return time.monotonic() - 基準時刻
+                return time.monotonic() - 基準時刻, _テキスト(sig.body[2])
         session.queue.clear()
-    return None
+    return None, None
 
 
 def _往復ミリ秒(session, keysym, state=0):
@@ -183,27 +182,26 @@ def _往復ミリ秒(session, keysym, state=0):
     return handled, ms, _テキスト(sig.body[2])
 
 
-# --- トレーサー: `Nihongo Ctrl-J Nihongo` → auxUp に `[日本語]`（GUIDE-01） ------
+# --- トレーサー: Ctrl-J を押す前から `Nihongo` → auxUp に `[日本語]` -------------
 
 
 @pytest.mark.e2e
-def test_CtrlJで変換した後に打つとauxUpに日本語のガイドが出る(
+def test_CtrlJを押す前からauxUpに日本語のガイドが出る(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `N i h o n g o` `Ctrl-J` `N i h o n g o`（GUIDE-01 / GUIDE-02 / D-230 /
-    D-232）。
+    """打鍵列: `N i h o n g o` `Ctrl-J` `E i g o`（GUIDE-01 / D-232、窓は無い）。
 
-    まだ Ctrl-J を押していない間は auxUp が空。Ctrl-J（変換、第1候補の表示中）で
-    窓が開くが、第1候補の表示中は auxUp が空のまま。続けて `Nihongo` と打つと
-    「日本語」が1回確定して、preedit は `Nihongo`、auxUp は Ctrl-J と同じ第1候補を
-    括弧で包んだ `[日本語]` になる。
+    起動して最初に `Nihongo` と打った時点で、auxUp は Ctrl-J と同じ第1候補を括弧で
+    包んだ `[日本語]`。Ctrl-J（変換、第1候補の表示中）では auxUp が空。続けて `Eigo`
+    と打つと「日本語」が1回確定して、auxUp は `[英語]`。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
     step = _文字列を打つ(session, "Nihongo")
     assert _コミット列(step) == []
-    assert _aux(step) == "", (
-        f"まだトリガーしていないのに auxUp が出ている（GUIDE-02）: 実測 {_aux(step)!r}"
+    assert _preedit(step) == [("Nihongo", 0)], f"実測 {_preedit(step)}"
+    assert _aux(step) == "[日本語]", (
+        f"Ctrl-J を押す前のガイドが auxUp に出ていない: 実測 {_aux(step)!r}"
     )
 
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
@@ -213,12 +211,9 @@ def test_CtrlJで変換した後に打つとauxUpに日本語のガイドが出�
         f"第1候補の表示中に auxUp が出ている（D-232）: 実測 {_aux(step)!r}"
     )
 
-    step = _文字列を打つ(session, "Nihongo")
+    step = _文字列を打つ(session, "Eigo")
     assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
-    assert _preedit(step) == [("Nihongo", 0)], f"実測 {_preedit(step)}"
-    assert _aux(step) == "[日本語]", (
-        f"Ctrl-J の後に打ったローマ字のガイドが auxUp に出ていない（GUIDE-01）: 実測 {_aux(step)!r}"
-    )
+    assert _aux(step) == "[英語]", f"実測 {_aux(step)!r}"
 
 
 # --- D-232 の各行・GUIDE-04 ---------------------------------------------------
@@ -228,16 +223,12 @@ def test_CtrlJで変換した後に打つとauxUpに日本語のガイドが出�
 def test_第1候補の表示中と選び直し中はガイドが出ない(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Enter` `E i g o`（D-232 /
-    GUIDE-04）。
+    """打鍵列: `N i h o n g o` `Ctrl-J` `Ctrl-J` `Enter` `E i g o`（D-232 / GUIDE-04）。
 
-    素通しの Ctrl-J で窓が開く。`Nihongo` で `[日本語]`。変換した後の第1候補の表示中
-    と、もう一度 Ctrl-J の選び直し中は auxUp が空。選び直しを Enter で決めた後に
-    `Eigo` を打つと `[英語]` に戻る（窓は開いたまま）。
+    `Nihongo` で `[日本語]`。変換した後の第1候補の表示中と、もう一度 Ctrl-J の
+    選び直し中は auxUp が空。選び直しを Enter で決めた後に `Eigo` を打つと `[英語]`。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
-
-    _打つ(session, KEYSYM["j"], state=CONTROL)
 
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
@@ -263,15 +254,13 @@ def test_第1候補の表示中と選び直し中はガイドが出ない(
 def test_単語登録中は登録のプロンプトが出てガイドは出ない(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-R` `E i g o` `Ctrl-J`（D-232 /
-    D-170）。
+    """打鍵列: `N i h o n g o` `Ctrl-J` `Ctrl-R` `E i g o` `Ctrl-J`（D-232 / D-170）。
 
     単語登録中の auxUp は `登録 ` のまま。登録の中で打ってもその中で Ctrl-J を押して
     もガイドの `[…]` は出ない（外側の段も内側の段も）。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
     _文字列を打つ(session, "Nihongo")
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
@@ -292,29 +281,20 @@ def test_単語登録中は登録のプロンプトが出てガイドは出な�
 def test_スラッシュの保留中は後ろのローマ字だけについて出る(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `L i n u x` `/` `Ctrl-J` `N i h o n g o` `Space` `Z` `/` `/`（D-232 /
-    D-221a / D-230 の4行目）。
+    """打鍵列: `L i n u x` `/` `N i h o n g o` `Space` `Z` `/` `/`（D-232 / D-221a）。
 
-    素通しの Ctrl-J は打たずに始める。`Linux` の時点では窓が閉じていて auxUp は空。
-    `/` で「Linux」が確定して `/` が保留される。保留の `/` だけのときの Ctrl-J
-    （D-221a: 消費して何も変えない）でも窓が開き、続く `Nihongo` で `[日本語]`
-    （保留の `/` を1つ外した残りについて出る）。確定した後の `Z` `/` `/` では
-    保留の `/` だけなので auxUp は空。
+    `/` で「Linux」が確定して `/` が保留される。保留の `/` だけのときは auxUp が空、
+    続く `Nihongo` で `[日本語]`（保留の `/` を1つ外した残りについて出る）。確定した
+    後の `Z` `/` `/` では保留の `/` だけなので auxUp は空。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
-    step = _文字列を打つ(session, "Linux")
-    assert _aux(step) == "", f"実測 {_aux(step)!r}"
+    _文字列を打つ(session, "Linux")
 
     handled, step = _打つ(session, KEY_SLASH)
     assert handled is True
     assert _コミット列(step) == [("Linux",)], f"実測 {_コミット列(step)}"
     assert _aux(step) == "", f"実測 {_aux(step)!r}"
-
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True
-    assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
-    assert _aux(step) in (None, ""), f"実測 {_aux(step)!r}"
 
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
@@ -332,36 +312,28 @@ def test_スラッシュの保留中は後ろのローマ字だけについて�
 
 
 @pytest.mark.e2e
-def test_打つたびとBackSpaceでガイドが更新され小文字のnihongoはにほんごになる(
+def test_子音を打ちかけている間は直前のガイドを保つ(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `n i h o n g o` `BackSpace` `o`（GUIDE-01 / D-232）。
+    """打鍵列: `n i h o n g o` `BackSpace` `o`（GUIDE-01 / D-232）。
 
-    素通しの Ctrl-J で窓が開く。小文字の `nihongo` は1打ごとに `[` で始まり `]` で終わる
-    auxUp が届き、最後は `[にほんご]`（全小文字はひらがなが第1候補）。BackSpace で
-    `[にほんご]` と違うものに変わり、`o` で `[にほんご]` に戻る。
+    続けて打つ間、子音を打ちかけた打鍵（`h`・`g`）では直前のガイドが残り、全角の
+    英字に化けない: `[ん]` `[に]` `[に]` `[にほ]` `[にほん]` `[にほん]` `[にほんご]`。
+    BackSpace で `nihong` に戻ると `[にほん]`、`o` で `[にほんご]` に戻る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-
-    aux = None
+    expected = ["[ん]", "[に]", "[に]", "[にほ]", "[にほん]", "[にほん]", "[にほんご]"]
+    actual = []
     for ch in "nihongo":
         handled, step = _打つ(session, KEYSYM[ch])
         assert handled is True
-        aux = _aux(step)
-        assert aux is not None and aux.startswith("[") and aux.endswith("]"), (
-            f"`{ch}` の打鍵で auxUp が括弧つきで届いていない: 実測 {aux!r}"
-        )
-    assert aux == "[にほんご]", f"実測 {aux!r}"
+        actual.append(_aux(step))
+    assert actual == expected, f"実測 {actual}"
 
     handled, step = _打つ(session, KEYSYM["BackSpace"])
     assert handled is True
-    aux = _aux(step)
-    assert aux is not None and aux.startswith("[") and aux.endswith("]"), (
-        f"BackSpace の後の auxUp: 実測 {aux!r}"
-    )
-    assert aux != "[にほんご]", f"BackSpace で更新されていない: 実測 {aux!r}"
+    assert _aux(step) == "[にほん]", f"BackSpace の後の auxUp: 実測 {_aux(step)!r}"
 
     handled, step = _打つ(session, KEYSYM["o"])
     assert handled is True
@@ -369,10 +341,59 @@ def test_打つたびとBackSpaceでガイドが更新され小文字のnihongo�
 
 
 @pytest.mark.e2e
+def test_子音で止まると打鍵なしで英字のままのガイドが消える(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `n i h o n g o h` （打鍵なしで待つ）。
+
+    `h` を打った直後は `[にほんご]` が残る。打たずに待つと、いま Ctrl-J を押したら
+    出るもの（`ｎｉｈｏｎｇｏｈ`、英字のまま）になるので、最後の打鍵から約400ms で
+    auxUp が空の UpdateClientSideUI が届く（C++ の1回きりのタイマー）。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    _文字列を打つ(session, "nihongo")
+    session.queue.clear()
+    t0 = time.monotonic()
+    process_key(session.conn, session.addr, KEYSYM["h"])
+    elapsed, aux = _変わるまで待つ(session, t0, 1.0)
+    assert aux == "[にほんご]", f"h の直後に直前のガイドが残っていない: 実測 {aux!r}"
+
+    elapsed, aux = _変わるまで待つ(session, t0, 2.0)
+    if elapsed is not None:
+        print(f"[GUIDE] 子音で止まってから消えるまで: {elapsed:.3f} 秒")
+    assert aux == "", f"止まっても消えていない: 実測 {aux!r}"
+    assert elapsed is not None and 0.35 <= elapsed <= 1.0, f"実測 {elapsed}"
+
+
+@pytest.mark.e2e
+def test_子音で止まると打鍵なしでCtrlJの結果が出る(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `t h` （打鍵なしで待つ）。
+
+    `th` は子音だけなので、打っている間は何も出ない（θ を見せない）。打たずに待つと、
+    いま Ctrl-J を押したら出るもの（辞書の `th` の `θ`）が `[θ]` で出る。
+    """
+    session = sekka_session_factory(dict_path=guide_dict_db)
+
+    step = _文字列を打つ(session, "t")
+    assert _aux(step) == "", f"実測 {_aux(step)!r}"
+    t0 = time.monotonic()
+    process_key(session.conn, session.addr, KEYSYM["h"])
+    elapsed, aux = _変わるまで待つ(session, t0, 1.0)
+    assert aux == "", f"th を打った直後に出ている: 実測 {aux!r}"
+
+    elapsed, aux = _変わるまで待つ(session, t0, 2.0)
+    assert aux == "[θ]", f"止まっても Ctrl-J の結果が出ない: 実測 {aux!r}"
+    assert elapsed is not None and 0.35 <= elapsed <= 1.0, f"実測 {elapsed}"
+
+
+@pytest.mark.e2e
 def test_Preeditを持たないクライアントでもauxUpにガイドが出る(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o`（Preedit capability を外す。研究 Pitfall 6）。
+    """打鍵列: `N i h o n g o`（Preedit capability を外す。研究 Pitfall 6）。
 
     auxUp は preedit と独立なので、Preedit のビットが無くても出る。入力位置の
     preedit は UpdateFormattedPreedit ではなくポップアップの body[0] に出る。
@@ -387,32 +408,25 @@ def test_Preeditを持たないクライアントでもauxUpにガイドが出�
     )
     session.queue.clear()
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-
     step = _文字列を打つ(session, "Nihongo")
     assert _panel_preedit(step) == "Nihongo", f"実測 {_panel_preedit(step)!r}"
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
     assert _preedit(step) is None, f"UpdateFormattedPreedit が来ている: {_preedit(step)}"
 
 
-# --- 止める（GUIDE-03、D-231）と D-230 の延長 --------------------------------
+# --- 止める操作の後も、次に打てばまた出る ---------------------------------------
 
 
 @pytest.mark.e2e
-def test_バッファがあるときのCtrlGは確定と転送を変えずにガイドを止める(
+def test_バッファがあるときのCtrlGは確定と転送を変えずガイドを消す(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-G` `E i g o` `Ctrl-J` `N i h o n g o`
-    （D-231 / D-03 / GUIDE-03）。
+    """打鍵列: `N i h o n g o` `Ctrl-G` `E i g o`（D-03）。
 
     バッファがあるときの Ctrl-G は従来どおり「Nihongo」を確定してキーを転送し
-    （D-03）、そのうえでガイドを止める。続けて打っても auxUp は空のまま、次の
-    Ctrl-J の後は再び出る。
+    （D-03）、打ったものが無くなるのでガイドも消える。続けて打つとまた出る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
-
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is False
 
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
@@ -424,28 +438,21 @@ def test_バッファがあるときのCtrlGは確定と転送を変えずにガ
     assert _aux(step) == "", f"Ctrl-G の後も auxUp が残っている: 実測 {_aux(step)!r}"
 
     step = _文字列を打つ(session, "Eigo")
-    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
-
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True
-
-    step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "[日本語]", f"次の Ctrl-J の後に戻っていない: 実測 {_aux(step)!r}"
+    assert _aux(step) == "[英語]", f"Ctrl-G の後に打っても出ない: 実測 {_aux(step)!r}"
 
 
 @pytest.mark.e2e
-def test_選び直し中のCtrlGは取り消してガイドを止める(
+def test_選び直しや単語登録をCtrlGで取り消した後も打てばガイドが出る(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `E i g o`
-    （D-231 / D-09）。
+    """打鍵列: `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `E i g o`、続けて
+    `Ctrl-J` `Ctrl-R` `Ctrl-G` `N i h o n g o`（D-09 / D-174）。
 
-    選び直し中の Ctrl-G は従来どおり取り消すだけ（確定も転送もしない）で、ガイドを
-    止める。続けて `Eigo` を打つと「日本語」が確定して、auxUp は空。
+    選び直し中・登録中の Ctrl-G は従来どおり取り消すだけ（確定も転送もしない）。
+    続けて打つと、前の変換結果が確定して、auxUp は打ったもののガイドになる。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
     _文字列を打つ(session, "Nihongo")
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
@@ -460,26 +467,10 @@ def test_選び直し中のCtrlGは取り消してガイドを止める(
 
     step = _文字列を打つ(session, "Eigo")
     assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
-    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
+    assert _aux(step) == "[英語]", f"実測 {_aux(step)!r}"
 
-
-@pytest.mark.e2e
-def test_単語登録中のCtrlGは段を取り消してガイドを止める(
-    sekka_session_factory, guide_dict_db
-):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-R` `Ctrl-G` `E i g o`
-    （D-231 / D-174）。
-
-    登録中の Ctrl-G は従来どおり段を取り消して登録から抜け（確定も転送もしない）、
-    ガイドを止める。続けて `Eigo` を打つと「日本語」が確定して、auxUp は空。
-    """
-    session = sekka_session_factory(dict_path=guide_dict_db)
-
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-    _文字列を打つ(session, "Nihongo")
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is True
-
     handled, step = _打つ(session, KEYSYM["r"], state=CONTROL)
     assert handled is True
     assert _aux(step) == "登録 ", f"実測 {_aux(step)!r}"
@@ -487,54 +478,43 @@ def test_単語登録中のCtrlGは段を取り消してガイドを止める(
     handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
     assert handled is True
     assert _コミット列(step) == [], f"取消なのに確定が出ている: {_コミット列(step)}"
-    assert "ForwardKey" not in step, "取消なのに転送が出ている"
 
-    step = _文字列を打つ(session, "Eigo")
-    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
-    assert _aux(step) == "", f"止めた後に打ったら出ている: 実測 {_aux(step)!r}"
+    step = _文字列を打つ(session, "Nihongo")
+    assert _コミット列(step) == [("英語",)], f"実測 {_コミット列(step)}"
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
 
 
 @pytest.mark.e2e
-def test_何も無いときのCtrlJとCtrlGは素通しのまま窓を開けて閉じる(
+def test_何も無いときのCtrlJとCtrlGは素通しのまま(
     sekka_session_factory, guide_dict_db
 ):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Enter` `Ctrl-G` `N i h o n g o`
-    （D-230 の3行目 / D-231）。
+    """打鍵列: `Ctrl-J` `Ctrl-G` `N i h o n g o`（D-03）。
 
-    何も無いときの Ctrl-J は素通し（handled=False）のまま窓を開ける。`Nihongo` を
-    Enter で確定して転送した（D-03）後、何も無いときの Ctrl-G も素通し
-    （handled=False、確定も転送も無い）のまま窓を閉じる。
+    何も無いときの Ctrl-J と Ctrl-G は素通し（handled=False、確定も転送も無い）。
+    ガイドの出方は変わらず、続けて打てば出る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
     handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
     assert handled is False
-
-    step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "[日本語]", f"素通しの Ctrl-J で窓が開いていない: {_aux(step)!r}"
-
-    handled, step = _打つ(session, KEYSYM["Return"])
-    assert handled is True
-    assert _コミット列(step) == [("Nihongo",)], f"実測 {_コミット列(step)}"
-    assert step.get("ForwardKey"), "Enter の転送（D-03）が出ていない"
-
     handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
     assert handled is False
     assert _コミット列(step) == [], f"実測 {_コミット列(step)}"
     assert "ForwardKey" not in step
 
     step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "", f"Ctrl-G の後に出ている: 実測 {_aux(step)!r}"
+    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
 
 
 @pytest.mark.e2e
-def test_フォーカス喪失でガイドが止まる(sekka_session_factory, guide_dict_db):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `FocusOut` `FocusIn` `E i g o`
-    （D-231 / D-14 / G-01.1-4）。
+def test_フォーカス喪失でガイドが消え戻ってから打てば出る(
+    sekka_session_factory, guide_dict_db
+):
+    """打鍵列: `N i h o n g o` `FocusOut` `FocusIn` `E i g o`（D-14 / G-01.1-4）。
 
     実 Wayland と同じく `ClientUnfocusCommit` を立てる。FocusOut は何も確定せず
-    （CommitString が出ない）、窓を閉じて auxUp を空にする（FocusIn の前に見る）。
-    FocusIn の後に打っても auxUp は空。
+    （CommitString が出ない）、auxUp を空にする（FocusIn の前に見る）。FocusIn の後に
+    打つとガイドが出る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
     session.conn.send_and_get_reply(
@@ -547,278 +527,78 @@ def test_フォーカス喪失でガイドが止まる(sekka_session_factory, gu
     )
     session.queue.clear()
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
 
     step = _メソッドを呼ぶ(session, "FocusOut")
     assert _コミット列(step) == [], f"FocusOut で確定が出ている: {_コミット列(step)}"
-    # FocusIn も `activate` から reset を呼んで窓を閉じるので、FocusIn の後に打った結果
-    # だけでは FocusOut 側の reset を固定できない。FocusIn の前に、FocusOut の戻りで
-    # ガイドが消えたことを直接見る。
     assert _aux(step) == "", f"FocusOut の直後にガイドが残っている: 実測 {_aux(step)!r}"
 
     _メソッドを呼ぶ(session, "FocusIn")
 
     step = _文字列を打つ(session, "Eigo")
-    assert _aux(step) == "", f"FocusOut の後に出ている: 実測 {_aux(step)!r}"
+    assert _aux(step) == "[英語]", f"FocusIn の後に打っても出ない: 実測 {_aux(step)!r}"
 
 
 @pytest.mark.e2e
-def test_明示リセットでガイドが止まる(sekka_session_factory, guide_dict_db):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Reset` `E i g o`（D-231 / D-15）。
+def test_明示リセットの後も打てばガイドが出る(sekka_session_factory, guide_dict_db):
+    """打鍵列: `N i h o n g o` `Reset` `E i g o`（D-15）。
 
-    明示の Reset（IM 切替と同じ経路）の後に打っても auxUp は空。
+    明示の Reset（IM 切替と同じ経路）の後に打つとガイドが出る。
     """
     session = sekka_session_factory(dict_path=guide_dict_db)
 
-    _打つ(session, KEYSYM["j"], state=CONTROL)
     step = _文字列を打つ(session, "Nihongo")
     assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
 
     _メソッドを呼ぶ(session, "Reset")
 
     step = _文字列を打つ(session, "Eigo")
-    assert _aux(step) == "", f"Reset の後に出ている: 実測 {_aux(step)!r}"
-
-
-@pytest.mark.e2e
-def test_選び直しのCtrlJで窓が開きEscとqでは止まらない(
-    sekka_session_factory, guide_dict_db
-):
-    """打鍵列: `Ctrl-J` `N i h o n g o` `Ctrl-J` `Ctrl-J` `Ctrl-G` `Ctrl-J` `Esc`
-    `E i g o` `Ctrl-J` `Ctrl-J` `q` `BackSpace` `N i h o n g o`（D-230 の2行目 /
-    D-231 の止めない行 / M008）。
-
-    Ctrl-G で窓を閉じた後、選び直しに入る Ctrl-J（handled=True、候補が出る）で窓が
-    開く。選び直しを Esc で取り消しても窓は閉じず、続けて打つとガイドが出る。M008 で
-    `q` は取り消しのキーでなくなった: 選び直しの間の `q` は選んでいる候補（英語）を
-    確定し、`q` が次のローマ字になる。このときも窓は閉じず、`q` を BackSpace で消して
-    から打つとガイドが出る。
-    """
-    session = sekka_session_factory(dict_path=guide_dict_db)
-
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-    _文字列を打つ(session, "Nihongo")
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True
-
-    handled, step = _打つ(session, KEYSYM["g"], state=CONTROL)
-    assert handled is True
-
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True
-    assert _候補(step), f"選び直しの候補が出ていない: 実測 {_候補(step)}"
-
-    handled, step = _打つ(session, KEYSYM["Escape"])
-    assert handled is True
-
-    step = _文字列を打つ(session, "Eigo")
-    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
-    assert _aux(step) == "[英語]", f"Esc で窓が閉じている: 実測 {_aux(step)!r}"
-
-    _打つ(session, KEYSYM["j"], state=CONTROL)
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True
-    handled, step = _打つ(session, KEYSYM["q"])
-    assert handled is True
-    assert _コミット列(step) == [("英語",)], f"q で選んでいる候補が確定していない: 実測 {_コミット列(step)}"
-    assert _preedit(step) == [("q", 0)], f"q が次のローマ字になっていない: 実測 {_preedit(step)}"
-
-    handled, step = _打つ(session, KEYSYM["BackSpace"])
-    assert handled is True
-    assert _preedit(step) == [], f"BackSpace で q が消えていない: 実測 {_preedit(step)}"
-
-    step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "[日本語]", f"q で窓が閉じている: 実測 {_aux(step)!r}"
-
-
-@pytest.mark.e2e
-@pytest.mark.slow
-def test_最後のCtrlJから30秒の時点で打鍵なしにガイドが消える(
-    sekka_session_factory, guide_dict_db
-):
-    """打鍵列: `Ctrl-J` （25秒待つ）`N i h o n g o` （打鍵なしで待つ）`o`
-    （D-229 / D-230 の3行目 / D-233）。
-
-    バッファが空のときの Ctrl-J は素通し（handled=False）のまま窓を開ける。その
-    25秒後に `Nihongo` と打つと auxUp は `[日本語]`。そのまま打たずに待つと、
-    最後の Ctrl-J から30秒の時点で auxUp が空の UpdateClientSideUI が届く（C++ の
-    1回きりのタイマー）。その後に `o` を打っても auxUp は空のまま。
-
-    実時間で待つ1本（D-233）。もう1本は C++ のタイマーの組み直しを通す
-    `test_Ctrl_Jのたびにタイマーが最後のCtrlJの30秒後へ組み直される`。ほかの E2E は
-    30秒に届かない。
-    """
-    session = sekka_session_factory(dict_path=guide_dict_db)
-
-    t0 = time.monotonic()
-    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is False
-
-    time.sleep(max(0.0, t0 + 25.0 - time.monotonic()))
-    step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
-
-    elapsed = _消えるまで待つ(session, t0, 31.5)
-    if elapsed is not None:
-        print(f"[D-229] 打鍵なしの消去: Ctrl-J から {elapsed:.3f} 秒")
-    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
-        f"最後の Ctrl-J から30秒の時点で打鍵なしに消えていない（D-229）: 実測 {elapsed}"
-    )
-
-    handled, step = _打つ(session, KEYSYM["o"])
-    assert handled is True
-    assert _aux(step) == "", f"30秒の後に打ったら出ている: 実測 {_aux(step)!r}"
-
-
-@pytest.mark.e2e
-@pytest.mark.slow
-def test_Ctrl_Jのたびにタイマーが最後のCtrlJの30秒後へ組み直される(
-    sekka_session_factory, guide_dict_db
-):
-    """打鍵列: `Ctrl-J` （10秒待つ）`Ctrl-J` `N i h o n g o` （打鍵なしで待つ）
-    `Ctrl-J` `E i g o` （打鍵なしで待つ）（D-229 / D-230、`syncGuideTimer` の組み直し）。
-
-    1本目の31秒のテストは、タイマーを新しく作って鳴らす経路だけを通る。ここでは
-    組み直しの2経路を通す。窓が開いている間の2回目の Ctrl-J で、既存のタイマーが
-    最初の Ctrl-J ではなく2回目の Ctrl-J の30秒後へ動くこと（動かないと最初の Ctrl-J
-    から30秒の時点で鳴って、ガイドが描き直されるだけで1回きりのタイマーが使い切られ、
-    本当の期限を過ぎてもガイドが残る）。そして、鳴って消えた後の次の Ctrl-J（バッファ
-    に `Nihongo` が残っているので変換になる）でタイマーが再武装され、もう一度30秒後に
-    鳴ること。消えたことは「auxUp が空の UpdateClientSideUI が、基準の Ctrl-J から
-    29.5〜31.0 秒で届く」で見る。
-
-    実時間で約70秒かかる。窓の長さを変える手段は D-233 のとおり持たない。
-    """
-    session = sekka_session_factory(dict_path=guide_dict_db)
-
-    # 経路1: 窓が開いている間の2回目の Ctrl-J でタイマーが動く。
-    t0 = time.monotonic()
-    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is False
-
-    time.sleep(max(0.0, t0 + 10.0 - time.monotonic()))
-    t1 = time.monotonic()
-    handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is False, "バッファが空の2回目の Ctrl-J は素通しのはず"
-
-    step = _文字列を打つ(session, "Nihongo")
-    assert _aux(step) == "[日本語]", f"実測 {_aux(step)!r}"
-
-    elapsed = _消えるまで待つ(session, t1, 31.5)
-    if elapsed is not None:
-        print(f"[D-229] 2回目の Ctrl-J からの消去: {elapsed:.3f} 秒")
-    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
-        "最後の Ctrl-J から30秒の時点で消えていない（タイマーが2回目の Ctrl-J の"
-        f"30秒後へ動いていない）: 実測 {elapsed}"
-    )
-
-    # 経路2: 鳴って消えた（使い切った）タイマーが、次の Ctrl-J で再武装される。
-    t2 = time.monotonic()
-    handled, step = _打つ(session, KEYSYM["j"], state=CONTROL)
-    assert handled is True, "バッファに Nihongo が残っているので Ctrl-J は変換になる"
-    assert _preedit(step) == [("日本語", 0)], f"実測 {_preedit(step)}"
-
-    step = _文字列を打つ(session, "Eigo")
-    assert _コミット列(step) == [("日本語",)], f"実測 {_コミット列(step)}"
-    assert _aux(step) == "[英語]", (
-        f"消えた後の Ctrl-J で窓が開き直していない: 実測 {_aux(step)!r}"
-    )
-
-    elapsed = _消えるまで待つ(session, t2, 31.5)
-    if elapsed is not None:
-        print(f"[D-229] 消えた後の Ctrl-J からの消去: {elapsed:.3f} 秒")
-    assert elapsed is not None and 29.5 <= elapsed <= 31.0, (
-        "鳴って消えた後の Ctrl-J でタイマーが再武装されていない（D-229）: "
-        f"実測 {elapsed}"
-    )
+    assert _aux(step) == "[英語]", f"Reset の後に打っても出ない: 実測 {_aux(step)!r}"
 
 
 @pytest.mark.e2e
 @pytest.mark.slow
 @pytest.mark.fulldict
-def test_フル辞書で打鍵ごとの応答の遅れをガイド無しと有りの対で記録する(
-    sekka_session_factory, fulldict_db
-):
-    """GUIDE-05 / D-232 / D-230: フル辞書で、1打鍵の往復をガイド無し（窓が閉じている）
-    と有り（素通しの Ctrl-J で窓を開けた）の対で測って記録する。
+def test_フル辞書で打鍵ごとの応答の遅れを記録する(sekka_session_factory, fulldict_db):
+    """GUIDE-05 / D-232: フル辞書で、ガイドを出しながらの1打鍵の往復を測って記録する。
 
     `Nihongo`・`Kanji`・`kyouhaiitenkidesune` のそれぞれで、1語を `GUIDE05_ROUNDS` 回
     打ち、各文字の往復（`_往復ミリ秒`）のうち先頭 `GUIDE05_WARMUP` 回を捨てた分の
     中央値と最大値を `[GUIDE-05]` の行に出し、中央値と最大値の両方が `LATENCY_BUDGET_MS`
-    未満であることを確かめる（ちょうど 100ms は不合格、E7 / SC9）。測ったことを
-    auxUp で確かめる（無しは最後が空、有りは最後が `[` で始まる）。ガイド有りは窓を
-    開いたままの計測が30秒を超えないよう、各回の頭で素通しの Ctrl-J（バッファが空なので
-    handled=False）を打って窓を30秒に戻す（D-230）。
+    未満であることを確かめる（ちょうど 100ms は不合格、E7 / SC9）。ガイドは常に出る
+    ので、測ったことを最後の auxUp が `[` で始まることで確かめる。
     SKK-JISYO.L が無い環境では `fulldict_db` が skip し、GUIDE-05 は満たされない。
     """
     session = sekka_session_factory(dict_path=fulldict_db)
 
-    def 往復を測る(word):
-        samples = []
-        last_aux = None
-        for ch in word:
-            handled, ms, last_aux = _往復ミリ秒(session, KEYSYM[ch])
-            assert handled is True, f"{word} の {ch!r} が処理されなかった"
-            samples.append(ms)
-        return samples, last_aux
-
-    def バッファを空にする(word):
-        for _ in word:
-            handled, _ms, _aux_text = _往復ミリ秒(session, KEYSYM["BackSpace"])
-            assert handled is True
-
     for word in ("Nihongo", "Kanji", "kyouhaiitenkidesune"):
-        without_guide = []
-        with_guide = []
-
+        samples = []
         for round_index in range(GUIDE05_ROUNDS):
-            samples, last_aux = 往復を測る(word)
-            assert last_aux == "", (
-                f"ガイド無しのはずが auxUp が出ている（{word}）: 実測 {last_aux!r}"
-            )
-            if round_index >= GUIDE05_WARMUP:
-                without_guide.extend(samples)
-            バッファを空にする(word)
-
-        for round_index in range(GUIDE05_ROUNDS):
-            handled, _step = _打つ(session, KEYSYM["j"], state=CONTROL)
-            assert handled is False, "バッファが空の Ctrl-J は素通しのはず"
-            samples, last_aux = 往復を測る(word)
+            last_aux = None
+            for ch in word:
+                handled, ms, last_aux = _往復ミリ秒(session, KEYSYM[ch])
+                assert handled is True, f"{word} の {ch!r} が処理されなかった"
+                if round_index >= GUIDE05_WARMUP:
+                    samples.append(ms)
             assert last_aux.startswith("["), (
-                f"ガイド有りのはずが auxUp に出ていない（{word}）: 実測 {last_aux!r}"
+                f"ガイドが auxUp に出ていない（{word}）: 実測 {last_aux!r}"
             )
-            if round_index >= GUIDE05_WARMUP:
-                with_guide.extend(samples)
-            バッファを空にする(word)
+            for _ in word:
+                handled, _ms, _aux_text = _往復ミリ秒(session, KEYSYM["BackSpace"])
+                assert handled is True
 
-        # 次の語のガイド無しの計測のため、窓を閉じる（バッファが空の Ctrl-G は素通し）。
-        handled, _step = _打つ(session, KEYSYM["g"], state=CONTROL)
-        assert handled is False
-
-        without_median = statistics.median(without_guide)
-        without_max = max(without_guide)
-        with_median = statistics.median(with_guide)
-        with_max = max(with_guide)
+        median_ms = statistics.median(samples)
+        max_ms = max(samples)
         print(
             f"[GUIDE-05] フル辞書 {word} 1打鍵の往復: "
-            f"ガイド無し 中央値={without_median:.3f}ms 最大値={without_max:.3f}ms / "
-            f"ガイド有り 中央値={with_median:.3f}ms 最大値={with_max:.3f}ms "
-            f"n={len(without_guide)}+{len(with_guide)}"
+            f"中央値={median_ms:.3f}ms 最大値={max_ms:.3f}ms n={len(samples)}"
         )
-        for label, median_ms, max_ms in (
-            ("ガイド無し", without_median, without_max),
-            ("ガイド有り", with_median, with_max),
-        ):
-            # 合否は中央値と最大値の両方で決める（SC9）。比較は未満で、ちょうど 100ms は
-            # 不合格（E7）。どちらの値も上の `[GUIDE-05]` の行に記録する。
-            assert median_ms < LATENCY_BUDGET_MS, (
-                f"GUIDE-05 違反（{word}、{label}）: 中央値={median_ms:.3f}ms "
-                f"最大値={max_ms:.3f}ms（中央値が{LATENCY_BUDGET_MS}ms未満であるべき）"
-            )
-            assert max_ms < LATENCY_BUDGET_MS, (
-                f"GUIDE-05 違反（{word}、{label}）: 中央値={median_ms:.3f}ms "
-                f"最大値={max_ms:.3f}ms（最大値が{LATENCY_BUDGET_MS}ms未満であるべき）"
-            )
+        # 合否は中央値と最大値の両方で決める（SC9）。比較は未満で、ちょうど 100ms は
+        # 不合格（E7）。
+        assert median_ms < LATENCY_BUDGET_MS, (
+            f"GUIDE-05 違反（{word}）: 中央値={median_ms:.3f}ms 最大値={max_ms:.3f}ms"
+        )
+        assert max_ms < LATENCY_BUDGET_MS, (
+            f"GUIDE-05 違反（{word}）: 中央値={median_ms:.3f}ms 最大値={max_ms:.3f}ms"
+        )
