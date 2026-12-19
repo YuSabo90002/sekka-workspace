@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-walking-skeleton
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -511,3 +511,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-19 — build — plan defect repaired: T002 Approach named an out-of-repo path (fcitx5 key.cpp); reworded as prose
 - 2026-12-19 — build — plan defect repaired: T006 E3 AC said J+Ctrl+Shift converts; INTENT E3 rules it behaves as fcitx5 normalize() (commits). Same ruling answered T002 NEEDS-ORCHESTRATOR
 - 2026-12-19 — build — T004 AC6/SC2 CI evidence: draft PR #61 wip/m029-ci head eda1acc root CI run 50481253119 success (12 jobs); e2e-ibus Arch ibus 1.5.35 -n auto 4 workers 37 passed; moved here from T004 Log (done task file must equal its landing)
+- 2026-12-19 — ship — build done; final review pending
