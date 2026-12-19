@@ -39,6 +39,11 @@ Review depth: full
 Goal: wave 1 の歩く骨組みの上に、SC1 の打鍵表の5行と Enter での確定の順（E1）、SC5 の素通し（E5・N5）、held-out の E2（カーソル）・E3（Ctrl 付きの英字の大小）・E4（離しで2度起きない）・E6（フォーカスの喪失と reset）の E2E を `e2e-ibus/` に足し、N2（エンジンのログに打鍵の中身を出さない）を E2E でも確かめる（T006）。E2E で見つかったエンジンの不具合は同じ task が `ibus-sekka/src/engine.rs` で直す（T003 の単体テストは緑のまま）。フォーカスの喪失（E6、INTENT の category は concurrency）と並列の E2E に触れるので full。
 Review depth: full
 
+## Wave 3 — パッチ: プリエディットの下線と手確認の記録（PATCH-FINDINGS P001、SC4）
+
+Goal: final review の SC4 not-met（`.project/review/PATCH-FINDINGS.md` P001）を T007 で直す。プリエディットの IBusText に下線（single）の IBusAttribute を1つ付け（SYNTHESIS「プリエディットのカーソルの位置（E2）と表示の形」、User rulings R2）、単体テストと `e2e-ibus/test_preedit_underline.py` で属性を縛り、手順書の準備5（journalctl → `/proc/<pid>/maps`）と記録欄（作者の 2026-12-19 の記録）を直す。land の後の作者の手順（task の AC ではない）: 作者が新しいディスクのイメージから仮想環境を起動し直し、「入れる前の設定」の2項を記録してから SC4-2 を打ち直して下線付きのプリエディットを確かめ、外す手順を行い、結果を手順書の記録欄（T007 が残す空の欄）と milestone の PR のコメントの両方に載せる（Fix direction の (5)、LESSONS 023・024）。final review の SC4 はこの記録を証拠に引く。T007 は T003（`ibus_text.rs`・`engine.rs`）・T004/T006（`e2e-ibus/ibus_helpers.py`）・T005（手順書・`tools/tests/test_ibus_manual_check.py`）のファイルに触れるので、land ではそれらの Verify も通す。プリエディットの全 E2E に触れるので full。
+Review depth: full
+
 ## Surface contract
 
 <!-- INTENT の Surfaces は2つ（IBus の入力ソースの一覧、IBus が既定のデスクトップのテキストエディタ）。どちらも作者が
@@ -85,6 +90,10 @@ Walkthrough:
 | SC4 | T005 | AC3 |
 | SC5 | T005 | AC4 |
 | SC5 | T006 | AC7 |
+| SC4 | T007 | AC1 |
+| SC4 | T007 | AC2 |
+| SC4 | T007 | AC3 |
+| SC4 | T007 | AC4 |
 
 ## Held-out checks
 
@@ -106,3 +115,4 @@ Walkthrough:
 - T004 と T005 は files が交わらず、互いのものを使わないので wave 1 の同じ層で並行に走る。T001 と T002 も同じ。
 - CI の証拠（SC2）: ルート CI の `ibus-sekka`・`e2e-ibus` と既存のジョブの緑は、T004 の land の後に使い捨てのブランチ `wip/m029-ci` から出す draft PR の run で見る（作者の push の許可が要る）。milestone の PR（`gsd-path/M029` → `master`）の run が最終の証拠。
 - 手確認の記録（SC4・SC5 の surface、E9）: final review の前に、作者が仮想環境で手順書の表を打って記録欄と PR のコメントの両方に結果を載せる（LESSONS 023・024）。
+- T007（wave 3、deps なし）: wave 1・2 の task はすべて done で、T007 はその landed のファイルを直す。同じ wave にほかの task は無い。

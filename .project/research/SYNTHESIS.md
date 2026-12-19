@@ -57,7 +57,7 @@ Milestone: M029 ibus-walking-skeleton。program の `.project/SYNTHESIS.md` に�
 
 ### プリエディットのカーソルの位置（E2）と表示の形
 
-- **Decision**: libsekka の `sekka_context_get_preedit_cursor_pos` が返すバイトの位置を、ibus-sekka が「プリエディットの先頭からそのバイトまでの文字（コードポイント）の数」に直して `UpdatePreeditText` の `cursor_pos` に渡す。変換は ibus-sekka の小さな純関数にして単体テストで縛る（`漢字` でバイト 6 → 2、`かんj` でバイト 7 → 3 など、範囲外・文字の途中のバイトは末尾に丸める）。プリエディットは `IBUS_ENGINE_PREEDIT_CLEAR` のモードで出す（下の E6 の決定と対）。M029 のプリエディットの IBusText は属性なし（空の IBusAttrList）で足り、下線などの属性（`(sa{sv}uuuu)`）は要るときに足す。
+- **Decision**: libsekka の `sekka_context_get_preedit_cursor_pos` が返すバイトの位置を、ibus-sekka が「プリエディットの先頭からそのバイトまでの文字（コードポイント）の数」に直して `UpdatePreeditText` の `cursor_pos` に渡す。変換は ibus-sekka の小さな純関数にして単体テストで縛る（`漢字` でバイト 6 → 2、`かんj` でバイト 7 → 3 など、範囲外・文字の途中のバイトは末尾に丸める）。プリエディットは `IBUS_ENGINE_PREEDIT_CLEAR` のモードで出す（下の E6 の決定と対）。プリエディットの IBusText には、全体（0 からプリエディットの文字（コードポイント）の数まで）に下線（single）の IBusAttribute（`(sa{sv}uuuu)`）を1つ付ける。確定の IBusText と空のプリエディットは属性なし（User rulings R2。当初の決定は「属性なしで足り、下線は要るときに足す」で、作者の手確認の SC4-2 で下線が無いことが見つかった）。
 - **Runner-up**: libsekka に文字単位の位置を返す関数を足す。カーソルの単位の換算は表示の写しで判断ではなく、Windows 版でも UTF-8 から UTF-16 への換算を TIP 側に置いた前例があるので、C ABI を増やす理由にならず落とした。
 - **Evidence**: evidence-domain.md § IBus のプリエディットのカーソルは文字（コードポイント）単位で、libsekka はバイト単位を返す; evidence-pitfalls.md § jeepney の `send_and_get_reply` は待っている間に届いたシグナルを捨てる。フィルタを先に張る必要がある; evidence-stack.md § IBusAttribute は `(sa{sv}uuuu)`（型・値・開始・終了）で直列化される; program SYNTHESIS.md「libsekka へ移す判断の範囲と C ABI の足し方」（カーソルの換算は Windows 側）
 - **Confidence**: high
@@ -136,6 +136,7 @@ Milestone: M029 ibus-walking-skeleton。program の `.project/SYNTHESIS.md` に�
 
 <!-- NEEDS-USER items answered at the synthesis checkpoint. Verbatim-ish. -->
 - R1 2026-12-19（決定「ユーザー辞書を開けないときの知らせ（M029 の範囲）」）: "M031 に送る (Recommended) — veto は明示されていて、M029 の E2E（テストごとに HOME を分ける）と手確認（IBus だけの VM）ではこの衝突は起きないため。M029 は辞書なしで続け、ログに警告を出し（打鍵の中身は出さない）、手順書に記す。「知らせる」は M031 の成功基準3で満たす"
+- R2 2026-12-19（決定「プリエディットのカーソル」の属性の部分。final review の SC4 not-met、PATCH-FINDINGS P001）: "M029 で直す (Recommended) — 未確定と確定の見分けがつかず、fcitx5 版とも揃わない。直すのはプリエディット全体に下線の属性を1つ付けるだけで小さい。E2E で属性を確かめる。SYNTHESIS の決定を改め、パッチの task で入れてから、VM で SC4-2 を打ち直す"
 
 ## Still unknown
 

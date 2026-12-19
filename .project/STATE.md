@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-walking-skeleton
-phase: ship
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -512,3 +512,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-19 — build — plan defect repaired: T006 E3 AC said J+Ctrl+Shift converts; INTENT E3 rules it behaves as fcitx5 normalize() (commits). Same ruling answered T002 NEEDS-ORCHESTRATOR
 - 2026-12-19 — build — T004 AC6/SC2 CI evidence: draft PR #61 wip/m029-ci head eda1acc root CI run 50481253119 success (12 jobs); e2e-ibus Arch ibus 1.5.35 -n auto 4 workers 37 passed; moved here from T004 Log (done task file must equal its landing)
 - 2026-12-19 — ship — build done; final review pending
+- 2026-12-19 — ship — 作者の手確認（2026-12-19、NixOS の仮想環境、IBus 1.5.33、GNOME Shell 49.4、nixpkgs e80236013dc8b77aa49ca90e7a12d86f5d8d64c9、VM 内に fcitx5 のプロセスなし）: E9-1 OK、SC4-1 OK、SC4-2 「変換は出るが下線なし」（手順書の期待「下線付きの未確定の文字」を満たさない。エンジンが IBusAttrList を空で送るため）、SC4-3 OK、SC5-1 OK、SC5-2 OK、SC5-3 OK。マスター辞書は /proc の maps で /nix/store/gsbx694t7aydnzibbwv75z5bg1fzbvxd-ibus-sekka-dev-0.1.0/share/ibus-sekka/master-dict.db（IBUS_SEKKA_DATADIR の側）。準備 5 の journalctl では ibus-engine-sekka の行が出ない（ibus-daemon がエンジンの標準エラーを捨てるとみられる、手順書の誤り）。利用者の裁定（下線）: 「M029 で直す (Recommended) — 未確定と確定の見分けがつかず、fcitx5 版とも揃わない。直すのはプリエディット全体に下線の属性を1つ付けるだけで小さい。E2E で属性を確かめる。SYNTHESIS の決定を改め、パッチの task で入れてから、VM で SC4-2 を打ち直す」
+- 2026-12-19 — ship — final review blocked: SC4 not-met（6f09876、FINAL.md。プリエディットに下線が無い・手順書の記録欄が空・準備5の journalctl が使えない）。project Verify は pass（final-gap-1.md）。PATCH-FINDINGS.md P001
+- 2026-12-19 — plan — patch plan reopened
+- 2026-12-20 — plan — patch plan approved
+- 2026-12-20 — build — build started
