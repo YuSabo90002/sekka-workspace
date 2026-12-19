@@ -3,9 +3,9 @@ id: T003
 title: ibus-sekka を新設し、zbus で IBus の DBus を直接話すエンジン ibus-engine-sekka と component の雛形を作り、dev shell に ibus と pytest-xdist を足す
 wave: 1
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: dbbbdf6e42035499a75c40b029ae2d28c697547e
 worktree: null
 task_branch: null
 files:
@@ -103,3 +103,30 @@ Heavy: yes
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — coder (build_T003): `ibus-sekka/` を新設（単独の Cargo パッケージ `ibus-sekka`、実行ファイル `ibus-engine-sekka`、zbus 5.19（`async-io` の実行器、`default-features = false`）と、zbus が既に引く `async-io` を `block_on` 用に直接の依存へ。`sekka` は v0.19.0 の git 依存で、ルートの `[patch]` により手元の `libsekka/`）。`bus.rs`（IBUS_ADDRESS → IBUS_ADDRESS_FILE → `$XDG_CONFIG_HOME`/`$HOME/.config` の `ibus/bus/<machine-id>-<host>-<display>`、表示が無ければ `unix-0`、machine-id は `/etc` → `/var/lib/dbus` → `machine-id`）、`dict_path.rs`（Interface contract の順）、`ibus_text.rs`（`(sa{sv}sv)`・空の `(sa{sv}av)`）、`sekka_ffi.rs`（`unsafe` はここだけ。`sekka_*` の呼び出し・返された文字列の読み取りと解放・`Context` と `Dictionaries` の `unsafe impl Send`、各ブロックの直前に `// SAFETY:`）、`engine.rs`（純粋な `process_key`・`focus_out`・`reset` と `org.freedesktop.IBus.Engine`／`org.freedesktop.IBus.Service.Destroy`。`spawn = false` で呼び出しを届いた順に1つずつ処理、libsekka の呼び出しは `catch_unwind` で包み、パニック時の `ProcessKeyEvent` は FALSE。シグナルは返答より先。CLEAR のモード。`FocusId`・`FocusInId`・`FocusOutId` は出さない。`ContentType` は daemon が `Properties.Set` で書くプロパティとして持ち、同名のメソッド `SetContentType` も何もしないで受ける）、`factory.rs`（`CreateEngine("sekka")` だけ、呼ぶたびに `/org/freedesktop/IBus/Engine/N`、作る処理も `catch_unwind`）、`main.rs`（`--ibus` 必須、辞書を開いてからバスにつなぎ、`Connection::closed()` で切断を待ち、`sekka_dictionary_save` → `sekka_free_dictionary` の後に終わる）、`data/sekka.xml.in`。`flake.nix` の devShell に `ibus` と `pytest-xdist` を足した（qemu・PyGObject は足していない）。ログは標準エラーだけで、パス・失敗の種類・コードしか出さない（N2）。
+  - 単体テスト 29 件緑（バスの番地探し、辞書の探し方、カーソルの換算 E2、IBusText と IBusAttrList の型、Approach の打鍵: `aiu` で TRUE とプリエディット、`kanji`+Ctrl-J で かんじ、Enter で確定 かんじ・FALSE、空のときの Ctrl-A・Enter・BackSpace・Ctrl-J は FALSE でシグナル無し、離しは FALSE、FocusOut は確定なし、Reset は確定してから消す）。
+  - 歩く骨組みの確かめ（エビデンスではない、リポジトリの外の使い捨て、後で削除）: 空から組んだ環境の自前の dbus-daemon（servicedir なし）と ibus-daemon 1.5.33（`--panel=disable --emoji-extension=disable --config=disable --cache=none`、`IBUS_ADDRESS_FILE` と `--address=unix:tmpdir=<短いパス>`、`--replace` なし）に component を置き、jeepney で `SetGlobalEngine("sekka")` → `Kanji`+Ctrl-J でプリエディット 漢字・cursor 2、Enter で `CommitText` 漢字 → 空のプリエディット → 返答 FALSE、空のときの Ctrl-A・Enter は FALSE でシグナル無し。daemon を SIGKILL すると、エンジンは「connection closed; exiting」を出して自分で終わった。実デスクトップの IBus・fcitx5・dconf・`~/.config` には触れていない。zbus の案は通った（blocked ではない）。
+  - Verify（`dispatch_driver.py verify --task-id T003`）: status pass、exit 0（このコマンドの出力はエビデンスではない）。
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling async-trait v0.1.92
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling enumflags2 v0.7.12
+     Compiling zcheapstr v1.4.0
+     Compiling zvariant_derive v5.15.1
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+     Compiling zvariant v5.15.1
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 10.23s
+  ```

@@ -41,8 +41,9 @@
           gtest
 
           # E2Eテスト (Python)
-          (python3.withPackages (ps: with ps; [ jeepney pytest pyyaml ]))
+          (python3.withPackages (ps: with ps; [ jeepney pytest pytest-xdist pyyaml ]))
           dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
+          ibus  # ibus-daemon（e2e-ibus の隔離した IBus の E2E に必須）
 
           # i18n（fcitx5-sekka の po/ 翻訳を msgfmt でビルドする）
           gettext
