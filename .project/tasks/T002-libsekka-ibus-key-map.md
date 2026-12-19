@@ -3,9 +3,9 @@ id: T002
 title: libsekka に IBus のキーを keysym・修飾・離しに写す keysym_from_ibus_key と C ABI sekka_keysym_from_ibus_key を足し、三層で検証する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 837d339f6cdad79b47908ca40f2f4ab2c9fa3eb3
 worktree: null
 task_branch: null
 files:
@@ -83,3 +83,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — coder (build_T002): NEEDS-ORCHESTRATOR: AC2（と Approach の capi.rs の項）は「`j`+Ctrl・`J`+Ctrl+Shift・`J`+Ctrl+CapsLock の写像の結果がどれも `sekka_context_handle_key` で変換キーとして働く」とするが、Interface contract は `J`+Ctrl+Shift を (`J`, Shift|Ctrl) に写すと定め、既定の変換キー (`J`, Ctrl) とは別のキーになる（libsekka の既存のテスト `trigger_keys_default_is_ctrl_j_in_either_case` が「Ctrl+Shift+J is another key: it commits the romaji and forwards」と縛っており、fcitx5-sekka も `sekka.cpp:97-99` で rawKey の Shift を足すので fcitx5 版でも Ctrl+Shift+J は変換しない）。3通りとも変換させるには写像で Shift を落とす（Interface contract と E3 の「fcitx5 版と同じキー」に反する）か `handle_key` の判定を変える（既存の C ABI の意味の変更で veto）しかない。AC2 の `J`+Ctrl+Shift の行は「fcitx5 版と同じ結果（変換せず romaji を確定）」と読んでよいか — readings: (a) fcitx5 版との一致として読む（推し。E3・Interface contract・既存のテストと整合。SYNTHESIS の T006 向け「E2E で `J`+Ctrl+Shift も変換すること」も同じ誤りなので T006 にも波及）; (b) 文字どおり変換させる（Interface contract か veto を破る）。
+- 2026-12-19 — coder (build_T002): 実装は (a) の読みで済ませた。`libsekka/src/key_map.rs` に `keysym_from_ibus_key`（Interface contract の規則）と表のテスト（`#[cfg(test)] mod tests`、Approach の全行・keycode 無視・keyval 0・4ビットだけ・Ctrl 付きの英字の `normalize_key` との一致）、`libsekka/src/capi.rs` に `sekka_keysym_from_ibus_key`（NULL を先に見て 0、`catch_unwind`、doc に Arguments・Returns・Safety）と単体テスト（表の各行で純粋な関数と一致、NULL の出力3通りと keyval 0 で 0 かつ何も書かない、`j`+Ctrl と `J`+Ctrl+CapsLock の押しと離しで `Kanji` が1回だけ 漢字・`SEKKA_PREEDIT_CONVERTED`、辞書なしでも CONVERTED、`J`+Ctrl+Shift は fcitx5 版のキーを直接流したときと同じプリエディット（空）で `Kanji` を確定）、`fcitx5-sekka/src/sekka.h` に宣言（注記付き）、`fcitx5-sekka/test/frontend_abi_test.cpp` に `TEST(FrontendAbiTest, KeysymFromIbusKey)`、`libsekka/docs/c-abi.md`・`c-abi.en.md` のキーの節に同じ形の項。既存の関数・`normalize_key`・`keysym_from_windows_key`・`sekka.cpp` は変えていない。Verify（dispatch_driver.py verify）: pass（exit 0。cargo test 704 passed・clippy・fmt・cinstall・header_check・ctest 138/138・KeysymFromIbusKey・test_docs_pairs 68 passed）。(a) と答えが返ればこのまま ready。
+- Orchestrator answer: (a) — J+Ctrl+Shift は fcitx5 版の normalize() 後と同じ扱い（確定）。AC2 の「3通り」は j+Ctrl・J+Ctrl+CapsLock が変換し、J+Ctrl+Shift は fcitx5 版と同じ — INTENT.md Edge coverage E3
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+  note: link against the following native artifacts when linking against this static library. The order and any duplication can be significant on some platforms
+  
+      Finished `release` profile [optimized] target(s) in 3.88s
+      Building pkg-config files
+      Building header file using cbindgen
+    Populating uninstalled header directory
+    Installing pkg-config file
+    Installing header file
+    Installing static library
+    Installing shared library
+  ```
