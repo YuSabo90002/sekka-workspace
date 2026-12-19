@@ -3,9 +3,9 @@ id: T005
 title: 手元の木から ibus-sekka の Nix の package と GNOME・IBus の NixOS の仮想環境を作り、手確認の手順書と記録欄を書く
 wave: 1
 deps: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 6cd255e51d825d28c12a3515ae23afa4414d1306
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — build_T005: 実装。Nix の組み方は主案の `[patch]` のまま（postPatch の書き換えも impure の包みも使っていない）。`ibus-sekka/Cargo.lock` の sekka は path の項（source なし）なので `cargoLock` の vendoring は取りに行かず、ルートの `.cargo/config.toml` の `[patch]` が `/build/source/libsekka` を使って通った（ログ「Compiling sekka v0.19.0 (/build/source/libsekka)」）。Rust は dev shell と同じ fenix の toolchain を `makeRustPlatform` で使う。`nix/ibus-sekka-dev.nix`: ソースは `lib.fileset` で libsekka の Cargo.toml・Cargo.lock・src・bin・benches・examples、ibus-sekka の Cargo.toml・Cargo.lock・src・data・LICENSE、`.cargo/config.toml` に絞る。`cargoRoot`・`buildAndTestSubdir` = ibus-sekka、`env.IBUS_SEKKA_DATADIR = $out/share`、実行ファイルを `libexec/` へ移し、`sekka.xml.in` の `<exec>@ENGINE_EXEC@ --ibus</exec>` だけを置き換えて `share/ibus/component/sekka.xml` に置き、手元の libsekka から別の derivation で作った `sekka-dict-tool` で SKK-JISYO.L（FetchSkkJisyo.cmake と同じ commit・SHA256 の fetchurl）から `share/ibus-sekka/master-dict.db` を作る（175789 見出し）。`share/doc/ibus-sekka/DICTIONARY`・`LICENSE`、`meta.isIbusEngine = true`、license は gpl3Plus と gpl2Plus。`nix/ibus-sekka-manual-check-vm.nix`: GDM・GNOME・`i18n.inputMethod`（ibus、engines = [ ibus-sekka-dev ]）・hostName sekka-ibus・ユーザー sekka（isNormalUser、initialPassword sekka）・gnome-text-editor・vmVariant の memorySize 4096 と cores 2・stateVersion 26.05。`flake.nix` に `packages.x86_64-linux.ibus-sekka-dev` と `nixosConfigurations.ibus-sekka-manual-check`（specialArgs でパッケージを渡す）を足しただけで、devShell・inputs・flake.lock は変えていない。評価: vm の drvPath `/nix/store/128awlxm6wb3jl8s03vw50k3gahq37g6-nixos-vm.drv`、system.name sekka-ibus（起動のスクリプトは `bin/run-sekka-ibus-vm`）、仮想環境の ibus 1.5.33・gnome-shell 49.4。仮想環境全体はビルドも起動もしていない。LESSONS 023 の確かめ: 作った master-dict.db で `cargo run --example inspect-candidates -- <db> Kanji` を打ち、commit display と第1候補が 漢字 だった。辞書の経路（SYNTHESIS Still unknown）: NixOS の `ibus-with-plugins` のラッパーが ibus-daemon に `XDG_DATA_DIRS` の先頭 `$out/share`（engines の share を buildEnv で合わせたもの）を足すので、`XDG_DATA_DIRS` の側で見つかる見込み（推論。仮想環境では未確認）。手順書の準備 5 に `journalctl --user -b | grep 'ibus-engine-sekka:'` で「master dictionary: <パス>」の行を見る確かめ方と記録欄を書いた。手順書 `ibus-sekka/docs/manual-check.md`（準備・入れる前の設定・確認の表 E9-1/SC4-1〜3/SC5-1〜3 の5列で合否と備考は空・外す手順・記録欄、学習の注と R1 の注、記録は手順書と PR のコメントの両方）と `tools/tests/test_ibus_manual_check.py`（17件）を足した。任意の打鍵表の行（kanji など）は期待を libsekka で確かめていないので足していない。Verify（`dispatch_driver.py verify --task-id T005`）: status pass、exit 0、tools/tests 422 passed。
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_libsekka_flake.py .....                                 [ 50%]
+  tools/tests/test_mirror.py ................                              [ 54%]
+  tools/tests/test_package_deps.py .............                           [ 57%]
+  tools/tests/test_public_workflows.py ................................... [ 65%]
+  ....                                                                     [ 66%]
+  tools/tests/test_readme_install.py ..................................... [ 75%]
+  .....                                                                    [ 76%]
+  tools/tests/test_windows_dictionary.py ........                          [ 78%]
+  tools/tests/test_windows_installer.py .........................          [ 84%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 89%]
+  tools/tests/test_windows_publish.py ....                                 [ 90%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 422 passed in 3.57s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  ```
