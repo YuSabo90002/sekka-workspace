@@ -3,9 +3,9 @@ id: T006
 title: e2e-ibus に打鍵表の5行と Enter での確定・素通し・カーソル・Ctrl 付きの英字の大小・離し・フォーカスの喪失と reset の E2E を足す
 wave: 2
 deps: [T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 59af0d322864381c26d16425c91e4cda5969a0c5
 worktree: null
 task_branch: null
 files:
@@ -81,3 +81,73 @@ Heavy: yes
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — coder (build_T006): `e2e-ibus/` に6ファイルを足した（T004 のハーネスの API だけで書き、`e2e/` は辞書の素材を読むだけ）。`test_conversion_table.py`（打鍵表の5行を parametrize して Ctrl-J の押し True・離し False と最後のプリエディット、`Kanji`+Ctrl-J の後の Enter の押しで `("commit","漢字")` が `("reply",False)` より先・プリエディットが空で非表示・Enter の離しも False で確定なし（E1）、各テストの後に `daemon_log` に打ったローマ字5つと かんじ・漢字・感じ・行う が無いこと（N2））、`test_preedit_cursor.py`（E2: `kanj` で ("kanj",4,True)、`Kanji`+Ctrl-J で ("漢字",2,True)）、`test_ctrl_letter_case.py`（E3: `j`+CONTROL・`J`+CONTROL|LOCK・`j`+CONTROL|MOD2 で 漢字 と押し True。`J`+CONTROL|SHIFT は返答 False、`("commit","Kanji")` が返答より先、漢字 のプリエディットは出ず空になる — T002 の Orchestrator answer (a) のとおり fcitx5 版の normalize() 後と同じ）、`test_release_once.py`（E4: 各文字の離しは返答 False でシグナル無し、Ctrl-J の押しで 漢字 のプリエディット1回、離しは `[("reply",False)]` だけ、Enter の押しと離しで確定 漢字 は1回）、`test_focus_and_reset.py`（E6: focus_out で確定なし、focus_in の後の `a` が ("a",1,True)。reset で `("commit","漢字")` の後に空で非表示のプリエディット）、`test_passthrough.py`（SC5・E5・N5: 空のときの Ctrl-A・Enter・BackSpace・Ctrl-J の押しと離しが (False,False) で確定も表示のあるプリエディットも無く、続く `Kanji`+Ctrl-J が 漢字。4キーを続けて打つ場合も）。エンジンの不具合は見つからず、`ibus-sekka/src/engine.rs`・`e2e-ibus/ibus_helpers.py` は変えていない。終わった後に ibus-daemon・ibus-engine-sekka の残りは無い（pgrep で確認）。Verify（dispatch_driver.py verify）: pass（exit 0。ibus-sekka の fmt・clippy・cargo test 29 passed・release ビルド、T006 の6ファイル 20 passed、e2e-ibus 全体 57 passed）。
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling async-trait v0.1.92
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling zcheapstr v1.4.0
+     Compiling enumflags2 v0.7.12
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/libsekka)
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 10.22s
+  ```
+- 2026-12-19 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  test engine::tests::keys_with_nothing_typed_pass_without_signals ... ok
+  test engine::tests::keyval_zero_passes ... ok
+  test engine::tests::the_preedit_mode_is_clear ... ok
+  test engine::tests::typing_shows_the_preedit_and_is_handled ... ok
+  test factory::tests::engine_paths_are_numbered ... ok
+  test ibus_text::tests::attr_list_is_empty_with_the_ibus_signature ... ok
+  test ibus_text::tests::empty_text_keeps_the_same_shape ... ok
+  test ibus_text::tests::ibus_text_has_the_ibus_signature ... ok
+  test ibus_text::tests::ibus_text_holds_type_name_attachments_text_and_attr_list ... ok
+  test engine::tests::focus_out_commits_nothing_and_clears ... ok
+  test engine::tests::ctrl_j_converts_and_enter_commits_then_passes_the_key ... ok
+  test engine::tests::reset_commits_then_clears ... ok
+  
+  test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/7d90ccdab383f894/out/ibus_engine_sekka-7d90ccdab383f894)
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
+- 2026-12-19 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  plugins: xdist-3.8.0
+  collected 39 items
+  
+  tools/tests/test_public_workflows.py ................................... [ 89%]
+  ....                                                                     [100%]
+  
+  ============================== 39 passed in 0.17s ==============================
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/e2e-ibus
+  configfile: pytest.ini
+  plugins: xdist-3.8.0
+  created: 4/4 workers
+  4 workers [37 items]
+  
+  .....................................                                    [100%]
+  ============================== 37 passed in 0.71s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
