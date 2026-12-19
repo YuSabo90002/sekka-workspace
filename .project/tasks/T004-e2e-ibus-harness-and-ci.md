@@ -132,3 +132,4 @@ Heavy: yes
      Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/ibus-sekka)
       Finished `release` profile [optimized] target(s) in 11.59s
   ```
+- orchestrator CI evidence（AC6・SC2）: 使い捨てのブランチ wip/m029-ci（head eda1accf4f97695745e70e83a95241e76dc7c1f9）の draft PR #61 のルート CI run 50481253119 が success（全12ジョブ緑）。e2e-ibus（Arch の ibus 1.5.35-1、job 155763592614）は `-n auto` で 4 workers・`37 passed in 0.95s`、ibus-sekka（job 155763592703）も success。既存の10のジョブも緑。URL: https://github.com/YuSabo90002/sekka-workspace/actions/runs/50481253119
