@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: publish-windows-sekka
-phase: shipped
+milestone: ibus-walking-skeleton
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M028
+branch: gsd-path/M029
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/028-publish-windows-sekka
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -497,3 +497,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — ship — build done; final review pending
 - 2026-12-12 — ship — final gate passed; shipping approval pending
 - 2026-12-12 — shipped — archive preflight passed; shipment recorded; program complete
+- 2026-12-19 — inspect — next milestone bound: base 01c61ac02b12f07c6db24cb75b5799e27c591f58, previous integration fccefd599dcc698f8ab2d78710a2c05e7ad8373f (ship dca1d81, archive 028-publish-windows-sekka, branch gsd-path/M028)
+- 2026-12-19 — inspect — inspection artifacts passed
+- 2026-12-19 — define — definition started
+- 2026-12-19 — define — milestone intent approved
+- 2026-12-19 — research — research started
+- 2026-12-19 — research — research complete: .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar; skipped none; 4 questions
+- 2026-12-19 — decide — decision synthesis started
+- 2026-12-19 — decide — decision synthesis complete: .project/research/SYNTHESIS.md; 13 decisions; NEEDS-USER R1 ruled
+- 2026-12-19 — plan — planning started
+- 2026-12-19 — plan — plan approved

@@ -289,7 +289,7 @@ Depends on: [M027]
 Surfaces: 公開リポジトリ windows-sekka の GitHub ページ, windows-sekka のリリースのページ
 Status: shipped
 Archive: .project/archive/028-publish-windows-sekka
-Integrated: null
+Integrated: fccefd599dcc698f8ab2d78710a2c05e7ad8373f
 
 Scope: in
 - `tools/mirror.sh` の case に windows-sekka を足し、`PUBLISHING.md` の表・公開の順序・`mirror/*` タグに windows-sekka を足す。初回公開（公開リポジトリの作成、`git remote add`、英語の initial commit、`pub/windows-sekka`・`mirror/windows-sekka`）は人の操作として手順に書き、walkthrough に置く。手順を書く前に既存の公開の経路を一度通す（LESSONS 016）
@@ -326,7 +326,7 @@ Open questions
 Goal: 憲章を改訂して第4のサブツリー `ibus-sekka/` を足し、IBus のエンジンを登録して `Kanji` + Ctrl-J → 漢字 の変換と確定ができる最も細い一本道を作る。隔離した ibus-daemon の E2E を最初から並列で CI のゲートに載せ、IBus 版の危険な前提（実装の言語と IBus へのつなぎ方、隔離した ibus-daemon での打鍵）を実物で確かめる。
 Depends on: [M028]
 Surfaces: IBus の入力ソースの一覧, IBus が既定のデスクトップのテキストエディタ
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
