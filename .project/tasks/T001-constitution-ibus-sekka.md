@@ -3,9 +3,9 @@ id: T001
 title: 憲章を 6.5.0 に改訂して第4のサブツリー ibus-sekka と e2e-ibus の規約を足し、CLAUDE.md の構成表・コマンド・E2E の安全に足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 837d339f6cdad79b47908ca40f2f4ab2c9fa3eb3
 worktree: null
 task_branch: null
 files:
@@ -103,3 +103,5 @@ Heavy: no
 ## Log
 
 - 2026-12-19 — created by planner
+- 2026-12-19 — coder: 憲章を 6.5.0（Last Amended 2026-12-19）に改訂。同期影響レポートを 6.4.0 → 6.5.0 に書き換え、基本方針を四つのサブディレクトリにして ibus-sekka/ を足し（公開サブツリーの英語コメントの規定と日本語の対象に e2e-ibus/ を含めた）、構成図に e2e-ibus/・ibus-sekka/ の行、責務分離に ibus-sekka の4行と「判断」の行に IBus のキーの写像の規則を明示、原則 I（unsafe の範囲・// SAFETY:・パニック捕捉と ProcessKeyEvent の FALSE・ログに中身を出さない）、原則 II（単体テスト・e2e-ibus/ の隔離 E2E・手確認の手順書、三層の検証に e2e-ibus/）、原則 III（「IBus（ibus-sekka）」の太字小見出し: 標準の DBus のシグナルで表示・自前描画禁止・通知は M031）、品質ゲートの表に ibus-sekka の列。原則 IV・FFI 境界規約・開発ワークフロー（Cargo の行も含め）・ガバナンスは不変。CLAUDE.md の構成表に ibus-sekka/・e2e-ibus/、コマンドに Interface contract の6コマンドと成果物の注記、「E2E の安全」に2項目を追加。Verify（dispatch_driver verify）: pass（exit 0）。
+- 2026-12-19 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0

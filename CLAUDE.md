@@ -12,7 +12,9 @@ Sekka（モードレスのローマ字かな漢字変換）の開発用モノレ
 | `libsekka/` | Rust の変換ライブラリ（状態機械・ローマ字・候補・辞書）と C ABI。公開ミラーあり |
 | `fcitx5-sekka/` | C++ の fcitx5 アドオン。`libsekka` を fcitx5 の UI に写す薄い層。公開ミラーあり |
 | `windows-sekka/` | Rust の Windows 版（x64 と x86 の TSF の TIP と辞書サーバ）。`libsekka` を rlib でリンクする。Windows のビルドとテストは GitHub Actions の `windows-latest`。公開ミラーあり |
+| `ibus-sekka/` | Rust の IBus のエンジン。zbus で IBus の DBus を直接話し、`libsekka` を rlib でリンクする。公開ミラーは M032 |
 | `e2e/` | 隔離した fcitx5 に DBus で接続する pytest の E2E |
+| `e2e-ibus/` | 隔離した ibus-daemon に DBus で接続する pytest の E2E。テストごとに自前の dbus-daemon と ibus-daemon、`pytest-xdist` で並列 |
 | `tools/` | 公開ミラー用のスクリプト（`tools/mirror.sh`、手順は `PUBLISHING.md`）・版上げ（`bump_version.py`）・コミット件名の判定（`commitlint.py`） |
 | `.project/` | GSD Path のパイプラインの状態と成果物 |
 | `.planning/`・`specs/` | GSD Core・spec-kit 時代の凍結した履歴（書き換えない） |
@@ -43,7 +45,20 @@ ctest --test-dir fcitx5-sekka/build --output-on-failure
 # windows-sekka（手元での確かめ。合否は Windows の CI（windows-latest）が正）
 (cd windows-sekka && cargo test --workspace)
 (cd windows-sekka && cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings)
+
+# ibus-sekka（Rust）
+(cd ibus-sekka && cargo build --release --locked)
+(cd ibus-sekka && cargo test --locked)
+(cd ibus-sekka && cargo clippy --locked --all-targets -- -D warnings)
+(cd ibus-sekka && cargo fmt --check)
+
+# IBus の E2E（上の ibus-sekka の build と、辞書を作る sekka-dict-tool の build の後）
+(cd libsekka && cargo build --release --bin sekka-dict-tool)
+(cd e2e-ibus && pytest -n auto)
 ```
+
+IBus の E2E のハーネスは `ibus-sekka/target/release/ibus-engine-sekka` と
+`libsekka/target/release/sekka-dict-tool` を使い、無ければ skip でなく失敗にする。
 
 全体の検証は、現在の milestone の `.project/plan/PLAN.md` の Project verify が正（上の順を
 一続きにしたもの）。計画の無い期間（出荷後から次の計画まで）は、直近に出荷した milestone の
@@ -66,6 +81,9 @@ python3 tools/bump_version.py windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
   HOME/XDG、`DISPLAY`・`WAYLAND_DISPLAY` は unset）だけを通して行う。
 - `dbus-run-session` は使わない。
 - `~/.config/fcitx5` には書き込まない。実デスクトップの fcitx5 の設定に触れない。
+- IBus の E2E は `e2e-ibus/conftest.py` の隔離ハーネス（テストごとに自前の dbus-daemon と
+  ibus-daemon、専用の HOME/XDG、`DISPLAY`・`WAYLAND_DISPLAY` は unset）だけを通して行う。
+- `ibus-daemon --replace` は使わない。`~/.config/ibus`・dconf・動いている ibus-daemon に触れない。
 
 ## 言語
 

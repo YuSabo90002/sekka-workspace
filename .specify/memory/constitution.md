@@ -1,23 +1,34 @@
 <!--
   同期影響レポート
   ==================
-  バージョン変更: 6.2.3 → 6.2.4（PATCH: 現状に合わせた明確化。M028 の define の裁定「7a」
-  （INTENT Q7 (a)、2026-12-12）。承認は milestone の PR のコメント）
+  バージョン変更: 6.4.0 → 6.5.0（MINOR: 第4のサブツリー ibus-sekka/ と e2e-ibus/ を加え、
+  原則 I〜III と品質ゲートを ibus-sekka に広げた。M029 の SYNTHESIS 決定「憲章の改訂の中身」。
+  承認は milestone の PR のコメント）
   変更した箇所:
-    - 基本方針の windows-sekka の説明と、プロジェクト構成の構成図の windows-sekka/ の行:
-      「公開ミラーはまだ無く、M028 で立ち上げる予定」を、公開ミラー YuSabo90002/windows-sekka
-      （M028 で立ち上げた）で公開している形に直した。基本方針の冒頭の将来の形と、公開サブツリーの
-      コメントを英語にする規定は変えない
-    - 原則 IV の Windows の箇条: M027 の初回の実測（ルート CI の run 48936185790、head 07ae984 の
-      [PERF] の行。メモリの和 43876 KiB ≒ 43.9MB・Activate 7.122ms・遅延の中央値 1.811ms と
-      最大値 2.060ms）と、5MB 刻みの見直しの結果（上限は 45MB のまま。Activate 200ms・遅延 100ms
-      も不変）を書き足した。数値の上限と指標は不変
-  変更された原則: なし（規定・数値・品質ゲートの表は不変）
-  追加セクション: なし
+    - 基本方針: 「三つのサブディレクトリ」を4つにし、ibus-sekka/（Rust、zbus で IBus の DBus を
+      直接話すエンジン、libsekka を rlib でリンク。公開ミラーは M032 で立ち上げる予定）を足した。
+      公開サブツリーのコメントを英語にする規定と README.en.md・docs/*.en.md の例外を ibus-sekka にも当てた。
+      日本語で書く対象に e2e-ibus/ を足した
+    - プロジェクト構成: 構成図に ibus-sekka/ と e2e-ibus/ の行を足した
+    - 責務分離の表: IBus のエンジン（Factory・Engine の DBus）、IBus のキーの値を集めること、
+      プリエディットのカーソルの文字単位への換算（IBus）、辞書のパスの解決（IBus）を ibus-sekka に
+      置き、「判断」の行（libsekka）に IBus のキーの写像の規則を含むことを明示した
+  変更された原則:
+    - I. コード品質: Rust の規則を ibus-sekka にも当て、ibus-sekka の unsafe の範囲（sekka_* の
+      呼び出しと Send の包み、// SAFETY:）、DBus のメソッドのパニックの捕捉（ProcessKeyEvent は FALSE）、
+      ログに打鍵・プリエディット・確定の中身を出さないことを足した
+    - II. テスト標準: ibus-sekka の単体テスト、e2e-ibus/ の隔離した ibus-daemon の E2E、IBus が既定の
+      デスクトップでの手確認の手順書を足した。FFI 境界の三層の検証に e2e-ibus/ を数えた
+    - III. ユーザーエクスペリエンスの一貫性: IBus での表示（標準の DBus のシグナル、自前で描かない）、
+      忠実な表示とサイレント障害の禁止を ibus-sekka に当てた。通知の具体の手段は M031 の改訂で足す
+  変更した表: 品質ゲートの表に ibus-sekka の列を足した（既存の3列の中身は不変）
+  追加セクション: 原則 I・II・III の中の「IBus（ibus-sekka）」の小見出し
   削除セクション: なし
-  テンプレート更新状況: .specify/templates/ は削除済み（対象なし）。CLAUDE.md の構成表の
-    windows-sekka/ の行と版上げのコマンドを同じ task で更新
-  保留TODO: なし（Windows の指標の計測は M027 で済んだ）
+  不変: 原則 IV の数値と指標、FFI 境界規約、開発ワークフロー、ガバナンス、fcitx5-sekka と
+    windows-sekka についての既存の規定
+  テンプレート更新状況: .specify/templates/ は削除済み（対象なし）。CLAUDE.md の構成表・コマンド・
+    「E2E の安全」を同じ task で更新
+  保留TODO: IBus でのエラーの通知の具体の手段（M031 の改訂で足す）
 -->
 
 # sekka-fcitx5 憲章
@@ -25,11 +36,11 @@
 ## 基本方針
 
 本プロジェクトは、日本語入力変換システムSekka（石火）のfcitx5実装を開発する。
-本リポジトリ（sekka-workspace）は開発用メタリポジトリであり、以下の三つの
+本リポジトリ（sekka-workspace）は開発用メタリポジトリであり、以下の四つの
 サブディレクトリを含む。fcitx5-cskkと同様のスキームを採用する。
 将来、各サブディレクトリは独立リポジトリに分離する前提で設計する
 （libsekkaは作者個人アカウント、fcitx5-sekkaはfcitx5 organizationに移管、
-windows-sekkaは公開ミラーで公開する）。
+windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーをM032で立ち上げる予定）。
 
 - **libsekka/**: Rustで実装するSekka変換ライブラリ。C ABIを公開し、
   辞書管理、入力状態管理、候補リスト構築を担当する。
@@ -38,6 +49,9 @@ windows-sekkaは公開ミラーで公開する）。
 - **windows-sekka/**: Rustで実装するWindows版。x64とx86のTSFテキストサービス（TIP）と、
   利用者ごとに1つの辞書サーバ（libsekkaをrlibでリンクし、名前付きパイプでTIPと
   つながる）からなる。設定exe（設定ファイルと設定のダイアログ）はM026で、インストーラ（Inno Setupのsetup.exe）はM027で加えた。公開ミラー（`YuSabo90002/windows-sekka`）はM028で立ち上げ、そこで公開している。
+- **ibus-sekka/**: Rustで実装するIBus版のエンジン。zbusでIBusのDBusを直接話し
+  （libibusは使わない）、libsekkaをrlibでリンクしてC ABI（`sekka::capi`の`sekka_*`）だけを
+  呼ぶ。M029で加えた。公開ミラーはM032で立ち上げる予定。
 
 開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
 リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
@@ -45,8 +59,8 @@ windows-sekkaは公開ミラーで公開する）。
 
 本プロジェクトは日本語入力変換システムであり、利用者は日本語話者に限定される。
 したがって、すべてのドキュメント（仕様書、計画書、タスク一覧、チェックリスト等）、
-`e2e/` のテストとコメント、および本メタリポジトリのコミットメッセージは日本語で
-作成しなければならない（MUST）。ただし、公開サブツリー（`libsekka/`・`fcitx5-sekka/`・`windows-sekka/`）
+`e2e/`・`e2e-ibus/` のテストとコメント、および本メタリポジトリのコミットメッセージは日本語で
+作成しなければならない（MUST）。ただし、公開サブツリー（`libsekka/`・`fcitx5-sekka/`・`windows-sekka/`・`ibus-sekka/`）
 内のコメントは、公開ミラーの利用者に向けて英語で書かなければならない（MUST）。
 また、公開サブツリーの英語版README（`README.en.md`）と`docs/`の英語版の文書（`docs/*.en.md`）は、
 公開ミラーの利用者に向けた英語の文書として例外とし、同じディレクトリの日本語版（`README.md`・
@@ -60,6 +74,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 ├── .project/                      # GSD Path のパイプラインの状態と成果物
 ├── .planning/ ・ specs/           # GSD Core・spec-kit 時代の凍結した履歴
 ├── e2e/                           # 隔離した fcitx5 に DBus で接続する pytest の E2E
+├── e2e-ibus/                      # 隔離した ibus-daemon に DBus で接続する pytest の E2E（pytest-xdist で並列）
 ├── tools/                         # 公開ミラー用のスクリプト・版上げ（bump_version.py）・commitlint
 ├── libsekka/                      # Rust ライブラリ（将来独立リポジトリ化）
 │   ├── src/
@@ -73,7 +88,8 @@ sekka-workspace/                   # 開発用メタリポジトリ
 │   │   └── ...
 │   ├── test/                      # GoogleTest
 │   └── CMakeLists.txt
-└── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラー YuSabo90002/windows-sekka）
+├── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラー YuSabo90002/windows-sekka）
+└── ibus-sekka/                    # IBus 版（Rust、zbus で IBus の DBus を直接話すエンジン、libsekka を rlib でリンク。公開ミラーは M032）
 ```
 
 ### 責務分離
@@ -89,12 +105,16 @@ sekka-workspace/                   # 開発用メタリポジトリ
 | fcitx5 InputMethodEngineV2 実装 | fcitx5-sekka |
 | fcitx5 UI統合（候補表示、プリエディット） | fcitx5-sekka |
 | fcitx5 設定フレームワーク統合 | fcitx5-sekka |
-| 判断（キーの写像の規則・変換キーの判定・Test 段の問い合わせを含む） | libsekka |
+| 判断（キーの写像の規則（IBus のキーの写像の規則を含む）・変換キーの判定・Test 段の問い合わせを含む） | libsekka |
 | TSF の実装（TIP） | windows-sekka |
 | Windows の OS の状態を集めること（キーボードの状態・文字・修飾） | windows-sekka |
 | 辞書サーバと名前付きパイプ | windows-sekka |
 | 候補ウィンドウの描画（Windows） | windows-sekka |
 | Windows の設定（設定ファイルとダイアログ） | windows-sekka |
+| IBus のエンジン（Factory・Engine の DBus） | ibus-sekka |
+| IBus のキーの値を集めること（keyval・keycode・state） | ibus-sekka |
+| プリエディットのカーソルの文字単位への換算（IBus） | ibus-sekka |
+| 辞書のパスの解決（IBus） | ibus-sekka |
 
 ## 基本原則
 
@@ -102,7 +122,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 
 すべてのソースコードは以下の基準を遵守しなければならない（MUST）：
 
-**Rust（libsekka・windows-sekka）:**
+**Rust（libsekka・windows-sekka・ibus-sekka）:**
 
 - Rustの標準命名規約に従わなければならない（MUST）：関数・変数は
   `snake_case`、型・トレイトは`PascalCase`、定数は`UPPER_SNAKE_CASE`。
@@ -122,6 +142,16 @@ sekka-workspace/                   # 開発用メタリポジトリ
   条件を説明する`// SAFETY:`コメントを付けなければならない（MUST）。
 - windows-sekkaのTIPのCOMのメソッドは、パニックを捕捉して失敗のHRESULTに
   変えなければならない（MUST）。ホストのアプリを落としてはならない（MUST NOT）。
+- ibus-sekkaの`unsafe`ブロックは、libsekkaのC ABI（`sekka::capi`の`sekka_*`）の
+  呼び出しと、libsekkaのハンドルをスレッドをまたいで持たせる包み（`unsafe impl Send`）に
+  限定しなければならない（MUST）。各ブロックの直前に、安全である条件を説明する
+  `// SAFETY:`コメントを付けなければならない（MUST）。libibus・GObject・Cの殻を
+  使うための`unsafe`の例外は認めない（MUST NOT）。
+- ibus-sekkaのDBusのメソッドの処理は、パニックを捕捉しなければならない（MUST）。
+  `ProcessKeyEvent`でパニックを捕捉したときはFALSE（キーをアプリへ渡す）で答え、
+  エンジンを落としてはならない（MUST NOT）。
+- ibus-sekkaのログ（デバッグ出力を含む）に、打鍵・プリエディット・確定の中身を
+  出してはならない（MUST NOT。fcitx5-sekkaのFCITX_DEBUGと同じ方針）。
 - すべての公開型・関数にはdocコメントを付与しなければならない（MUST）。
 
 **C++（fcitx5-sekka）:**
@@ -155,6 +185,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
   作成しなければならない（MUST）。
 - C ABI関数は、`capi.rs`の単体テスト（`#[cfg(test)]`モジュール）と
   fcitx5-sekkaのGoogleTestで、FFI境界の正しさを検証しなければならない（MUST）。
+  ibus-sekkaが呼ぶC ABI関数は、`e2e-ibus/`のE2Eでも検証する。
 
 **fcitx5-sekka（C++）:**
 
@@ -176,6 +207,19 @@ sekka-workspace/                   # 開発用メタリポジトリ
   仮想環境での手確認の手順書（打鍵と期待結果の表、記録欄）で確かめなければ
   ならない（MUST）。
 
+**ibus-sekka（Rust）:**
+
+- Linuxで走る単体テスト（`#[cfg(test)]`モジュール）を作成しなければ
+  ならない（MUST）。
+- 統合テストは、隔離したibus-daemonにDBusで接続する`e2e-ibus/`のpytest
+  （`e2e-ibus/conftest.py`の隔離ハーネス）で満たさなければならない（MUST）。
+  テストごとに自前のdbus-daemonとibus-daemonを立て（servicedirなし、専用の
+  HOME・XDG、`DISPLAY`・`WAYLAND_DISPLAY`なし）、`pytest-xdist`で並列に走らせる。
+  `ibus-daemon --replace`と`dbus-run-session`は使ってはならない（MUST NOT）。
+  実の`~/.config/ibus`・dconf・動いているibus-daemonに触れてはならない（MUST NOT）。
+- IBusが既定のデスクトップでの動作は、手確認の手順書（打鍵と期待結果の表、
+  記録欄）で確かめなければならない（MUST）。
+
 **共通:**
 
 - すべてのバグ修正には回帰テストを含めなければならない（MUST）。
@@ -184,7 +228,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 
 **理由**: 二つのサブプロジェクト間のFFI境界は最もバグが生じやすい箇所
 である。Rust側のユニットテスト、`capi.rs`のC ABIテスト、fcitx5-sekkaのGoogleTestと
-`e2e/`の統合テストの三層で
+`e2e/`・`e2e-ibus/`の統合テストの三層で
 カバーすることで、境界をまたぐリグレッションを防止する。
 
 ### III. ユーザーエクスペリエンスの一貫性
@@ -228,6 +272,18 @@ windows-sekkaにも適用する。
   つながり直すまで同じ知らせを繰り返さない。キーは食べずにアプリへ素通しし、知らせずに
   素通しだけすることはしてはならない（MUST NOT、サイレント障害の禁止）。知らせを
   ファイル・ログ・ネットワークに出してはならない（MUST NOT）。
+
+**IBus（ibus-sekka）:**
+
+IBusにはfcitx5のテーマ機構と設定フレームワークが無いので、上のfcitx5の
+APIについての規定に代えて、ibus-sekkaには次を適用する（fcitx5-sekkaと
+windows-sekkaについての上の規定は変わらない）。libsekkaの結果を忠実に表示する
+規定とサイレント障害の禁止はibus-sekkaにも適用する。
+
+- 表示は、IBusの標準のDBusのシグナル（`UpdatePreeditText`・`CommitText`など）で
+  行わなければならない（MUST）。自前で描いてはならない（MUST NOT）。
+- エラーの伝え方（通知の具体の手段）は、M031の改訂で足す。それまでも、入力状態に
+  影響する操作のサイレント障害は禁止する。
 
 **理由**: 入力メソッドはユーザーが継続的に依存するインフラストラクチャである。
 fcitx5の標準APIと設定機構に従うことで、ユーザーは他のfcitx5アドオンと
@@ -324,15 +380,15 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 
 以下のゲートはCIパイプラインで強制しなければならない（MUST）：
 
-| ゲート | libsekka | fcitx5-sekka | windows-sekka |
-|--------|----------|-------------|---------------|
-| フォーマット | `cargo fmt --check` | - | `cargo fmt --check` |
-| 静的解析 | `cargo clippy` 警告ゼロ | - | `cargo clippy` 警告ゼロ（`windows-latest`） |
-| ビルド | `cargo build --release` | `-Wall -Wextra -Werror` | `windows-latest` で x64 の辞書サーバと x64・x86 の TIP をビルド |
-| ユニットテスト | `cargo test`（`capi.rs`のC ABIテストを含む） | GoogleTest 全通過 | `windows-latest` で `cargo test` 全通過 |
-| 統合テスト | - | `e2e/`（隔離した fcitx5 に DBus で接続）で全通過 | `windows-latest` で辞書サーバの統合テスト（パイプで打鍵表、AppContainer からの接続）全通過 |
-| Windows | `windows-latest` で `cargo fmt --check`・`cargo clippy` 警告ゼロ・`cargo build --release`・`cargo test` | - | （上の各行が `windows-latest`） |
-| コミット件名 | `tools/commitlint.py`（リポジトリ全体） | 同左 | 同左 |
+| ゲート | libsekka | fcitx5-sekka | windows-sekka | ibus-sekka |
+|--------|----------|-------------|---------------|------------|
+| フォーマット | `cargo fmt --check` | - | `cargo fmt --check` | `cargo fmt --check` |
+| 静的解析 | `cargo clippy` 警告ゼロ | - | `cargo clippy` 警告ゼロ（`windows-latest`） | `cargo clippy` 警告ゼロ |
+| ビルド | `cargo build --release` | `-Wall -Wextra -Werror` | `windows-latest` で x64 の辞書サーバと x64・x86 の TIP をビルド | `cargo build --release` |
+| ユニットテスト | `cargo test`（`capi.rs`のC ABIテストを含む） | GoogleTest 全通過 | `windows-latest` で `cargo test` 全通過 | `cargo test` 全通過 |
+| 統合テスト | - | `e2e/`（隔離した fcitx5 に DBus で接続）で全通過 | `windows-latest` で辞書サーバの統合テスト（パイプで打鍵表、AppContainer からの接続）全通過 | `e2e-ibus/`（隔離した ibus-daemon に DBus で接続、`pytest-xdist` で並列）で全通過 |
+| Windows | `windows-latest` で `cargo fmt --check`・`cargo clippy` 警告ゼロ・`cargo build --release`・`cargo test` | - | （上の各行が `windows-latest`） | - |
+| コミット件名 | `tools/commitlint.py`（リポジトリ全体） | 同左 | 同左 | 同左 |
 
 fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則Iのとおり
 マージ前に手元で通すことを確認する。
@@ -356,4 +412,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.4.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-12
+**Version**: 6.5.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-19
