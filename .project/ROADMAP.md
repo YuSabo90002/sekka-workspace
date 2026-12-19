@@ -42,7 +42,19 @@
        公開ミラー・版上げ・リリースの広げ方・署名・libsekka への依存の張り方（ミラーの単独ビルド） → M028
      Program success criteria: 1 → M027、2 → M023〜M026 で機能ごと・M027 で入れた版の通し、3 → M025・M027 で入れた版の通し、
      4 → M026、5 → M028、6 → M023 で立ち上げ、各 milestone で緑を保つ。
-     DOCS-AUDIT の裁定 #1・#3・#4（fix-doc） → M023。#2 は accept-drift で扱わない。 -->
+     DOCS-AUDIT の裁定 #1・#3・#4（fix-doc） → M023。#2 は accept-drift で扱わない。
+
+     2026-12-19 の CHARTER の Corrections（「人間が閉じていないことにする」「program を続ける」）で
+     IBus 版を足した。M029〜M032 はその割り当てで、program の SYNTHESIS.md には IBus 版の決定が無いので、
+     未決事項は各 milestone の Open questions に置き、milestone の research と decide で決める。
+       IBus 版 (14) 憲章の改訂 → M029
+       IBus 版 (15) IBus のエンジン → M029（登録・変換と確定）、M030（候補・選び直し・文字種・取消・ヒント・
+           リアルタイムガイド・Ctrl-X）、M031（単語登録・SandS・sticky shift）
+       IBus 版 (16) 設定とエラーの通知 → M031
+       IBus 版 (17) E2E → M029 で立ち上げ（並列・CI のゲート）、各 milestone で機能ごとに足す
+       IBus 版 (18) 配布と公開 → M032
+     Program success criteria: 7 → M029〜M031 で機能ごと・M032 で入れた版の通し、8 → M029 で立ち上げ、
+     各 milestone で緑を保つ、9 → M032。 -->
 
 ## Milestones
 
@@ -305,6 +317,145 @@ Risks
 - 公開リポジトリの作成・リモートの追加・SignPath への申し込みは人の操作で、待ちが milestone の完了を遅らせる
 - SignPath Foundation の審査に通るか分からず、通らなければ未署名のまま配る（accept risk）
 - 公開の手順の書き足しが既存の2つのサブツリーの公開の流れを壊す（Linux の検査を弱めない形で足す）
+
+Open questions
+- None
+
+### M029 — ibus-walking-skeleton
+
+Goal: 憲章を改訂して第4のサブツリー `ibus-sekka/` を足し、IBus のエンジンを登録して `Kanji` + Ctrl-J → 漢字 の変換と確定ができる最も細い一本道を作る。隔離した ibus-daemon の E2E を最初から並列で CI のゲートに載せ、IBus 版の危険な前提（実装の言語と IBus へのつなぎ方、隔離した ibus-daemon での打鍵）を実物で確かめる。
+Depends on: [M028]
+Surfaces: IBus の入力ソースの一覧, IBus が既定のデスクトップのテキストエディタ
+Status: pending
+Archive: null
+Integrated: null
+
+Scope: in
+- 憲章の改訂（MINOR）: 第4のサブツリー `ibus-sekka/` と責務分離の表、原則 I（つなぎ方に応じた `unsafe` の扱い）、原則 II（IBus 版の単体テストと隔離した ibus-daemon の E2E）、原則 III（IBus での表示とエラーの伝え方）、品質ゲートの表の ibus-sekka の列。`CLAUDE.md` の構成表とコマンドに `ibus-sekka/` を足す。`ibus-sekka/` に触れる最初のコミットより前に landing させる
+- `ibus-sekka/` の骨組み: エンジンの本体、component の XML、ビルド、単体テスト、ルート CI のビルドとテストのジョブ
+- エンジンの登録と、変換と確定: ローマ字の打鍵がプリエディットに出て、Ctrl-J で変換し、Enter などで確定する（fcitx5-sekka の `docs/usage.md` の打鍵表の変換の行）
+- E2E: 自前の dbus-daemon と隔離した ibus-daemon（専用の HOME・XDG、`DISPLAY`・`WAYLAND_DISPLAY` なし）にエンジンを登録して打鍵し、プリエディットと確定の文字を読み取る。テストごとに隔離して `pytest-xdist` で並列に走らせ、ルート CI のゲートに入れる
+
+Scope: out
+- 候補ウィンドウ・選び直し・文字種の切り替え・取消・ヒント・リアルタイムガイド・Ctrl-X（M030）
+- 単語登録・SandS・sticky shift・設定・エラーの通知（M031）
+- deb・rpm・Nix flake・公開ミラー・リリース（M032）
+- fcitx5 版の E2E の並列化（この program の外）
+
+Success criteria
+1. 隔離した ibus-daemon の E2E で、エンジン Sekka を選んで `Kanji` + Ctrl-J を打つとプリエディットが 漢字 になり、Enter で 漢字 が確定する。打鍵表の変換の行（`kanJi` + Ctrl-J → 感じ など）が fcitx5 版と同じ結果になる。
+2. IBus の E2E のジョブがルート CI で並列に走って緑で、fcitx5 版・Windows 版・libsekka の既存のジョブも緑のまま。
+3. 憲章に ibus-sekka が加わり、`CLAUDE.md` の構成表とコマンドに `ibus-sekka/` がある。
+4. IBus が既定のデスクトップで ibus-sekka を手で入れると、入力ソースの一覧に Sekka が出て、テキストエディタで `Kanji` + Ctrl-J → 漢字 になる。
+
+Risks
+- 隔離した ibus-daemon が実デスクトップの IBus・dconf に触れずには動かず、隔離のやり方を作り直すことになる
+- libibus を FFI で呼ぶ場合、GObject のサブクラスを Rust から作る `unsafe` が広がる
+- IBus の DBus を直接話す場合、IBusText・IBusLookupTable の直列化が IBus の版で変わる
+- GNOME の IBus の手確認の環境が用意できず、成功基準 4 が確かめられない
+
+Open questions
+- [RESEARCH] 実装の言語と IBus へのつなぎ方（Rust で libsekka を rlib でリンクし (a) libibus を FFI で呼ぶか (b) zbus で DBus を直接話すか、C（GObject）か）
+- [RESEARCH] 隔離した ibus-daemon にエンジンを登録して打鍵し、プリエディットと確定を読み取れるか。テストごとの隔離で並列に走らせられるか
+- [NEEDS-USER] IBus が既定のデスクトップで手で確かめる環境
+
+### M030 — ibus-candidates-and-editing
+
+Goal: IBus 版で、候補の選択と変換の直しに関わる操作を fcitx5 版と同じ打鍵で使えるようにする。
+Depends on: [M029]
+Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus の候補ウィンドウ
+Status: pending
+Archive: null
+Integrated: null
+
+Scope: in
+- 候補: `IBusLookupTable` に libsekka の候補・ページ・ラベルを写し、ページ送りとラベルのキーで選ぶ
+- 選び直し（Ctrl-U・Ctrl-I・Ctrl-K の段を含む）・文字種の切り替え（Ctrl-U・Ctrl-I・Ctrl-K・Ctrl-L・Ctrl-E）・取消（Ctrl-G・Esc）
+- ヒントによる候補の絞り込み（変換した後のヒントを含む）
+- リアルタイムガイド（常に出す。子音の打ちかけで保ち、約 0.4 秒止まると切り替える）を IBus の表示に写す
+- 辞書の項目の削除（Ctrl-X とラベルのキー、確認つき）
+- E2E: 上の操作を fcitx5 版の E2E と同じ期待で足す（並列のまま）
+
+Scope: out
+- 単語登録・SandS・sticky shift・設定・エラーの通知（M031）
+- 配布と公開（M032）
+
+Success criteria
+1. 隔離した ibus-daemon の E2E で、fcitx5-sekka の `docs/usage.md` の操作表のうち候補・ページ送り・ラベル・選び直し・文字種の切り替え・取消・ヒント・Ctrl-X の行が、fcitx5 版と同じ結果になる。
+2. 隔離した ibus-daemon の E2E で、リアルタイムガイドが打鍵のたびに Ctrl-J で出る第1候補を示し、子音の打ちかけでは前のガイドを保ち、約 0.4 秒止まると切り替わる。
+3. IBus が既定のデスクトップのテキストエディタで、候補ウィンドウにラベルとページが出て、ラベルのキーで選べる。
+4. ルート CI のジョブがすべて緑のまま。
+
+Risks
+- IBus の候補ウィンドウ（パネル）がデスクトップごとに違い、ラベルやガイドの見え方が揃わない
+- リアルタイムガイドの時間で切り替える表示を、IBus のエンジンから時計で起こす仕組みが要る
+
+Open questions
+- [RESEARCH] リアルタイムガイドと単語登録のプロンプトを、IBus のどの表示（auxiliary text・プリエディット・候補の上）に写すか
+
+### M031 — ibus-registration-sands-settings
+
+Goal: IBus 版で、単語登録・SandS・sticky shift を fcitx5 版と同じ打鍵で使えるようにし、設定とエラーの通知を用意する。
+Depends on: [M030]
+Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus 版の設定, デスクトップの通知
+Status: pending
+Archive: null
+Integrated: null
+
+Scope: in
+- 単語登録（Ctrl-R、送り仮名付きを含む、入れ子の登録、登録中の下線）。単語の行とプロンプトの2行を IBus の表示に写す
+- SandS と sticky shift: キーの離し（`IBUS_RELEASE_MASK`）を libsekka に渡す
+- 設定: 変換キー・選択キーなど fcitx5-sekka の設定項目に相当するもの。置き場所と形式は research で決める
+- エラーの通知: 辞書を開けないときなどに、黙って失敗せずデスクトップの通知などで知らせる（憲章 III のサイレント障害の禁止）
+- E2E: 上の操作を足す（並列のまま）
+
+Scope: out
+- 配布と公開（M032）
+- 設定の GUI のツール（research で要ると決まった場合は別に扱う）
+
+Success criteria
+1. 隔離した ibus-daemon の E2E で、fcitx5-sekka の `docs/usage.md` の単語登録・SandS・sticky shift の行が fcitx5 版と同じ結果になる。
+2. 設定で変えた変換キーが、IBus 版で効く。
+3. 辞書を開けないとき、打鍵が黙って素通しにならず、利用者に知らせが出る。
+4. ルート CI のジョブがすべて緑のまま。
+
+Risks
+- アプリによっては IBus がキーの離しを渡さず、SandS が働かない
+- 設定に GSettings を選ぶと、スキーマのインストールが Nix と相性が悪い
+
+Open questions
+- [RESEARCH] 設定の置き場所と形式（設定ファイルか GSettings か）と、読み直しの仕方
+- [RESEARCH] エラーの通知の手段（`org.freedesktop.Notifications` など）
+
+### M032 — ibus-packaging-and-publish
+
+Goal: IBus 版を deb・rpm・Nix flake で配り、公開ミラー `ibus-sekka` を立ち上げて、日英の README とリリースを出す。
+Depends on: [M031]
+Surfaces: 公開リポジトリ ibus-sekka の GitHub ページ, ibus-sekka のリリースのページ, IBus が既定のデスクトップのテキストエディタ
+Status: pending
+Archive: null
+Integrated: null
+
+Scope: in
+- パッケージ: deb（Ubuntu 26.04）・rpm（Fedora 44・45）・Nix flake（NixOS の `i18n.inputMethod.ibus.engines` で入れられる形）。fcitx5-sekka の流れ（`release.yml`・`nfpm`・Cachix）に倣う
+- 公開: `tools/mirror.sh` と `PUBLISHING.md` に ibus-sekka を足し、`tools/bump_version.py` に ibus-sekka の枝、`tools/tests/` に検査を足す。初回公開（公開リポジトリの作成など）は人の操作として手順に書く
+- 文書: `ibus-sekka/README.md` と `README.en.md`、`docs/` の日英（同じ内容）
+- 版: milestone の終わりに `tools/bump_version.py` で版を上げる。ibus-sekka の初版の版番号は define で作者に確かめる
+- 入れた版での通しの手確認: 手順書の全項目を、パッケージで入れた IBus が既定のデスクトップで確かめる
+
+Scope: out
+- ディストリビューションの公式リポジトリへの登録
+- fcitx5-sekka・windows-sekka の公開（通常の公開の流れで別に行う）
+
+Success criteria
+1. 公開リポジトリ `ibus-sekka` の GitHub ページに、同じ内容の日本語の `README.md` と英語の `README.en.md` がある。
+2. 公開 `ibus-sekka` のリリースのページに、公開の CI で作った deb・rpm と `SHA256SUMS` がある。
+3. IBus が既定のデスクトップでリリースの deb か rpm を入れると、入力ソースに Sekka を足せて、手順書の全項目が fcitx5 版と同じ結果になる。
+4. NixOS で ibus-sekka の flake を `i18n.inputMethod.ibus.engines` に足すと、Sekka を選べる。
+5. ルート CI のジョブがすべて緑のまま。
+
+Risks
+- Ubuntu・Fedora の IBus の版の違いで、component の置き場所や表示が変わる
 
 Open questions
 - None
