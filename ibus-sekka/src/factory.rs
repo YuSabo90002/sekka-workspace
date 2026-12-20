@@ -6,8 +6,9 @@
 //! `/org/freedesktop/IBus/Factory`, which makes one engine object per
 //! `CreateEngine`
 
-use crate::engine::{configure, EngineService, SekkaEngine};
+use crate::engine::{configure, EngineService, GuideClock, SekkaEngine};
 use crate::sekka_ffi::{Context, Dictionaries};
+use async_executor::Executor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
 use zbus::zvariant::OwnedObjectPath;
@@ -27,14 +28,20 @@ pub fn engine_path(n: u32) -> String {
 /// The `org.freedesktop.IBus.Factory` interface
 pub struct SekkaFactory {
     dictionaries: Arc<Mutex<Dictionaries>>,
+    executor: Arc<Executor<'static>>,
     next_id: u32,
 }
 
 impl SekkaFactory {
-    /// A factory whose engines share `dictionaries`
-    pub fn new(dictionaries: Arc<Mutex<Dictionaries>>) -> SekkaFactory {
+    /// A factory whose engines share `dictionaries` and run their real-time
+    /// guide timers on `executor`
+    pub fn new(
+        dictionaries: Arc<Mutex<Dictionaries>>,
+        executor: Arc<Executor<'static>>,
+    ) -> SekkaFactory {
         SekkaFactory {
             dictionaries,
+            executor,
             next_id: 1,
         }
     }
@@ -71,7 +78,13 @@ impl SekkaFactory {
         let path = OwnedObjectPath::try_from(engine_path(id))
             .map_err(|e| fdo::Error::Failed(e.to_string()))?;
         server
-            .at(&path, SekkaEngine::new(ctx))
+            .at(
+                &path,
+                SekkaEngine::new(
+                    ctx,
+                    GuideClock::new(Arc::clone(&self.executor), path.clone()),
+                ),
+            )
             .await
             .map_err(|e| fdo::Error::Failed(e.to_string()))?;
         server

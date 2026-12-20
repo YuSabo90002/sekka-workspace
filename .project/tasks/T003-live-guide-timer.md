@@ -3,9 +3,9 @@ id: T003
 title: ibus-sekka にリアルタイムガイドの時計（async-executor の executor、世代の番号、InterfaceRef の書き込みロックの下での照合）を足し、子音の打ちかけで止まると約 0.4 秒で切り替わるガイドと E5・E6 の E2E を通す
 wave: 1
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 0120bfe311304cca93903bef215dfe0e18e7d388
 worktree: null
 task_branch: null
 files:
@@ -100,3 +100,30 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T003（coder）実装: `ibus-sekka/Cargo.toml` に `async-executor = "1"` を直接の依存に足し、Cargo.lock は ibus-sekka の dependencies に `async-executor` の1行だけ増えた（1.14.1 は既存）。`main.rs` で `Arc<async_executor::Executor<'static>>` を作り `async_io::block_on(executor.run(serve(...)))` で回し、factory → エンジンへ executor とオブジェクトのパスを渡す（`GuideClock`）。`Connection` は factory で持たせず、状態を変えるメソッドの `SignalEmitter::connection()` を時計に渡す（エンジン → Connection → ObjectServer → エンジンの循環で終わりに解放されなくなるのを避けた。時計の Task が保留中の間だけ一時的に持つ）。エンジンは世代の番号（u64）と `Option<Task<()>>` を持ち、`ProcessKeyEvent`（押しと離しの両方）・`Reset`・`FocusOut`・`Disable` の始めに世代を進めて古い Task を drop する。メソッドの終わりに `guide_step`（純粋な関数）で、プロンプトが出ていれば何もしない／`sekka_context_live_guide_change_ms` > 0 でその時点の `sekka_context_get_settled_guide` が今のガイドと違えば `Timer::after(ms)` の時計を出す／待ちが既に過ぎていて（キーを 0.4 秒以上押したままの離しなど）出したものと今のガイドが違えば、その場で aux を送る。時計は `object_server().interface::<_, SekkaEngine>(path)`（`InterfaceNotFound` なら何もしない）→ `get_mut().await` → 世代が同じときだけロックを持ったまま `UpdateAuxiliaryText` を1つ送り、Context に触れない（N3）。時計の future は `CatchPanic` で包みパニックを捕捉する。ibus-sekka に 400ms の定数は無い（単体テストの上限 1000 のみ）。ログの追加は「送れなかった」「時計でパニックを捕捉した」の固定文だけ（N1）。
+- 2026-12-20 — build_T003（coder）テスト: 単体テスト 6 件を追加（空のユーザー辞書を一時ディレクトリに開いて libsekka にガイドを作らせる: 子音で時計を出す・待ちと settled は libsekka の値・同じ文なら時計なし・変換/reset/FocusOut の後は時計なし・待ちが過ぎた後の即時表示・世代と Task の drop・時計のパニックの捕捉）。`e2e-ibus/test_realtime_guide.py`（18 件）: SC2 の写し（Ctrl-J 前の `[日本語]`・`[にほんご]`、第1候補と選び直し中は出ない、子音の打ちかけで保つ、Ctrl-G・選び直しの取消・何も無いときの素通し・フォーカスの喪失・reset の後も打てば出る）、E5 の2件（`nihongoh` で消える・`th` で `[θ]`、`0.35 ≤ 経過 ≤ 1.0`、`[GUIDE-E5] elapsed=` を出す、時計の後に届くのは aux だけ）、E6 の6件（Enter・Esc・Ctrl-G・次の打鍵・reset・FocusOut → FocusIn を時計より前の 0.3 秒以内に送り、1.2 秒待っても `[θ]` が届かない）、エンジンのオブジェクトを `org.freedesktop.IBus.Service.Destroy` で直に壊した後に時計が鳴っても何も送らずエンジンが答え続ける1件。各テストの後に daemon のログに打鍵・ガイドの文と `panic` が無いこと（N1）。観測: IBus の大域のエンジンは InputContext を壊しても残るので、Destroy はエンジンに直に呼んだ。ibus-sekka では Enter・Esc・Ctrl-G を「th」に押すと `th` を確定してキーをアプリへ渡す（返答 False）。選び直し中の Enter も返答 False なので、fcitx5 版の `handled is True` は写さず確定の文で確かめた。
+- 2026-12-20 — build_T003（coder）変異の確かめ: 世代の照合と Task の drop を一時的に外したビルドでは E6 の6件と `th` の E5（N3 の aux だけの確かめ）の計7件が落ちることを確かめ、元に戻した。
+- 2026-12-20 — build_T003（coder）Verify: `dispatch_driver.py verify --task-id T003` は pass（`nix build .#ibus-sekka-dev`・fmt・clippy・cargo test 49 件・release build・定数の grep・`test_realtime_guide.py` を `-n auto` で3回・e2e-ibus 全体 88 passed）。E5 の分布（手元、16 worker の `-n auto`）: Verify の3回で 6 値 0.401〜0.402 秒、続けて e2e-ibus 全体を `-n auto -rA` で5回走らせた 10 値も 0.401〜0.402 秒。合わせて最小 0.401・最大 0.402（n=16）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling log v0.4.29
+     Compiling memchr v2.8.0
+     Compiling multiversion_no_op v1.0.0
+     Compiling itoa v1.0.17
+     Compiling simdutf8 v0.1.5
+     Compiling strsim v0.11.1
+     Compiling fxhash v0.2.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.21s
+  ```

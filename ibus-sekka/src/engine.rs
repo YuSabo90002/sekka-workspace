@@ -18,6 +18,18 @@
 //! `UpdateLookupTable`, `UpdateAuxiliaryText`, each with its visibility
 //! spelled out; the `Show*`/`Hide*` signals are not used.
 //!
+//! While a consonant waits for its vowel, libsekka keeps showing the guide
+//! from before it and says how long until the guide settles
+//! (`sekka_context_live_guide_change_ms`). Each method that changes the state
+//! then arms a one-shot timer, on the process's executor, holding the guide
+//! libsekka says will be shown then (`sekka_context_get_settled_guide`). When
+//! it fires it only sends that guide with `UpdateAuxiliaryText`: it never
+//! touches the context, commits, eats a key or changes the preedit. Every such
+//! method first moves the engine to a new generation and drops the pending
+//! timer; a timer sends only if the engine is still in its generation, which
+//! it checks under the same write lock the methods hold while they send, so a
+//! stale guide never lands after a newer view.
+//!
 //! Nothing here logs a key, a preedit, a committed string, a candidate, a
 //! guide or a prompt.
 
@@ -25,11 +37,16 @@ use crate::ibus_text::{
     ibus_lookup_table, ibus_text, preedit_ibus_text, LookupTable, IBUS_ORIENTATION_VERTICAL,
 };
 use crate::sekka_ffi::{key_from_ibus, Context};
+use async_executor::{Executor, Task};
+use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Mutex, PoisonError};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context as TaskContext, Poll};
+use std::time::Duration;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, Value};
-use zbus::{interface, ObjectServer};
+use zbus::{interface, Connection, ObjectServer};
 
 /// `IBUS_ENGINE_PREEDIT_CLEAR`: the daemon drops the preedit, without
 /// committing it, when the focus moves
@@ -253,6 +270,61 @@ pub fn current_view(ctx: &mut Context) -> View {
     }
 }
 
+/// What the real-time guide needs once a method has sent its view
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuideStep {
+    /// Nothing: the guide shown is the one to keep
+    Keep,
+    /// The guide settles in `after_ms` milliseconds without a key and then
+    /// shows `text` (empty: nothing is shown)
+    Settle {
+        /// The wait libsekka gives, in milliseconds
+        after_ms: u32,
+        /// The guide to show then
+        text: String,
+    },
+    /// The guide has already settled: show this auxiliary text now
+    ShowNow(AuxText),
+}
+
+/// Decides what the real-time guide needs after a method, from the state of
+/// `ctx` as it is now
+///
+/// `sent` is the auxiliary text the method sent with its view (`None` when it
+/// sent no view) and `was_pending` whether a timer was waiting when the method
+/// began. While the Ctrl-X prompt is shown no timer is armed, nor when the
+/// settled guide is the one shown now. The wait comes from libsekka alone.
+/// When it is already over, the guide is shown now if it differs from what
+/// the method sent, or if the method sent nothing but dropped a pending timer
+/// (a key held past the wait).
+pub fn guide_step(ctx: &mut Context, sent: Option<&AuxText>, was_pending: bool) -> GuideStep {
+    if !ctx.purge_prompt().is_empty() {
+        return GuideStep::Keep;
+    }
+    let after_ms = ctx.live_guide_change_ms();
+    if after_ms > 0 {
+        let text = ctx.settled_guide();
+        // The guide shown until then is the live one; a timer that would show
+        // the same text again is not needed.
+        if text == ctx.live_guide() {
+            return GuideStep::Keep;
+        }
+        return GuideStep::Settle { after_ms, text };
+    }
+    match sent {
+        Some(sent) => {
+            let now = current_aux(ctx);
+            if now == *sent {
+                GuideStep::Keep
+            } else {
+                GuideStep::ShowNow(now)
+            }
+        }
+        None if was_pending => GuideStep::ShowNow(current_aux(ctx)),
+        None => GuideStep::Keep,
+    }
+}
+
 /// Handles one IBus key event
 ///
 /// - libsekka gives no key, or does not consume it: nothing is sent and the
@@ -337,17 +409,112 @@ async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], view: Option<&Vie
     }
 }
 
+/// Sends the auxiliary text alone
+async fn emit_aux(emitter: &SignalEmitter<'_>, aux: &AuxText) {
+    let sent = SekkaEngine::update_auxiliary_text(emitter, ibus_text(&aux.text), aux.visible).await;
+    if sent.is_err() {
+        eprintln!("ibus-engine-sekka: failed to send UpdateAuxiliaryText");
+    }
+}
+
+/// A future that turns a panic while it is polled into its end, so a timer
+/// never takes the executor (and the engine) down
+struct CatchPanic(Pin<Box<dyn Future<Output = ()> + Send>>);
+
+impl Future for CatchPanic {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<()> {
+        let inner = self.0.as_mut();
+        match catch_unwind(AssertUnwindSafe(|| inner.poll(cx))) {
+            Ok(poll) => poll,
+            Err(_) => {
+                eprintln!("ibus-engine-sekka: a panic was caught in a guide timer");
+                Poll::Ready(())
+            }
+        }
+    }
+}
+
+/// The real-time guide timer of one engine object: where timers run, the
+/// object's path, the generation and the pending timer
+pub struct GuideClock {
+    executor: Arc<Executor<'static>>,
+    path: OwnedObjectPath,
+    generation: u64,
+    timer: Option<Task<()>>,
+}
+
+impl GuideClock {
+    /// The clock of the engine object at `path`, whose timers run on
+    /// `executor`
+    pub fn new(executor: Arc<Executor<'static>>, path: OwnedObjectPath) -> GuideClock {
+        GuideClock {
+            executor,
+            path,
+            generation: 0,
+            timer: None,
+        }
+    }
+
+    /// Moves to a new generation and drops the pending timer; whether one was
+    /// pending
+    fn advance(&mut self) -> bool {
+        self.generation = self.generation.wrapping_add(1);
+        self.timer.take().is_some()
+    }
+
+    /// Arms a timer that, after `after_ms` milliseconds, sends `text` as the
+    /// auxiliary text if the engine is still in this generation
+    fn arm(&mut self, connection: Connection, after_ms: u32, text: String) {
+        let generation = self.generation;
+        let path = self.path.clone();
+        let timer = async move {
+            async_io::Timer::after(Duration::from_millis(u64::from(after_ms))).await;
+            fire(connection, path, generation, text).await;
+        };
+        self.timer = Some(self.executor.spawn(CatchPanic(Box::pin(timer))));
+    }
+}
+
+/// A timer has fired: sends `text` as the auxiliary text of the engine object
+/// at `path`, holding its write lock, if the engine is still in `generation`
+///
+/// After `Destroy` the object is gone and nothing is done. The timer runs
+/// outside any method, so waiting for the lock here cannot deadlock.
+async fn fire(connection: Connection, path: OwnedObjectPath, generation: u64, text: String) {
+    let Ok(iface) = connection
+        .object_server()
+        .interface::<_, SekkaEngine>(&path)
+        .await
+    else {
+        return;
+    };
+    let mut engine = iface.get_mut().await;
+    if engine.clock.generation != generation {
+        return;
+    }
+    // This is the pending timer of the generation: let it finish on its own.
+    if let Some(timer) = engine.clock.timer.take() {
+        timer.detach();
+    }
+    let aux = AuxText::from_prompt_and_guide(String::new(), text);
+    emit_aux(iface.signal_emitter(), &aux).await;
+}
+
 /// The `org.freedesktop.IBus.Engine` interface of one engine object
 pub struct SekkaEngine {
     ctx: Mutex<Context>,
+    clock: GuideClock,
     content_type: (u32, u32),
 }
 
 impl SekkaEngine {
-    /// An engine on the context `ctx`
-    pub fn new(ctx: Context) -> SekkaEngine {
+    /// An engine on the context `ctx`, with the guide timer `clock`
+    pub fn new(ctx: Context, clock: GuideClock) -> SekkaEngine {
         SekkaEngine {
             ctx: Mutex::new(ctx),
+            clock,
             content_type: (0, 0),
         }
     }
@@ -364,10 +531,44 @@ impl SekkaEngine {
         result.ok()
     }
 
+    /// Runs `f` on the context, then decides what the guide needs; the method
+    /// must have called `clock.advance` first, which said `was_pending`
+    fn change<T>(
+        &self,
+        was_pending: bool,
+        f: impl FnOnce(&mut Context) -> (Vec<String>, Option<View>, T),
+    ) -> Option<(Vec<String>, Option<View>, T, GuideStep)> {
+        self.with_ctx(|ctx| {
+            let (commits, view, extra) = f(ctx);
+            let step = guide_step(ctx, view.as_ref().map(|view| &view.aux), was_pending);
+            (commits, view, extra, step)
+        })
+    }
+
+    /// Sends the commits and the view, then does what the guide needs
+    async fn send(
+        &mut self,
+        emitter: &SignalEmitter<'_>,
+        commits: &[String],
+        view: Option<&View>,
+        step: GuideStep,
+    ) {
+        emit(emitter, commits, view).await;
+        match step {
+            GuideStep::Keep => {}
+            GuideStep::Settle { after_ms, text } => {
+                self.clock.arm(emitter.connection().clone(), after_ms, text);
+            }
+            GuideStep::ShowNow(aux) => emit_aux(emitter, &aux).await,
+        }
+    }
+
     /// Drops the state without committing it and sends the view after that
-    async fn drop_state(&self, emitter: &SignalEmitter<'_>) {
-        if let Some(view) = self.with_ctx(focus_out) {
-            emit(emitter, &[], Some(&view)).await;
+    async fn drop_state(&mut self, emitter: &SignalEmitter<'_>) {
+        let was_pending = self.clock.advance();
+        let changed = self.change(was_pending, |ctx| (Vec::new(), Some(focus_out(ctx)), ()));
+        if let Some((commits, view, (), step)) = changed {
+            self.send(emitter, &commits, view.as_ref(), step).await;
         }
     }
 }
@@ -390,11 +591,18 @@ impl SekkaEngine {
         keycode: u32,
         state: u32,
     ) -> bool {
-        let Some(outcome) = self.with_ctx(|ctx| process_key(ctx, keyval, keycode, state)) else {
+        // A press or a release: the pending timer belongs to the state
+        // before it, so it goes, and is armed again from the state after.
+        let was_pending = self.clock.advance();
+        let changed = self.change(was_pending, |ctx| {
+            let outcome = process_key(ctx, keyval, keycode, state);
+            (outcome.commits, outcome.view, outcome.handled)
+        });
+        let Some((commits, view, handled, step)) = changed else {
             return false;
         };
-        emit(&emitter, &outcome.commits, outcome.view.as_ref()).await;
-        outcome.handled
+        self.send(&emitter, &commits, view.as_ref(), step).await;
+        handled
     }
 
     /// The focus left: nothing is committed
@@ -410,8 +618,13 @@ impl SekkaEngine {
 
     /// An explicit reset: commit what is pending, then clear
     async fn reset(&mut self, #[zbus(signal_emitter)] emitter: SignalEmitter<'_>) {
-        if let Some((commits, view)) = self.with_ctx(reset) {
-            emit(&emitter, &commits, Some(&view)).await;
+        let was_pending = self.clock.advance();
+        let changed = self.change(was_pending, |ctx| {
+            let (commits, view) = reset(ctx);
+            (commits, Some(view), ())
+        });
+        if let Some((commits, view, (), step)) = changed {
+            self.send(&emitter, &commits, view.as_ref(), step).await;
         }
     }
 
@@ -862,5 +1075,141 @@ mod tests {
         let (commits, view) = reset(&mut ctx);
         assert_eq!(commits, vec!["かんじ".to_owned()]);
         assert_eq!(view, hidden_view());
+    }
+
+    /// The guide step after the press of each letter of `text`, read the way
+    /// `ProcessKeyEvent` reads it
+    fn steps_typing(ctx: &mut Context, text: &str) -> Vec<GuideStep> {
+        text.chars()
+            .map(|c| {
+                let outcome = press(ctx, c as u32, 0);
+                let view = outcome.view.expect("a typed key sends the view");
+                let step = guide_step(ctx, Some(&view.aux), false);
+                assert_eq!(press(ctx, c as u32, RELEASE), KeyOutcome::pass());
+                step
+            })
+            .collect()
+    }
+
+    /// A configured context with an empty user dictionary in a fresh
+    /// directory (libsekka builds no guide without a dictionary); the
+    /// directory is removed when the returned guard drops
+    struct GuideCtx {
+        ctx: Context,
+        _dictionaries: crate::sekka_ffi::Dictionaries,
+        dir: std::path::PathBuf,
+    }
+
+    impl Drop for GuideCtx {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn guide_ctx(name: &str) -> GuideCtx {
+        let dir =
+            std::env::temp_dir().join(format!("ibus-sekka-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (dictionaries, _, user) =
+            crate::sekka_ffi::Dictionaries::open(None, Some(&dir.join("user.db")));
+        assert_eq!(user, crate::sekka_ffi::DictOpen::Opened);
+        let mut ctx = configured();
+        ctx.set_dictionaries(&dictionaries);
+        GuideCtx {
+            ctx,
+            _dictionaries: dictionaries,
+            dir,
+        }
+    }
+
+    #[test]
+    fn a_waiting_consonant_arms_a_timer_with_libsekkas_wait_and_settled_guide() {
+        let mut g = guide_ctx("arm");
+        let ctx = &mut g.ctx;
+        let steps = steps_typing(ctx, "nihongoh");
+        // A vowel or a trailing `n` leaves nothing to wait for.
+        for i in [0, 1, 3, 4, 6] {
+            assert_eq!(steps[i], GuideStep::Keep, "{steps:?}");
+        }
+        // `h` keeps the guide of `nihongo` until libsekka's wait is over, then
+        // shows what Ctrl-J would give then.
+        assert_eq!(ctx.live_guide(), "[にほんご]");
+        match steps.last().unwrap() {
+            GuideStep::Settle { after_ms, text } => {
+                assert!(*after_ms > 0 && *after_ms <= 1000, "wait {after_ms}");
+                assert_eq!(*text, ctx.settled_guide());
+                assert_ne!(*text, ctx.live_guide());
+            }
+            other => panic!("no timer after a waiting consonant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn no_timer_when_the_settled_guide_is_the_one_shown() {
+        let mut g = guide_ctx("same");
+        let ctx = &mut g.ctx;
+        // `t`, then `th`: nothing is shown, and nothing would be once settled
+        // (no dictionary has `th` here).
+        let steps = steps_typing(ctx, "th");
+        assert!(ctx.live_guide_change_ms() > 0);
+        assert_eq!(steps, vec![GuideStep::Keep, GuideStep::Keep]);
+    }
+
+    #[test]
+    fn nothing_waits_after_converting_resetting_or_losing_the_focus() {
+        let mut g = guide_ctx("stop");
+        let ctx = &mut g.ctx;
+        type_text(ctx, "nihongoh");
+        let converted = press(ctx, 'j' as u32, CONTROL);
+        let view = converted.view.unwrap();
+        assert_eq!(guide_step(ctx, Some(&view.aux), true), GuideStep::Keep);
+
+        type_text(ctx, "nihongoh");
+        let (_, view) = reset(ctx);
+        assert_eq!(guide_step(ctx, Some(&view.aux), true), GuideStep::Keep);
+
+        type_text(ctx, "nihongoh");
+        let view = focus_out(ctx);
+        assert_eq!(guide_step(ctx, Some(&view.aux), true), GuideStep::Keep);
+    }
+
+    #[test]
+    fn a_settled_guide_is_shown_now_when_the_method_did_not_show_it() {
+        let mut g = guide_ctx("now");
+        let ctx = &mut g.ctx;
+        type_text(ctx, "nihongo");
+        let now = current_aux(ctx);
+        assert_eq!(now.text, "[にほんご]");
+        assert_eq!(guide_step(ctx, Some(&now), true), GuideStep::Keep);
+        assert_eq!(guide_step(ctx, None, false), GuideStep::Keep);
+        // A key held past the wait: its release sends no view but drops the
+        // pending timer, so the guide is shown at once.
+        assert_eq!(guide_step(ctx, None, true), GuideStep::ShowNow(now.clone()));
+        let stale = AuxText::from_prompt_and_guide(String::new(), String::new());
+        assert_eq!(
+            guide_step(ctx, Some(&stale), false),
+            GuideStep::ShowNow(now)
+        );
+    }
+
+    #[test]
+    fn a_new_generation_drops_the_pending_timer() {
+        let executor = Arc::new(Executor::new());
+        let path = OwnedObjectPath::try_from("/org/freedesktop/IBus/Engine/1").unwrap();
+        let mut clock = GuideClock::new(Arc::clone(&executor), path);
+        assert!(!clock.advance());
+        clock.timer = Some(executor.spawn(async {}));
+        let before = clock.generation;
+        assert!(clock.advance());
+        assert_eq!(clock.generation, before + 1);
+        assert!(clock.timer.is_none());
+        assert!(!clock.advance());
+    }
+
+    #[test]
+    fn a_panicking_timer_ends_instead_of_unwinding() {
+        let executor = Executor::new();
+        let task = executor.spawn(CatchPanic(Box::pin(async { panic!("timer") })));
+        async_io::block_on(executor.run(task));
     }
 }

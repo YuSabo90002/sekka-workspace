@@ -24,6 +24,7 @@ mod factory;
 mod ibus_text;
 mod sekka_ffi;
 
+use async_executor::Executor;
 use bus::BusEnv;
 use dict_path::DictEnv;
 use factory::{SekkaFactory, FACTORY_PATH};
@@ -75,10 +76,15 @@ fn report(kind: &str, path: Option<&Path>, result: DictOpen) {
 }
 
 /// Connects to the IBus bus at `address`, serves the factory, takes the
-/// component name, and waits until the connection closes
-async fn serve(address: &str, dictionaries: Arc<Mutex<Dictionaries>>) -> zbus::Result<()> {
+/// component name, and waits until the connection closes; the engines run
+/// their real-time guide timers on `executor`
+async fn serve(
+    address: &str,
+    dictionaries: Arc<Mutex<Dictionaries>>,
+    executor: Arc<Executor<'static>>,
+) -> zbus::Result<()> {
     let connection = zbus::connection::Builder::address(address)?
-        .serve_at(FACTORY_PATH, SekkaFactory::new(dictionaries))?
+        .serve_at(FACTORY_PATH, SekkaFactory::new(dictionaries, executor))?
         .name(COMPONENT_NAME)?
         .build()
         .await?;
@@ -108,7 +114,14 @@ fn main() -> ExitCode {
         };
 
     let dictionaries = Arc::new(Mutex::new(open_dictionaries(&DictEnv::from_process())));
-    let result = async_io::block_on(serve(&address, Arc::clone(&dictionaries)));
+    // The executor runs the real-time guide timers of the engines while it
+    // drives `serve`; it stops with it.
+    let executor = Arc::new(Executor::new());
+    let result = async_io::block_on(executor.run(serve(
+        &address,
+        Arc::clone(&dictionaries),
+        Arc::clone(&executor),
+    )));
 
     // The bus is gone (or was never reached): save and close the dictionaries
     // before exiting, as fcitx5-sekka does on shutdown.
