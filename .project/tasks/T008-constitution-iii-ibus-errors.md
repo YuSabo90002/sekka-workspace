@@ -3,9 +3,9 @@ id: T008
 title: 憲章 III の IBus の節に、エラーの伝え方（通知の手段・知らせる範囲・通知が届かないときの代わり）を書き、版を 6.6.0（MINOR）に上げる
 wave: 2
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: 53b7765be81d133550d86151e7097a2ef77b786c
 worktree: null
 task_branch: null
 files:
@@ -66,3 +66,17 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-21 — build_T008（coder）: 実装。`.specify/memory/constitution.md` の III の IBus の節の保留の箇条を、5つの箇条（知らせる範囲と2つの手段の両方の MUST、デスクトップの通知＝セッションバスの `org.freedesktop.Notifications` の `Notify` を IBus のバスとは別の接続で・返事を待たず・接続を含めて打鍵と起動を止めない（MUST NOT）・IBus 内の `SendMessage` は使わない、代わり＝知らせの後の最初の打鍵で `UpdateAuxiliaryText` の候補の上の1行（MUST）、状態が変わるまで1回（MUST NOT 繰り返し）、文に打鍵・プリエディット・辞書の中身を入れない（MUST NOT）・ログは原則 I）に置き換えた。中身は T003 の `ibus-sekka/src/notify.rs` の実装（2つ目の接続・NO_REPLY_EXPECTED・executor のタスク・`NoticeBoard`）に合わせた。末尾を 6.6.0・Last Amended 2026-12-21 に、冒頭の同期影響レポートを 6.5.0 → 6.6.0（MINOR、保留TODO 解消）に書き換えた。節の見出し・冒頭の段落・表示の箇条は不変。
+- 2026-12-21 — build_T008（coder）: Verify（`dispatch_driver.py verify --task-id T008`）1回目 fail: 同期影響レポートが保留の文「M031の改訂で足す」をそのまま引いていて grep に当たった。引用を言い換えて2回目 pass（exit 0）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  sekka-fcitx5 開発環境
+    Rust:   rustc 1.100.1 (20ddd0171 2026-11-25)
+    CMake:  cmake version 4.1.2
+    fcitx5: 5.1.16
+  
+  ビルド手順:
+    cd libsekka && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib
+    cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```
