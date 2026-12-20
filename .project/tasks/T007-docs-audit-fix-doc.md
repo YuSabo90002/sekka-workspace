@@ -3,9 +3,9 @@ id: T007
 title: 文書の監査の fix-doc（1〜4・9・13〜16）を直す — CLAUDE.md の英語コメントの規則に ibus-sekka、release-notes の README 参照、usage の Ctrl-X の送り仮名の例、Windows の settings.md の CI artifact
 wave: 2
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 7768fa29262f5888365b74ba042686625376b3eb
 worktree: null
 task_branch: null
 files:
@@ -82,3 +82,27 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T007: DOCS-AUDIT 1（CLAUDE.md の言語の行に `ibus-sekka/`）、2・9（release-notes の README 参照を公開リポジトリの docs/build.md・docs/install.md の URL に）、3・4・15・16（usage 日英×2 の Ctrl-X の例を `感じ（かん*）` に）、13・14（settings 日英の起こし方から CI の artifact の道を消し、setup.exe で入れたスタートメニューの「Sekka の設定」を案内。manual-check.md の準備 10・11 へのリンクは開発者向けとして残す）を直した。見出し・表・コードブロックは増減なし。dispatch_driver verify: pass（指名の4ファイル 190 passed、tools/tests 全体 433 passed）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 40%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 41%]
+  tools/tests/test_ibus_manual_check.py ...........................        [ 47%]
+  tools/tests/test_icon.py ............                                    [ 50%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 51%]
+  tools/tests/test_mirror.py ................                              [ 55%]
+  tools/tests/test_package_deps.py .............                           [ 58%]
+  tools/tests/test_public_workflows.py ................................... [ 66%]
+  .....                                                                    [ 67%]
+  tools/tests/test_readme_install.py ..................................... [ 76%]
+  .....                                                                    [ 77%]
+  tools/tests/test_windows_dictionary.py ........                          [ 79%]
+  tools/tests/test_windows_installer.py .........................          [ 84%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 89%]
+  tools/tests/test_windows_publish.py ....                                 [ 90%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 433 passed in 3.83s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  ```

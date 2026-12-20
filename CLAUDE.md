@@ -87,7 +87,7 @@ python3 tools/bump_version.py windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 
 ## 言語
 
-- 公開サブツリー（`libsekka/`・`fcitx5-sekka/`・`windows-sekka/`）内のコードコメントは英語。
+- 公開サブツリー（`libsekka/`・`fcitx5-sekka/`・`windows-sekka/`・`ibus-sekka/`）内のコードコメントは英語。
 - それ以外の文書・`e2e/`・モノレポのコミットメッセージは日本語。
 - コミットは Conventional Commits（GSD Path が付ける `build:` などの接頭辞は英語のまま）。
   例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
