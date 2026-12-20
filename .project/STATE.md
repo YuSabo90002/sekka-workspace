@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-candidates-and-editing
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M030
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/030-ibus-candidates-and-editing
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -535,3 +535,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — build — wave 1 CI evidence (after T003): draft PR #63 wip/m030-ci head 984702d root CI run 50617252745 success (12 jobs); e2e-ibus job 3 runs all success (156186719559, 156190152050, 156190953988); [GUIDE-E5] elapsed 0.402/0.402, 0.401/0.402, 0.401/0.401 (all within 0.35-1.0)
 - 2026-12-20 — build — wave 2 CI evidence (after T005-T007): draft PR #63 wip/m030-ci head 2e5f6c3 root CI run 50622897917 success (12 jobs); e2e-ibus job 156204315893 success; [GUIDE-E5] elapsed 0.402/0.402
 - 2026-12-20 — ship — build done; final review pending
+- 2026-12-20 — shipped — archive preflight passed; shipment recorded

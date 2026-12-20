@@ -364,8 +364,8 @@ Open questions
 Goal: IBus 版で、候補の選択と変換の直しに関わる操作を fcitx5 版と同じ打鍵で使えるようにする。
 Depends on: [M029]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus の候補ウィンドウ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/030-ibus-candidates-and-editing
 Integrated: null
 
 Scope: in
