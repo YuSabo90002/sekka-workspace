@@ -3,9 +3,9 @@ id: T005
 title: SandS と sticky shift の行を、fcitx5 版の e2e/test_sands_sticky.py と同じ期待で e2e-ibus に足す（単打の送り返し・離しの順・sticky のキー）
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 53b7765be81d133550d86151e7097a2ef77b786c
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,53 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-21 — build_T005: `e2e-ibus/test_sands_sticky.py` を広げた（T002 の歩く骨組み2本はそのまま）。INTENT の edge は `test_M031_E1_`（Space の単打で forward が押し1・離し1（keyval 0x20・keycode 57・FORWARD、離しに RELEASE）で確定なし、オートリピートの押しが重なっても同じ、Space を押したままの k は K で forward 0）と `test_M031_E2_`（Space が先に離れる・英字が先に離れるの2通りで、どちらも fcitx5 版 test_E2_ と同じ `aB`・確定0・forward 0）。fcitx5 版の test_SC1_〜SC5_・test_E1_〜E15_ を fcitx5 版の番号のまま写した（22本＋骨組み2本＝24本）。写し方: fcitx5 版の Space の ForwardKey → 離しの後の ForwardKeyEvent の押し・離しの1回ずつ。Enter・Escape など押しで転送を求めるキーの ForwardKey → その押しの返答 FALSE（ForwardKeyEvent は出ない。既存の `test_conversion_table.py` の Enter と同じ）。`SetConfig` → `write_config` と `focus_out`・`focus_in`。fcitx5 版の Return の押しの返答 True は IBus では FALSE（確定の後に Enter 自体がアプリへ渡る）。
+- 2026-12-21 — build_T005: 写さなかった行と理由: (1) test_SC5_ の前半（`GetConfig` の設定の型 `Boolean`・`Key` と既定値の文字列）: fcitx5 の設定フレームワークの記述そのもので IBus に無い。既定が OFF・空であることと、ファイルを変えると次のフォーカスから効き戻すと効かなくなることは写した（設定の8項目・既定値は T006 の範囲）。(2) `ClientUnfocusCommit` の能力を立てる準備（E5・E12）: fcitx5 本体がフォーカスアウトで client preedit を確定してしまうのを止めるための fcitx5 だけの準備。IBus のエンジンはフォーカスアウトで何も確定しないので要らない。(3) test_E15_ は写したが、IBus では設定がフォーカスの出入りでしか効かず、フォーカスアウト自体が押している状態と sticky を捨てるので、「設定の反映が捨てる」ことを単独では切り分けられない（結果は fcitx5 版と同じ）。
+- 2026-12-21 — build_T005: `-n auto test_sands_sticky.py` を3回続けて 24 passed。エンジンの不具合は見つからず、ibus-sekka・e2e に変更なし。
+- 2026-12-21 — build_T005: dispatch_driver verify --task-id T005 は pass（test_sands_sticky.py 24 passed、e2e-ibus 全体 264 passed、-n auto）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling memchr v2.8.0
+     Compiling log v0.4.29
+     Compiling multiversion_no_op v1.0.0
+     Compiling simdutf8 v0.1.5
+     Compiling core_detect v1.0.0
+     Compiling fxhash v0.2.1
+     Compiling strsim v0.11.1
+     Compiling crossbeam-epoch v0.9.18
+     Compiling encoding_rs v0.8.41
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 6.03s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ........................................................................ [ 90%]
+  ........                                                                 [100%]
+  ============================== 80 passed in 3.81s ==============================
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [264 items]
+  
+  ........................................................................ [ 27%]
+  ........................................................................ [ 54%]
+  ........................................................................ [ 81%]
+  ................................................                         [100%]
+  ============================= 264 passed in 11.70s =============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
