@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ibus-walking-skeleton
+milestone: ibus-candidates-and-editing
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M029
+branch: gsd-path/M030
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/029-ibus-walking-skeleton
+archive: .project/archive/030-ibus-candidates-and-editing
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -520,4 +520,19 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — ship — build done; final review pending
 - 2026-12-20 — ship — 作者の手確認の打ち直し（2026-12-20、パッチ後の 8230e7a のエンジン、新しいディスクのイメージ、IBus 1.5.33）: 入れる前の入力ソース「US」、入れる前のフレームワーク「pgrep -a ibus-daemon → /nix/store/83xqwqrhkb2vbnlq2hm5mqz15d08aznp-ibus-with-plugins-1.5.33/bin/ibus-daemon --cache=refresh --panel disable、pgrep -a fcitx・fcitx5 → なし」、E9-1 OK、SC4-1 OK、SC4-2（下線）OK、SC4-3 OK、SC5-1〜3 OK、外す手順「一覧が元に戻った。VMを止めた」
 - 2026-12-20 — ship — final gate passed; shipping approval pending
+- 2026-12-20 — shipped — archive preflight passed; shipment recorded
+- 2026-12-20 — inspect — next milestone bound: gsd-path/M030 at base ed0b3afb12b25ebfccf20524ea0cbdee026aba71; M029 integrated ed0b3afb12b25ebfccf20524ea0cbdee026aba71 (PR #62, tag milestone/029-ibus-walking-skeleton, ship 7ab739c, archive .project/archive/029-ibus-walking-skeleton, previous branch gsd-path/M029)
+- 2026-12-20 — inspect — inspection artifacts passed
+- 2026-12-20 — define — definition started
+- 2026-12-20 — define — milestone intent approved
+- 2026-12-20 — research — research started
+- 2026-12-20 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar; skipped none; 4 questions
+- 2026-12-20 — decide — decision synthesis started
+- 2026-12-20 — decide — synthesis validated: .project/research/SYNTHESIS.md
+- 2026-12-20 — plan — planning started
+- 2026-12-20 — plan — plan approved
+- 2026-12-20 — build — build started
+- 2026-12-20 — build — wave 1 CI evidence (after T003): draft PR #63 wip/m030-ci head 984702d root CI run 50617252745 success (12 jobs); e2e-ibus job 3 runs all success (156186719559, 156190152050, 156190953988); [GUIDE-E5] elapsed 0.402/0.402, 0.401/0.402, 0.401/0.401 (all within 0.35-1.0)
+- 2026-12-20 — build — wave 2 CI evidence (after T005-T007): draft PR #63 wip/m030-ci head 2e5f6c3 root CI run 50622897917 success (12 jobs); e2e-ibus job 156204315893 success; [GUIDE-E5] elapsed 0.402/0.402
+- 2026-12-20 — ship — build done; final review pending
 - 2026-12-20 — shipped — archive preflight passed; shipment recorded

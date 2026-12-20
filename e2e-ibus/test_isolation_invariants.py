@@ -1,9 +1,11 @@
 """隔離の不変条件（N1・E7）: 門番が漏れを拒むこと、起こしたプロセスが不変条件を満たすこと、
-並列のテストが何も共有しないこと。
+並列のテストが何も共有しないこと。あわせて、セッションの能力が候補表と補助の文字を受け取る
+形であること（M030）と、フル辞書（SKK-JISYO.L）の探し方（M030）を確かめる。
 
 門番の陰性の検査は ibus-daemon を起こさない（起こさないこと自体が門番の役目）。
 """
 
+import hashlib
 import os
 import pathlib
 import tempfile
@@ -15,12 +17,26 @@ from conftest import (
     ROOT_PREFIX,
     _read_proc_cmdline,
     _read_proc_environ,
+    SKKJISYO_PIN,
     assert_ibus_isolation,
     build_daemon_argv,
     build_daemon_env,
+    expected_skkjisyo_sha256,
+    find_skkjisyo,
     processes_in_group,
+    skkjisyo_candidates,
 )
-from ibus_helpers import CONTROL_MASK, KEYVAL_RETURN, keycode_of
+from ibus_helpers import (
+    CAP_AUXILIARY_TEXT,
+    CAP_FOCUS,
+    CAP_LOOKUP_TABLE,
+    CAP_PREEDIT_TEXT,
+    CONTROL_MASK,
+    KEYVAL_RETURN,
+    IBusError,
+    check_capabilities,
+    keycode_of,
+)
 
 
 @pytest.fixture()
@@ -188,3 +204,81 @@ def test_後始末でプロセスグループごと止まり一時ディレク�
     assert processes_in_group(pgid) == []
     assert processes_in_group(dbus_pgid) == []
     assert not root.exists()
+
+
+# --- 能力（M030）: 候補表と補助の文字のビットが無いと「出ないこと」が偽の合格になる ---------
+
+
+def test_能力の値はIBusの定義どおり():
+    assert (CAP_PREEDIT_TEXT, CAP_AUXILIARY_TEXT, CAP_LOOKUP_TABLE, CAP_FOCUS) == (1, 2, 4, 8)
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    [
+        CAP_PREEDIT_TEXT | CAP_FOCUS,
+        CAP_PREEDIT_TEXT | CAP_LOOKUP_TABLE | CAP_FOCUS,
+        CAP_PREEDIT_TEXT | CAP_AUXILIARY_TEXT | CAP_FOCUS,
+    ],
+)
+def test_候補表か補助の文字のビットが欠けた能力は拒む(capabilities):
+    with pytest.raises(IBusError):
+        check_capabilities(capabilities)
+
+
+@pytest.mark.e2e_ibus
+def test_セッションの能力はプリエディットと補助の文字と候補表とフォーカス(ibus_sekka):
+    assert ibus_sekka.capabilities == CAP_PREEDIT_TEXT | CAP_AUXILIARY_TEXT | CAP_LOOKUP_TABLE | CAP_FOCUS
+
+
+# --- フル辞書の探し方（M030）: 実際の辞書は作らない ------------------------------------------
+
+
+def _skk(path: pathlib.Path, body: bytes) -> pathlib.Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(body)
+    return path
+
+
+def test_期待のSHA256はFetchSkkJisyo_cmakeから読む():
+    expected = expected_skkjisyo_sha256()
+    assert len(expected) == 64 and expected in SKKJISYO_PIN.read_text(encoding="utf-8")
+
+
+def test_候補は環境変数とnix_storeとCMakeのbuildの順(tmp_path):
+    store = tmp_path / "store"
+    b = _skk(store / "bbb-skk-jisyo-l-2/share/skk/SKK-JISYO.L", b"b")
+    a = _skk(store / "aaa-skk-jisyo-l-1/share/skk/SKK-JISYO.L", b"a")
+    _skk(store / "ccc-skk-jisyo-m-1/share/skk/SKK-JISYO.L", b"m")
+    repo = tmp_path / "repo"
+    env_source = tmp_path / "env" / "SKK-JISYO.L"
+    candidates = skkjisyo_candidates({"SEKKA_SKKJISYO_SOURCE": str(env_source)}, store, repo)
+    assert candidates == [env_source, a, b, repo / "fcitx5-sekka" / "build" / "SKK-JISYO.L"]
+    # 環境変数が無く nix store も無いときは CMake の build だけ。
+    assert skkjisyo_candidates({}, tmp_path / "no-store", repo) == [repo / "fcitx5-sekka" / "build" / "SKK-JISYO.L"]
+
+
+def test_SHA256の合わない候補は飛ばして次の合う候補を使う(tmp_path):
+    good = b"good"
+    expected = hashlib.sha256(good).hexdigest()
+    wrong = _skk(tmp_path / "1" / "SKK-JISYO.L", b"wrong")
+    missing = tmp_path / "2" / "SKK-JISYO.L"
+    right = _skk(tmp_path / "3" / "SKK-JISYO.L", good)
+    also_right = _skk(tmp_path / "4" / "SKK-JISYO.L", good)
+    assert find_skkjisyo([wrong, missing, right, also_right], expected) == right
+
+
+def test_合う候補が無ければskipでなく失敗にする(tmp_path, monkeypatch):
+    # SEKKA_E2E_REQUIRE_FULLDICT の有無に関わらず失敗にする。
+    monkeypatch.delenv("SEKKA_E2E_REQUIRE_FULLDICT", raising=False)
+    expected = hashlib.sha256(b"good").hexdigest()
+    wrong = _skk(tmp_path / "SKK-JISYO.L", b"wrong")
+    for candidates in ([wrong, tmp_path / "missing"], []):
+        try:
+            find_skkjisyo(candidates, expected)
+        except pytest.skip.Exception:
+            pytest.fail("フル辞書が無いときに skip になった")
+        except pytest.fail.Exception as exc:
+            assert "SKK-JISYO.L" in str(exc)
+        else:
+            pytest.fail("合う候補が無いのに find_skkjisyo が戻った")

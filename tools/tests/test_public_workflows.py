@@ -9,7 +9,7 @@
 - N1: `secrets.CACHIX_AUTH_TOKEN` は `authToken:` の値としてだけ現れる。
 - N8: release-notes.md は対応する3版と対応しない版を理由とともに書く。
 - SC8: 公開2つの ci.yml は e186de3 と同じジョブ名・`on`。
-- ルート ci.yml: Nix のジョブと tools-tests の pyyaml。
+- ルート ci.yml: Nix のジョブと tools-tests の pyyaml、e2e-ibus の SKK-JISYO.L のキャッシュ。
 
 YAML 1.1 では `on` キーが真偽値 True に読まれるので、`_on()` で両方を見る。
 """
@@ -366,3 +366,43 @@ def test_root_ci_windows_sekka_rejects_dynamic_crt():
     run = steps[crt[0]]["run"]
     for needle in ("VCRUNTIME", "api-ms-win-crt", "sekka_tip.dll", "sekka-server.exe"):
         assert needle in run, needle
+
+
+def test_root_ci_e2e_ibus_caches_skkjisyo_from_the_pin():
+    """e2e-ibus ジョブは archlinux:latest で、e2e-ibus.sh の出す pin の SHA256 を key に actions/cache@v4 で
+    SKK-JISYO.L を持つ。スクリプトは pin を FetchSkkJisyo.cmake から読み、取得を sha256sum -c で確かめ、
+    SEKKA_SKKJISYO_SOURCE を付けて -n auto で走らせる。key と path は e2e ジョブと共有しない。"""
+    jobs = _root_ci()["jobs"]
+    job = jobs["e2e-ibus"]
+    assert job["container"] == "archlinux:latest"
+    steps = _steps(job)
+    i_key = _run_index(job, "bash .github/ci/e2e-ibus.sh --skkjisyo-sha256")
+    key_step = steps[i_key]
+    i_cache, cache = _find_step(job, "actions/cache@v4")
+    i_run = next(i for i, s in enumerate(steps) if s.get("run", "").strip() == "bash .github/ci/e2e-ibus.sh")
+    assert i_key < i_cache < i_run
+    assert '>> "$GITHUB_OUTPUT"' in key_step["run"]
+    assert f"steps.{key_step['id']}.outputs.sha256" in cache["with"]["key"]
+
+    script_path = REPO_ROOT / ".github" / "ci" / "e2e-ibus.sh"
+    script = script_path.read_text(encoding="utf-8")
+    assert "fcitx5-sekka/cmake/FetchSkkJisyo.cmake" in script
+    assert "sha256sum -c" in script
+    assert "SEKKA_SKKJISYO_SOURCE=" in script
+    assert "-n auto" in script
+    # cache の path は、スクリプトが SKK-JISYO.L を置く既定の場所。
+    assert f'SEKKA_E2E_IBUS_SKKJISYO:-{cache["with"]["path"]}' in script
+
+    # スクリプトの出す SHA256 は FetchSkkJisyo.cmake の pin そのもの。
+    pin = (REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake").read_text(encoding="utf-8")
+    expected = re.search(r'set\(SEKKA_SKKJISYO_SHA256 "([0-9a-f]{64})"', pin).group(1)
+    printed = subprocess.run(
+        ["bash", str(script_path), "--skkjisyo-sha256"],
+        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert printed == expected
+
+    # e2e ジョブとは cache の path と key を共有しない。
+    _, e2e_cache = _find_step(jobs["e2e"], "actions/cache@v4")
+    assert cache["with"]["path"] != e2e_cache["with"]["path"]
+    assert cache["with"]["key"] != e2e_cache["with"]["key"]

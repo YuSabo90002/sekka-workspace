@@ -328,7 +328,7 @@ Depends on: [M028]
 Surfaces: IBus の入力ソースの一覧, IBus が既定のデスクトップのテキストエディタ
 Status: shipped
 Archive: .project/archive/029-ibus-walking-skeleton
-Integrated: null
+Integrated: ed0b3afb12b25ebfccf20524ea0cbdee026aba71
 
 Scope: in
 - 憲章の改訂（MINOR）: 第4のサブツリー `ibus-sekka/` と責務分離の表、原則 I（つなぎ方に応じた `unsafe` の扱い）、原則 II（IBus 版の単体テストと隔離した ibus-daemon の E2E）、原則 III（IBus での表示とエラーの伝え方）、品質ゲートの表の ibus-sekka の列。`CLAUDE.md` の構成表とコマンドに `ibus-sekka/` を足す。`ibus-sekka/` に触れる最初のコミットより前に landing させる
@@ -364,8 +364,8 @@ Open questions
 Goal: IBus 版で、候補の選択と変換の直しに関わる操作を fcitx5 版と同じ打鍵で使えるようにする。
 Depends on: [M029]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus の候補ウィンドウ
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/030-ibus-candidates-and-editing
 Integrated: null
 
 Scope: in

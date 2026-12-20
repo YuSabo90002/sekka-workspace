@@ -21,15 +21,17 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
 import tempfile
 import time
 import uuid
-from typing import Dict, Iterator, List, Optional, Sequence
+from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence
 
 import pytest
 
@@ -41,6 +43,8 @@ DICT_TOOL = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
 COMPONENT_TEMPLATE = REPO_ROOT / "ibus-sekka" / "data" / "sekka.xml.in"
 # 打鍵表の変換の5行に要る見出し（かんじ・かんj・おこなu）がある小さな辞書。読むだけ。
 DICT_SOURCE = REPO_ROOT / "e2e" / "fixtures" / "uppercase-rescue-dict.skk"
+# フル辞書（SKK-JISYO.L）の pin（commit と SHA256）を持つ唯一の場所。読むだけ。
+SKKJISYO_PIN = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
 
 ENGINE_BUILD = "(cd ibus-sekka && cargo build --release --locked)"
 DICT_TOOL_BUILD = "(cd libsekka && cargo build --release --bin sekka-dict-tool)"
@@ -410,18 +414,120 @@ def _connect(ibus_address: str, daemon_log: pathlib.Path, timeout: float = 10.0)
             time.sleep(0.05)
 
 
+# --- フル辞書（SKK-JISYO.L）の探し方 -------------------------------------------
+# 探す順は e2e/conftest.py の _skkjisyo_candidates と同じ（e2e/ は import しないので写す）。
+
+
+def expected_skkjisyo_sha256(pin: pathlib.Path = SKKJISYO_PIN) -> str:
+    """`FetchSkkJisyo.cmake` の `SEKKA_SKKJISYO_SHA256` を読む（期待値をテストに写さない）。"""
+    match = re.search(r'set\(SEKKA_SKKJISYO_SHA256\s+"([0-9a-fA-F]{64})"', pin.read_text(encoding="utf-8"))
+    if not match:
+        pytest.fail(f"{pin} から SEKKA_SKKJISYO_SHA256 を読めない", pytrace=False)
+    return match.group(1).lower()
+
+
+def skkjisyo_candidates(
+    env: Optional[Mapping[str, str]] = None,
+    nix_store: pathlib.Path = pathlib.Path("/nix/store"),
+    repo_root: pathlib.Path = REPO_ROOT,
+) -> List[pathlib.Path]:
+    """SKK-JISYO.L の候補を探す順に返す。
+
+    (1) 環境変数 `SEKKA_SKKJISYO_SOURCE`、(2) nix store の `*-skk-jisyo-l-*/share/skk/SKK-JISYO.L`
+    （全件、名前の順）、(3) fcitx5-sekka の CMake の build ディレクトリの SKK-JISYO.L。
+    """
+    env = os.environ if env is None else env
+    candidates: List[pathlib.Path] = []
+    source = env.get("SEKKA_SKKJISYO_SOURCE")
+    if source:
+        candidates.append(pathlib.Path(source))
+    if nix_store.is_dir():
+        candidates.extend(sorted(nix_store.glob("*-skk-jisyo-l-*/share/skk/SKK-JISYO.L")))
+    candidates.append(repo_root / "fcitx5-sekka" / "build" / "SKK-JISYO.L")
+    return candidates
+
+
+def find_skkjisyo(candidates: Sequence[pathlib.Path], expected_sha256: str) -> pathlib.Path:
+    """候補を順に見て、ファイルがあり SHA256 が合う最初のものを返す。
+
+    合わない候補は使わずに次へ進む。全滅なら skip でなく `pytest.fail` にする。
+    """
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        if hashlib.sha256(candidate.read_bytes()).hexdigest() == expected_sha256:
+            return candidate
+    listed = "\n".join(f"  - {c}" for c in candidates)
+    pytest.fail(
+        "SHA256 の合う SKK-JISYO.L がどの候補にも無い（期待 "
+        f"{expected_sha256}）。探した候補:\n{listed}\n"
+        "環境変数 SEKKA_SKKJISYO_SOURCE でパスを渡せる。",
+        pytrace=False,
+    )
+
+
+def _convert_dict(source: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
+    """`sekka-dict-tool convert` でマスター辞書を作り、書き込みビットが無いこと（CR-01）を確かめる。"""
+    _require_executable(DICT_TOOL, DICT_TOOL_BUILD)
+    subprocess.run([str(DICT_TOOL), "convert", str(source), "--output", str(out)], check=True)
+    mode = out.stat().st_mode
+    assert mode & 0o222 == 0, f"生成した辞書に書き込みビットがある（CR-01）: {oct(mode)}"
+    return out
+
+
 # --- fixture -----------------------------------------------------------------
 
 
 @pytest.fixture(scope="session")
 def master_dict_db(tmp_path_factory) -> pathlib.Path:
     """`e2e/fixtures/uppercase-rescue-dict.skk` を変換したマスター辞書（xdist の worker ごとに1回）。"""
-    _require_executable(DICT_TOOL, DICT_TOOL_BUILD)
-    out = tmp_path_factory.mktemp("dict") / "master-dict.db"
-    subprocess.run([str(DICT_TOOL), "convert", str(DICT_SOURCE), "--output", str(out)], check=True)
-    mode = out.stat().st_mode
-    assert mode & 0o222 == 0, f"生成した辞書に書き込みビットがある（CR-01）: {oct(mode)}"
-    return out
+    return _convert_dict(DICT_SOURCE, tmp_path_factory.mktemp("dict") / "master-dict.db")
+
+
+@pytest.fixture(scope="session")
+def fulldict_db(tmp_path_factory) -> pathlib.Path:
+    """SKK-JISYO.L（SHA256 が pin と合うもの）を変換したマスター辞書（xdist の worker ごとに1回）。
+
+    見つからない・SHA256 が合わないときは skip でなく失敗にする。
+    """
+    source = find_skkjisyo(skkjisyo_candidates(), expected_skkjisyo_sha256())
+    return _convert_dict(source, tmp_path_factory.mktemp("fulldict") / "master-dict.db")
+
+
+@pytest.fixture(scope="session")
+def dict_from_skk(tmp_path_factory) -> Callable[[str, str], pathlib.Path]:
+    """`(name, skk_text)` の SKK 形式の本文（UTF-8）を変換したマスター辞書のパスを返す関数。
+
+    同じ名前は worker の中で1回だけ変換する。
+    """
+    made: Dict[str, pathlib.Path] = {}
+
+    def make(name: str, skk_text: str) -> pathlib.Path:
+        if name not in made:
+            directory = tmp_path_factory.mktemp(f"dict-{name}")
+            source = directory / f"{name}.skk"
+            source.write_text(skk_text, encoding="utf-8")
+            made[name] = _convert_dict(source, directory / "master-dict.db")
+        return made[name]
+
+    return make
+
+
+@pytest.fixture()
+def ibus_sekka_factory(request) -> Iterator[Callable[[pathlib.Path], IBusSession]]:
+    """渡したマスター辞書で隔離した IBus の一式を起こし、エンジン Sekka を選んだ IBusSession を返す関数。
+
+    返る IBusSession の `events`・`ui_events` は空。テストの終わりに止める。
+    """
+    with contextlib.ExitStack() as stack:
+
+        def start(master_dict: pathlib.Path) -> IBusSession:
+            iso = stack.enter_context(start_isolated_ibus(master_dict))
+            request.node._sekka_ibus_logs = getattr(request.node, "_sekka_ibus_logs", []) + [iso.session.daemon_log]
+            iso.session.clear_events()
+            return iso.session
+
+        yield start
 
 
 @pytest.fixture()

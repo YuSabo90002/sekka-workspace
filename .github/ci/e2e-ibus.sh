@@ -6,13 +6,38 @@
 # Actions `container: archlinux:latest` job, or `podman run archlinux:latest` locally).
 # The workflow only calls this script, so the CI job and a local container run the same steps.
 #
-#   bash .github/ci/e2e-ibus.sh
+#   bash .github/ci/e2e-ibus.sh                    run the whole procedure
+#   bash .github/ci/e2e-ibus.sh --skkjisyo-sha256  print the pinned SHA256 of SKK-JISYO.L (cache key)
 #
 # Every test starts its own dbus-daemon and ibus-daemon (e2e-ibus/conftest.py), so the
 # tests run in parallel with pytest-xdist (`-n auto`).
+#
+# Environment:
+#   SEKKA_E2E_IBUS_SKKJISYO  path of SKK-JISYO.L. Used when it exists and its SHA256 matches;
+#                            otherwise the file is downloaded there.
+#                            Default: .e2e-ibus-ci/SKK-JISYO.L
 set -euo pipefail
 
 repo_root=$(pwd)
+fetch_cmake="$repo_root/fcitx5-sekka/cmake/FetchSkkJisyo.cmake"
+
+# Read a `set(NAME "value" ...)` value from FetchSkkJisyo.cmake, so the pinned commit and
+# SHA256 of SKK-JISYO.L live in that one file only.
+cmake_value() {
+  sed -n "s/^set($1 \"\\([0-9a-f]*\\)\".*/\\1/p" "$fetch_cmake"
+}
+
+skkjisyo_commit=$(cmake_value SEKKA_SKKJISYO_COMMIT)
+skkjisyo_sha256=$(cmake_value SEKKA_SKKJISYO_SHA256)
+if [ -z "$skkjisyo_commit" ] || [ -z "$skkjisyo_sha256" ]; then
+  echo "e2e-ibus.sh: could not read SEKKA_SKKJISYO_COMMIT/SHA256 from $fetch_cmake" >&2
+  exit 1
+fi
+
+if [ "${1:-}" = "--skkjisyo-sha256" ]; then
+  echo "$skkjisyo_sha256"
+  exit 0
+fi
 
 # This script installs packages, adds a user and chowns the tree, so it refuses to run
 # anywhere but a disposable container.
@@ -41,9 +66,24 @@ runuser -u tester -- env HOME=/home/tester CARGO_HOME="$CARGO_HOME" \
     (cd libsekka && cargo build --release --bin sekka-dict-tool)
     (cd ibus-sekka && cargo build --release --locked)'
 
-# (3) Run the suite as the tester, in parallel.
+# (3) SKK-JISYO.L at the pinned commit, verified by the pinned SHA256 (the full dictionary
+# of fulldict_db in e2e-ibus/conftest.py). The workflow caches this path.
+skkjisyo="${SEKKA_E2E_IBUS_SKKJISYO:-.e2e-ibus-ci/SKK-JISYO.L}"
+case "$skkjisyo" in /*) ;; *) skkjisyo="$repo_root/$skkjisyo" ;; esac
+mkdir -p "$(dirname "$skkjisyo")"
+if [ -f "$skkjisyo" ] && echo "$skkjisyo_sha256  $skkjisyo" | sha256sum -c --quiet; then
+  echo "e2e-ibus.sh: using the existing $skkjisyo"
+else
+  curl -fsSL --retry 3 -o "$skkjisyo" \
+    "https://raw.githubusercontent.com/skk-dev/dict/$skkjisyo_commit/SKK-JISYO.L"
+  echo "$skkjisyo_sha256  $skkjisyo" | sha256sum -c
+fi
+chown -R tester: "$(dirname "$skkjisyo")"
+
+# (4) Run the suite as the tester, in parallel.
 cd "$repo_root/e2e-ibus"
 runuser -u tester -- env \
   HOME=/home/tester \
   CARGO_HOME="$CARGO_HOME" \
+  SEKKA_SKKJISYO_SOURCE="$skkjisyo" \
   python3 -m pytest -p no:cacheprovider -rA -n auto
