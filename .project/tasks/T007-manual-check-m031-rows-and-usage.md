@@ -3,9 +3,9 @@ id: T007
 title: 手確認の手順書に M031 の行（単語登録・設定の変換キー・SandS・マスター辞書を外したときの通知）と記録欄・作者の返答の形を足し、IBus 版の使い方の文書に設定の項目と効く時期を書く
 wave: 2
 deps: [T001, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 53b7765be81d133550d86151e7097a2ef77b786c
 worktree: null
 task_branch: null
 files:
@@ -100,3 +100,30 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-21 — build_T007: `ibus-sekka/docs/manual-check.md` に M031 の6行（M031-RG-1・RG-2・CF-1・SS-1・SS-2・NT-1、5列、M030 の行の後、合否と備考は空）、M031 の注（学習・英字は Super+Space で US に切り替えて打つ・効く時期・変換キー・往復の見分け方・知らせ）、`### M031 の記録`（Interface contract の12項目、外す手順の3項と入れる前の2項は別の行、値は空）と `#### 作者の返答の形`（`M031-xx: 合否= / 備考=` の6行と記録の項目の fenced code block）を足した。冒頭の「Ctrl-R（単語登録）は M031 まで使わない」を「M031 から Ctrl-R（単語登録）を打つ」に改め、`M030-ED-5` は合否・備考を変えずに期待の頭に「（M030 の時点の行。…）」を足し、ユーザー辞書の注を M031 からの「Sekka: ユーザー辞書を開けません」に改めた。外す手順と冒頭に、設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけでイメージを消せば消えることを書いた（N5、ホストの設定に触れる手順は足していない）。新しい `ibus-sekka/docs/usage.md`（日本語、英語版は M032）に置き場所・JSON の例・8項目の型と既定値・効く時期・受け付けない値・辞書の探し方・知らせの4つの文と出方・単語登録と SandS の IBus での見え方（fcitx5 版 usage へのリンク）・既知の制限を書いた。
+- 2026-12-21 — build_T007: 突き合わせ（LESSONS 023・029）。SYNTHESIS と T004 の Interface contract: 登録中はプリエディット＝組み立て中の語・`[segment_start, cursor)` だけに下線・カーソル、候補の上の1行＝読み + " " + プロンプト（`せっか 登録 `）。T001: 8項目・既定値・キーは次のフォーカス（CreateEngine・FocusIn）、辞書の場所は再起動。T003: 文 `マスター辞書が見つかりません` など、`Sekka: ` を付けた通知と1行、状態が変わるまで1回、1行はプリエディットが空に戻るまで。fcitx5 版 `fcitx5-sekka/docs/usage.md` の単語登録の節（Enter で確定し次の第1候補、Esc・Ctrl-G で Ctrl-R の直前へ、`Ishi` Ctrl-J `Bi` なら Bi だけに下線）と SandS の表、`e2e/test_word_registration.py`（Sekka C-j C-r Seki C-j Ka C-j Enter、補助は `登録 `）。libsekka（この worktree の v0.19.0）を /tmp の使い捨ての crate から C ABI で呼び、手確認と同じ SKK-JISYO.L（SHA256 c791f578…、FetchSkkJisyo.cmake と同じ）の辞書で確かめた: `Sekka` C-j → 石化、C-r → reading `せっか`・prompt `登録 `・preedit 空、`Ishi` C-j → 石（seg 0・cur 3）、`Ka` C-j → 石蚊（seg 3・cur 6、蚊だけ）、Enter → 確定「石蚊」・forward なし（改行なし）、次の `Sekka` C-j → 石蚊。Esc・C-g → 石化 に戻り確定なし。TriggerKey Control+space・SandS: Space 押し→k→Space 離し→`anji` → `Kanji`、離しは forward なし、C-Space → 漢字、Enter → 確定と forward（改行）。空のプリエディットで Space 単打 → 離しで forward 1回。`abc` + 単打 → 確定 `abc `。`Kanji` + C-j → `Kanji` を確定して C-j を forward（変換しない）。マスター辞書なしで `Kanji` C-Space → ユーザー辞書の学習から 漢字 になり、`Nihongo` → にほんご、Esc は確定する。
+- 2026-12-21 — build_T007: Surface contract からのずれ（期待を libsekka の実際の動きに合わせた）: (1) NT-1 の「変換しても漢字にならない」は、前の行で学習した `Kanji` がマスター辞書なしでもユーザー辞書から 漢字 になるので成り立たない。判定は学習していない `Nihongo` のガイド `[にほんご]`（`[日本語]` にならない）で行い、学習を汚さないよう Ctrl-G で消す形にし、元に戻した後は `Nihongo` + Ctrl+Space → 日本語 で確かめる。(2) RG-1 の例の語は E2E の 石火 でなく、フル辞書の第1候補をつないだ 石蚊（辞書に無い語なので登録の効き目が見分けられる）。(3) CF-1・NT-1 の JSON と端末のコマンドは Super+Space で US に切り替えて打つ（Sekka のまま打つと大文字や `"` が変換の打鍵になる）。検査: `test_no_host_input_method_settings` は `.config/ibus` を `ibus-sekka` が続かないときだけ禁じる形にした（仮想環境の中の IBus 版の設定ファイルは N5 の許す範囲）。`test_m030_notes`・`test_m030_editor_rows`・`test_user_dictionary_note_r1` を新しい文に合わせ、M031 の行・注・記録欄・返答の形の検査と `tools/tests/test_ibus_usage.py` を足した。
+- 2026-12-21 — build_T007: Verify（dispatch_driver verify）pass: 対象の2ファイル 43 passed、tools/tests 全体 449 passed、grep の検査もすべて通った。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_manual_check.py .................................. [ 47%]
+  ..                                                                       [ 48%]
+  tools/tests/test_ibus_usage.py .......                                   [ 49%]
+  tools/tests/test_icon.py ............                                    [ 52%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 53%]
+  tools/tests/test_mirror.py ................                              [ 57%]
+  tools/tests/test_package_deps.py .............                           [ 59%]
+  tools/tests/test_public_workflows.py ................................... [ 67%]
+  .....                                                                    [ 68%]
+  tools/tests/test_readme_install.py ..................................... [ 77%]
+  .....                                                                    [ 78%]
+  tools/tests/test_windows_dictionary.py ........                          [ 79%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 90%]
+  tools/tests/test_windows_publish.py ....                                 [ 91%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 449 passed in 3.46s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  ```

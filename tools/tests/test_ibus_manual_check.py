@@ -16,6 +16,13 @@
   その項目がある（値の空・非空は見ない）。
 - DOCS-AUDIT 5〜8: M029 の記録の入れる前の設定・パッチの後の SC4-2 の打ち直し・外す手順の結果・PR のコメントの
   URL が 2026-12-20 の記録で埋まっている。
+- M031 SC2・SC3・SC4（E11・N5）: 確認の表に M031-RG-1・M031-RG-2・M031-CF-1・M031-SS-1・M031-SS-2・M031-NT-1 の
+  6行が5列で M030 の行の後にこの順であり、期待が SYNTHESIS の決定（候補の上の1行の「読み 登録 」・今打っている
+  区切りだけの下線とカーソル・Enter で確定し次の第1候補・Esc と Ctrl-G で戻る・`Control+space`・次のフォーカス・
+  Space を押したままの大文字・単打で空白が1つ・往復・`Sekka: マスター辞書が見つかりません`・`ibus restart`・
+  繰り返さない）どおり。Ctrl-R を M031 から打つ注・M031 の注（学習・英字の打ち方・効く時期・往復）がある。記録欄に
+  `### M031 の記録` とその項目（外す手順の3項と入れる前の2項は別の行）、`#### 作者の返答の形` の fenced code block が
+  ある（値の空・非空は見ない）。設定ファイルは仮想環境の中の `~/.config/ibus-sekka/` だけ。
 - `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
 - ルートの `flake.nix` が `ibus-sekka-dev` と `ibus-sekka-manual-check` の2つの出力を持つ。
 """
@@ -33,6 +40,22 @@ FETCH_SKK_JISYO = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
 SECTIONS = ["準備", "入れる前の設定", "確認の表", "外す手順", "記録欄"]
 ROW_IDS = ["E9-1", "SC4-1", "SC4-2", "SC4-3", "SC5-1", "SC5-2", "SC5-3"]
 M030_ROW_IDS = ["M030-CW-1", "M030-CW-2", "M030-ED-1", "M030-ED-2", "M030-ED-3", "M030-ED-4", "M030-ED-5"]
+M031_ROW_IDS = ["M031-RG-1", "M031-RG-2", "M031-CF-1", "M031-SS-1", "M031-SS-2", "M031-NT-1"]
+M031_RECORD_FIELDS = [
+    "日付",
+    "確かめたコミット",
+    "`flake.lock` の nixpkgs の rev",
+    "仮想環境の ibus の版",
+    "仮想環境の GNOME（gnome-shell）の版",
+    "PR のコメントの URL",
+    "入れる前の入力ソース",
+    "入れる前のフレームワーク",
+    "外す手順: 入力ソースの一覧が元に戻ったか",
+    "外す手順: 仮想環境を止めたか",
+    "外す手順: ディスクのイメージと out-link を消したか",
+    "気づいたこと",
+]
+ALL_ROW_IDS = ROW_IDS + M030_ROW_IDS + M031_ROW_IDS
 M030_RECORD_FIELDS = [
     "日付",
     "確かめたコミット",
@@ -71,7 +94,7 @@ def _table_rows() -> dict[str, list[str]]:
         if not line.startswith("|"):
             continue
         cells = _cells(line)
-        if cells and cells[0] in ROW_IDS + M030_ROW_IDS:
+        if cells and cells[0] in ALL_ROW_IDS:
             assert cells[0] not in rows, f"確認の表に {cells[0]} の行が2つある"
             rows[cells[0]] = cells
     return rows
@@ -95,9 +118,9 @@ def test_table_header_has_five_columns():
 
 
 def test_table_rows():
-    """確認の表に E9-1・SC4-1〜3・SC5-1〜3 と M030 の7行が、どれも5列である。"""
+    """確認の表に E9-1・SC4-1〜3・SC5-1〜3 と M030 の7行と M031 の6行が、どれも5列である。"""
     rows = _table_rows()
-    expected = ROW_IDS + M030_ROW_IDS
+    expected = ALL_ROW_IDS
     assert sorted(rows) == sorted(expected), f"確認の表の行が {expected} と違う: {sorted(rows)}"
     for row_id, cells in rows.items():
         assert len(cells) == len(HEADER), f"{row_id} の行が5列でない: {cells}"
@@ -166,11 +189,16 @@ def test_uninstall_section():
 
 
 def test_no_host_input_method_settings():
-    """N4・N1: ホストの IBus・fcitx5 の設定、dconf に触れる手順と、禁じた起動の形が無い。"""
+    """N4・N1・M031 N5: ホストの IBus・fcitx5 の設定、dconf に触れる手順と、禁じた起動の形が無い。
+
+    IBus 版の設定ファイル（仮想環境の中の `~/.config/ibus-sekka/`）だけは書いてよいので、`.config/ibus` は
+    `ibus-sekka` が続かないものだけを禁じる。
+    """
     text = _doc()
-    for banned in ["~/.config/ibus", "~/.config/fcitx5", ".config/ibus", ".config/fcitx5",
+    for banned in ["~/.config/fcitx5", ".config/fcitx5",
                    "dconf", "gsettings", "--replace", "dbus-run-session", "nixos-rebuild switch"]:
         assert banned not in text, f"手順書に {banned!r} がある"
+    assert not re.search(r"\.config/ibus(?!-sekka\b)", text), "手順書に IBus の設定のディレクトリ（.config/ibus）がある"
 
 
 def test_record_fields():
@@ -226,10 +254,10 @@ def test_e9_author_fields_after_land_exist():
 
 
 def test_user_dictionary_note_r1():
-    """R1: fcitx5 と同時に動かすと後から開いた方は学習しない、知らせは M031、の注がある。"""
+    """R1: fcitx5 と同時に動かすと後から開いた方は学習しない、M031 から知らせが出る、の注がある。"""
     text = _doc()
-    m = re.search(r"fcitx5 と IBus を同時に動かす.*?M031", text, re.S)
-    assert m, "ユーザー辞書の注（fcitx5 と同時、M031）が無い"
+    m = re.search(r"fcitx5 と IBus を同時に動かす.*?M031 から.*?「Sekka: ユーザー辞書を開けません」", text, re.S)
+    assert m, "ユーザー辞書の注（fcitx5 と同時、M031 からの知らせ）が無い"
     assert "学習しない" in m.group(0)
 
 
@@ -249,8 +277,8 @@ def _subsection(record: str, title: str) -> str:
 def test_m030_rows_after_m029_rows():
     """M030 の7行は M029 の7行の後に、id の順で並ぶ。"""
     ids = [_cells(l)[0] for l in _section("確認の表").splitlines() if l.startswith("|")]
-    ids = [i for i in ids if i in ROW_IDS + M030_ROW_IDS]
-    assert ids == ROW_IDS + M030_ROW_IDS, f"確認の表の行の順が違う: {ids}"
+    ids = [i for i in ids if i in ALL_ROW_IDS]
+    assert ids == ALL_ROW_IDS, f"確認の表の行の順が違う: {ids}"
 
 
 def test_m030_candidate_window_rows():
@@ -279,11 +307,15 @@ def test_m030_editor_rows():
     assert "「削除 その時の第1候補（かんじ）を辞書から消す？（Enter: 消す／Esc: やめる）」" in ed4[2]
     assert "候補の上の1行" in ed4[2] and "文書には何も入らない" in ed4[2]
     assert "Ctrl-R" in ed5[1] and "M031 まで使わない" in ed5[2]
+    assert "M030 の時点の行" in ed5[2] and "M031-RG-1" in ed5[2], "M030-ED-5 の期待に M030 の時点の行であることが無い"
+    assert ed5[3] == "合" and ed5[4] == "Ctrl-R は打たずに確認を終えた", "M030-ED-5 の M030 の記録が変わった"
 
 
 def test_m030_notes():
-    """Ctrl-R を M031 まで使わない注と、確認の表の前の画面のキーボード（OSK）の注・M030 の表示の注・学習の注。"""
-    assert "Ctrl-R（単語登録）は M031 まで使わない" in _doc()
+    """Ctrl-R を M031 から打つ注（M030 までは打たなかった）と、確認の表の前の画面のキーボード（OSK）の注・M030 の表示の注・学習の注。"""
+    text = _doc()
+    assert "Ctrl-R（単語登録）は M031 まで使わない" not in text, "冒頭の「Ctrl-R は M031 まで使わない」の注が残っている"
+    assert "M031 から Ctrl-R（単語登録）を打つ" in text
     section = _section("確認の表")
     before_table = section[: section.find("| id ")].replace("\n", "")
     for word in ["画面のキーボード", "OSK", "`Kanji` を何度も確定すると第1候補が変わる", "矢印は出ない",
@@ -340,6 +372,100 @@ def test_m029_records_filled_2026_12_20():
     removal = _subsection(record, "外す手順を行った結果")
     assert "一覧が元に戻った" in _record_field(removal, "結果")
     assert "未（PR は ship の後に作る）" not in _doc()
+
+
+def _flat(text: str) -> str:
+    """改行とその後の字下げを除いた文（文書の折り返しをまたいで語を探す）。"""
+    return re.sub(r"\n[ \t]*", "", text)
+
+
+def test_m031_rows_registration():
+    """SC4・E11: 単語登録の行。候補の上の1行に「読み 登録 」、今打っている区切りだけの下線とカーソル、Enter で確定し次の
+    第1候補、Esc・Ctrl-G で登録の前の表示に戻る。"""
+    rows = _table_rows()
+    rg1, rg2 = rows["M031-RG-1"], rows["M031-RG-2"]
+    for word in ["Sekka", "Ctrl-J", "Ctrl-R", "`Ishi`", "`Ka`", "Enter"]:
+        assert word in rg1[1], f"M031-RG-1 の手順に {word!r} が無い"
+    for word in ["SC4", "候補の上の1行", "「読み 登録 」", "`せっか 登録 `", "組み立て中の語", "今打っている区切りだけに下線",
+                 "語の全体には付かない", "カーソル", "文書に確定し（改行は入らない）", "登録した語がその時の第1候補になり"]:
+        assert word in rg1[2], f"M031-RG-1 の期待に {word!r} が無い"
+    assert "Ctrl-R" in rg2[1] and "Esc" in rg2[1] and "Ctrl-G" in rg2[1]
+    for word in ["SC4", "Esc で登録をやめ", "Ctrl-R の前の表示", "その時の第1候補", "Ctrl-G でも同じ表示に戻り",
+                 "文書には何も入らない"]:
+        assert word in rg2[2], f"M031-RG-2 の期待に {word!r} が無い"
+
+
+def test_m031_row_config():
+    """SC2: 設定の行。置き場所と JSON、次のフォーカスから効く、Ctrl+Space で変換し Ctrl-J では変換しない。"""
+    cf = _table_rows()["M031-CF-1"]
+    for word in ["mkdir -p ~/.config/ibus-sekka", "~/.config/ibus-sekka/config.json",
+                 '`{"TriggerKey": ["Control+space"], "SandS": true}`', "Super+Space", "ほかの窓", "Ctrl+Space", "Ctrl-J"]:
+        assert word in cf[1], f"M031-CF-1 の手順に {word!r} が無い"
+    for word in ["SC2", "$HOME/.config/ibus-sekka/config.json", "次のフォーカス", "保存しただけでは",
+                 "Ctrl+Space でプリエディットがその時の第1候補", "Ctrl-J では変換せず", "知らせ"]:
+        assert word in cf[2], f"M031-CF-1 の期待に {word!r} が無い"
+
+
+def test_m031_rows_sands():
+    """SC4・E1: SandS の行。Space を押したままの英字は大文字で離しても空白なし、単打で空白がちょうど1つ、往復は否。"""
+    rows = _table_rows()
+    ss1, ss2 = rows["M031-SS-1"], rows["M031-SS-2"]
+    assert "Space を押したまま `k`" in ss1[1] and "Space を離す" in ss1[1] and "Ctrl+Space" in ss1[1]
+    for word in ["SC4", "大文字の `K`", "Space を離しても空白は入らない", "`Kanji`", "その時の第1候補"]:
+        assert word in ss1[2], f"M031-SS-1 の期待に {word!r} が無い"
+    assert "単打" in ss2[1]
+    for word in ["SC4", "単打のたびに空白がちょうど1つ", "止まらずに続けて打てる", "往復", "否"]:
+        assert word in ss2[2], f"M031-SS-2 の期待に {word!r} が無い"
+
+
+def test_m031_row_notification():
+    """SC3: 通知の行。無いパスと ibus restart、通知が1回、最初の打鍵で1行、止まらない、繰り返さない、元に戻す。"""
+    nt = _table_rows()["M031-NT-1"]
+    for word in ['"DictionaryPath": "/nonexistent/master-dict.db"', "`ibus restart`", "`Kanji`", "`Nihongo`",
+                 "ほかの窓", "消して"]:
+        assert word in nt[1], f"M031-NT-1 の手順に {word!r} が無い"
+    for word in ["SC3", "GNOME の通知に「Sekka: マスター辞書が見つかりません」が1回", "最初の打鍵で候補の上の1行に",
+                 "`Sekka: マスター辞書が見つかりません`", "打鍵は止まらず", "繰り返さない", "打った文字は入らない",
+                 "元に戻して `ibus restart`", "日本語"]:
+        assert word in nt[2], f"M031-NT-1 の期待に {word!r} が無い"
+
+
+def test_m031_notes():
+    """確認の表の前に M031 の注（学習・英字の打ち方・効く時期・変換キー・往復・知らせ）がある。"""
+    section = _section("確認の表")
+    before_table = _flat(section[: section.find("| id ")])
+    for word in ["M031 の注", "第1候補", "Super+Space で入力ソースを英語（US）", "次にフォーカスしたとき",
+                 "`ibus restart` の後に効く", "変換キーが Ctrl+Space", "往復", "1回だけ"]:
+        assert word in before_table, f"確認の表の前の M031 の注に {word!r} が無い"
+
+
+def test_m031_record_fields():
+    """M031 の記録の項目が Interface contract のとおり1行ずつあり、作者の返答の形の fenced code block が6行の
+    `id: 合否 / 備考` と記録の項目を持つ（値の空・非空は見ない）。記録は PR のコメントにも、打つ時期も書く。"""
+    m031 = _subsection(_section("記録欄"), "M031 の記録")
+    head = m031.split("#### 作者の返答の形")[0]
+    for label in M031_RECORD_FIELDS:
+        _record_field(head, label)
+    flat = _flat(head)
+    for word in ["final review の", "land した後", "PR のコメント", "wip/m031-ci", "両方"]:
+        assert word in flat, f"M031 の記録の説明に {word!r} が無い"
+    m = re.search(r"^#### 作者の返答の形$(.*)", m031, re.M | re.S)
+    assert m, "M031 の記録に「#### 作者の返答の形」が無い"
+    fence = re.search(r"^```text\n(.*?)^```$", m.group(1), re.M | re.S)
+    assert fence, "作者の返答の形に fenced code block が無い"
+    lines = fence.group(1).splitlines()
+    for row_id in M031_ROW_IDS:
+        assert any(re.match(rf"{re.escape(row_id)}: 合否=.* / 備考=", line) for line in lines), \
+            f"作者の返答の形に {row_id} の行が無い"
+    for label in M031_RECORD_FIELDS:
+        assert any(line.startswith(f"{label}:") for line in lines), f"作者の返答の形に「{label}:」が無い"
+
+
+def test_m031_config_only_inside_vm():
+    """N5: 設定ファイルは仮想環境の中の `~/.config/ibus-sekka/` だけで、イメージを消せば消える。"""
+    text = _flat(_doc())
+    assert "仮想環境の中の `~/.config/ibus-sekka/config.json`" in text
+    assert "イメージを消せば消える" in text
 
 
 def _cmake_value(name: str) -> str:
