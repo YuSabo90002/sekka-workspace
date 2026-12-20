@@ -547,3 +547,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — plan — planning started
 - 2026-12-20 — plan — plan approved
 - 2026-12-20 — build — build started
+- 2026-12-20 — build — wave 1 CI evidence (after T001-T003): draft PR #65 wip/m031-ci head 1dc3674 root CI run 50639361175 conclusion success; 12 jobs success: libsekka 156255805179, master-dict-windows 156255805414, libsekka-windows 156255805422, e2e-ibus 156255805424, e2e 156255805433, commitlint 156255805440, nix 156255805442, tools 156255805462, ibus-sekka 156255805536, windows-sekka 156256036235, tsf-host 156256036293, fcitx5-sekka 156256253221
