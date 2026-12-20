@@ -3,9 +3,9 @@ id: T002
 title: e2e-ibus のハーネスを候補表と補助の文字が観測できる形に作り替え、フル辞書の fixture と歩く骨組みの E2E（候補表 → ページ送り → ラベルで確定）を通し、CI の e2e-ibus ジョブにフル辞書の取得とキャッシュを足す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 868e4d3786ba50816f9492d0e88b4aa38d04aa53
 worktree: null
 task_branch: null
 files:
@@ -104,3 +104,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T002: ハーネス（`ibus_helpers.py`）に CAP_AUXILIARY_TEXT・CAP_LOOKUP_TABLE・keyval（Escape・space・`;`・`/`）・`LookupTable`・`check_capabilities`・`capabilities`・`ui_events`・`lookup_state`・`aux_state`・`key`・`wait_until`・`wait_for` を足し、`start()` は4ビットを送る（`events`・`preedit_attrs`・`_drain_quiet` は不変）。`conftest.py` に `expected_skkjisyo_sha256`（FetchSkkJisyo.cmake から読む）・`skkjisyo_candidates`（環境変数 → nix store → CMake build）・`find_skkjisyo`（SHA 不一致は飛ばし全滅で pytest.fail）と fixture `fulldict_db`・`dict_from_skk`・`ibus_sekka_factory` を足し、`master_dict_db` は共通の `_convert_dict`（CR-01 の確認込み）を使う。`test_isolation_invariants.py` に能力と探し方の検査（9 件）、新しい `test_candidate_window.py`（歩く骨組み 1 件）。CI: `e2e-ibus.sh` に `--skkjisyo-sha256` と pin からの取得・`sha256sum -c`・`SEKKA_SKKJISYO_SOURCE`、ci.yml の e2e-ibus に cache key のステップと `actions/cache@v4`（path `.e2e-ibus-ci/SKK-JISYO.L`、key `e2e-ibus-skkjisyo-l-<sha>`、e2e と共有しない）。tar・zstd・curl は e2e ジョブと同じく archlinux:latest にあるので入れていない。`test_public_workflows.py` に e2e-ibus のキャッシュの検査。Verify（dispatch_driver verify）: pass — tools/tests 40 passed、e2e-ibus の新規 45 passed、全体 70 passed（`-n auto`）。CI の実 run は未（draft PR は orchestrator の担当）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling async-trait v0.1.92
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling zcheapstr v1.4.0
+     Compiling enumflags2 v0.7.12
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 9.96s
+  ```

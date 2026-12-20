@@ -507,7 +507,16 @@ jobs:
     # what a local `podman run archlinux:latest` runs; keep the procedure there.
     runs-on: ubuntu-latest
     container: archlinux:latest
+    # SKK-JISYO.L (the full dictionary) is cached under its own path and key, not shared
+    # with the e2e job; the pin is read from FetchSkkJisyo.cmake by the script.
     steps:
       - uses: actions/checkout@v4
+      - name: SKK-JISYO.L cache key
+        id: skkjisyo
+        run: echo "sha256=$(bash .github/ci/e2e-ibus.sh --skkjisyo-sha256)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .e2e-ibus-ci/SKK-JISYO.L
+          key: e2e-ibus-skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
       - name: Run e2e-ibus
         run: bash .github/ci/e2e-ibus.sh
