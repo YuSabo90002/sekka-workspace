@@ -408,6 +408,7 @@ dependencies = [
  "async-executor",
  "async-io",
  "sekka",
+ "serde_json",
  "zbus",
 ]
 

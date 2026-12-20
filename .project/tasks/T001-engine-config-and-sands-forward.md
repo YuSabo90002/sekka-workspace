@@ -3,9 +3,9 @@ id: T001
 title: ibus-sekka のエンジンに、設定ファイル（8項目の JSON）の読み込みと FocusIn での読み直し・選択キーと候補の並びの引数化・SandS の Space の単打の ForwardKeyEvent での送り返しを足す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 057fb12cd20b2f5fa6bd5e27059527965ae05612
 worktree: null
 task_branch: null
 files:
@@ -100,3 +100,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T001（実装）: `ibus-sekka/src/config.rs` を新設（`config_path`（XDG_CONFIG_HOME が未設定・空・相対なら `$HOME/.config`）、8項目の `Settings`・`CandidateLayout`、`parse`（BOM 除去、空・空白だけは既定値で問題なし、JSON のオブジェクトでなければ Unreadable、型の誤り・libsekka が受け付けない値はその項目だけ既定値で Rejected に名前、知らない項目は無視）、`SharedConfig`（`load`・`refresh`・`snapshot`、バイト列（無い・読めないを含む）が変わったときだけ世代を上げる）、`ConfigSnapshot`・`ConfigProblem`）。可否は捨てる用の `Context` で libsekka が決める。`sekka_ffi.rs` に `key_from_string`・`Context::set_trigger_keys`・`set_sands`・`set_sticky_key` を足した（unsafe はこの3つ＋1つの libsekka 呼び出しだけで、各ブロックに `// SAFETY:`）。`engine.rs`: `PAGE_SIZE`・`SELECTION_KEYS`・`HINT_KEYSYM` を除き `TableLayout`（page_size＝選択キーの文字数、orientation 縦 1・横 0）を `current_view`・`Lookup::from_page`・`process_key`・`focus_out`・`reset` に引数で渡す。`configure(ctx, &Settings) -> TableLayout` が5つの設定を当てる（拒否のログは項目名だけ）。`FocusIn` で `refresh`→`snapshot`→世代が違えば当て直す（何も await しない）、`ProcessKeyEvent` では読まない。`KeyOutcome.forward_space` を足し、離しで食べて転送の要求があったときは handled=TRUE とし、ビューの後に `ForwardKeyEvent(0x20, 受けた keycode, 1<<25)`・`(0x20, 同, (1<<25)|(1<<30))` を送る。押しの転送は今のまま FALSE。`factory.rs`: `SharedConfig` を受け、`CreateEngine` で `refresh` して当て、世代と layout をエンジンへ。`main.rs`: 辞書を開く前に1回読み、`DictionaryPath` が空でなければそのパス（ファイルが無ければ NoPath）、`UserDictionaryPath` が空でなければそのパス、設定の問題は項目名だけをログに出す。`ibus_text.rs` に `IBUS_ORIENTATION_HORIZONTAL`。`Cargo.toml` に `serde_json = "1"`、`Cargo.lock` は ibus-sekka の依存に `serde_json` の1行だけ（既存の 1.0.157、新しい crate なし）。`bus.rs`・`dict_path.rs` は変更なし。
+- 2026-12-20 — build_T001（解釈の注記）: Interface contract の「`DictionaryPath`・`UserDictionaryPath` に書いたパスにファイルが無いときは『見つからない』と同じ扱い」は、マスター辞書は NoPath とし、ユーザー辞書は既定の場所と同じく（「見つからない」＝まだ無いので作る、fcitx5 版の `UserDictionaryPath` と同じ）その場所に作る、と読んだ。
+- 2026-12-20 — build_T001（Verify）: `dispatch_driver.py verify --task-id T001` は pass（exit 0。cargo fmt --check・clippy -D warnings・cargo test 69 件・release build・sekka-dict-tool・grep 群・libsekka/src と e2e の差分なし・e2e-ibus 221 passed）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling core_detect v1.0.0
+     Compiling log v0.4.29
+     Compiling multiversion_no_op v1.0.0
+     Compiling simdutf8 v0.1.5
+     Compiling fxhash v0.2.1
+     Compiling itoa v1.0.17
+     Compiling strsim v0.11.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.21s
+  ```

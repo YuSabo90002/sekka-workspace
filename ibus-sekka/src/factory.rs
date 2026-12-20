@@ -6,6 +6,7 @@
 //! `/org/freedesktop/IBus/Factory`, which makes one engine object per
 //! `CreateEngine`
 
+use crate::config::SharedConfig;
 use crate::engine::{configure, EngineService, GuideClock, SekkaEngine};
 use crate::sekka_ffi::{Context, Dictionaries};
 use async_executor::Executor;
@@ -29,19 +30,22 @@ pub fn engine_path(n: u32) -> String {
 pub struct SekkaFactory {
     dictionaries: Arc<Mutex<Dictionaries>>,
     executor: Arc<Executor<'static>>,
+    config: SharedConfig,
     next_id: u32,
 }
 
 impl SekkaFactory {
-    /// A factory whose engines share `dictionaries` and run their real-time
-    /// guide timers on `executor`
+    /// A factory whose engines share `dictionaries` and the settings `config`,
+    /// and run their real-time guide timers on `executor`
     pub fn new(
         dictionaries: Arc<Mutex<Dictionaries>>,
         executor: Arc<Executor<'static>>,
+        config: SharedConfig,
     ) -> SekkaFactory {
         SekkaFactory {
             dictionaries,
             executor,
+            config,
             next_id: 1,
         }
     }
@@ -50,8 +54,8 @@ impl SekkaFactory {
 #[interface(name = "org.freedesktop.IBus.Factory", spawn = false)]
 impl SekkaFactory {
     /// Makes an engine object for the engine `name` (only `sekka`) and returns
-    /// its path; each call gets a new object, whose context has the hint key
-    /// `;` and the selection keys `asdfjkl`
+    /// its path; each call reads the settings file again and gets a new
+    /// object, whose context has the key settings it gives
     async fn create_engine(
         &mut self,
         #[zbus(object_server)] server: &ObjectServer,
@@ -63,11 +67,14 @@ impl SekkaFactory {
             )));
         }
         let dictionaries = &self.dictionaries;
-        let ctx = catch_unwind(AssertUnwindSafe(|| {
+        let config = &self.config;
+        let (ctx, generation, layout) = catch_unwind(AssertUnwindSafe(|| {
+            config.refresh();
+            let snapshot = config.snapshot();
             let mut ctx = Context::new()?;
-            configure(&mut ctx);
+            let layout = configure(&mut ctx, &snapshot.settings);
             ctx.set_dictionaries(&dictionaries.lock().unwrap_or_else(PoisonError::into_inner));
-            Some(ctx)
+            Some((ctx, snapshot.generation, layout))
         }))
         .ok()
         .flatten()
@@ -83,6 +90,9 @@ impl SekkaFactory {
                 SekkaEngine::new(
                     ctx,
                     GuideClock::new(Arc::clone(&self.executor), path.clone()),
+                    self.config.clone(),
+                    generation,
+                    layout,
                 ),
             )
             .await

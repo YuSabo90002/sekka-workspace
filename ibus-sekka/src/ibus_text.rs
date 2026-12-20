@@ -35,6 +35,9 @@ pub const IBUS_ATTRIBUTE_TYPE: &str = "IBusAttribute";
 /// The type name an `IBusLookupTable` carries
 pub const IBUS_LOOKUP_TABLE_TYPE: &str = "IBusLookupTable";
 
+/// `IBUS_ORIENTATION_HORIZONTAL` of ibustypes.h
+pub const IBUS_ORIENTATION_HORIZONTAL: i32 = 0;
+
 /// `IBUS_ORIENTATION_VERTICAL` of ibustypes.h
 pub const IBUS_ORIENTATION_VERTICAL: i32 = 1;
 

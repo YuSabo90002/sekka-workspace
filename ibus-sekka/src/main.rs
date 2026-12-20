@@ -18,6 +18,7 @@
 //! kinds of failure and codes.
 
 mod bus;
+mod config;
 mod dict_path;
 mod engine;
 mod factory;
@@ -26,6 +27,7 @@ mod sekka_ffi;
 
 use async_executor::Executor;
 use bus::BusEnv;
+use config::{ConfigEnv, ConfigProblem, Settings, SharedConfig};
 use dict_path::DictEnv;
 use factory::{SekkaFactory, FACTORY_PATH};
 use sekka_ffi::{DictOpen, Dictionaries};
@@ -39,11 +41,24 @@ pub const COMPONENT_NAME: &str = "org.freedesktop.IBus.Sekka";
 /// The prefix of every log line
 const LOG: &str = "ibus-engine-sekka";
 
-/// Opens the master and user dictionaries where `env` says they are; a
-/// dictionary that cannot be opened is left out with a warning
-fn open_dictionaries(env: &DictEnv) -> Dictionaries {
-    let master = dict_path::find_master_dict(env, Path::exists);
-    let user = dict_path::user_dict_path(env);
+/// Opens the master and user dictionaries: where the settings
+/// `DictionaryPath` and `UserDictionaryPath` say, or where `env` says when
+/// they are empty; a dictionary that cannot be opened is left out with a
+/// warning
+///
+/// A `DictionaryPath` with no file there is the same as no master dictionary
+/// found. A user dictionary that does not exist yet is created, wherever it is.
+fn open_dictionaries(env: &DictEnv, settings: &Settings) -> Dictionaries {
+    let master = if settings.dictionary_path.is_empty() {
+        dict_path::find_master_dict(env, Path::exists)
+    } else {
+        Some(PathBuf::from(&settings.dictionary_path)).filter(|path| path.exists())
+    };
+    let user = if settings.user_dictionary_path.is_empty() {
+        dict_path::user_dict_path(env)
+    } else {
+        Some(PathBuf::from(&settings.user_dictionary_path))
+    };
     if let Some(parent) = user.as_deref().and_then(Path::parent) {
         if let Err(e) = std::fs::create_dir_all(parent) {
             eprintln!(
@@ -75,16 +90,34 @@ fn report(kind: &str, path: Option<&Path>, result: DictOpen) {
     }
 }
 
+/// Logs what is wrong with the settings file, by setting name only
+fn report_config(problem: &ConfigProblem) {
+    match problem {
+        ConfigProblem::None => {}
+        ConfigProblem::Unreadable => {
+            eprintln!("{LOG}: warning: cannot read the settings file; using the defaults")
+        }
+        ConfigProblem::Rejected(names) => eprintln!(
+            "{LOG}: warning: invalid settings ({}); using their defaults",
+            names.join(", ")
+        ),
+    }
+}
+
 /// Connects to the IBus bus at `address`, serves the factory, takes the
-/// component name, and waits until the connection closes; the engines run
-/// their real-time guide timers on `executor`
+/// component name, and waits until the connection closes; the engines share
+/// the settings `config` and run their real-time guide timers on `executor`
 async fn serve(
     address: &str,
     dictionaries: Arc<Mutex<Dictionaries>>,
     executor: Arc<Executor<'static>>,
+    config: SharedConfig,
 ) -> zbus::Result<()> {
     let connection = zbus::connection::Builder::address(address)?
-        .serve_at(FACTORY_PATH, SekkaFactory::new(dictionaries, executor))?
+        .serve_at(
+            FACTORY_PATH,
+            SekkaFactory::new(dictionaries, executor, config),
+        )?
         .name(COMPONENT_NAME)?
         .build()
         .await?;
@@ -113,7 +146,16 @@ fn main() -> ExitCode {
             }
         };
 
-    let dictionaries = Arc::new(Mutex::new(open_dictionaries(&DictEnv::from_process())));
+    // The settings are read once here; the dictionary paths come from this
+    // read alone (the dictionaries are never opened again), while the key
+    // settings are read again on `CreateEngine` and `FocusIn`.
+    let config = SharedConfig::load(config::config_path(&ConfigEnv::from_process()));
+    let startup = config.snapshot();
+    report_config(&startup.problem);
+    let dictionaries = Arc::new(Mutex::new(open_dictionaries(
+        &DictEnv::from_process(),
+        &startup.settings,
+    )));
     // The executor runs the real-time guide timers of the engines while it
     // drives `serve`; it stops with it.
     let executor = Arc::new(Executor::new());
@@ -121,6 +163,7 @@ fn main() -> ExitCode {
         &address,
         Arc::clone(&dictionaries),
         Arc::clone(&executor),
+        config,
     )));
 
     // The bus is gone (or was never reached): save and close the dictionaries
