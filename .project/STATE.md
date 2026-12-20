@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ibus-candidates-and-editing
-phase: shipped
+milestone: ibus-registration-sands-settings
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M030
+branch: gsd-path/M031
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/030-ibus-candidates-and-editing
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -536,3 +536,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — build — wave 2 CI evidence (after T005-T007): draft PR #63 wip/m030-ci head 2e5f6c3 root CI run 50622897917 success (12 jobs); e2e-ibus job 156204315893 success; [GUIDE-E5] elapsed 0.402/0.402
 - 2026-12-20 — ship — build done; final review pending
 - 2026-12-20 — shipped — archive preflight passed; shipment recorded
+- 2026-12-20 — inspect — next milestone bound: gsd-path/M031 at base f495727ba6cb8c947ed31b0c5448623a5ed7b9c9; M030 integrated f495727ba6cb8c947ed31b0c5448623a5ed7b9c9 (PR #64, ship 6cd554f, archive .project/archive/030-ibus-candidates-and-editing, previous branch gsd-path/M030)
+- 2026-12-20 — inspect — inspection artifacts passed
+- 2026-12-20 — define — milestone intent definition started
+- 2026-12-20 — define — milestone intent approved
+- 2026-12-20 — research — research started
+- 2026-12-20 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar; skipped none; 4 questions
+- 2026-12-20 — decide — decision synthesis started
+- 2026-12-20 — decide — synthesis validated: .project/research/SYNTHESIS.md
+- 2026-12-20 — plan — planning started
+- 2026-12-20 — plan — plan approved
