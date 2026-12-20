@@ -532,3 +532,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — plan — planning started
 - 2026-12-20 — plan — plan approved
 - 2026-12-20 — build — build started
+- 2026-12-20 — build — wave 1 CI evidence (after T003): draft PR #63 wip/m030-ci head 984702d root CI run 50617252745 success (12 jobs); e2e-ibus job 3 runs all success (156186719559, 156190152050, 156190953988); [GUIDE-E5] elapsed 0.402/0.402, 0.401/0.402, 0.401/0.401 (all within 0.35-1.0)
