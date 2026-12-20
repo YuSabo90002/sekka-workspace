@@ -3,9 +3,9 @@ id: T004
 title: 手確認の手順書に M030 の行（候補ウィンドウ・ラベル・ページ・ガイド・Ctrl-X）と記録欄を SYNTHESIS の表示の決定と突き合わせて足し、M029 の 2026-12-20 の記録と PR #62 のコメントを写す
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 3b431fc5f2f441279665ce6c8f08c091de6bb26f
 worktree: null
 task_branch: null
 files:
@@ -75,3 +75,29 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T004 — 実装: `ibus-sekka/docs/manual-check.md` の確認の表に M029 の7行の後へ `M030-CW-1`〜`M030-ED-5` の7行（5列、合否・備考は空）、表の前に M030 の学習の注・画面のキーボード（OSK）の注・M030 の表示の注（縦・今のページだけ・矢印なし・候補の上の1行・GNOME Shell の版の違いは備考へ）、冒頭に M030 で足したことと「Ctrl-R（単語登録）は M031 まで使わない」、記録欄に `### M030 の記録`（Interface contract の10項目、値は空、全ての product の task の land の後・final review の前に打ち、`wip/m030-ci` の draft PR と milestone の PR のコメントにも貼る）を足した。DOCS-AUDIT 5〜8: 入れる前の設定の2項（US／`ibus-with-plugins-1.5.33` の ibus-daemon `--cache=refresh --panel disable`、fcitx・fcitx5 なし）・SC4-2 の打ち直し（2026-12-20・8230e7a・合・下線あり、新しいイメージ、IBus 1.5.33、E9-1・SC4-1・SC4-3・SC5-1〜3 も合）・外す手順の結果（一覧が元に戻った。VM を止めた）・PR のコメントの URL（PR #62 issuecomment-7884548615）を STATE.md:521 の作者の記録から写した。`tools/tests/test_ibus_manual_check.py` に M030 の行・期待の要の語・注・M030 の記録の項目・M029 の 5〜8 の埋まりの検査を足した（E9 の合否の検査は M029 の7行のまま）。
+- 2026-12-20 — build_T004 — 突き合わせ: SYNTHESIS「手確認の手順書の期待」「リアルタイムガイドと Ctrl-X のプロンプトの写し先」（aux＝候補の上の1行、プロンプトがガイドに勝つ、aux だけでもポップアップ）「IBusLookupTable の値」（今のページだけ・page_size 7・orientation 1 縦・ラベルは `sekka_context_get_page_label` の `"a. "` のまま）「Show/Hide を使わない」。libsekka の文: `sekka_context_get_page_label` の doc（`"a. "`〜`"l. "`、押すとその位置を確定）、`sekka_context_get_live_guide` の doc（`[日本語]` の形、子音の打ちかけは前のガイド、止まると切り替え）、`sekka_context_get_purge_prompt` と `e2e/test_purge_candidate.py:36`（「を辞書から消す？（Enter: 消す／Esc: やめる）」）、`e2e/test_realtime_guide.py`（`Nihongo` → `[日本語]`、選び直し中はガイドが出ない）、`fcitx5-sekka/docs/usage.md`（2回目の Ctrl-J で候補ウィンドウ、開いたときは1ページ目の先頭を選ぶ、ラベルのキーは改行が入らない、ページ移動はそのページの先頭を選ぶ、候補ウィンドウの Esc は選び直しを始める前の候補に戻る、第1候補の表示中の Enter は確定して改行、約0.4秒、Ctrl-G でローマ字と一緒に消える）。食い違いの是正: Approach の M030-ED-3 は「Esc か Ctrl-G でローマ字とガイドが消える」だが、usage.md 300〜305 行のとおりローマ字の入力中の Esc は打ったローマ字を文字のまま確定して Esc をアプリへ渡す（文書に `Nihongoh` が入る）ので、手順と期待は Ctrl-G だけにした（SYNTHESIS は Esc を定めていないので SYNTHESIS との食い違いではない）。M029 の SC5-3 で文書の全体を選んだままなので、M030 の行は新しい文書で打つと書いた。CW-2 の Esc の期待は「候補ウィンドウが消え、選び直しを始める前の第1候補に戻る」（usage の Esc・Ctrl-G の取消）。
+- 2026-12-20 — build_T004 — Verify（dispatch_driver verify、証拠ではない）: pass。test_ibus_manual_check.py 27 passed、tools/tests 432 passed、grep の各行も通った。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 40%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 41%]
+  tools/tests/test_ibus_manual_check.py ...........................        [ 47%]
+  tools/tests/test_icon.py ............                                    [ 50%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 51%]
+  tools/tests/test_mirror.py ................                              [ 55%]
+  tools/tests/test_package_deps.py .............                           [ 58%]
+  tools/tests/test_public_workflows.py ................................... [ 66%]
+  ....                                                                     [ 67%]
+  tools/tests/test_readme_install.py ..................................... [ 76%]
+  .....                                                                    [ 77%]
+  tools/tests/test_windows_dictionary.py ........                          [ 79%]
+  tools/tests/test_windows_installer.py .........................          [ 84%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 89%]
+  tools/tests/test_windows_publish.py ....                                 [ 90%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 432 passed in 3.46s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+  ```

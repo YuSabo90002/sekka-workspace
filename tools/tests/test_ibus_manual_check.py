@@ -10,6 +10,12 @@
   パスが埋まり、作者が後で書く欄（パッチの後の SC4-2 の打ち直し・入れる前の設定・外す手順の結果）がある。
 - ユーザー辞書の注（fcitx5 と同時に動かすと学習しない、知らせは M031。SYNTHESIS User rulings R1）がある。
 - N4: ホストの IBus・fcitx5 の設定や dconf に触れる手順が無い。
+- M030 SC3・SC4（E7・E8・N4・N5）: 確認の表に M030-CW-1〜2・M030-ED-1〜5 の行が5列であり、期待が SYNTHESIS の
+  表示の決定（縦・今のページだけ・`a. ` のラベル・矢印なし・候補の上の1行・その時の第1候補・約 0.4 秒・`削除`・`Esc`）
+  どおり。Ctrl-R を M031 まで使わない注・画面のキーボード（OSK）の注がある。記録欄に `### M030 の記録` と
+  その項目がある（値の空・非空は見ない）。
+- DOCS-AUDIT 5〜8: M029 の記録の入れる前の設定・パッチの後の SC4-2 の打ち直し・外す手順の結果・PR のコメントの
+  URL が 2026-12-20 の記録で埋まっている。
 - `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
 - ルートの `flake.nix` が `ibus-sekka-dev` と `ibus-sekka-manual-check` の2つの出力を持つ。
 """
@@ -26,6 +32,20 @@ FETCH_SKK_JISYO = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
 
 SECTIONS = ["準備", "入れる前の設定", "確認の表", "外す手順", "記録欄"]
 ROW_IDS = ["E9-1", "SC4-1", "SC4-2", "SC4-3", "SC5-1", "SC5-2", "SC5-3"]
+M030_ROW_IDS = ["M030-CW-1", "M030-CW-2", "M030-ED-1", "M030-ED-2", "M030-ED-3", "M030-ED-4", "M030-ED-5"]
+M030_RECORD_FIELDS = [
+    "日付",
+    "確かめたコミット",
+    "`flake.lock` の nixpkgs の rev",
+    "仮想環境の ibus の版",
+    "仮想環境の GNOME（gnome-shell）の版",
+    "PR のコメントの URL",
+    "入れる前の入力ソース",
+    "入れる前のフレームワーク",
+    "外す手順を行った結果",
+    "気づいたこと",
+]
+PR62_COMMENT_URL = "https://github.com/YuSabo90002/sekka-workspace/pull/62#issuecomment-7884548615"
 HEADER = ["id", "手順", "期待", "合否", "備考"]
 
 
@@ -51,7 +71,7 @@ def _table_rows() -> dict[str, list[str]]:
         if not line.startswith("|"):
             continue
         cells = _cells(line)
-        if cells and cells[0] in ROW_IDS:
+        if cells and cells[0] in ROW_IDS + M030_ROW_IDS:
             assert cells[0] not in rows, f"確認の表に {cells[0]} の行が2つある"
             rows[cells[0]] = cells
     return rows
@@ -75,9 +95,10 @@ def test_table_header_has_five_columns():
 
 
 def test_table_rows():
-    """確認の表に E9-1・SC4-1〜3・SC5-1〜3 の行が、どれも5列である。"""
+    """確認の表に E9-1・SC4-1〜3・SC5-1〜3 と M030 の7行が、どれも5列である。"""
     rows = _table_rows()
-    assert sorted(rows) == sorted(ROW_IDS), f"確認の表の行が {ROW_IDS} と違う: {sorted(rows)}"
+    expected = ROW_IDS + M030_ROW_IDS
+    assert sorted(rows) == sorted(expected), f"確認の表の行が {expected} と違う: {sorted(rows)}"
     for row_id, cells in rows.items():
         assert len(cells) == len(HEADER), f"{row_id} の行が5列でない: {cells}"
         assert cells[1] and cells[2], f"{row_id} の行の手順か期待が空"
@@ -216,6 +237,86 @@ def test_records_go_to_doc_and_pr():
     """記録は手順書の記録欄と milestone の PR のコメントの両方に載せる（LESSONS 023・024）。"""
     text = _doc()
     assert "PR のコメント" in text and "記録欄" in text
+
+
+def _subsection(record: str, title: str) -> str:
+    """記録欄の `### <title>` から次の `### ` の見出しまで（見出しが無ければ失敗）。"""
+    m = re.search(rf"^### {re.escape(title)}$(.*?)(?=^### |\Z)", record, re.M | re.S)
+    assert m, f"記録欄に「### {title}」が無い"
+    return m.group(1)
+
+
+def test_m030_rows_after_m029_rows():
+    """M030 の7行は M029 の7行の後に、id の順で並ぶ。"""
+    ids = [_cells(l)[0] for l in _section("確認の表").splitlines() if l.startswith("|")]
+    ids = [i for i in ids if i in ROW_IDS + M030_ROW_IDS]
+    assert ids == ROW_IDS + M030_ROW_IDS, f"確認の表の行の順が違う: {ids}"
+
+
+def test_m030_candidate_window_rows():
+    """SC3・E7: 縦・今のページだけ・`a. `〜`l. ` のラベル・矢印なし・Ctrl-N で入れ替わり・Ctrl-P で戻る。"""
+    rows = _table_rows()
+    cw1, cw2 = rows["M030-CW-1"], rows["M030-CW-2"]
+    assert "Kanji" in cw1[1] and cw1[1].count("Ctrl-J") == 2
+    for word in ["縦", "今のページ", "`a. `", "`l. `", "矢印は出ない", "その時の第1候補"]:
+        assert word in cw1[2], f"M030-CW-1 の期待に {word!r} が無い"
+    assert "Ctrl-N" in cw2[1] and "Ctrl-P" in cw2[1] and "Esc" in cw2[1]
+    for word in ["E7", "入れ替わる", "`a. `", "矢印は出ない", "Ctrl-P", "その時の第1候補"]:
+        assert word in cw2[2], f"M030-CW-2 の期待に {word!r} が無い"
+
+
+def test_m030_editor_rows():
+    """SC4・E8・N5: ラベル `a`・`l` の確定と改行なし、ガイドの1行と約 0.4 秒、Ctrl-X のプロンプトと Esc、Ctrl-R。"""
+    rows = _table_rows()
+    ed1, ed2, ed3, ed4, ed5 = (rows[f"M030-ED-{i}"] for i in range(1, 6))
+    assert "`a`" in ed1[1] and "E8" in ed1[2] and "改行は入らない" in ed1[2]
+    assert "`l`" in ed2[1] and "E8" in ed2[2] and "7番目" in ed2[2] and "改行は入らない" in ed2[2]
+    assert "Nihongo" in ed3[1]
+    for word in ["候補の上の1行", "その1行だけのポップアップ", "その時の第1候補", "`[日本語]`", "約 0.4 秒",
+                 "文書にガイドは入らない"]:
+        assert word in ed3[2], f"M030-ED-3 の期待に {word!r} が無い"
+    assert "Ctrl-X" in ed4[1] and "Esc" in ed4[1]
+    assert "「削除 その時の第1候補（かんじ）を辞書から消す？（Enter: 消す／Esc: やめる）」" in ed4[2]
+    assert "候補の上の1行" in ed4[2] and "文書には何も入らない" in ed4[2]
+    assert "Ctrl-R" in ed5[1] and "M031 まで使わない" in ed5[2]
+
+
+def test_m030_notes():
+    """Ctrl-R を M031 まで使わない注と、確認の表の前の画面のキーボード（OSK）の注・M030 の表示の注・学習の注。"""
+    assert "Ctrl-R（単語登録）は M031 まで使わない" in _doc()
+    section = _section("確認の表")
+    before_table = section[: section.find("| id ")].replace("\n", "")
+    for word in ["画面のキーボード", "OSK", "`Kanji` を何度も確定すると第1候補が変わる", "矢印は出ない",
+                 "候補の上の1行", "縦"]:
+        assert word in before_table, f"確認の表の前に {word!r} が無い"
+
+
+def test_m030_record_fields():
+    """M030 の記録の項目が Interface contract のとおり1行ずつある（値の空・非空は見ない）。記録は PR のコメントにも。"""
+    m030 = _subsection(_section("記録欄"), "M030 の記録")
+    for label in M030_RECORD_FIELDS:
+        _record_field(m030, label)
+    assert "PR" in m030 and "コメント" in m030 and "final review の" in m030
+
+
+def test_m029_records_filled_2026_12_20():
+    """DOCS-AUDIT 5〜8: 入れる前の設定・SC4-2 の打ち直し・外す手順の結果・PR のコメントの URL が埋まっている。"""
+    prior = _section("入れる前の設定")
+    prior = prior[prior.index("M029 の記録（") :]
+    assert _record_field(prior, "入力ソースの一覧") == "US"
+    framework = _record_field(prior, "動いている入力メソッドのフレームワーク")
+    assert "ibus-with-plugins-1.5.33" in framework and "なし" in framework
+    record = _section("記録欄")
+    m029 = _subsection(record, "M029 の記録")
+    assert _record_field(m029, "PR のコメントの URL").startswith(PR62_COMMENT_URL)
+    rerun = _subsection(record, "パッチの後の SC4-2 の打ち直し")
+    assert _record_field(rerun, "日付") == "2026-12-20"
+    assert _record_field(rerun, "確かめたコミット") == "8230e7a"
+    assert _record_field(rerun, "合否") == "合"
+    assert _record_field(rerun, "備考")
+    removal = _subsection(record, "外す手順を行った結果")
+    assert "一覧が元に戻った" in _record_field(removal, "結果")
+    assert "未（PR は ship の後に作る）" not in _doc()
 
 
 def _cmake_value(name: str) -> str:
