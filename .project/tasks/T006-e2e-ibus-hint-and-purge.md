@@ -3,9 +3,9 @@ id: T006
 title: e2e-ibus にヒントによる候補の絞り込み（変換する前と後）と Ctrl-X の辞書の項目の削除（確認のプロンプト、送り仮名付きの E4）の行を fcitx5 版の E2E と同じ期待で足す
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 7768fa29262f5888365b74ba042686625376b3eb
 worktree: null
 task_branch: null
 files:
@@ -94,3 +94,38 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T006: `e2e-ibus/test_hint_narrowing.py`（19 件）・`e2e-ibus/test_hint_after_conversion.py`（30 件）・`e2e-ibus/test_purge_candidate.py`（5 件）を足した。fcitx5 版の打鍵列と期待の文を写し、auxUp → `aux_state()`（fcitx5 の空の auxUp は None）、候補 → `lookup_state()`、ForwardKey → 押しの返答が偽、と読み替えた。IBusLookupTable に「次のページがあるか」が無いので、候補の全体は Ctrl-N で 7 件に満たないページか最初のページへ戻る（libsekka の `next_page` は最後の次で先頭へ回る）まで読む。打鍵の後は表示（エンジンが最後に送る aux）が届くまで `wait_until` で待つ。各テストの後に daemon のログに打鍵・候補・プロンプト・確定の文が無いこと（N1）と、ガイド・プロンプトが commit に入らないこと（N5）を確かめる。エンジン・conftest・ibus_helpers・e2e/ は変えていない。エンジンの不具合は見つからなかった。
+- 2026-12-20 — build_T006: 写さなかった fcitx5 版のテストと理由:
+  - `test_hint_narrowing.py` の `test_SC3_絞り込みが働かない入力はHintKeyを空にしたときと同じ`: HintKey を空にする設定は M031。代わりに同じ5つの入力（`12;34` は数字の keycode をテストのファイルに持つ）で、打ったとおりに表示し絞り込まない（第1候補が 間道 でない）ことを確かめる `test_SC3_絞り込みが働かない入力は絞り込まない` を置いた。
+  - 同 `test_SC4_選び直し中のCtrl_Rの単語登録の読みは本体の読み`: Ctrl-R の単語登録は M031（INTENT Scope: out）。
+  - 同 `test_SC5_設定にHintKeyが出て既定はセミコロンで変えると再起動なしで効く`・`test_E12_選べないキーのときは絞り込まずHintKeyを空にしたときと同じ`・`test_E14_打っている途中で変えたらCtrl_Jを押したときの設定を使う`: HintKey の設定は M031。
+  - 同 `test_E13_StickyShiftKeyと同じキーならstickyを優先し絞り込まない`: StickyShiftKey は M031。
+  - `test_hint_after_conversion.py` の `test_SC4_ヒントを付けられない本体を変換した後のセミコロンは今と同じに表示中の語を確定する` の HintKey を空にしたときとの比べ方: 設定は M031。`;` で表示中の語が確定し `;` から次の入力になることの直接の確かめは写した。
+  - 同 `test_SC4_StickyShiftKeyがセミコロンのときはsticky_shiftを優先し今と同じ`: StickyShiftKey は M031。
+  - 同 `test_SC5_変換した後のヒントの選び直しのCtrl_Rの単語登録の読みは本体の読み`: Ctrl-R は M031。
+  - `test_purge_candidate.py` の「fcitx5 を止めて起こし直しても 漢字 は戻らない」の部分: e2e-ibus のハーネスはテストごとに HOME を作り直し、同じ HOME での起こし直しを持たない。代わりに同じセッションでもう一度 `Kanji` + Ctrl-J を変換し、漢字 が第1候補にも候補表にも戻らないことを確かめる。
+- 2026-12-20 — build_T006: E4 の期待の文は libsekka の `purge_prompt`（context.rs の `{PURGE_LABEL}{}を辞書から消す？（Enter: 消す／Esc: やめる）`、送り仮名の単体テスト）・fcitx5 版の E2E・usage.md と一致。task の Approach の「`：` がそのまま」は、実の文では `Enter: `・`Esc: ` の半角の `:` なので、コードポイントの列で文全体を比べ、全角の `（` `）` `？` `／` と半角の `*` `:` があることを確かめる（食い違いでなく Approach の表記の揺れとして扱った）。第1候補の表示中はガイドが空なので、プロンプトの優先は「打っている途中は aux がガイド `[漢字]`、Ctrl-X の後は aux がプロンプトの文そのもの」で確かめる。
+- 2026-12-20 — build_T006: dispatch_driver の verify は pass（3ファイル 54 passed、e2e-ibus 全体 142 passed、`git diff --quiet ed0b3af -- e2e libsekka/src` と E4 の grep も通る）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling async-trait v0.1.92
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling enumflags2 v0.7.12
+     Compiling zcheapstr v1.4.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/libsekka)
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 9.99s
+  ```
