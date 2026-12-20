@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: publish-windows-sekka
+milestone: ibus-walking-skeleton
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M028
+branch: gsd-path/M029
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/028-publish-windows-sekka
+archive: .project/archive/029-ibus-walking-skeleton
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -497,3 +497,27 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — ship — build done; final review pending
 - 2026-12-12 — ship — final gate passed; shipping approval pending
 - 2026-12-12 — shipped — archive preflight passed; shipment recorded; program complete
+- 2026-12-19 — inspect — next milestone bound: base 01c61ac02b12f07c6db24cb75b5799e27c591f58, previous integration fccefd599dcc698f8ab2d78710a2c05e7ad8373f (ship dca1d81, archive 028-publish-windows-sekka, branch gsd-path/M028)
+- 2026-12-19 — inspect — inspection artifacts passed
+- 2026-12-19 — define — definition started
+- 2026-12-19 — define — milestone intent approved
+- 2026-12-19 — research — research started
+- 2026-12-19 — research — research complete: .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar; skipped none; 4 questions
+- 2026-12-19 — decide — decision synthesis started
+- 2026-12-19 — decide — decision synthesis complete: .project/research/SYNTHESIS.md; 13 decisions; NEEDS-USER R1 ruled
+- 2026-12-19 — plan — planning started
+- 2026-12-19 — plan — plan approved
+- 2026-12-19 — build — build started
+- 2026-12-19 — build — plan defect repaired: T002 Approach named an out-of-repo path (fcitx5 key.cpp); reworded as prose
+- 2026-12-19 — build — plan defect repaired: T006 E3 AC said J+Ctrl+Shift converts; INTENT E3 rules it behaves as fcitx5 normalize() (commits). Same ruling answered T002 NEEDS-ORCHESTRATOR
+- 2026-12-19 — build — T004 AC6/SC2 CI evidence: draft PR #61 wip/m029-ci head eda1acc root CI run 50481253119 success (12 jobs); e2e-ibus Arch ibus 1.5.35 -n auto 4 workers 37 passed; moved here from T004 Log (done task file must equal its landing)
+- 2026-12-19 — ship — build done; final review pending
+- 2026-12-19 — ship — 作者の手確認（2026-12-19、NixOS の仮想環境、IBus 1.5.33、GNOME Shell 49.4、nixpkgs e80236013dc8b77aa49ca90e7a12d86f5d8d64c9、VM 内に fcitx5 のプロセスなし）: E9-1 OK、SC4-1 OK、SC4-2 「変換は出るが下線なし」（手順書の期待「下線付きの未確定の文字」を満たさない。エンジンが IBusAttrList を空で送るため）、SC4-3 OK、SC5-1 OK、SC5-2 OK、SC5-3 OK。マスター辞書は /proc の maps で /nix/store/gsbx694t7aydnzibbwv75z5bg1fzbvxd-ibus-sekka-dev-0.1.0/share/ibus-sekka/master-dict.db（IBUS_SEKKA_DATADIR の側）。準備 5 の journalctl では ibus-engine-sekka の行が出ない（ibus-daemon がエンジンの標準エラーを捨てるとみられる、手順書の誤り）。利用者の裁定（下線）: 「M029 で直す (Recommended) — 未確定と確定の見分けがつかず、fcitx5 版とも揃わない。直すのはプリエディット全体に下線の属性を1つ付けるだけで小さい。E2E で属性を確かめる。SYNTHESIS の決定を改め、パッチの task で入れてから、VM で SC4-2 を打ち直す」
+- 2026-12-19 — ship — final review blocked: SC4 not-met（6f09876、FINAL.md。プリエディットに下線が無い・手順書の記録欄が空・準備5の journalctl が使えない）。project Verify は pass（final-gap-1.md）。PATCH-FINDINGS.md P001
+- 2026-12-19 — plan — patch plan reopened
+- 2026-12-20 — plan — patch plan approved
+- 2026-12-20 — build — build started
+- 2026-12-20 — ship — build done; final review pending
+- 2026-12-20 — ship — 作者の手確認の打ち直し（2026-12-20、パッチ後の 8230e7a のエンジン、新しいディスクのイメージ、IBus 1.5.33）: 入れる前の入力ソース「US」、入れる前のフレームワーク「pgrep -a ibus-daemon → /nix/store/83xqwqrhkb2vbnlq2hm5mqz15d08aznp-ibus-with-plugins-1.5.33/bin/ibus-daemon --cache=refresh --panel disable、pgrep -a fcitx・fcitx5 → なし」、E9-1 OK、SC4-1 OK、SC4-2（下線）OK、SC4-3 OK、SC5-1〜3 OK、外す手順「一覧が元に戻った。VMを止めた」
+- 2026-12-20 — ship — final gate passed; shipping approval pending
+- 2026-12-20 — shipped — archive preflight passed; shipment recorded

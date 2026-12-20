@@ -466,3 +466,48 @@ jobs:
             $p = Start-Process regsvr32 -ArgumentList '/s', '/u', "`"$dll`"" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "regsvr32 /u failed with $($p.ExitCode)" }
           }
+
+  ibus-sekka:
+    name: ibus-sekka (Rust)
+    # The IBus engine (ibus-engine-sekka). The [patch] in the root .cargo/config.toml builds it
+    # against this checkout's libsekka/, as for windows-sekka.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ibus-sekka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Check that [patch] uses the local libsekka
+        run: |
+          cargo metadata --locked --format-version 1 | python3 -c '
+          import json, os, sys
+          sekka = [p for p in json.load(sys.stdin)["packages"] if p["name"] == "sekka"]
+          assert len(sekka) == 1 and sekka[0]["source"] is None, sekka
+          local = os.path.realpath("../libsekka/Cargo.toml")
+          assert os.path.realpath(sekka[0]["manifest_path"]) == local, sekka
+          print("sekka comes from", sekka[0]["manifest_path"])
+          '
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --locked
+
+  e2e-ibus:
+    name: e2e-ibus (isolated ibus-daemon)
+    # The IBus e2e suite (e2e-ibus/), in parallel with pytest-xdist. Every test starts its own
+    # dbus-daemon and ibus-daemon. Every step lives in .github/ci/e2e-ibus.sh, which is also
+    # what a local `podman run archlinux:latest` runs; keep the procedure there.
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run e2e-ibus
+        run: bash .github/ci/e2e-ibus.sh

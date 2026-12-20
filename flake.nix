@@ -20,8 +20,28 @@
         file = ./rust-toolchain.toml;
         sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
       };
+
+      # 手確認用の ibus-sekka（手元の木から、dev shell と同じ Rust で作る）。式は nix/ にある。
+      rustPlatform = pkgs.makeRustPlatform {
+        cargo = rustToolchain;
+        rustc = rustToolchain;
+      };
+      ibus-sekka-dev = pkgs.callPackage ./nix/ibus-sekka-dev.nix {
+        inherit rustPlatform;
+        root = ./.;
+      };
     in
     {
+      # モノレポの手確認専用。公開の ibus-sekka の flake・deb・rpm は M032。
+      packages.${system}.ibus-sekka-dev = ibus-sekka-dev;
+
+      # GNOME と IBus の NixOS の仮想環境（ibus-sekka/docs/manual-check.md の「準備」）。
+      nixosConfigurations.ibus-sekka-manual-check = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { ibusSekkaDev = ibus-sekka-dev; };
+        modules = [ ./nix/ibus-sekka-manual-check-vm.nix ];
+      };
+
       devShells.${system}.default = pkgs.mkShell {
         name = "sekka-fcitx5-dev";
 
@@ -41,8 +61,9 @@
           gtest
 
           # E2Eテスト (Python)
-          (python3.withPackages (ps: with ps; [ jeepney pytest pyyaml ]))
+          (python3.withPackages (ps: with ps; [ jeepney pytest pytest-xdist pyyaml ]))
           dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
+          ibus  # ibus-daemon（e2e-ibus の隔離した IBus の E2E に必須）
 
           # i18n（fcitx5-sekka の po/ 翻訳を msgfmt でビルドする）
           gettext
