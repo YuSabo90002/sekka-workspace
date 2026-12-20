@@ -3,9 +3,9 @@ id: T003
 title: 失敗の知らせ（セッションバスへのデスクトップの通知と候補の上の1行）をエンジンに足し、マスター辞書・ユーザー辞書（ほかのプロセスが握っているとき）・設定の誤りの知らせを E2E で縛る
 wave: 1
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 2b5e9073c3ef0a2ff04b55c194063caf7b9af17f
 worktree: null
 task_branch: null
 files:
@@ -109,3 +109,30 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T003（coder）: 実装。新しい `ibus-sekka/src/notify.rs` に、知らせの種類と固定の文（`マスター辞書が見つかりません`・`マスター辞書を開けません`・`ユーザー辞書を開けません`・`設定に誤りがあります`）、純粋な `NoticeBoard`（種類ごとに最後に知らせた中身を持ち、同じなら送らない・`None` で消す・再発で送る、1行は `Sekka: ` に種類の順で ` / ` でつなぐ、次の押しで出しプリエディットが空に戻ると終わる、(1)(2) が出ている間は保留）、プロセスで1つの `Notices`（`Arc<Mutex>`、factory から各エンジンへ clone）、セッションバスへの2つ目の接続（`connection::Builder::session()`、最初に要るときに1回、`async_io::Timer` と `futures_lite::future::or` で 5 秒で打ち切り、失敗したら以後送らない）、`Notify(susssasa{sv}i)` を `Flags::NoReplyExpected` で `Connection::send`（`NoAutoStart` なし、返事を待たない）を置いた。送りはすべて executor に spawn した `CatchPanic` のタスク（`engine.rs` の `CatchPanic` を `pub(crate)` にした）。`main.rs` は executor と `Notices` を先に作り、`open_dictionaries` の `DictOpen` と起動の設定の問題を状態に入れ、`serve` で名前を取った後に spawn で送る（IBus 接続の前に何も await しない）。`factory.rs` の `CreateEngine` と `engine.rs` の `FocusIn`（`reload_settings`）は `refresh` の後に `Notices::update_config` で設定の鍵を更新し、変われば spawn で送る。`current_aux` を (1) 登録（空の段、T004 が埋める）> (2) Ctrl-X > (3) 知らせ > (4) ガイド にし（`AuxText::compose`）、`guide_step` に `held`（知らせを見せている）を足して時計を出さず、`fire` も知らせを見せている間は書かない。`ProcessKeyEvent` の答えは知らせで変えない（単体テスト `notices_never_change_whether_a_key_is_handled`）。`sekka_ffi.rs` は変更なし（`DictOpen` で足りた）。`Cargo.toml` に `futures-lite = "2"`（lock にすでにある 2.7.0、`Cargo.lock` は ibus-sekka の依存の1行だけ増えた）。ログは種類と zbus のエラーの種類だけ。
+- 2026-12-20 — build_T003（coder）: E10 の再現の形は flock（SYNTHESIS (d) の第1の形）。試し（/tmp の外の作業ツリーには何も置かず /tmp で）で、`prepare` で `$XDG_DATA_HOME/fcitx5/sekka/user-dict.db/db` を空で作って `fcntl.flock(LOCK_EX)` を持ったまま起こすと、エンジンのログが `cannot open the user dictionary ... (code 5)` になり、失敗の道（libsekka の1秒の待ちの後の失敗）を通った。理由: sled 0.34.7 の `Config::open` は `open_file` の中で `try_lock_exclusive` を取り、中身を読む前にロックで失敗する。ただし sled はロックの前に `conf`（無ければ）と `blobs/` を作るので、テストは「エンジンが起きた後」の user-dict.db の下のファイルの（大きさ・mtime_ns・SHA256）を控え、変換・確定を2回した後に同じであることと `db` が 0 バイトのままであることで「書き換えられない」を確かめる。替えの形（2回起こす）は使っていない。
+- 2026-12-20 — build_T003（coder）: E8 のエンジンのオブジェクトの作り直しは `reselect_engine()`（大域のエンジンの選び直し）で、Introspect で `/org/freedesktop/IBus/Engine` の子の番号が変わることをテストの中で確かめてから縛る（2つ目の InputContext の FocusIn ではオブジェクトは作り直されなかった）。
+- 2026-12-20 — build_T003（coder）: Verify（`dispatch_driver.py verify --task-id T003`）pass: fmt・clippy・`cargo test --locked` 80 件・release build・grep・`git diff --quiet` 緑、`test_dict_error_notification.py` 7 件 passed、e2e-ibus 全体 242 件 passed（E9 の各 ProcessKeyEvent は 0.1〜0.7ms）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+     Compiling log v0.4.29
+     Compiling memchr v2.8.0
+     Compiling multiversion_no_op v1.0.0
+     Compiling itoa v1.0.17
+     Compiling simdutf8 v0.1.5
+     Compiling strsim v0.11.1
+     Compiling fxhash v0.2.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.16s
+  ```

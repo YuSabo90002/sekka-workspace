@@ -8,6 +8,7 @@
 
 use crate::config::SharedConfig;
 use crate::engine::{configure, EngineService, GuideClock, SekkaEngine};
+use crate::notify::Notices;
 use crate::sekka_ffi::{Context, Dictionaries};
 use async_executor::Executor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -31,21 +32,25 @@ pub struct SekkaFactory {
     dictionaries: Arc<Mutex<Dictionaries>>,
     executor: Arc<Executor<'static>>,
     config: SharedConfig,
+    notices: Notices,
     next_id: u32,
 }
 
 impl SekkaFactory {
-    /// A factory whose engines share `dictionaries` and the settings `config`,
-    /// and run their real-time guide timers on `executor`
+    /// A factory whose engines share `dictionaries`, the settings `config`
+    /// and the failure notices `notices`, and run their real-time guide
+    /// timers on `executor`
     pub fn new(
         dictionaries: Arc<Mutex<Dictionaries>>,
         executor: Arc<Executor<'static>>,
         config: SharedConfig,
+        notices: Notices,
     ) -> SekkaFactory {
         SekkaFactory {
             dictionaries,
             executor,
             config,
+            notices,
             next_id: 1,
         }
     }
@@ -54,8 +59,9 @@ impl SekkaFactory {
 #[interface(name = "org.freedesktop.IBus.Factory", spawn = false)]
 impl SekkaFactory {
     /// Makes an engine object for the engine `name` (only `sekka`) and returns
-    /// its path; each call reads the settings file again and gets a new
-    /// object, whose context has the key settings it gives
+    /// its path; each call reads the settings file again (a new problem in it
+    /// is notified from a spawned task) and gets a new object, whose context
+    /// has the key settings it gives
     async fn create_engine(
         &mut self,
         #[zbus(object_server)] server: &ObjectServer,
@@ -68,9 +74,11 @@ impl SekkaFactory {
         }
         let dictionaries = &self.dictionaries;
         let config = &self.config;
+        let notices = &self.notices;
         let (ctx, generation, layout) = catch_unwind(AssertUnwindSafe(|| {
             config.refresh();
             let snapshot = config.snapshot();
+            notices.update_config(&snapshot.problem);
             let mut ctx = Context::new()?;
             let layout = configure(&mut ctx, &snapshot.settings);
             ctx.set_dictionaries(&dictionaries.lock().unwrap_or_else(PoisonError::into_inner));
@@ -93,6 +101,7 @@ impl SekkaFactory {
                     self.config.clone(),
                     generation,
                     layout,
+                    self.notices.clone(),
                 ),
             )
             .await
