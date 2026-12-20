@@ -30,3 +30,6 @@
 - 028-publish-windows-sekka — 公開ミラーの木（ルートの `[patch]` が無い）では、モノレポの `Cargo.lock` の path の項に `cargo update -p <crate>` が合わず「did not match any packages」で止まる。lock の解き直しは `cargo update --workspace` にし、計画の前に `git archive HEAD <subtree>` で取り出した木で一度打って確かめる。
 - 028-publish-windows-sekka — dev shell（`nix develop --command`）は shellHook のバナーを標準出力に出すので、その出力を JSON などのパーサに直接渡す Verify は必ず落ちる。パーサに渡す前に行を絞るか、ファイルに書き出してから読む。
 - 028-publish-windows-sekka — 手順書に写す値の形が、同じファイルを読む別の検査の抜き出しの規則に当たることがある（setup.exe の小文字の SHA-256 を `SHA256` を含む行に書くと、辞書の固定値の写しの検査が拾った）。記録欄の書き方は、そのファイルを読むテストの抜き出しの規則を見てから決める。
+- 029-ibus-walking-skeleton — 手順書の期待（SC4-2 の「下線付きの未確定の文字」）が SYNTHESIS の決定（プリエディットは属性なし）と食い違ったまま build を通り、手確認で初めて見つかって patch wave（T007）になった。手順書の期待の文は、書いた task の中で SYNTHESIS の表示の決定と突き合わせる。
+- 029-ibus-walking-skeleton — ibus-daemon は `--verbose` なしではエンジンの標準出力と標準エラーを捨てるので、GNOME の仮想環境ではエンジンの `eprintln!` はジャーナルに出ない。手確認でエンジンの状態を見るのは `/proc/<pid>/maps`（mmap した辞書のパス）のような外から見える手段にする。QEMU の仮想環境はホストのクリップボードが届かないので、手で打つコマンドは短くする。
+- 029-ibus-walking-skeleton — ship/active の間はプロダクトのコミットができないので、patch の後の手確認の打ち直しの結果は手順書の記録欄に入らず、STATE の Log と PR のコメントが証拠になる。打ち直しが要りそうな手確認は、patch の task の land の前に作者に打ってもらうか、記録欄の書き込みを取り込み後の PR に回すと先に決めておく。

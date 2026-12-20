@@ -326,8 +326,8 @@ Open questions
 Goal: 憲章を改訂して第4のサブツリー `ibus-sekka/` を足し、IBus のエンジンを登録して `Kanji` + Ctrl-J → 漢字 の変換と確定ができる最も細い一本道を作る。隔離した ibus-daemon の E2E を最初から並列で CI のゲートに載せ、IBus 版の危険な前提（実装の言語と IBus へのつなぎ方、隔離した ibus-daemon での打鍵）を実物で確かめる。
 Depends on: [M028]
 Surfaces: IBus の入力ソースの一覧, IBus が既定のデスクトップのテキストエディタ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/029-ibus-walking-skeleton
 Integrated: null
 
 Scope: in

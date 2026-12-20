@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-walking-skeleton
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M029
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/029-ibus-walking-skeleton
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -518,3 +518,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — plan — patch plan approved
 - 2026-12-20 — build — build started
 - 2026-12-20 — ship — build done; final review pending
+- 2026-12-20 — ship — 作者の手確認の打ち直し（2026-12-20、パッチ後の 8230e7a のエンジン、新しいディスクのイメージ、IBus 1.5.33）: 入れる前の入力ソース「US」、入れる前のフレームワーク「pgrep -a ibus-daemon → /nix/store/83xqwqrhkb2vbnlq2hm5mqz15d08aznp-ibus-with-plugins-1.5.33/bin/ibus-daemon --cache=refresh --panel disable、pgrep -a fcitx・fcitx5 → なし」、E9-1 OK、SC4-1 OK、SC4-2（下線）OK、SC4-3 OK、SC5-1〜3 OK、外す手順「一覧が元に戻った。VMを止めた」
+- 2026-12-20 — ship — final gate passed; shipping approval pending
+- 2026-12-20 — shipped — archive preflight passed; shipment recorded
