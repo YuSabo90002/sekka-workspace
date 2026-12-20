@@ -6,7 +6,7 @@
 //! `/org/freedesktop/IBus/Factory`, which makes one engine object per
 //! `CreateEngine`
 
-use crate::engine::{EngineService, SekkaEngine};
+use crate::engine::{configure, EngineService, SekkaEngine};
 use crate::sekka_ffi::{Context, Dictionaries};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,7 +43,8 @@ impl SekkaFactory {
 #[interface(name = "org.freedesktop.IBus.Factory", spawn = false)]
 impl SekkaFactory {
     /// Makes an engine object for the engine `name` (only `sekka`) and returns
-    /// its path; each call gets a new object
+    /// its path; each call gets a new object, whose context has the hint key
+    /// `;` and the selection keys `asdfjkl`
     async fn create_engine(
         &mut self,
         #[zbus(object_server)] server: &ObjectServer,
@@ -57,6 +58,7 @@ impl SekkaFactory {
         let dictionaries = &self.dictionaries;
         let ctx = catch_unwind(AssertUnwindSafe(|| {
             let mut ctx = Context::new()?;
+            configure(&mut ctx);
             ctx.set_dictionaries(&dictionaries.lock().unwrap_or_else(PoisonError::into_inner));
             Some(ctx)
         }))

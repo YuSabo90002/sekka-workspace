@@ -3,13 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The IBus serialized types ibus-sekka sends: `IBusText`, its
-//! `IBusAttrList` and the `IBusAttribute` of the preedit underline
+//! `IBusAttrList`, the `IBusAttribute` of the preedit underline and the
+//! `IBusLookupTable` of the candidate window
 //!
 //! An IBus serializable object goes over D-Bus as a structure that starts with
 //! its type name and an `a{sv}` of attachments. `IBusText` adds its string and
 //! an `IBusAttrList` in a variant: `(sa{sv}sv)`. `IBusAttrList` adds an array
 //! of `IBusAttribute` variants: `(sa{sv}av)`. `IBusAttribute` adds its type,
-//! value, start index and end index: `(sa{sv}uuuu)`.
+//! value, start index and end index: `(sa{sv}uuuu)`. `IBusLookupTable` adds
+//! its page size, cursor position, whether the cursor is shown, whether paging
+//! wraps round, its orientation, and its candidates and labels as arrays of
+//! `IBusText` variants: `(sa{sv}uubbiavav)`.
 //!
 //! A non-empty preedit carries one single underline over its whole text (from
 //! 0 to its number of characters, i.e. code points), so the user can tell it
@@ -27,6 +31,12 @@ pub const IBUS_ATTR_LIST_TYPE: &str = "IBusAttrList";
 
 /// The type name an `IBusAttribute` carries
 pub const IBUS_ATTRIBUTE_TYPE: &str = "IBusAttribute";
+
+/// The type name an `IBusLookupTable` carries
+pub const IBUS_LOOKUP_TABLE_TYPE: &str = "IBusLookupTable";
+
+/// `IBUS_ORIENTATION_VERTICAL` of ibustypes.h
+pub const IBUS_ORIENTATION_VERTICAL: i32 = 1;
 
 /// `IBUS_ATTR_TYPE_UNDERLINE` of ibusattribute.h
 pub const IBUS_ATTR_TYPE_UNDERLINE: u32 = 1;
@@ -93,12 +103,53 @@ pub fn preedit_ibus_text(text: &str) -> Value<'static> {
     text_with_attrs(text, attr_list(vec![underline]))
 }
 
+/// The values of an `IBusLookupTable`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookupTable {
+    /// How many candidates a page holds
+    pub page_size: u32,
+    /// The position of the cursor among `candidates`
+    pub cursor_pos: u32,
+    /// Whether the cursor is shown
+    pub cursor_visible: bool,
+    /// Whether moving past the last candidate wraps round to the first
+    pub round: bool,
+    /// `IBUS_ORIENTATION_*` of ibustypes.h
+    pub orientation: i32,
+    /// The candidates, in order
+    pub candidates: Vec<String>,
+    /// The label of each candidate, in the same order
+    pub labels: Vec<String>,
+}
+
+/// `table` as the variant the `table` argument of `UpdateLookupTable` takes:
+/// `("IBusLookupTable", {}, page_size, cursor_pos, cursor_visible, round,
+/// orientation, [<IBusText>, ...], [<IBusText>, ...])`, each candidate and
+/// label an `IBusText` with no attributes
+pub fn ibus_lookup_table(table: &LookupTable) -> Value<'static> {
+    let texts = |items: &[String]| items.iter().map(|s| ibus_text(s)).collect::<Vec<_>>();
+    Value::new(Structure::from((
+        IBUS_LOOKUP_TABLE_TYPE,
+        HashMap::<String, Value<'static>>::new(),
+        table.page_size,
+        table.cursor_pos,
+        table.cursor_visible,
+        table.round,
+        table.orientation,
+        texts(&table.candidates),
+        texts(&table.labels),
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// The D-Bus signature of a serialized `IBusText`
     const IBUS_TEXT_SIGNATURE: &str = "(sa{sv}sv)";
+
+    /// The D-Bus signature of a serialized `IBusLookupTable`
+    const IBUS_LOOKUP_TABLE_SIGNATURE: &str = "(sa{sv}uubbiavav)";
 
     /// The D-Bus signature of a serialized `IBusAttrList`
     const IBUS_ATTR_LIST_SIGNATURE: &str = "(sa{sv}av)";
@@ -242,5 +293,80 @@ mod tests {
     fn committed_text_has_no_attributes() {
         assert!(attributes(&ibus_text("漢字")).is_empty());
         assert!(attributes(&ibus_text("kanj")).is_empty());
+    }
+
+    /// The text of each `IBusText` variant in the array `value`
+    fn texts_of(value: &Value<'_>) -> Vec<String> {
+        match value {
+            Value::Array(a) => {
+                assert_eq!(a.signature().to_string(), "av");
+                a.iter()
+                    .map(|v| {
+                        let text: Value<'static> = match v {
+                            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
+                            other => panic!("not a variant: {other:?}"),
+                        };
+                        assert_eq!(text.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
+                        assert!(attributes(&text).is_empty());
+                        match &fields(&text)[2] {
+                            Value::Str(s) => s.to_string(),
+                            other => panic!("not a string: {other:?}"),
+                        }
+                    })
+                    .collect()
+            }
+            other => panic!("not an array: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn lookup_table_has_the_ibus_signature_and_values() {
+        let table = LookupTable {
+            page_size: 7,
+            cursor_pos: 1,
+            cursor_visible: true,
+            round: false,
+            orientation: IBUS_ORIENTATION_VERTICAL,
+            candidates: vec!["漢字".into(), "感じ".into()],
+            labels: vec!["a. ".into(), "s. ".into()],
+        };
+        let value = ibus_lookup_table(&table);
+        assert_eq!(value.value_signature().to_string(), "(sa{sv}uubbiavav)");
+        assert_eq!(IBUS_LOOKUP_TABLE_SIGNATURE, "(sa{sv}uubbiavav)");
+        let f = fields(&value);
+        assert_eq!(f.len(), 9);
+        assert_eq!(f[0], Value::from("IBusLookupTable"));
+        match &f[1] {
+            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            other => panic!("not a dict: {other:?}"),
+        }
+        assert_eq!(f[2], Value::from(7u32), "page size");
+        assert_eq!(f[3], Value::from(1u32), "cursor position");
+        assert_eq!(f[4], Value::from(true), "cursor visible");
+        assert_eq!(f[5], Value::from(false), "round");
+        assert_eq!(f[6], Value::from(1i32), "orientation: vertical");
+        assert_eq!(texts_of(&f[7]), vec!["漢字", "感じ"]);
+        assert_eq!(texts_of(&f[8]), vec!["a. ", "s. "]);
+    }
+
+    #[test]
+    fn empty_lookup_table_keeps_the_same_shape() {
+        let table = LookupTable {
+            page_size: 7,
+            cursor_pos: 0,
+            cursor_visible: true,
+            round: false,
+            orientation: IBUS_ORIENTATION_VERTICAL,
+            candidates: Vec::new(),
+            labels: Vec::new(),
+        };
+        let value = ibus_lookup_table(&table);
+        assert_eq!(
+            value.value_signature().to_string(),
+            IBUS_LOOKUP_TABLE_SIGNATURE
+        );
+        let f = fields(&value);
+        assert!(texts_of(&f[7]).is_empty());
+        assert!(texts_of(&f[8]).is_empty());
     }
 }

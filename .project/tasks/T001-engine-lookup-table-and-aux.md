@@ -3,9 +3,9 @@ id: T001
 title: ibus-sekka のエンジンに、libsekka の今のページの候補・ラベルを UpdateLookupTable に、Ctrl-X のプロンプトとリアルタイムガイドを UpdateAuxiliaryText に写す表示を足し、ヒント ; と選択キー asdfjkl を設定する
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 3b431fc5f2f441279665ce6c8f08c091de6bb26f
 worktree: null
 task_branch: null
 files:
@@ -79,3 +79,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T001: 実装。sekka_ffi.rs に候補数・候補（sekka_free_candidate_list で解放）・page_start・ページの候補数・ラベル・選択の位置・live/settled guide・change_ms・purge prompt・ヒントのキー・選択キー v2 の包みを足した（settled guide と change_ms は T003 用で、理由のコメント付きの allow(dead_code)）。ibus_text.rs に LookupTable と ibus_lookup_table（(sa{sv}uubbiavav)）。engine.rs に純粋な Page/Lookup/AuxText/View と current_view・configure（; と asdfjkl）、KeyOutcome.preedit を view に置き換え、focus_out/reset もその後の状態から View を組み立てる。emit は CommitText → UpdatePreeditText → UpdateLookupTable → UpdateAuxiliaryText の順で、Show*/Hide* は使わない。factory の CreateEngine で configure を呼ぶ。main.rs はモジュールの doc のログの方針だけ。単体テスト 43 件（新規: 表の直列化・空の表・ページから表・プロンプト優先・ガイドが aux だけ・ヒントの有効（未設定の context では Ctrl-J が かんじ; になるのと比べる）・asdfjkl のラベル・FocusOut/Reset の空の View）。
+- 2026-12-20 — build_T001: Verify（dispatch_driver verify、証拠ではない）pass: fmt・clippy・cargo test 43 passed・release build・sekka-dict-tool・grep 5 件・libsekka/src と e2e の差分なし・e2e-ibus 60 passed。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Compiling core_detect v1.0.0
+     Compiling log v0.4.29
+     Compiling multiversion_no_op v1.0.0
+     Compiling simdutf8 v0.1.5
+     Compiling itoa v1.0.17
+     Compiling fxhash v0.2.1
+     Compiling strsim v0.11.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.12s
+  ```

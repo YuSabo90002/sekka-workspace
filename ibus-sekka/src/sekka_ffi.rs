@@ -169,6 +169,141 @@ impl Context {
         // call (libsekka takes its own references to them).
         unsafe { capi::sekka_context_set_dictionaries(self.0, handles.as_mut_ptr(), count) };
     }
+
+    /// Sets the hint key from a keysym and its modifiers
+    /// (`sekka_context_set_hint_key_with_modifiers`); whether libsekka took it
+    pub fn set_hint_key(&mut self, keysym: u32, modifiers: u32) -> bool {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_set_hint_key_with_modifiers(self.0, keysym, modifiers) != 0 }
+    }
+
+    /// Sets the selection keys (`sekka_context_set_selection_keys_v2`);
+    /// whether libsekka took them (false also for a string holding a NUL)
+    pub fn set_selection_keys(&mut self, keys: &str) -> bool {
+        let Ok(keys) = CString::new(keys) else {
+            return false;
+        };
+        // SAFETY: `self.0` is a live context used by this thread alone, and
+        // `keys` is a live NUL-terminated string not kept after the call.
+        unsafe { capi::sekka_context_set_selection_keys_v2(self.0, keys.as_ptr()) == 1 }
+    }
+
+    /// The number of candidates (`sekka_context_get_candidate_count`); 0 when
+    /// the candidate window is closed
+    pub fn candidate_count(&mut self) -> i32 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_get_candidate_count(self.0) }
+    }
+
+    /// The index of the selected candidate
+    /// (`sekka_context_get_candidate_index`); -1 when nothing is selected
+    pub fn candidate_index(&mut self) -> i32 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_get_candidate_index(self.0) }
+    }
+
+    /// The index of the first candidate of the shown page
+    /// (`sekka_context_get_page_start`); -1 when the candidate window is closed
+    pub fn page_start(&mut self) -> i32 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_get_page_start(self.0) }
+    }
+
+    /// The number of candidates on the shown page
+    /// (`sekka_context_get_page_candidate_count`); 0 when the window is closed
+    pub fn page_candidate_count(&mut self) -> i32 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_get_page_candidate_count(self.0) }
+    }
+
+    /// Up to `max_count` candidates from `offset`, in libsekka's order
+    /// (`sekka_context_get_candidates`, freed with `sekka_free_candidate_list`)
+    ///
+    /// A candidate libsekka cannot pass as a C string (it holds a NUL) comes
+    /// back empty, so the positions still match libsekka's.
+    pub fn candidates(&mut self, offset: i32, max_count: i32) -> Vec<String> {
+        let Ok(len) = usize::try_from(max_count) else {
+            return Vec::new();
+        };
+        if len == 0 {
+            return Vec::new();
+        }
+        let mut slots: Vec<*mut c_char> = vec![ptr::null_mut(); len];
+        // SAFETY: `self.0` is a live context used by this thread alone, and
+        // `slots` has `max_count` writable entries.
+        let written = unsafe {
+            capi::sekka_context_get_candidates(self.0, slots.as_mut_ptr(), max_count, offset)
+        };
+        let count = usize::try_from(written).unwrap_or(0).min(len);
+        let candidates = slots[..count]
+            .iter()
+            .map(|&slot| {
+                if slot.is_null() {
+                    String::new()
+                } else {
+                    // SAFETY: a non-NULL slot is a live NUL-terminated string
+                    // libsekka just wrote; it is copied before the list is freed.
+                    unsafe { CStr::from_ptr(slot) }
+                        .to_string_lossy()
+                        .into_owned()
+                }
+            })
+            .collect();
+        // SAFETY: `slots` holds the `written` entries libsekka just wrote (the
+        // count it returned is passed back as it is), freed once here and not
+        // used again.
+        unsafe { capi::sekka_free_candidate_list(slots.as_mut_ptr(), written) };
+        candidates
+    }
+
+    /// The label of `position` on the shown page
+    /// (`sekka_context_get_page_label`, such as `"a. "`); empty when there is
+    /// none
+    pub fn page_label(&mut self, position: i32) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_page_label(self.0, position) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// The always-on real-time guide now (`sekka_context_get_live_guide`);
+    /// empty when nothing is shown
+    pub fn live_guide(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_live_guide(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// What the real-time guide shows once the typing stops
+    /// (`sekka_context_get_settled_guide`); empty when nothing is shown then
+    // Read by the guide timer, which the engine does not have yet.
+    #[allow(dead_code)]
+    pub fn settled_guide(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_settled_guide(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// The milliseconds until the real-time guide may change without a key
+    /// (`sekka_context_live_guide_change_ms`); 0 when it will not
+    // Read by the guide timer, which the engine does not have yet.
+    #[allow(dead_code)]
+    pub fn live_guide_change_ms(&mut self) -> u32 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let ms = unsafe { capi::sekka_context_live_guide_change_ms(self.0) };
+        u32::try_from(ms).unwrap_or(0)
+    }
+
+    /// The line about deleting a dictionary entry with Ctrl-X
+    /// (`sekka_context_get_purge_prompt`); empty when there is none
+    pub fn purge_prompt(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_purge_prompt(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
 }
 
 impl Drop for Context {

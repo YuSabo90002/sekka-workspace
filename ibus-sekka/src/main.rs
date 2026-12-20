@@ -13,8 +13,9 @@
 //! It speaks IBus's D-Bus interfaces directly with zbus (no libibus). Every
 //! conversion decision is libsekka's, through its C ABI.
 //!
-//! Logs go to standard error only and never hold what was typed, the preedit
-//! or committed text: only paths, kinds of failure and codes.
+//! Logs go to standard error only and never hold what was typed, the preedit,
+//! committed text, candidates, the real-time guide or a prompt: only paths,
+//! kinds of failure and codes.
 
 mod bus;
 mod dict_path;

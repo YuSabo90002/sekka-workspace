@@ -6,15 +6,24 @@
 //! context
 //!
 //! The pure part (`process_key`, `focus_out`, `reset`) turns libsekka's
-//! results into what goes back to IBus: the committed strings, the preedit and
-//! the answer to `ProcessKeyEvent`. The interfaces only send those as signals
-//! and reply. No decision about keys lives here: libsekka maps the IBus key
+//! results into what goes back to IBus: the committed strings, the view (the
+//! preedit, the lookup table and the auxiliary text) and the answer to
+//! `ProcessKeyEvent`. The interfaces only send those as signals and reply. No
+//! decision about keys lives here: libsekka maps the IBus key
 //! (`sekka_keysym_from_ibus_key`) and decides what it does
-//! (`sekka_context_handle_key`).
+//! (`sekka_context_handle_key`). The lookup table is libsekka's shown page as
+//! it is (candidates, labels and selection), never reordered or filtered.
 //!
-//! Nothing here logs a key, a preedit or a committed string.
+//! The view is always sent whole, in the order `UpdatePreeditText`,
+//! `UpdateLookupTable`, `UpdateAuxiliaryText`, each with its visibility
+//! spelled out; the `Show*`/`Hide*` signals are not used.
+//!
+//! Nothing here logs a key, a preedit, a committed string, a candidate, a
+//! guide or a prompt.
 
-use crate::ibus_text::{ibus_text, preedit_ibus_text};
+use crate::ibus_text::{
+    ibus_lookup_table, ibus_text, preedit_ibus_text, LookupTable, IBUS_ORIENTATION_VERTICAL,
+};
 use crate::sekka_ffi::{key_from_ibus, Context};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, PoisonError};
@@ -25,6 +34,28 @@ use zbus::{interface, ObjectServer};
 /// `IBUS_ENGINE_PREEDIT_CLEAR`: the daemon drops the preedit, without
 /// committing it, when the focus moves
 pub const PREEDIT_MODE_CLEAR: u32 = 0;
+
+/// The selection keys every context gets (fcitx5-sekka's default); a page of
+/// the lookup table holds one candidate per key
+pub const SELECTION_KEYS: &str = "asdfjkl";
+
+/// The keysym of the hint key every context gets, `;` with no modifiers
+/// (fcitx5-sekka's default)
+pub const HINT_KEYSYM: u32 = 0x3b;
+
+/// The page size of the lookup table: the number of selection keys
+pub const PAGE_SIZE: u32 = SELECTION_KEYS.len() as u32;
+
+/// Gives a new context the hint key and the selection keys; a setting
+/// libsekka refuses is logged (without any text) and left at its default
+pub fn configure(ctx: &mut Context) {
+    if !ctx.set_hint_key(HINT_KEYSYM, 0) {
+        eprintln!("ibus-engine-sekka: warning: libsekka refused the hint key");
+    }
+    if !ctx.set_selection_keys(SELECTION_KEYS) {
+        eprintln!("ibus-engine-sekka: warning: libsekka refused the selection keys");
+    }
+}
 
 /// A preedit to show with `UpdatePreeditText`
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,13 +106,87 @@ pub fn cursor_chars(text: &str, byte: i64) -> u32 {
     }
 }
 
+/// The shown page of libsekka's candidate window
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    /// The candidates of the page, in libsekka's order
+    pub candidates: Vec<String>,
+    /// The label of each candidate, as libsekka gives it (such as `"a. "`)
+    pub labels: Vec<String>,
+    /// The position of the selected candidate on the page
+    pub cursor: u32,
+}
+
+/// A lookup table to send with `UpdateLookupTable`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lookup {
+    /// The table
+    pub table: LookupTable,
+    /// Whether it is shown (false when there are no candidates)
+    pub visible: bool,
+}
+
+impl Lookup {
+    /// The lookup table for `page`: the page as it is, shown; an empty,
+    /// hidden table when there is no page
+    pub fn from_page(page: Option<Page>) -> Lookup {
+        let (candidates, labels, cursor_pos, visible) = match page {
+            Some(page) => (page.candidates, page.labels, page.cursor, true),
+            None => (Vec::new(), Vec::new(), 0, false),
+        };
+        Lookup {
+            table: LookupTable {
+                page_size: PAGE_SIZE,
+                cursor_pos,
+                cursor_visible: true,
+                round: false,
+                orientation: IBUS_ORIENTATION_VERTICAL,
+                candidates,
+                labels,
+            },
+            visible,
+        }
+    }
+}
+
+/// An auxiliary text to send with `UpdateAuxiliaryText`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuxText {
+    /// The text
+    pub text: String,
+    /// Whether it is shown (false for an empty text)
+    pub visible: bool,
+}
+
+impl AuxText {
+    /// The auxiliary text: the Ctrl-X prompt when there is one, otherwise the
+    /// real-time guide; hidden when both are empty
+    pub fn from_prompt_and_guide(prompt: String, guide: String) -> AuxText {
+        let text = if prompt.is_empty() { guide } else { prompt };
+        let visible = !text.is_empty();
+        AuxText { text, visible }
+    }
+}
+
+/// Everything shown for the input: the preedit, the lookup table and the
+/// auxiliary text, sent together
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct View {
+    /// The preedit
+    pub preedit: Preedit,
+    /// The lookup table
+    pub lookup: Lookup,
+    /// The auxiliary text
+    pub aux: AuxText,
+}
+
 /// What a key event gives back to IBus
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyOutcome {
-    /// Strings to send with `CommitText`, in order, before the preedit
+    /// Strings to send with `CommitText`, in order, before the view
     pub commits: Vec<String>,
-    /// The preedit to send with `UpdatePreeditText`, if it is to be sent
-    pub preedit: Option<Preedit>,
+    /// The view to send, if it is to be sent
+    pub view: Option<View>,
     /// The answer to `ProcessKeyEvent`: true when the application must not
     /// get the key
     pub handled: bool,
@@ -92,7 +197,7 @@ impl KeyOutcome {
     pub fn pass() -> KeyOutcome {
         KeyOutcome {
             commits: Vec::new(),
-            preedit: None,
+            view: None,
             handled: false,
         }
     }
@@ -104,14 +209,58 @@ fn current_preedit(ctx: &mut Context) -> Preedit {
     Preedit::from_sekka(text, cursor)
 }
 
+/// Reads the shown page of the candidate window of `ctx`; `None` when the
+/// window is closed
+fn current_page(ctx: &mut Context) -> Option<Page> {
+    if ctx.candidate_count() <= 0 {
+        return None;
+    }
+    let start = ctx.page_start();
+    if start < 0 {
+        return None;
+    }
+    let count = ctx.page_candidate_count();
+    let candidates = ctx.candidates(start, count);
+    let labels = (0..candidates.len())
+        .map(|position| ctx.page_label(i32::try_from(position).unwrap_or(i32::MAX)))
+        .collect();
+    let cursor = u32::try_from(ctx.candidate_index() - start).unwrap_or(0);
+    Some(Page {
+        candidates,
+        labels,
+        cursor,
+    })
+}
+
+/// Reads the auxiliary text of `ctx`: the Ctrl-X prompt, else the real-time
+/// guide
+fn current_aux(ctx: &mut Context) -> AuxText {
+    let prompt = ctx.purge_prompt();
+    let guide = if prompt.is_empty() {
+        ctx.live_guide()
+    } else {
+        String::new()
+    };
+    AuxText::from_prompt_and_guide(prompt, guide)
+}
+
+/// Reads the whole view of `ctx` as it is now
+pub fn current_view(ctx: &mut Context) -> View {
+    View {
+        preedit: current_preedit(ctx),
+        lookup: Lookup::from_page(current_page(ctx)),
+        aux: current_aux(ctx),
+    }
+}
+
 /// Handles one IBus key event
 ///
 /// - libsekka gives no key, or does not consume it: nothing is sent and the
 ///   application gets the key (releases included).
-/// - consumed without a forward request: the commits and the preedit are sent
-///   and the key is handled.
-/// - consumed with a forward request: the commits and the preedit are sent,
-///   then the application gets the key itself.
+/// - consumed without a forward request: the commits and the view are sent and
+///   the key is handled.
+/// - consumed with a forward request: the commits and the view are sent, then
+///   the application gets the key itself.
 pub fn process_key(ctx: &mut Context, keyval: u32, keycode: u32, state: u32) -> KeyOutcome {
     let Some(key) = key_from_ibus(keyval, keycode, state) else {
         return KeyOutcome::pass();
@@ -122,29 +271,32 @@ pub fn process_key(ctx: &mut Context, keyval: u32, keycode: u32, state: u32) -> 
     let forward = ctx.take_forward_key();
     KeyOutcome {
         commits: ctx.take_commits(),
-        preedit: Some(current_preedit(ctx)),
+        view: Some(current_view(ctx)),
         handled: !forward,
     }
 }
 
 /// A real focus loss: the state is discarded without committing anything
-/// (fcitx5-sekka's `reset(false)`); the preedit to send
-pub fn focus_out(ctx: &mut Context) -> Preedit {
+/// (fcitx5-sekka's `reset(false)`); the view to send, read from the state
+/// after that
+pub fn focus_out(ctx: &mut Context) -> View {
     ctx.reset();
-    Preedit::empty()
+    current_view(ctx)
 }
 
 /// An explicit reset: what is pending is committed, then the state is cleared
-/// (fcitx5-sekka's `reset(true)`); the commits and the preedit to send
-pub fn reset(ctx: &mut Context) -> (Vec<String>, Preedit) {
+/// (fcitx5-sekka's `reset(true)`); the commits and the view to send, read
+/// from the state after that
+pub fn reset(ctx: &mut Context) -> (Vec<String>, View) {
     ctx.finalize_for_reset();
     let commits = ctx.take_commits();
     ctx.reset();
-    (commits, Preedit::empty())
+    (commits, current_view(ctx))
 }
 
-/// Sends the commits, then the preedit
-async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], preedit: Option<&Preedit>) {
+/// Sends the commits, then the view: the preedit, the lookup table and the
+/// auxiliary text, in that order
+async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], view: Option<&View>) {
     for text in commits {
         if SekkaEngine::commit_text(emitter, ibus_text(text))
             .await
@@ -153,18 +305,35 @@ async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], preedit: Option<&
             eprintln!("ibus-engine-sekka: failed to send CommitText");
         }
     }
-    if let Some(preedit) = preedit {
-        let sent = SekkaEngine::update_preedit_text(
-            emitter,
-            preedit_ibus_text(&preedit.text),
-            preedit.cursor,
-            preedit.visible,
-            PREEDIT_MODE_CLEAR,
-        )
-        .await;
-        if sent.is_err() {
-            eprintln!("ibus-engine-sekka: failed to send UpdatePreeditText");
-        }
+    let Some(view) = view else {
+        return;
+    };
+    let preedit = &view.preedit;
+    let sent = SekkaEngine::update_preedit_text(
+        emitter,
+        preedit_ibus_text(&preedit.text),
+        preedit.cursor,
+        preedit.visible,
+        PREEDIT_MODE_CLEAR,
+    )
+    .await;
+    if sent.is_err() {
+        eprintln!("ibus-engine-sekka: failed to send UpdatePreeditText");
+    }
+    let sent = SekkaEngine::update_lookup_table(
+        emitter,
+        ibus_lookup_table(&view.lookup.table),
+        view.lookup.visible,
+    )
+    .await;
+    if sent.is_err() {
+        eprintln!("ibus-engine-sekka: failed to send UpdateLookupTable");
+    }
+    let sent =
+        SekkaEngine::update_auxiliary_text(emitter, ibus_text(&view.aux.text), view.aux.visible)
+            .await;
+    if sent.is_err() {
+        eprintln!("ibus-engine-sekka: failed to send UpdateAuxiliaryText");
     }
 }
 
@@ -195,16 +364,19 @@ impl SekkaEngine {
         result.ok()
     }
 
-    /// Drops the state without committing it and hides the preedit
+    /// Drops the state without committing it and sends the view after that
     async fn drop_state(&self, emitter: &SignalEmitter<'_>) {
-        if let Some(preedit) = self.with_ctx(focus_out) {
-            emit(emitter, &[], Some(&preedit)).await;
+        if let Some(view) = self.with_ctx(focus_out) {
+            emit(emitter, &[], Some(&view)).await;
         }
     }
 }
 
-// The methods IBus calls; the ones M029 has no use for accept the call and do
-// nothing, so a daemon that calls them does not get an error. `FocusId`,
+// The methods IBus calls; the ones the engine has no use for accept the call
+// and do nothing, so a daemon that calls them does not get an error. The
+// panel's mouse operations on the lookup table (`PageUp`, `PageDown`,
+// `CursorUp`, `CursorDown`, `CandidateClicked`) are among them: paging and
+// choosing are done with keys, through libsekka. `FocusId`,
 // `FocusInId` and `FocusOutId` are left out on purpose, so the daemon uses
 // `FocusIn` and `FocusOut`. `spawn = false` handles the calls one by one in
 // the order they arrive, so keys are never reordered.
@@ -221,7 +393,7 @@ impl SekkaEngine {
         let Some(outcome) = self.with_ctx(|ctx| process_key(ctx, keyval, keycode, state)) else {
             return false;
         };
-        emit(&emitter, &outcome.commits, outcome.preedit.as_ref()).await;
+        emit(&emitter, &outcome.commits, outcome.view.as_ref()).await;
         outcome.handled
     }
 
@@ -238,8 +410,8 @@ impl SekkaEngine {
 
     /// An explicit reset: commit what is pending, then clear
     async fn reset(&mut self, #[zbus(signal_emitter)] emitter: SignalEmitter<'_>) {
-        if let Some((commits, preedit)) = self.with_ctx(reset) {
-            emit(&emitter, &commits, Some(&preedit)).await;
+        if let Some((commits, view)) = self.with_ctx(reset) {
+            emit(&emitter, &commits, Some(&view)).await;
         }
     }
 
@@ -325,6 +497,22 @@ impl SekkaEngine {
         visible: bool,
         mode: u32,
     ) -> zbus::Result<()>;
+
+    /// The lookup table (an `IBusLookupTable`) and whether it is shown
+    #[zbus(signal)]
+    async fn update_lookup_table(
+        emitter: &SignalEmitter<'_>,
+        table: Value<'_>,
+        visible: bool,
+    ) -> zbus::Result<()>;
+
+    /// The auxiliary text (an `IBusText`) and whether it is shown
+    #[zbus(signal)]
+    async fn update_auxiliary_text(
+        emitter: &SignalEmitter<'_>,
+        text: Value<'_>,
+        visible: bool,
+    ) -> zbus::Result<()>;
 }
 
 /// The `org.freedesktop.IBus.Service` interface of an engine object:
@@ -384,6 +572,10 @@ mod tests {
             .collect()
     }
 
+    fn preedit_of(outcome: &KeyOutcome) -> Option<Preedit> {
+        outcome.view.as_ref().map(|view| view.preedit.clone())
+    }
+
     fn shown(text: &str, cursor: u32) -> Option<Preedit> {
         Some(Preedit {
             text: text.into(),
@@ -432,8 +624,8 @@ mod tests {
         let last = outcomes.last().unwrap();
         assert!(last.handled);
         assert!(last.commits.is_empty());
-        assert_eq!(last.preedit, shown("aiu", 3));
-        assert!(outcomes.iter().all(|o| o.handled && o.preedit.is_some()));
+        assert_eq!(preedit_of(last), shown("aiu", 3));
+        assert!(outcomes.iter().all(|o| o.handled && o.view.is_some()));
     }
 
     #[test]
@@ -443,7 +635,7 @@ mod tests {
         let converted = press(&mut ctx, 'j' as u32, CONTROL);
         assert!(converted.handled);
         assert!(converted.commits.is_empty());
-        assert_eq!(converted.preedit, shown("かんじ", 3));
+        assert_eq!(preedit_of(&converted), shown("かんじ", 3));
         // The release of Ctrl-J does not convert again.
         assert_eq!(
             press(&mut ctx, 'j' as u32, CONTROL | RELEASE),
@@ -452,7 +644,7 @@ mod tests {
 
         let entered = press(&mut ctx, RETURN, 0);
         assert_eq!(entered.commits, vec!["かんじ".to_owned()]);
-        assert_eq!(entered.preedit, Some(Preedit::empty()));
+        assert_eq!(preedit_of(&entered), Some(Preedit::empty()));
         assert!(!entered.handled, "Enter must reach the application");
         assert_eq!(press(&mut ctx, RETURN, RELEASE), KeyOutcome::pass());
     }
@@ -478,7 +670,7 @@ mod tests {
         let mut ctx = Context::new().unwrap();
         type_text(&mut ctx, "kanji");
         press(&mut ctx, 'j' as u32, CONTROL);
-        assert_eq!(focus_out(&mut ctx), Preedit::empty());
+        assert_eq!(focus_out(&mut ctx).preedit, Preedit::empty());
         assert!(ctx.take_commits().is_empty());
         assert_eq!(ctx.preedit().0, "");
     }
@@ -488,14 +680,187 @@ mod tests {
         let mut ctx = Context::new().unwrap();
         type_text(&mut ctx, "kanji");
         press(&mut ctx, 'j' as u32, CONTROL);
-        let (commits, preedit) = reset(&mut ctx);
+        let (commits, view) = reset(&mut ctx);
         assert_eq!(commits, vec!["かんじ".to_owned()]);
-        assert_eq!(preedit, Preedit::empty());
+        assert_eq!(view.preedit, Preedit::empty());
         assert_eq!(ctx.preedit().0, "");
     }
 
     #[test]
     fn the_preedit_mode_is_clear() {
         assert_eq!(PREEDIT_MODE_CLEAR, 0);
+    }
+
+    fn configured() -> Context {
+        let mut ctx = Context::new().unwrap();
+        configure(&mut ctx);
+        ctx
+    }
+
+    /// The view after an empty state: nothing is shown
+    fn hidden_view() -> View {
+        View {
+            preedit: Preedit::empty(),
+            lookup: Lookup::from_page(None),
+            aux: AuxText::from_prompt_and_guide(String::new(), String::new()),
+        }
+    }
+
+    #[test]
+    fn a_page_becomes_the_lookup_table_as_it_is() {
+        let lookup = Lookup::from_page(Some(Page {
+            candidates: vec!["幹事".into(), "漢字".into(), "感じ".into()],
+            labels: vec!["a. ".into(), "s. ".into(), "d. ".into()],
+            cursor: 2,
+        }));
+        assert!(lookup.visible);
+        assert_eq!(
+            lookup.table,
+            LookupTable {
+                page_size: 7,
+                cursor_pos: 2,
+                cursor_visible: true,
+                round: false,
+                orientation: 1,
+                candidates: vec!["幹事".into(), "漢字".into(), "感じ".into()],
+                labels: vec!["a. ".into(), "s. ".into(), "d. ".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn no_page_is_an_empty_hidden_lookup_table() {
+        let lookup = Lookup::from_page(None);
+        assert!(!lookup.visible);
+        assert_eq!(
+            lookup.table,
+            LookupTable {
+                page_size: 7,
+                cursor_pos: 0,
+                cursor_visible: true,
+                round: false,
+                orientation: 1,
+                candidates: Vec::new(),
+                labels: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_page_size_is_the_number_of_selection_keys() {
+        assert_eq!(SELECTION_KEYS, "asdfjkl");
+        assert_eq!(PAGE_SIZE, 7);
+        assert_eq!(HINT_KEYSYM, ';' as u32);
+    }
+
+    #[test]
+    fn the_prompt_comes_before_the_guide() {
+        assert_eq!(
+            AuxText::from_prompt_and_guide("削除 消す候補のキーを押す".into(), "[漢字]".into()),
+            AuxText {
+                text: "削除 消す候補のキーを押す".into(),
+                visible: true
+            }
+        );
+        assert_eq!(
+            AuxText::from_prompt_and_guide(String::new(), "[漢字]".into()),
+            AuxText {
+                text: "[漢字]".into(),
+                visible: true
+            }
+        );
+        assert_eq!(
+            AuxText::from_prompt_and_guide(String::new(), String::new()),
+            AuxText {
+                text: String::new(),
+                visible: false
+            }
+        );
+    }
+
+    #[test]
+    fn the_guide_is_shown_only_as_the_auxiliary_text() {
+        let mut ctx = configured();
+        let mut guides = Vec::new();
+        for outcome in type_text(&mut ctx, "kanji") {
+            let view = outcome.view.expect("a typed key sends the view");
+            assert!(outcome.commits.is_empty());
+            if view.aux.visible {
+                assert!(!view.aux.text.is_empty());
+                assert!(!view.preedit.text.contains(&view.aux.text));
+                guides.push(view.aux.text);
+            }
+            assert!(!view.lookup.visible);
+        }
+        let entered = press(&mut ctx, RETURN, 0);
+        let view = entered.view.unwrap();
+        for guide in &guides {
+            assert!(entered.commits.iter().all(|c| !c.contains(guide.as_str())));
+        }
+        assert_eq!(view, hidden_view());
+    }
+
+    #[test]
+    fn the_hint_key_is_taken_by_a_configured_context() {
+        let mut ctx = configured();
+        type_text(&mut ctx, "Kanji");
+        let hinted = press(&mut ctx, ';' as u32, 0);
+        assert!(hinted.handled);
+        assert!(hinted.commits.is_empty());
+        assert_eq!(preedit_of(&hinted), shown("Kanji;", 6));
+        // libsekka reads `;` as the hint key: it is not part of the reading
+        // Ctrl-J converts, as it is for a context without the hint key.
+        let converted = press(&mut ctx, 'j' as u32, CONTROL);
+        assert_eq!(preedit_of(&converted), shown("かんじ", 3));
+
+        let mut plain = Context::new().unwrap();
+        type_text(&mut plain, "Kanji");
+        press(&mut plain, ';' as u32, 0);
+        let converted = press(&mut plain, 'j' as u32, CONTROL);
+        assert_eq!(preedit_of(&converted), shown("かんじ;", 4));
+    }
+
+    #[test]
+    fn the_shown_page_becomes_the_lookup_table_with_asdfjkl_labels() {
+        let mut ctx = configured();
+        type_text(&mut ctx, "kanji");
+        press(&mut ctx, 'j' as u32, CONTROL);
+        let reselect = press(&mut ctx, 'j' as u32, CONTROL);
+        let view = reselect.view.unwrap();
+        assert!(view.lookup.visible);
+        let table = &view.lookup.table;
+        let count = ctx.page_candidate_count();
+        let start = ctx.page_start();
+        assert!(count > 0 && start >= 0);
+        assert_eq!(table.candidates, ctx.candidates(start, count));
+        let expected: Vec<String> = SELECTION_KEYS
+            .chars()
+            .take(table.candidates.len())
+            .map(|key| format!("{key}. "))
+            .collect();
+        assert_eq!(table.labels, expected);
+        assert_eq!(
+            i64::from(table.cursor_pos),
+            i64::from(ctx.candidate_index() - start)
+        );
+        assert_eq!(table.page_size, 7);
+        assert!(table.cursor_visible);
+        assert!(!table.round);
+        assert_eq!(table.orientation, 1);
+        assert_eq!(current_view(&mut ctx), view);
+    }
+
+    #[test]
+    fn focus_out_and_reset_send_an_empty_view() {
+        let mut ctx = configured();
+        type_text(&mut ctx, "kanji");
+        press(&mut ctx, 'j' as u32, CONTROL);
+        assert_eq!(focus_out(&mut ctx), hidden_view());
+
+        type_text(&mut ctx, "kanji");
+        press(&mut ctx, 'j' as u32, CONTROL);
+        let (commits, view) = reset(&mut ctx);
+        assert_eq!(commits, vec!["かんじ".to_owned()]);
+        assert_eq!(view, hidden_view());
     }
 }
