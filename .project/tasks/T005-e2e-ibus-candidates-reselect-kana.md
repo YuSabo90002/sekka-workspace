@@ -3,9 +3,9 @@ id: T005
 title: e2e-ibus に候補・ページ送り・ラベル・選び直し・取消・文字種の切り替えの行を fcitx5 版の E2E と同じ期待で足し（E1・E2・E3 を含む）、見つかったエンジンの不具合を直す
 wave: 2
 deps: [T001, T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 7768fa29262f5888365b74ba042686625376b3eb
 worktree: null
 task_branch: null
 files:
@@ -98,3 +98,146 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T005: `e2e-ibus/test_candidate_paging.py`（19 件。SC1 の Enter・Ctrl-M・ラベル・ページ送り、E1 の最初のページの Ctrl-P と最後のページの Ctrl-J・Ctrl-N、1ページだけの語（`chou>`）、E2 のローマ字の間・第1候補の表示中・ラベルと Enter の確定の後・Esc と Ctrl-G の取消の後に `lookup_state()` が None で最後の `lookup` の visible が False、候補が1つだけ（`dict_from_skk` の小さな辞書で `Kanji;ji` → 漢字）の候補表が候補1つ・ラベル `a. `・page_size 7、E3 の各ページが7件まで・ラベルが先頭からその数・隣のページの候補を含まない・`Kanji` の最初のページが libsekka の順のまま）、`e2e-ibus/test_reselect_and_cancel.py`（36 件。ミニ辞書は fcitx5 版と同じ `libsekka/tests/fixtures/mini-dict.skk` を `dict_from_skk` で変換）、`e2e-ibus/test_kana_switch.py`（24 件）を足した。打鍵の後は `wait_until` で表示（UpdateLookupTable と続く UpdateAuxiliaryText）の到着を待ち、素通しのときだけ 0.3 秒届かないことを見る。各テストの後に daemon のログに打ったローマ字・候補・プリエディット・確定の文が無いこと（N1）を `drive` fixture の後始末で確かめる。共通の補助は `test_candidate_paging.py` に置き、ほかの2つが import する（`ibus_helpers.py`・`conftest.py` は変えていない）。
+- 2026-12-20 — build_T005: エンジンの不具合は見つからなかった（fcitx5 版と同じ期待で全件緑）。`ibus-sekka/src/` は変えていない。
+- 2026-12-20 — build_T005: 写さなかった fcitx5 版のテストと理由: `e2e/test_candidate_paging.py` の `test_SC1_E6_単語登録の候補ウィンドウでは…`（Ctrl-R、M031）・`test_SC2_数字の設定では1ページ10件で…`・`test_SC4_GetConfigに2つの項目があり…`・`test_SC4_E9_並びと選ぶキーは再起動せずに…`（選択キー・並びの設定、M031）。`e2e/test_staged_kana_switch.py` の `test_変換キーをスペースにすると…`（変換キーの設定、M031）・`test_登録のポップアップでも…`・`test_入れ子の登録では…`・`test_登録中に内側に何も無いときの…`（Ctrl-R、M031）。`e2e/test_key_operations.py` の `test_確定表示状態のヒントのキーは確定せず…`（ヒントの行は T006）と `DeleteSurroundingText` の検査（IBus のエンジンにその信号が無い）。`e2e/test_candidate_ui.py` の `test_候補ウィンドウのレイアウトヒントがVerticalである`（縦は `assert_page_shape` が全ページで確かめる）。候補のクリック・パネルのボタンは INTENT Scope: out。
+- 2026-12-20 — build_T005: Verify（`dispatch_driver.py verify --task-id T005`）: pass（ibus-sekka の fmt・clippy・49 件の単体テスト、3ファイルの 79 件、e2e-ibus 全体の 167 件、`-n auto`）。
+- 2026-12-20 — build_T005: 調べに使った `e2e-ibus/test_zz_probe.py`（中身はコメント1行、テスト無し）が、ガード（destructive target is pipeline state）で消せずに worktree に残っている。コミットには入れない。オーケストレーターが消すこと。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling async-trait v0.1.92
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling zvariant_utils v4.2.0
+     Compiling enumflags2 v0.7.12
+     Compiling zcheapstr v1.4.0
+     Compiling async-process v2.6.0
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 10.11s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [167 items]
+  
+  ........................................................................ [ 43%]
+  ........................................................................ [ 86%]
+  .......................                                                  [100%]
+  ============================= 167 passed in 4.56s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/1dc94244484ab68f/out/ibus_engine_sekka-1dc94244484ab68f)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [167 items]
+  
+  ........................................................................ [ 43%]
+  ........................................................................ [ 86%]
+  .......................                                                  [100%]
+  ============================= 167 passed in 4.87s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/1dc94244484ab68f/out/ibus_engine_sekka-1dc94244484ab68f)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.04s
+  ```
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     Compiling serde_derive v1.0.230
+     Compiling tracing-attributes v0.1.32
+     Compiling async-trait v0.1.92
+     Compiling serde_repr v0.1.21
+     Compiling async-recursion v1.2.0
+     Compiling tracing v0.1.45
+     Compiling polling v3.12.0
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling zvariant_utils v4.2.0
+     Compiling enumflags2 v0.7.12
+     Compiling zcheapstr v1.4.0
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/libsekka)
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 10.13s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [167 items]
+  
+  ........................................................................ [ 43%]
+  ........................................................................ [ 86%]
+  .......................                                                  [100%]
+  ============================= 167 passed in 4.59s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/1dc94244484ab68f/out/ibus_engine_sekka-1dc94244484ab68f)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [167 items]
+  
+  ........................................................................ [ 43%]
+  ........................................................................ [ 86%]
+  .......................                                                  [100%]
+  ============================= 167 passed in 4.55s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/1dc94244484ab68f/out/ibus_engine_sekka-1dc94244484ab68f)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
