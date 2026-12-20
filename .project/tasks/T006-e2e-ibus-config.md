@@ -3,9 +3,9 @@ id: T006
 title: IBus 版の設定ファイルの8項目・既定値・誤り・効く時期を、fcitx5 版の設定の E2E と同じ期待で e2e-ibus に足す
 wave: 2
 deps: [T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 53b7765be81d133550d86151e7097a2ef77b786c
 worktree: null
 task_branch: null
 files:
@@ -88,3 +88,50 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-21 — build_T006: `e2e-ibus/test_config.py` を広げた（T002 の骨組みの3テストはそのまま）。辞書は `dict_from_skk` の小さな辞書（かんじ の候補9つ・かんどう・あいだ、別の辞書に てすと）。足したもの: TriggerKey（Control+space・2件・逆順、空の配列は Rejected で Ctrl-J のまま知らせる）、HintKey（colon で `:` が絞り込み `;` は絞り込まず、semicolon に戻す）、SelectionKeys `hjkl;`（page_size 5・ラベル `h. `〜`;. `・`k` と `;` で位置の候補を確定）、CandidateLayout（Horizontal で 0・Vertical で 1）、SandS（書いて次のフォーカスで Space を食べ、false で素通しに戻る）、StickyShiftKey（semicolon で `;k` が `K`・`;kanji` が 漢字、空に戻すと効かない）、DictionaryPath（書いた辞書の語で変換し既定の場所の辞書は使わない）、UserDictionaryPath（書いた場所に sled の `db` ができ既定の場所には作らない、知らせなし）、BOM 付き・知らない項目は誤りにならない。`test_M031_E5_`（無い・0 バイト・空白だけ×8項目の既定値・知らせなし・ファイルを書き換えない）、`test_M031_E6_`（TriggerKey のキーの書き方の誤り・SelectionKeys の大文字／スペース／重なり・CandidateLayout の知らない値はその項目だけ既定値でほかは効き、通知1つ `Sekka: 設定に誤りがあります`＋本文に項目名＋次の押しの aux、JSON でない・オブジェクトでない・UTF-8 でないは8項目既定値で同じ知らせ、型の誤りは本文にその項目だけ）、`test_M031_E7_`（打っている途中の書き換えはその入力と同じフォーカスの候補表に効かず reset でも読み直さず次のフォーカスから、DictionaryPath・UserDictionaryPath はフォーカスの出入りで変わらず `restart_engine()` から）。N3: 隔離した `$XDG_CONFIG_HOME/fcitx5` が作られないことを確かめる。再起動の後の「前の辞書でない」は、再起動の前に確定した かんじ をユーザー辞書が覚えうるので、まだ打っていない かんどう で見た（エンジンの不具合ではない）。エンジンの不具合は見つからなかった。Verify（dispatch_driver verify）: pass（test_config.py 34 passed、e2e-ibus 全体 271 passed）。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+     Compiling simdutf8 v0.1.5
+     Compiling itoa v1.0.17
+     Compiling core_detect v1.0.0
+     Compiling log v0.4.29
+     Compiling memchr v2.8.0
+     Compiling strsim v0.11.1
+     Compiling fxhash v0.2.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.20s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  ........................................................................ [ 82%]
+  ...............                                                          [100%]
+  ============================== 87 passed in 8.40s ==============================
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [271 items]
+  
+  ........................................................................ [ 26%]
+  ........................................................................ [ 53%]
+  ........................................................................ [ 79%]
+  .......................................................                  [100%]
+  ============================= 271 passed in 13.28s =============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+      Finished `release` profile [optimized] target(s) in 0.05s
+      Finished `release` profile [optimized] target(s) in 0.03s
+  ```
