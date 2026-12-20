@@ -347,6 +347,40 @@ impl Context {
         // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
         unsafe { take_string(raw) }.unwrap_or_default()
     }
+
+    /// Whether a word is being registered (`sekka_context_is_registering`)
+    pub fn is_registering(&mut self) -> bool {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_is_registering(self.0) != 0 }
+    }
+
+    /// The reading of the outermost registration step
+    /// (`sekka_context_get_registration_reading`, okurigana joined by `*`);
+    /// empty when not registering
+    pub fn registration_reading(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_registration_reading(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// The registration prompt (`sekka_context_get_registration_prompt`): the
+    /// readings of the nested steps, then "登録 "; empty when not registering
+    pub fn registration_prompt(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_registration_prompt(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// Where the part being typed or converted starts in the word being
+    /// registered, as a UTF-8 byte offset into the preedit
+    /// (`sekka_context_get_registration_segment_start`); -1 when not
+    /// registering
+    pub fn registration_segment_start(&mut self) -> i64 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        i64::from(unsafe { capi::sekka_context_get_registration_segment_start(self.0) })
+    }
 }
 
 impl Drop for Context {

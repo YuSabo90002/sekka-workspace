@@ -3,9 +3,9 @@ id: T004
 title: 単語登録の表示（プリエディット＝組み立て中の語と区切りの下線・カーソル、候補の上の1行＝読みとプロンプト）をエンジンに足し、fcitx5 版と同じ期待の登録の E2E を足す
 wave: 2
 deps: [T002, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 53b7765be81d133550d86151e7097a2ef77b786c
 worktree: null
 task_branch: null
 files:
@@ -90,3 +90,76 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-21 — build_T004: 実装。`sekka_ffi.rs` に `is_registering`・`registration_reading`・`registration_prompt`・`registration_segment_start` の包みを足した（`unsafe` はこの4つの libsekka の呼び出しだけで、各ブロックに `// SAFETY:`）。`engine.rs`: `Preedit` に下線の区間 `underline: Option<(u32, u32)>` を足し、登録中は `Preedit::registering`（`[区切りの始まり, カーソル)` を `cursor_chars` で文字数に直し、-1・カーソルより後・空なら下線なし、空の語は隠れる）、`current_aux` の (1) を `読み + " " + プロンプト` で埋め、`guide_step` と時計の `fire` は登録中に aux を書き換えない。`ibus_text.rs`: `preedit_ibus_text_with_underline(text, Option<(start, end)>)` と `whole_underline` に置き換え（登録していないときは今までどおり全体に下線、M030 の下線の E2E は緑のまま）。ログに読み・語・プロンプトは出さない。
+- 2026-12-21 — build_T004: 入れ子の補助の文字の突き合わせ。`get_registration_reading` はいちばん外側の段の読み（せっか）を返し、`get_registration_prompt` は内側の段の読みを外から順に並べて「登録 」を付けた文（せき 登録 ）を返す（`libsekka/src/context.rs` の `registration_reading`・`registration_prompt`）。契約の組み立て `読み + " " + プロンプト` を変えず、トップの段は「せっか 登録 」、入れ子は「せっか せき 登録 」になる（fcitx5 版でアプリにプリエディットが無いときの auxUp と同じ組み立て。libsekka のプロンプト「せき 登録 」はそのまま後ろに入る）。内側の Enter・Esc で「せっか 登録 」に戻ることを E2E と単体テストで縛った。
+- 2026-12-21 — build_T004: E4 の空の Enter は、libsekka の判断どおり（fcitx5 版の `test_単語欄が空のEnterは何もしない` と同じ）何も確定・登録せず登録に留まり、続く Esc で登録の前のプリエディットと aux に戻ることを E2E で縛った（N2: エンジンは判断を持たない）。Esc・Ctrl-G は登録の前の表示に戻り、フォーカスの移動は何も確定せず空の表示で終わる。エンジンの再起動をまたいで登録が残るテストは書いていない。
+- 2026-12-21 — build_T004: Verify（`dispatch_driver.py verify --task-id T004`）pass: ibus-sekka の fmt・clippy・cargo test（86件）・release の build、grep、`libsekka/src`・`e2e` に差分なし、`test_word_registration.py`・`test_registration_cursor.py` 35件、e2e-ibus 全件 277件が緑。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+     Compiling log v0.4.29
+     Compiling memchr v2.8.0
+     Compiling multiversion_no_op v1.0.0
+     Compiling simdutf8 v0.1.5
+     Compiling fxhash v0.2.1
+     Compiling core_detect v1.0.0
+     Compiling strsim v0.11.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.24s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [277 items]
+  
+  ........................................................................ [ 25%]
+  ........................................................................ [ 51%]
+  ........................................................................ [ 77%]
+  .............................................................            [100%]
+  ============================= 277 passed in 10.31s =============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/7ebb3b6b3c5a2212/out/ibus_engine_sekka-7ebb3b6b3c5a2212)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```
+- 2026-12-20 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  ============================= test session starts ==============================
+  platform linux -- Python 3.13.12, pytest-9.0.2, pluggy-1.6.0
+  rootdir: /home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify/e2e-ibus
+  configfile: pytest.ini
+  testpaths: .
+  plugins: xdist-3.8.0
+  created: 16/16 workers
+  16 workers [277 items]
+  
+  ........................................................................ [ 25%]
+  ........................................................................ [ 51%]
+  ........................................................................ [ 77%]
+  .............................................................            [100%]
+  ============================= 277 passed in 10.32s =============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/7ebb3b6b3c5a2212/out/ibus_engine_sekka-7ebb3b6b3c5a2212)
+      Finished `release` profile [optimized] target(s) in 0.02s
+      Finished `release` profile [optimized] target(s) in 0.02s
+  ```

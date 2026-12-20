@@ -30,13 +30,18 @@
 //! it checks under the same write lock the methods hold while they send, so a
 //! stale guide never lands after a newer view.
 //!
+//! While a word is being registered (`sekka_context_is_registering`), the
+//! preedit is the word being assembled, underlined only over the part being
+//! typed or converted, and the auxiliary text is the registration's reading
+//! and prompt; the guide timer leaves the auxiliary text alone meanwhile.
+//!
 //! Nothing here logs a key, a preedit, a committed string, a candidate, a
-//! guide or a prompt.
+//! guide, a prompt or a registration's reading or word.
 
 use crate::config::{parse_trigger_keys, CandidateLayout, Settings, SharedConfig};
 use crate::ibus_text::{
-    ibus_lookup_table, ibus_text, preedit_ibus_text, LookupTable, IBUS_ORIENTATION_HORIZONTAL,
-    IBUS_ORIENTATION_VERTICAL,
+    ibus_lookup_table, ibus_text, preedit_ibus_text_with_underline, whole_underline, LookupTable,
+    IBUS_ORIENTATION_HORIZONTAL, IBUS_ORIENTATION_VERTICAL,
 };
 use crate::notify::Notices;
 use crate::sekka_ffi::{key_from_ibus, key_from_string, Context};
@@ -134,6 +139,9 @@ pub struct Preedit {
     pub cursor: u32,
     /// Whether it is shown (false for an empty preedit)
     pub visible: bool,
+    /// The characters `[start, end)` with a single underline; `None` for no
+    /// underline
+    pub underline: Option<(u32, u32)>,
 }
 
 impl Preedit {
@@ -143,19 +151,48 @@ impl Preedit {
             text: String::new(),
             cursor: 0,
             visible: false,
+            underline: None,
         }
     }
 
-    /// A preedit from libsekka's text and its cursor as a UTF-8 byte offset
+    /// A preedit from libsekka's text and its cursor as a UTF-8 byte offset,
+    /// underlined as a whole
     pub fn from_sekka(text: String, cursor_byte: i64) -> Preedit {
         if text.is_empty() {
             return Preedit::empty();
         }
         let cursor = cursor_chars(&text, cursor_byte);
         Preedit {
+            underline: whole_underline(&text),
             text,
             cursor,
             visible: true,
+        }
+    }
+
+    /// The preedit while a word is being registered: libsekka's word, its
+    /// cursor and the start of the part being typed or converted, both as
+    /// UTF-8 byte offsets
+    ///
+    /// Only `[segment start, cursor)` is underlined, as fcitx5-sekka's
+    /// `wordText` does; nothing is underlined when the start is negative,
+    /// after the cursor or the same as it. An empty word is hidden.
+    pub fn registering(text: String, cursor_byte: i64, segment_byte: i64) -> Preedit {
+        if text.is_empty() {
+            return Preedit::empty();
+        }
+        let cursor = cursor_chars(&text, cursor_byte);
+        let underline = if segment_byte < 0 {
+            None
+        } else {
+            let start = cursor_chars(&text, segment_byte);
+            (start < cursor).then_some((start, cursor))
+        };
+        Preedit {
+            text,
+            cursor,
+            visible: true,
+            underline,
         }
     }
 }
@@ -290,10 +327,27 @@ impl KeyOutcome {
     }
 }
 
-/// Reads the preedit of `ctx`
+/// Reads the preedit of `ctx`: the word being assembled while a word is
+/// being registered, libsekka's preedit otherwise
 fn current_preedit(ctx: &mut Context) -> Preedit {
     let (text, cursor) = ctx.preedit();
+    if ctx.is_registering() {
+        let segment = ctx.registration_segment_start();
+        return Preedit::registering(text, cursor, segment);
+    }
     Preedit::from_sekka(text, cursor)
+}
+
+/// The registration line of the auxiliary text: the reading, a space and the
+/// prompt (fcitx5-sekka's auxUp for an application without a preedit of its
+/// own); empty when not registering
+fn registration_line(ctx: &mut Context) -> String {
+    if !ctx.is_registering() {
+        return String::new();
+    }
+    let reading = ctx.registration_reading();
+    let prompt = ctx.registration_prompt();
+    format!("{reading} {prompt}")
 }
 
 /// Reads the shown page of the candidate window of `ctx`; `None` when the
@@ -332,8 +386,7 @@ fn current_aux(
     preedit_shown: bool,
     starts: bool,
 ) -> AuxText {
-    // (1) The registration's reading and prompt are not shown yet.
-    let registration = String::new();
+    let registration = registration_line(ctx);
     let prompt = ctx.purge_prompt();
     let free = registration.is_empty() && prompt.is_empty();
     let notice = notices.and_then(|notices| notices.line(preedit_shown, free, starts));
@@ -386,7 +439,8 @@ pub enum GuideStep {
 /// `sent` is the auxiliary text the method sent with its view (`None` when it
 /// sent no view), `was_pending` whether a timer was waiting when the method
 /// began and `held` whether the auxiliary text shows a failure notice. While
-/// the Ctrl-X prompt or a notice is shown no timer is armed, nor when the
+/// a word is being registered, or the Ctrl-X prompt or a notice is shown, no
+/// timer is armed and nothing else is shown, nor when the
 /// settled guide is the one shown now. The wait comes from libsekka alone.
 /// When it is already over, the guide is shown now if it differs from what
 /// the method sent, or if the method sent nothing but dropped a pending timer
@@ -397,7 +451,7 @@ pub fn guide_step(
     was_pending: bool,
     held: bool,
 ) -> GuideStep {
-    if held || !ctx.purge_prompt().is_empty() {
+    if held || ctx.is_registering() || !ctx.purge_prompt().is_empty() {
         return GuideStep::Keep;
     }
     let after_ms = ctx.live_guide_change_ms();
@@ -503,7 +557,7 @@ async fn emit(emitter: &SignalEmitter<'_>, commits: &[String], view: Option<&Vie
     let preedit = &view.preedit;
     let sent = SekkaEngine::update_preedit_text(
         emitter,
-        preedit_ibus_text(&preedit.text),
+        preedit_ibus_text_with_underline(&preedit.text, preedit.underline),
         preedit.cursor,
         preedit.visible,
         PREEDIT_MODE_CLEAR,
@@ -624,8 +678,12 @@ async fn fire(connection: Connection, path: OwnedObjectPath, generation: u64, te
         return;
     };
     let mut engine = iface.get_mut().await;
-    // A failure notice on the auxiliary text is not replaced by the guide.
-    if engine.clock.generation != generation || engine.notices.showing() {
+    // A failure notice or a registration on the auxiliary text is not
+    // replaced by the guide.
+    if engine.clock.generation != generation
+        || engine.notices.showing()
+        || engine.with_ctx(|ctx| ctx.is_registering()) != Some(false)
+    {
         return;
     }
     // This is the pending timer of the generation: let it finish on its own.
@@ -1005,6 +1063,7 @@ mod tests {
             text: text.into(),
             cursor,
             visible: true,
+            underline: whole_underline(text),
         })
     }
 
@@ -1036,7 +1095,8 @@ mod tests {
             Preedit {
                 text: "漢字".into(),
                 cursor: 2,
-                visible: true
+                visible: true,
+                underline: Some((0, 2)),
             }
         );
     }
@@ -1629,6 +1689,93 @@ mod tests {
         let again = process_key(&mut ctx, layout, Some(&notices), 'a' as u32, 0, 0);
         assert!(again.handled);
         assert!(!again.view.unwrap().aux.text.starts_with("Sekka: "));
+    }
+
+    #[test]
+    fn a_registered_word_is_underlined_only_from_the_segment_to_the_cursor() {
+        // 石Bi: "Bi" (bytes 3 to 5, characters 1 to 3) is being typed.
+        assert_eq!(
+            Preedit::registering("石Bi".into(), 5, 3),
+            Preedit {
+                text: "石Bi".into(),
+                cursor: 3,
+                visible: true,
+                underline: Some((1, 3)),
+            }
+        );
+        // Ka石火 with the cursor after Ka: only Ka.
+        let preedit = Preedit::registering("Ka石火".into(), 2, 0);
+        assert_eq!((preedit.cursor, preedit.underline), (2, Some((0, 2))));
+    }
+
+    #[test]
+    fn a_registered_word_has_no_underline_without_a_segment() {
+        // Nothing is being typed: the start is the cursor.
+        let preedit = Preedit::registering("石火".into(), 6, 6);
+        assert_eq!((preedit.cursor, preedit.underline), (2, None));
+        // -1, or a start after the cursor.
+        assert_eq!(Preedit::registering("石火".into(), 3, -1).underline, None);
+        assert_eq!(Preedit::registering("石火".into(), 3, 6).underline, None);
+        assert_eq!(Preedit::registering("石火".into(), 0, 0).cursor, 0);
+        // An empty word is hidden.
+        assert_eq!(Preedit::registering(String::new(), 0, 0), Preedit::empty());
+    }
+
+    const ESCAPE: u32 = 0xff1b;
+
+    #[test]
+    fn registering_shows_the_word_and_the_reading_with_the_prompt() {
+        let mut g = guide_ctx("register");
+        let ctx = &mut g.ctx;
+        type_text(ctx, "Sekka");
+        press(ctx, 'j' as u32, CONTROL);
+        let started = press(ctx, 'r' as u32, CONTROL);
+        assert!(started.handled);
+        assert!(started.commits.is_empty());
+        let view = started.view.unwrap();
+        assert_eq!(view.preedit, Preedit::empty());
+        assert_eq!(
+            view.aux,
+            AuxText {
+                text: "せっか 登録 ".into(),
+                visible: true
+            }
+        );
+        assert_eq!(
+            guide_step(ctx, Some(&view.aux), true, false),
+            GuideStep::Keep
+        );
+
+        // The romaji being typed is the segment.
+        let typed = type_text(ctx, "Seki").pop().unwrap().view.unwrap();
+        assert_eq!(typed.preedit.text, "Seki");
+        assert_eq!(typed.preedit.cursor, 4);
+        assert_eq!(typed.preedit.underline, Some((0, 4)));
+        assert_eq!(typed.aux.text, "せっか 登録 ");
+        let converted = press(ctx, 'j' as u32, CONTROL).view.unwrap();
+        assert_eq!(converted.preedit.text, "せき");
+        assert_eq!(converted.preedit.underline, Some((0, 2)));
+
+        // Nested: the inner reading comes from libsekka's prompt.
+        let nested = press(ctx, 'r' as u32, CONTROL).view.unwrap();
+        assert_eq!(nested.aux.text, "せっか せき 登録 ");
+        assert_eq!(nested.preedit, Preedit::empty());
+        assert_eq!(
+            guide_step(ctx, Some(&nested.aux), false, false),
+            GuideStep::Keep
+        );
+
+        // Esc ends the inner step only.
+        let back = press(ctx, ESCAPE, 0).view.unwrap();
+        assert_eq!(back.aux.text, "せっか 登録 ");
+        assert_eq!(back.preedit.text, "せき");
+
+        // Esc again ends the registration: the conversion before Ctrl-R.
+        let ended = press(ctx, ESCAPE, 0);
+        assert!(ended.commits.is_empty());
+        let ended = ended.view.unwrap();
+        assert!(!ended.aux.text.contains("登録"));
+        assert_eq!(ended.preedit, shown("せっか", 3).unwrap());
     }
 
     #[test]
