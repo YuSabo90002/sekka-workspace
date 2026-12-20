@@ -3,9 +3,9 @@ id: T002
 title: e2e-ibus のハーネスに ForwardKeyEvent の記録・設定ファイルの口・偽の通知のサーバー・マスター辞書を置かない口・準備の口・エンジンの再起動を足し、SandS の歩く骨組みと FocusIn の読み直しの E2E を通す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: a4ab9443e6691001b25029a88a755888fd79dce7
 worktree: null
 task_branch: null
 files:
@@ -91,3 +91,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T002（実装）: `ibus_helpers.py`: `_move_signals` に InputContext の `ForwardKeyEvent` を足し `("forward", keyval, keycode, state)` として `events` に入れる（docstring も）。`FORWARD_MASK`（1<<25）と、エンジンを選び直す `IBusSession.reselect_engine()` を足した（既存の事象の形・`clear_events` は変えない）。`fake_notifications.py`（新）: e2e/ の `FakeNotificationDaemon` を写して作り直し（e2e/ は import しない）、`__init__(bus_address, *, reply=True)`・`start()`（DO_NOT_QUEUE で名前を取るまで待つ）・`stop()`・`notifications: List[Notification]`・`wait_for_count`。黙る形はどのメソッドにも返答せず Notify は記録する。`conftest.py`: `start_isolated_ibus(master_dict: Optional, *, config, notifications, prepare)`（順は dbus-daemon → 隔離のディレクトリ → マスター辞書（None なら置かない）→ 設定ファイル → 偽の通知のサーバー → prepare → 門番 → ibus-daemon、止める順は session → ibus-daemon → 偽サーバー → dbus-daemon）、`IsolatedIBus.notifications`・`restart_engine()`、`config_file`・`write_config`（隔離した HOME の下でなければ AssertionError）、fixture `ibus_env_factory`。`_ALLOWED_ENV`・`build_daemon_env`・`build_daemon_argv`・既存の fixture は変えていない。新しいテスト: `test_sands_sticky.py`（歩く骨組み2本）、`test_config.py`（FocusIn の読み直し・再起動・通知のサーバーの3形）、`test_isolation_invariants.py` に N3 の6本。
+- 2026-12-20 — build_T002（blocker の確かめ）: (2) ForwardKeyEvent は InputContext のシグナルとして離しの返答より前に届き、押し（0x20, 57, FORWARD）・離し（0x20, 57, FORWARD|RELEASE）の2つだけが記録された。(4) 設定を書いた直後は Ctrl-J のまま、`focus_out`・`focus_in` の後は Ctrl+Space で変換し Ctrl-J では変換しない（FocusIn が付け直しで届き読み直しが効く）。`restart_engine()` は SIGTERM → 終わるのを待つ → 0.3 秒受け取り → 同じ名前の `SetGlobalEngine` で新しいエンジンが起き（pid が変わる）、変換できた。NEEDS-ORCHESTRATOR の条件は起きなかった。注記: 今のエンジンは SIGTERM を捕まえないので、SIGTERM ではユーザー辞書の close（保存）を通らずに終わる（ibus-sekka は本 task の files の外。T006 が E7 で保存を当てにするなら要注意）。
+- 2026-12-20 — build_T002（Verify）: `dispatch_driver.py verify --task-id T002` は pass（exit 0。新しい3ファイル 58 passed、e2e-ibus 全件 235 passed）。新しい3ファイルを5回続けて走らせて5回とも 58 passed。実の `~/.config/ibus-sekka` は作られていない。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling simdutf8 v0.1.5
+     Compiling itoa v1.0.17
+     Compiling core_detect v1.0.0
+     Compiling log v0.4.29
+     Compiling memchr v2.8.0
+     Compiling strsim v0.11.1
+     Compiling fxhash v0.2.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+      Finished `release` profile [optimized] target(s) in 4.18s
+  ```
