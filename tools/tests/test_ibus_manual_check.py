@@ -299,6 +299,29 @@ def test_m030_record_fields():
     assert "PR" in m030 and "コメント" in m030 and "final review の" in m030
 
 
+def test_m030_table_results_recorded():
+    """E7・E8: 確認の表の M030 の7行の合否がどれも「合」か「否」で空でない（作者の 2026-12-20 の記録）。"""
+    rows = _table_rows()
+    for row_id in M030_ROW_IDS:
+        assert rows[row_id][3] in ("合", "否"), f"{row_id} の合否が「合」か「否」でない: {rows[row_id][3]!r}"
+
+
+def test_m030_record_filled():
+    """E7・E8: M030 の記録の日付・コミット・nixpkgs の rev・版・PR のコメントの URL・入れる前の設定・外す手順の結果が埋まっている。"""
+    m030 = _subsection(_section("記録欄"), "M030 の記録")
+    assert re.match(r"\d{4}-\d{2}-\d{2}", _record_field(m030, "日付")), "日付が YYYY-MM-DD でない"
+    assert re.match(r"[0-9a-f]{7,40}", _record_field(m030, "確かめたコミット")), "確かめたコミットが SHA でない"
+    assert re.search(r"[0-9a-f]{40}", _record_field(m030, "`flake.lock` の nixpkgs の rev")), "nixpkgs の rev が無い"
+    assert re.search(r"\d+\.\d+", _record_field(m030, "仮想環境の ibus の版")), "ibus の版が無い"
+    assert re.search(r"\d+\.\d+", _record_field(m030, "仮想環境の GNOME（gnome-shell）の版")), "GNOME の版が無い"
+    assert re.match(
+        r"https://github\.com/YuSabo90002/sekka-workspace/pull/\d+#issuecomment-\d+",
+        _record_field(m030, "PR のコメントの URL"),
+    ), "PR のコメントの URL が無い"
+    for label in ["入れる前の入力ソース", "入れる前のフレームワーク", "外す手順を行った結果"]:
+        assert _record_field(m030, label), f"M030 の記録の「{label}」が空"
+
+
 def test_m029_records_filled_2026_12_20():
     """DOCS-AUDIT 5〜8: 入れる前の設定・SC4-2 の打ち直し・外す手順の結果・PR のコメントの URL が埋まっている。"""
     prior = _section("入れる前の設定")

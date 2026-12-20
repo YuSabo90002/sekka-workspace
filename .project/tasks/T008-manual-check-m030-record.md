@@ -3,9 +3,9 @@ id: T008
 title: 作者の M030 の手確認の記録（候補ウィンドウ・ラベル・ページ・ガイド・Ctrl-X、E7・E8）を手順書の確認の表と記録欄に写し、記録が揃っていることを検査に足す
 wave: 3
 deps: [T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: 67eadd78e4b089f4c4baa9d04fd8fe6b6773652e
 worktree: null
 task_branch: null
 files:
@@ -65,3 +65,52 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-20 — build_T008: PR #63 のコメント（issuecomment-7886785440、gh で取った本文と brief の写しが一致）から、確認の表の M030 の7行の合否（全て「合」）と備考（M030-ED-5 のみ「Ctrl-R は打たずに確認を終えた」）、`### M030 の記録` の10項目とマスター辞書のパスの行を写した。「入れる前のフレームワーク」は記録どおり「記録なし（…）」。`tools/tests/test_ibus_manual_check.py` に E7・E8 の検査2つ（M030 の7行の合否、M030 の記録の値）を足した。Verify（dispatch_driver verify）は pass（29 件と tools/tests 435 件が緑）。NEEDS-ORCHESTRATOR（N4）: 記録の「外す手順を行った結果」は「合（作者の返答は「OK」）」で、入力ソースの一覧が入れる前に戻ったことを明示していない。観察を足さずに写したまま、N4 の判断をオーケストレーターに委ねる。
+- 2026-12-20 — build_T008: N4 の問いへの作者の返答（2026-12-20、2回）を受けて `### M030 の記録` の「外す手順を行った結果」と「入れる前のフレームワーク」を直した。作者の返答（原文）: 1)「外す手順: 一覧が元に戻った（US だけ）／VM を止めた／イメージと out-link を消してない
+  入れる前のフレームワーク: 記録なし」 2)（消すよう頼まれて）「消した」（オーケストレーターが `$HOME/.cache/sekka-ibus-vm` と `/tmp/sekka-ibus-vm` が無いことを確かめた）。N4 の NEEDS-ORCHESTRATOR はこれで解消。
+- 2026-12-20 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 40%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 41%]
+  tools/tests/test_ibus_manual_check.py .............................      [ 48%]
+  tools/tests/test_icon.py ............                                    [ 50%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 51%]
+  tools/tests/test_mirror.py ................                              [ 55%]
+  tools/tests/test_package_deps.py .............                           [ 58%]
+  tools/tests/test_public_workflows.py ................................... [ 66%]
+  .....                                                                    [ 67%]
+  tools/tests/test_readme_install.py ..................................... [ 76%]
+  .....                                                                    [ 77%]
+  tools/tests/test_windows_dictionary.py ........                          [ 79%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 89%]
+  tools/tests/test_windows_publish.py ....                                 [ 90%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 435 passed in 3.59s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```
+- 2026-12-20 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_fcitx5_sekka_flake.py .......                           [ 40%]
+  tools/tests/test_fetch_skkjisyo.py ...                                   [ 41%]
+  tools/tests/test_ibus_manual_check.py .............................      [ 48%]
+  tools/tests/test_icon.py ............                                    [ 50%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 51%]
+  tools/tests/test_mirror.py ................                              [ 55%]
+  tools/tests/test_package_deps.py .............                           [ 58%]
+  tools/tests/test_public_workflows.py ................................... [ 66%]
+  .....                                                                    [ 67%]
+  tools/tests/test_readme_install.py ..................................... [ 76%]
+  .....                                                                    [ 77%]
+  tools/tests/test_windows_dictionary.py ........                          [ 79%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 89%]
+  tools/tests/test_windows_publish.py ....                                 [ 90%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 435 passed in 3.36s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```
