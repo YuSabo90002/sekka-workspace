@@ -7,8 +7,9 @@
 //! Started by ibus-daemon as `ibus-engine-sekka --ibus`. It opens the
 //! dictionaries, connects to the IBus bus, serves the factory at
 //! `/org/freedesktop/IBus/Factory`, takes the name
-//! `org.freedesktop.IBus.Sekka`, and runs until the bus connection closes.
-//! Then it saves the user dictionary and exits.
+//! `org.freedesktop.IBus.Sekka`, and runs until the bus connection closes or
+//! SIGTERM or SIGINT arrives (see `shutdown`). Then it saves the user
+//! dictionary once and exits.
 //!
 //! It speaks IBus's D-Bus interfaces directly with zbus (no libibus). Every
 //! conversion decision is libsekka's, through its C ABI.
@@ -30,6 +31,7 @@ mod factory;
 mod ibus_text;
 mod notify;
 mod sekka_ffi;
+mod shutdown;
 
 use async_executor::Executor;
 use bus::BusEnv;
@@ -38,6 +40,7 @@ use dict_path::DictEnv;
 use factory::{SekkaFactory, FACTORY_PATH};
 use notify::{Notice, NoticeKind, Notices};
 use sekka_ffi::{DictOpen, Dictionaries};
+use shutdown::{Shutdown, Stop};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -127,7 +130,8 @@ fn report_config(problem: &ConfigProblem) {
 }
 
 /// Connects to the IBus bus at `address`, serves the factory, takes the
-/// component name, and waits until the connection closes; the engines share
+/// component name, and waits until the connection closes or `signals` gives
+/// SIGTERM or SIGINT, whichever comes first; what ended the wait; the engines share
 /// the settings `config` and the failure notices `notices`, and run their
 /// real-time guide timers on `executor`
 ///
@@ -140,7 +144,8 @@ async fn serve(
     config: SharedConfig,
     notices: Notices,
     startup: Vec<Notice>,
-) -> zbus::Result<()> {
+    mut signals: Option<async_signal::Signals>,
+) -> zbus::Result<Stop> {
     let connection = zbus::connection::Builder::address(address)?
         .serve_at(
             FACTORY_PATH,
@@ -153,8 +158,15 @@ async fn serve(
     for notice in startup {
         notices.send(notice);
     }
-    connection.closed().await;
-    Ok(())
+    let stop = futures_lite::future::or(
+        async {
+            connection.closed().await;
+            Stop::BusClosed
+        },
+        shutdown::next_signal(signals.as_mut()),
+    )
+    .await;
+    Ok(stop)
 }
 
 fn main() -> ExitCode {
@@ -191,6 +203,18 @@ fn main() -> ExitCode {
         open_dictionaries(&DictEnv::from_process(), &startup.settings, &notices);
     let dictionaries = Arc::new(Mutex::new(dictionaries));
     to_send.extend(notices.update(NoticeKind::Config, Notice::config(&startup.problem)));
+    // SIGTERM and SIGINT are listened to before connecting, so that one sent
+    // at any point from here on saves the user dictionary.
+    let signals = match shutdown::listen() {
+        Ok(signals) => Some(signals),
+        Err(e) => {
+            eprintln!(
+                "{LOG}: warning: cannot listen for SIGTERM and SIGINT ({})",
+                e.kind()
+            );
+            None
+        }
+    };
     let result = async_io::block_on(executor.run(serve(
         &address,
         Arc::clone(&dictionaries),
@@ -198,25 +222,33 @@ fn main() -> ExitCode {
         config,
         notices,
         to_send,
+        signals,
     )));
 
-    // The bus is gone (or was never reached): save and close the dictionaries
-    // before exiting, as fcitx5-sekka does on shutdown.
-    let saved = dictionaries
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .close();
-    if !saved {
+    // The bus is gone (or was never reached) or a signal asked to stop: save
+    // and close the dictionaries once before exiting, as fcitx5-sekka does on
+    // shutdown.
+    let stop = match &result {
+        Ok(stop) => *stop,
+        Err(_) => Stop::BusClosed,
+    };
+    let mut shutdown = Shutdown::new(|| {
+        dictionaries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .close()
+    });
+    if shutdown.stop(stop) == Some(false) {
         eprintln!("{LOG}: warning: failed to save the user dictionary");
     }
     match result {
-        Ok(()) => {
-            eprintln!("{LOG}: the IBus bus connection closed; exiting");
-            ExitCode::SUCCESS
+        Ok(stop) => {
+            eprintln!("{LOG}: {}; exiting", stop.describe());
+            shutdown::exit_code(stop, true)
         }
         Err(e) => {
             eprintln!("{LOG}: IBus bus error: {e}");
-            ExitCode::FAILURE
+            shutdown::exit_code(stop, false)
         }
     }
 }

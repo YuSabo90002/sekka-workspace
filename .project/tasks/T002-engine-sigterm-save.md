@@ -3,9 +3,9 @@ id: T002
 title: エンジンが SIGTERM・SIGINT を受けたらユーザー辞書を1回だけ保存して閉じ 0 で終わるようにし、再起動で登録が残る E2E を足す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 20a42895219bf8448dccca6c80f2820db005d303
 worktree: null
 task_branch: null
 files:
@@ -63,3 +63,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — coder: `ibus-sekka/src/shutdown.rs` を足した（`Stop`（BusClosed・Terminated・Interrupted）、`listen`・`next_signal`、1回だけ閉じる `Shutdown`、終了コード `exit_code`。SIGTERM・SIGINT は常に 0）。`main.rs` の `serve` は `futures_lite::future::or` で「接続が閉じる」と「SIGTERM か SIGINT」の先に来た方で待ちを抜け、`Shutdown` を通して `Dictionaries::close` を1回だけ呼ぶ。シグナルは接続の前から受ける。ログは「received SIGTERM; exiting」などの種類だけ。crate は `async-signal = "0.2"`: 理由は、今の土台（async-io・async-executor）と同じ smol 系で `Signals::new` が安全な API、しかも `ibus-sekka/Cargo.lock` に async-process 経由で既に 0.2.15 が入っていて新しいパッケージが増えない（lock の差分は ibus-sekka の依存の1行だけ、`[patch]` の sekka の項は不変）。`unsafe` は足していない。
+- 2026-12-22 — coder: E2E `e2e-ibus/test_sigterm_save.py`（登録の直後に `restart_engine()`、第1候補が「石火」、ログに `received SIGTERM` があり中身が無い）。変更の前のエンジン（base 20a4289 を別の場所でビルドして差し替え）では、このテストは `received SIGTERM` の確かめで落ちた。第1候補の確かめは base でも通った: sled の既定の背景の flush（500ms ごと）が SIGTERM の前に書いた場合があるためで、候補の確かめだけでは時刻次第になる。落ちることの決め手はログの行。差し替えた実行ファイルは元に戻し、試しのディレクトリは消した。
+- 2026-12-22 — coder: Verify（dispatch_driver verify）pass: ibus-sekka の fmt・clippy・release build・test 94 passed（shutdown の単体テスト 8 件を含む）、`test_sigterm_save.py` 1 passed、e2e-ibus 全体 329 passed（-n auto）。注: `test_word_registration.py`・`test_config.py` の docstring の「エンジンは SIGTERM を捕まえない」は古くなったが、この task の files に無いので変えていない。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+     Compiling async-recursion v1.2.0
+     Compiling async-trait v0.1.92
+     Compiling polling v3.12.0
+     Compiling async-io v2.7.0
+     Compiling tracing v0.1.45
+     Compiling async-signal v0.2.15
+     Compiling async-process v2.6.0
+     Compiling serde v1.0.230
+     Compiling zvariant_utils v4.2.0
+     Compiling zcheapstr v1.4.0
+     Compiling enumflags2 v0.7.12
+     Compiling sekka v0.19.1 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/libsekka)
+     Compiling zvariant_derive v5.15.1
+     Compiling zvariant v5.15.1
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t002-verify/ibus-sekka)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 7.34s
+       Running unittests src/main.rs (target/debug/build/ibus-sekka/257ad6c4fe43e377/out/ibus_engine_sekka-257ad6c4fe43e377)
+  ```
