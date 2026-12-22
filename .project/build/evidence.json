@@ -1,0 +1,224 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "057fb12cd20b2f5fa6bd5e27059527965ae05612",
+            "commit": "0e95cb52ce1bbb20564e1805a6f136cdafdfc4a6",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T001: ibus-sekka \u306e\u30a8\u30f3\u30b8\u30f3\u306b\u3001\u8a2d\u5b9a\u30d5\u30a1\u30a4\u30eb\uff088\u9805\u76ee\u306e JSON\uff09\u306e\u8aad\u307f\u8fbc\u307f\u3068 FocusIn \u3067\u306e\u8aad\u307f\u76f4\u3057\u30fb\u9078\u629e\u30ad\u30fc\u3068\u5019\u88dc\u306e\u4e26\u3073\u306e\u5f15\u6570\u5316\u30fbSandS \u306e Space \u306e\u5358\u6253\u306e ForwardKeyEvent \u3067\u306e\u9001\u308a\u8fd4\u3057\u3092\u8db3\u3059"
+      },
+      "landed_commit": "0e95cb52ce1bbb20564e1805a6f136cdafdfc4a6",
+      "reasons": [],
+      "task": {
+        "base": "057fb12cd20b2f5fa6bd5e27059527965ae05612",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-engine-config-and-sands-forward.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "a4ab9443e6691001b25029a88a755888fd79dce7",
+            "commit": "49d3a4676f968bb3c57d31f813044ab4710f8c00",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T002: e2e-ibus \u306e\u30cf\u30fc\u30cd\u30b9\u306b ForwardKeyEvent \u306e\u8a18\u9332\u30fb\u8a2d\u5b9a\u30d5\u30a1\u30a4\u30eb\u306e\u53e3\u30fb\u507d\u306e\u901a\u77e5\u306e\u30b5\u30fc\u30d0\u30fc\u30fb\u30de\u30b9\u30bf\u30fc\u8f9e\u66f8\u3092\u7f6e\u304b\u306a\u3044\u53e3\u30fb\u6e96\u5099\u306e\u53e3\u30fb\u30a8\u30f3\u30b8\u30f3\u306e\u518d\u8d77\u52d5\u3092\u8db3\u3057\u3001SandS \u306e\u6b69\u304f\u9aa8\u7d44\u307f\u3068 FocusIn \u306e\u8aad\u307f\u76f4\u3057\u306e E2E \u3092\u901a\u3059"
+      },
+      "landed_commit": "49d3a4676f968bb3c57d31f813044ab4710f8c00",
+      "reasons": [],
+      "task": {
+        "base": "a4ab9443e6691001b25029a88a755888fd79dce7",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-e2e-ibus-harness-forward-config-notify.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "2b5e9073c3ef0a2ff04b55c194063caf7b9af17f",
+            "commit": "960f06b97c4ca0f88e4bd77b7336bafb774b0b35",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T003: \u5931\u6557\u306e\u77e5\u3089\u305b\uff08\u30bb\u30c3\u30b7\u30e7\u30f3\u30d0\u30b9\u3078\u306e\u30c7\u30b9\u30af\u30c8\u30c3\u30d7\u306e\u901a\u77e5\u3068\u5019\u88dc\u306e\u4e0a\u306e1\u884c\uff09\u3092\u30a8\u30f3\u30b8\u30f3\u306b\u8db3\u3057\u3001\u30de\u30b9\u30bf\u30fc\u8f9e\u66f8\u30fb\u30e6\u30fc\u30b6\u30fc\u8f9e\u66f8\uff08\u307b\u304b\u306e\u30d7\u30ed\u30bb\u30b9\u304c\u63e1\u3063\u3066\u3044\u308b\u3068\u304d\uff09\u30fb\u8a2d\u5b9a\u306e\u8aa4\u308a\u306e\u77e5\u3089\u305b\u3092 E2E \u3067\u7e1b\u308b"
+      },
+      "landed_commit": "960f06b97c4ca0f88e4bd77b7336bafb774b0b35",
+      "reasons": [],
+      "task": {
+        "base": "2b5e9073c3ef0a2ff04b55c194063caf7b9af17f",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-engine-error-notices.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+            "commit": "d030c120980e9b96df55b9ff23d69282cdb514a8",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T004: \u5358\u8a9e\u767b\u9332\u306e\u8868\u793a\uff08\u30d7\u30ea\u30a8\u30c7\u30a3\u30c3\u30c8\uff1d\u7d44\u307f\u7acb\u3066\u4e2d\u306e\u8a9e\u3068\u533a\u5207\u308a\u306e\u4e0b\u7dda\u30fb\u30ab\u30fc\u30bd\u30eb\u3001\u5019\u88dc\u306e\u4e0a\u306e1\u884c\uff1d\u8aad\u307f\u3068\u30d7\u30ed\u30f3\u30d7\u30c8\uff09\u3092\u30a8\u30f3\u30b8\u30f3\u306b\u8db3\u3057\u3001fcitx5 \u7248\u3068\u540c\u3058\u671f\u5f85\u306e\u767b\u9332\u306e E2E \u3092\u8db3\u3059"
+      },
+      "landed_commit": "d030c120980e9b96df55b9ff23d69282cdb514a8",
+      "reasons": [],
+      "task": {
+        "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-engine-registration-display.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+            "commit": "0b79221b2e1ac448f16152fce1ac314f56ea5280",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T005: SandS \u3068 sticky shift \u306e\u884c\u3092\u3001fcitx5 \u7248\u306e e2e/test_sands_sticky.py \u3068\u540c\u3058\u671f\u5f85\u3067 e2e-ibus \u306b\u8db3\u3059\uff08\u5358\u6253\u306e\u9001\u308a\u8fd4\u3057\u30fb\u96e2\u3057\u306e\u9806\u30fbsticky \u306e\u30ad\u30fc\uff09"
+      },
+      "landed_commit": "0b79221b2e1ac448f16152fce1ac314f56ea5280",
+      "reasons": [],
+      "task": {
+        "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-e2e-ibus-sands-sticky.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+            "commit": "477efd83b743e58ce0c49567a7f9b7796cf3a5b9",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T006: IBus \u7248\u306e\u8a2d\u5b9a\u30d5\u30a1\u30a4\u30eb\u306e8\u9805\u76ee\u30fb\u65e2\u5b9a\u5024\u30fb\u8aa4\u308a\u30fb\u52b9\u304f\u6642\u671f\u3092\u3001fcitx5 \u7248\u306e\u8a2d\u5b9a\u306e E2E \u3068\u540c\u3058\u671f\u5f85\u3067 e2e-ibus \u306b\u8db3\u3059"
+      },
+      "landed_commit": "477efd83b743e58ce0c49567a7f9b7796cf3a5b9",
+      "reasons": [],
+      "task": {
+        "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+        "id": "T006",
+        "status": "done",
+        "task_file": ".project/tasks/T006-e2e-ibus-config.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+            "commit": "b671b4d0edc12505e107f86a2f58740a962115d0",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T007: \u624b\u78ba\u8a8d\u306e\u624b\u9806\u66f8\u306b M031 \u306e\u884c\uff08\u5358\u8a9e\u767b\u9332\u30fb\u8a2d\u5b9a\u306e\u5909\u63db\u30ad\u30fc\u30fbSandS\u30fb\u30de\u30b9\u30bf\u30fc\u8f9e\u66f8\u3092\u5916\u3057\u305f\u3068\u304d\u306e\u901a\u77e5\uff09\u3068\u8a18\u9332\u6b04\u30fb\u4f5c\u8005\u306e\u8fd4\u7b54\u306e\u5f62\u3092\u8db3\u3057\u3001IBus \u7248\u306e\u4f7f\u3044\u65b9\u306e\u6587\u66f8\u306b\u8a2d\u5b9a\u306e\u9805\u76ee\u3068\u52b9\u304f\u6642\u671f\u3092\u66f8\u304f"
+      },
+      "landed_commit": "b671b4d0edc12505e107f86a2f58740a962115d0",
+      "reasons": [],
+      "task": {
+        "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+        "id": "T007",
+        "status": "done",
+        "task_file": ".project/tasks/T007-manual-check-m031-rows-and-usage.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+            "commit": "83f84d1b2d6635ab5719dfd711234e5ae0f5b39c",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T008: \u61b2\u7ae0 III \u306e IBus \u306e\u7bc0\u306b\u3001\u30a8\u30e9\u30fc\u306e\u4f1d\u3048\u65b9\uff08\u901a\u77e5\u306e\u624b\u6bb5\u30fb\u77e5\u3089\u305b\u308b\u7bc4\u56f2\u30fb\u901a\u77e5\u304c\u5c4a\u304b\u306a\u3044\u3068\u304d\u306e\u4ee3\u308f\u308a\uff09\u3092\u66f8\u304d\u3001\u7248\u3092 6.6.0\uff08MINOR\uff09\u306b\u4e0a\u3052\u308b"
+      },
+      "landed_commit": "83f84d1b2d6635ab5719dfd711234e5ae0f5b39c",
+      "reasons": [],
+      "task": {
+        "base": "53b7765be81d133550d86151e7097a2ef77b786c",
+        "id": "T008",
+        "status": "done",
+        "task_file": ".project/tasks/T008-constitution-iii-ibus-errors.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M031",
+        "candidates": [
+          {
+            "base": "edd085ad5b0b105d8f0a258f568137ebae4ea602",
+            "commit": "2c14cfdd7e082376e511d6327c77b494589e3afd",
+            "valid": true
+          }
+        ],
+        "head": "0d6f1815f3e33166d76ffe1e08ffa9b89865b68a",
+        "subject": "T009: \u4f5c\u8005\u306e M031 \u306e\u624b\u78ba\u8a8d\u306e\u8a18\u9332\uff08\u5358\u8a9e\u767b\u9332\u30fbSandS\u30fb\u8a2d\u5b9a\u306e\u5909\u63db\u30ad\u30fc\u30fb\u30de\u30b9\u30bf\u30fc\u8f9e\u66f8\u3092\u5916\u3057\u305f\u3068\u304d\u306e\u901a\u77e5\u3001E11\uff09\u3092\u624b\u9806\u66f8\u306e\u78ba\u8a8d\u306e\u8868\u3068\u8a18\u9332\u6b04\u306b\u5199\u3057\u3001\u8a18\u9332\u304c\u63c3\u3063\u3066\u3044\u308b\u3053\u3068\u3092\u691c\u67fb\u306b\u8db3\u3059"
+      },
+      "landed_commit": "2c14cfdd7e082376e511d6327c77b494589e3afd",
+      "reasons": [],
+      "task": {
+        "base": "edd085ad5b0b105d8f0a258f568137ebae4ea602",
+        "id": "T009",
+        "status": "done",
+        "task_file": ".project/tasks/T009-manual-check-m031-record.md"
+      }
+    }
+  ]
+}
