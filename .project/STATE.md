@@ -559,3 +559,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-22 — plan — plan approved
 - 2026-12-22 — build — build started
 - 2026-12-22 — build — H1 done: author published libsekka 0.19.1; public master and tag v0.19.1 at b116cbf; public runs success: Nix 51072940290 (v0.19.1), Release 51072940230 (v0.19.1, deb/rpm x2/SHA256SUMS), CI 51072935851 (master), Nix 51072935755 (master)
+- 2026-12-22 — build — wave 1 CI evidence: draft PR #67 wip/m032-ci head 24993fe, run 51084826027 success, 12 jobs success (ibus-sekka 157739146590, e2e-ibus 157739147264, nix 157739147319, tools 157739147224, libsekka 157739147310, libsekka-win 157739147307, dict-win 157739146997, e2e 157739147321, commitlint 157739147332, tsf-host 157739832897, windows 157739832898, fcitx5 157739981316)
