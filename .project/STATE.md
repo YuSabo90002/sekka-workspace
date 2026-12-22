@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ibus-registration-sands-settings
-phase: shipped
+milestone: ibus-packaging-and-publish
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M031
+branch: gsd-path/M032
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/031-ibus-registration-sands-settings
+archive: null
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -551,3 +551,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-21 — build — wave 2 CI evidence (after T004-T008): draft PR #65 wip/m031-ci head b671b4d root CI run 50644445740 conclusion success; 12 jobs success: commitlint 156271742555, tools 156271742796, libsekka 156271742805, e2e-ibus 156271742826, master-dict-windows 156271742841, nix 156271742892, ibus-sekka 156271742907, e2e 156271743008, libsekka-windows 156271743082, tsf-host 156271972880, windows-sekka 156271972892, fcitx5-sekka 156272171515
 - 2026-12-22 — ship — build done; final review pending
 - 2026-12-22 — shipped — archive preflight passed; shipment recorded
+- 2026-12-22 — inspect — next milestone bound: gsd-path/M032 base d3b9f69 (origin/master); M031 archive .project/archive/031-ibus-registration-sands-settings ship dc93df6 integrated d3b9f69 via PR #66, tag milestone/031-ibus-registration-sands-settings; previous branch gsd-path/M031
+- 2026-12-22 — inspect — inspection artifacts passed
+- 2026-12-22 — define — definition started
+- 2026-12-22 — define — milestone intent approved
+- 2026-12-22 — plan — planning started
+- 2026-12-22 — plan — plan approved
