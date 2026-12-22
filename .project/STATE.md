@@ -558,3 +558,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-22 — plan — planning started
 - 2026-12-22 — plan — plan approved
 - 2026-12-22 — build — build started
+- 2026-12-22 — build — H1 done: author published libsekka 0.19.1; public master and tag v0.19.1 at b116cbf; public runs success: Nix 51072940290 (v0.19.1), Release 51072940230 (v0.19.1, deb/rpm x2/SHA256SUMS), CI 51072935851 (master), Nix 51072935755 (master)
