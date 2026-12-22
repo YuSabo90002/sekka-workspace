@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""libsekka・fcitx5-sekka・windows-sekka の版を書き換える（版上げのコマンド。公開しない）。
+"""libsekka・fcitx5-sekka・windows-sekka・ibus-sekka の版を書き換える（版上げのコマンド。公開しない）。
 
 使い方（monorepo の根で打つ）:
 
     python3 tools/bump_version.py [--root DIR] libsekka <X.Y.Z>
     python3 tools/bump_version.py [--root DIR] fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--date YYYY-MM-DD]
     python3 tools/bump_version.py [--root DIR] windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
+    python3 tools/bump_version.py [--root DIR] ibus-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 
 - libsekka: `libsekka/Cargo.toml` の `[package]` の `version` と、`libsekka/Cargo.lock` の
   `name = "sekka"` の項の `version` を書き換える。`windows-sekka/Cargo.lock` があれば、その
   `name = "sekka"` の項の `version` も同じ版に書き換える（windows-sekka は root の
   `.cargo/config.toml` の `[patch]` で手元の `libsekka/` を使い、`--locked` でビルドするため。
-  項が無ければ誤り、ファイルが無ければ飛ばす）。メジャー・マイナーが変わって SONAME
+  項が無ければ誤り、ファイルが無ければ飛ばす）。`ibus-sekka/Cargo.lock` も同じ扱いで、
+  その `name = "sekka"` の項の `version` を同じ版に書き換える。メジャー・マイナーが変わって SONAME
   （cargo-c の規則: メジャーが 0 なら `libsekka.so.0.<minor>`、1 以上なら
   `libsekka.so.<major>`）が変わるときだけ、SONAME を書いた箇所も書き換える。
 - fcitx5-sekka: 自分の版を指定すると `project(fcitx5-sekka VERSION …)` と、metainfo の
@@ -24,6 +26,13 @@
   項は変えない）。`--libsekka` を指定すると、4つの crate の `Cargo.toml` の
   `sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<X.Y.Z>" }` のタグの版を
   書き換える（4つが同じ URL・同じタグで1行ずつあることを先に確かめる）。SONAME は扱わない。
+- ibus-sekka: 自分の版を指定すると `ibus-sekka/Cargo.toml` の `[package]` の `version`、
+  `ibus-sekka/data/sekka.xml.in` の `<version>…</version>` の1行、`ibus-sekka/Cargo.lock` の
+  `name = "ibus-sekka"` の項の `version` を書き換える（3つの今の版がそろっていなければ誤り）。
+  `--libsekka` を指定すると `ibus-sekka/Cargo.toml` の
+  `sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<X.Y.Z>" }` のタグの版と、
+  `ibus-sekka/flake.nix` があればその libsekka のタグを書き換え、`ibus-sekka/flake.lock` が
+  あれば消す。SONAME は扱わない。
 
 書き換えは決まった行の数字だけで、ほかの行は変えない。書き換え先を全部読み、検証が全部
 通ってから書き込む。成功すると書き換えた・消したファイルの根からの相対パスを1行に1つ
@@ -78,6 +87,13 @@ RELEASES_RE = re.compile(r"^(\s*)<releases>\n", re.M)
 WINDOWS_SEKKA_DEP_RE = re.compile(
     r'^(sekka = \{ git = "https://github\.com/YuSabo90002/libsekka", tag = "v)([^"]+)(" \})$', re.M
 )
+IBUS_CARGO_TOML = "ibus-sekka/Cargo.toml"
+IBUS_CARGO_LOCK = "ibus-sekka/Cargo.lock"
+IBUS_COMPONENT = "ibus-sekka/data/sekka.xml.in"
+IBUS_FLAKE_NIX = "ibus-sekka/flake.nix"
+IBUS_FLAKE_LOCK = "ibus-sekka/flake.lock"
+IBUS_COMPONENT_VERSION_RE = re.compile(r"^(\s*<version>)([^<]*)(</version>)$", re.M)
+IBUS_LOCK_ENTRY_RE = re.compile(r'^\[\[package\]\]\nname = "ibus-sekka"\n(version = ")([^"]*)(")$', re.M)
 # 4つのほかの書き方も含めて、公開 libsekka への依存の行を数える。
 LIBSEKKA_URL_RE = re.compile(r"YuSabo90002/libsekka")
 
@@ -188,6 +204,16 @@ def bump_libsekka(tree: Tree, version: str) -> None:
                 f"{WINDOWS_CARGO_LOCK} の sekka の版 {wm.group(2)} が {CARGO_TOML} の {current} と違う"
             )
         tree.write(WINDOWS_CARGO_LOCK, wlock[: wm.start(2)] + version + wlock[wm.end(2) :])
+
+    # ibus-sekka の lock も [patch] で手元の libsekka を指すので、同じ版にそろえる。
+    if (tree.root / IBUS_CARGO_LOCK).is_file():
+        ilock = tree.read(IBUS_CARGO_LOCK)
+        im = one_match(lock_re, ilock, IBUS_CARGO_LOCK, 'name = "sekka" の項の version')
+        if im.group(2) != current:
+            raise BumpError(
+                f"{IBUS_CARGO_LOCK} の sekka の版 {im.group(2)} が {CARGO_TOML} の {current} と違う"
+            )
+        tree.write(IBUS_CARGO_LOCK, ilock[: im.start(2)] + version + ilock[im.end(2) :])
 
     old_suffix = soname_suffix(current)
     new_suffix = soname_suffix(version)
@@ -324,10 +350,62 @@ def bump_windows_sekka(tree: Tree, version, libsekka) -> None:
             tree.write(rel, replace_value(text, m, libsekka))
 
 
+def bump_ibus_sekka(tree: Tree, version, libsekka) -> None:
+    if version is None and libsekka is None:
+        raise BumpError("ibus-sekka の版か --libsekka のどちらかを指定する")
+    if version is not None:
+        parse_version(version, "ibus-sekka")
+    if libsekka is not None:
+        parse_version(libsekka, "--libsekka")
+
+    toml = tree.read(IBUS_CARGO_TOML)
+    if version is not None:
+        section = section_body(toml, "package", IBUS_CARGO_TOML)
+        ver_re = re.compile(r'^(version = ")([^"]*)(")$', re.M)
+        m = ver_re.search(toml, section.start(1), section.end(1))
+        if not m:
+            raise BumpError(f"{IBUS_CARGO_TOML} の [package] に version の行が無い")
+        current = m.group(2)
+        require_newer(version, current, "ibus-sekka")
+
+        component = tree.read(IBUS_COMPONENT)
+        cm = one_match(IBUS_COMPONENT_VERSION_RE, component, IBUS_COMPONENT, "<version>")
+        if cm.group(2) != current:
+            raise BumpError(
+                f"{IBUS_COMPONENT} の版 {cm.group(2)} が {IBUS_CARGO_TOML} の {current} と違う"
+            )
+        lock = tree.read(IBUS_CARGO_LOCK)
+        lm = one_match(IBUS_LOCK_ENTRY_RE, lock, IBUS_CARGO_LOCK, 'name = "ibus-sekka" の項の version')
+        if lm.group(2) != current:
+            raise BumpError(
+                f"{IBUS_CARGO_LOCK} の ibus-sekka の版 {lm.group(2)} が {IBUS_CARGO_TOML} の {current} と違う"
+            )
+        toml = replace_value(toml, m, version)
+        tree.write(IBUS_COMPONENT, replace_value(component, cm, version))
+        tree.write(IBUS_CARGO_LOCK, replace_value(lock, lm, version))
+
+    if libsekka is not None:
+        m = one_match(WINDOWS_SEKKA_DEP_RE, toml, IBUS_CARGO_TOML, "sekka の公開 libsekka への git 依存")
+        others = len(LIBSEKKA_URL_RE.findall(toml))
+        if others != 1:
+            raise BumpError(f"{IBUS_CARGO_TOML} に公開 libsekka への依存の行が {others} 個ある（1つのはず）")
+        require_newer(libsekka, m.group(2), "--libsekka")
+        toml = replace_value(toml, m, libsekka)
+        if (tree.root / IBUS_FLAKE_NIX).is_file():
+            flake = tree.read(IBUS_FLAKE_NIX)
+            fm = one_match(FLAKE_URL_RE, flake, IBUS_FLAKE_NIX, "libsekka.url")
+            tree.write(IBUS_FLAKE_NIX, replace_value(flake, fm, libsekka))
+        tree.delete(IBUS_FLAKE_LOCK)
+
+    tree.write(IBUS_CARGO_TOML, toml)
+    # 出力の順を Cargo.toml → sekka.xml.in → Cargo.lock → flake.nix → flake.lock にそろえる。
+    tree.changed.sort(key=[IBUS_CARGO_TOML, IBUS_COMPONENT, IBUS_CARGO_LOCK, IBUS_FLAKE_NIX].index)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bump_version.py",
-        description="libsekka・fcitx5-sekka・windows-sekka の版を書き換える（コミット・push・タグはしない）。",
+        description="libsekka・fcitx5-sekka・windows-sekka・ibus-sekka の版を書き換える（コミット・push・タグはしない）。",
     )
     parser.add_argument(
         "--root",
@@ -335,7 +413,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_ROOT,
         help="monorepo の根（既定はこのスクリプトの1つ上）",
     )
-    sub = parser.add_subparsers(dest="subtree", required=True, metavar="{libsekka,fcitx5-sekka,windows-sekka}")
+    sub = parser.add_subparsers(
+        dest="subtree", required=True, metavar="{libsekka,fcitx5-sekka,windows-sekka,ibus-sekka}"
+    )
     lib = sub.add_parser("libsekka", help="libsekka の版を上げる")
     lib.add_argument("version", metavar="X.Y.Z", help="新しい libsekka の版")
     fx = sub.add_parser("fcitx5-sekka", help="fcitx5-sekka の版・依存する libsekka の版を上げる")
@@ -345,6 +425,9 @@ def build_parser() -> argparse.ArgumentParser:
     win = sub.add_parser("windows-sekka", help="windows-sekka の版・依存する公開 libsekka のタグを上げる")
     win.add_argument("version", metavar="X.Y.Z", nargs="?", help="新しい windows-sekka の版")
     win.add_argument("--libsekka", metavar="X.Y.Z", help="依存する公開 libsekka の新しいタグの版")
+    ibus = sub.add_parser("ibus-sekka", help="ibus-sekka の版・依存する公開 libsekka のタグを上げる")
+    ibus.add_argument("version", metavar="X.Y.Z", nargs="?", help="新しい ibus-sekka の版")
+    ibus.add_argument("--libsekka", metavar="X.Y.Z", help="依存する公開 libsekka の新しいタグの版")
     return parser
 
 
@@ -356,8 +439,10 @@ def main(argv=None) -> int:
             bump_libsekka(tree, args.version)
         elif args.subtree == "fcitx5-sekka":
             bump_fcitx5_sekka(tree, args.version, args.libsekka, args.date)
-        else:
+        elif args.subtree == "windows-sekka":
             bump_windows_sekka(tree, args.version, args.libsekka)
+        else:
+            bump_ibus_sekka(tree, args.version, args.libsekka)
     except BumpError as e:
         print(f"bump_version: {e}（何も書き換えていない）", file=sys.stderr)
         return 1

@@ -3,9 +3,9 @@ id: T001
 title: tools/mirror.sh と tools/bump_version.py を ibus-sekka に広げ、その道具で libsekka を 0.19.1 に、ibus-sekka の libsekka のタグを v0.19.1 にする
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: f848d461786876fe53b00336d3643ef5b2ccb907
 worktree: null
 task_branch: null
 files:
@@ -78,3 +78,29 @@ Heavy: no
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — build_T001: `tools/mirror.sh` の prefix に `ibus-sekka) remote=ibus-sekka-public ;;` を足した。`tools/bump_version.py` に `bump_ibus_sekka`（自分の版: Cargo.toml の [package]・`data/sekka.xml.in` の `<version>`・Cargo.lock の ibus-sekka の項、3つの不揃いで止まる。`--libsekka`: Cargo.toml のタグ、`ibus-sekka/flake.nix` があればその `libsekka.url` の行、`ibus-sekka/flake.lock` があれば削除）を足し、`bump_libsekka` が `ibus-sekka/Cargo.lock` の sekka の項も書き換えるようにした（docstring・`--help` に ibus-sekka を追記）。検査は `test_bump_version.py` に `test_e12_`・`test_e13_`（fixture は IBUS_BASE=d3b9f69 の `git archive`、旧い値は fixture の版から組み立てる、実の木の行が正規表現にちょうど1つずつ当たる検査を含む）、`test_mirror.py` に ibus-sekka の prefix の push の検査を足した。
+- 2026-12-22 — build_T001: 実の木で `python3 tools/bump_version.py libsekka 0.19.1` → 出力 `libsekka/Cargo.toml` `libsekka/Cargo.lock` `windows-sekka/Cargo.lock` `ibus-sekka/Cargo.lock`（rc=0）。`python3 tools/bump_version.py ibus-sekka --libsekka 0.19.1` → 出力 `ibus-sekka/Cargo.toml`（rc=0）。続けて `ibus-sekka/Cargo.toml` の [package] に `repository`・`homepage`（公開 URL）を手で足した。windows-sekka の Cargo.toml・ibus-sekka の版 0.1.0 は変えていない。cargo は走らせていない（H1 の前）。
+- 2026-12-22 — build_T001: Verify（dispatch_driver.py verify）pass — tools/tests の対象 81 passed、全体 463 passed、grep の検査すべて通過。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_manual_check.py .................................. [ 48%]
+  ....                                                                     [ 49%]
+  tools/tests/test_ibus_usage.py .......                                   [ 50%]
+  tools/tests/test_icon.py ............                                    [ 53%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 54%]
+  tools/tests/test_mirror.py .................                             [ 58%]
+  tools/tests/test_package_deps.py .............                           [ 61%]
+  tools/tests/test_public_workflows.py ................................... [ 68%]
+  .....                                                                    [ 69%]
+  tools/tests/test_readme_install.py ..................................... [ 77%]
+  .....                                                                    [ 78%]
+  tools/tests/test_windows_dictionary.py ........                          [ 80%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 90%]
+  tools/tests/test_windows_publish.py ....                                 [ 91%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 463 passed in 3.84s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t001-verify' is dirty
+  ```
