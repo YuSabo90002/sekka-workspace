@@ -23,6 +23,9 @@
   繰り返さない）どおり。Ctrl-R を M031 から打つ注・M031 の注（学習・英字の打ち方・効く時期・往復）がある。記録欄に
   `### M031 の記録` とその項目（外す手順の3項と入れる前の2項は別の行）、`#### 作者の返答の形` の fenced code block が
   ある（値の空・非空は見ない）。設定ファイルは仮想環境の中の `~/.config/ibus-sekka/` だけ。
+- M031 E11: 確認の表の M031 の6行の合否が「合」か「否」で埋まり、M031 の記録の日付・確かめたコミット・
+  nixpkgs の rev・ibus と GNOME の版・PR のコメントの URL・入れる前の2項・外す手順の3項が埋まっている
+  （作者の 2026-12-22 の記録）。
 - `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
 - ルートの `flake.nix` が `ibus-sekka-dev` と `ibus-sekka-manual-check` の2つの出力を持つ。
 """
@@ -459,6 +462,36 @@ def test_m031_record_fields():
             f"作者の返答の形に {row_id} の行が無い"
     for label in M031_RECORD_FIELDS:
         assert any(line.startswith(f"{label}:") for line in lines), f"作者の返答の形に「{label}:」が無い"
+
+
+def test_m031_table_results_recorded():
+    """E11: 確認の表の M031 の6行の合否がどれも「合」か「否」で空でない（作者の 2026-12-22 の記録）。"""
+    rows = _table_rows()
+    for row_id in M031_ROW_IDS:
+        assert rows[row_id][3] in ("合", "否"), f"{row_id} の合否が「合」か「否」でない: {rows[row_id][3]!r}"
+
+
+def test_m031_record_filled():
+    """E11・N5: M031 の記録の日付・コミット・nixpkgs の rev・版・PR のコメントの URL・入れる前の2項・外す手順の3項が埋まっている。"""
+    m031 = _subsection(_section("記録欄"), "M031 の記録")
+    head = m031.split("#### 作者の返答の形")[0]
+    assert re.match(r"\d{4}-\d{2}-\d{2}", _record_field(head, "日付")), "日付が YYYY-MM-DD でない"
+    assert re.match(r"[0-9a-f]{7,40}", _record_field(head, "確かめたコミット")), "確かめたコミットが SHA でない"
+    assert re.search(r"[0-9a-f]{40}", _record_field(head, "`flake.lock` の nixpkgs の rev")), "nixpkgs の rev が無い"
+    assert re.search(r"\d+\.\d+", _record_field(head, "仮想環境の ibus の版")), "ibus の版が無い"
+    assert re.search(r"\d+\.\d+", _record_field(head, "仮想環境の GNOME（gnome-shell）の版")), "GNOME の版が無い"
+    assert re.match(
+        r"https://github\.com/YuSabo90002/sekka-workspace/pull/\d+#issuecomment-\d+",
+        _record_field(head, "PR のコメントの URL"),
+    ), "PR のコメントの URL が無い"
+    for label in [
+        "入れる前の入力ソース",
+        "入れる前のフレームワーク",
+        "外す手順: 入力ソースの一覧が元に戻ったか",
+        "外す手順: 仮想環境を止めたか",
+        "外す手順: ディスクのイメージと out-link を消したか",
+    ]:
+        assert _record_field(head, label), f"M031 の記録の「{label}」が空"
 
 
 def test_m031_config_only_inside_vm():

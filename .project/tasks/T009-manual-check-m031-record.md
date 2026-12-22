@@ -3,9 +3,9 @@ id: T009
 title: 作者の M031 の手確認の記録（単語登録・SandS・設定の変換キー・マスター辞書を外したときの通知、E11）を手順書の確認の表と記録欄に写し、記録が揃っていることを検査に足す
 wave: 3
 deps: [T007]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T009
+base: edd085ad5b0b105d8f0a258f568137ebae4ea602
 worktree: null
 task_branch: null
 files:
@@ -72,3 +72,50 @@ Heavy: no
 ## Log
 
 - 2026-12-20 — created by planner
+- 2026-12-22 — build_T009: 作者の記録（PR #65 のコメント https://github.com/YuSabo90002/sekka-workspace/pull/65#issuecomment-7950002093、2026-12-22）を手順書に写した。M031 の6行の合否はどれも「合」。備考は作者の記録でどの行も空なので、M030 の行（備考が空の行は空のまま）と同じく空のまま残した。PR のコメントの URL は作者が空で貼る形なので、オーケストレーターから渡された上の URL を写した。記録欄の12項目は作者の記録の値をそのまま写した（外す手順の3項は「合」「止めた」「消した」で、N5 の3つを書いている）。検査に `test_m031_table_results_recorded`（6行の合否が「合」か「否」）と `test_m031_record_filled`（日付・コミット・rev・版・URL・入れる前の2項・外す手順の3項が空でない）を足した。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_manual_check.py .................................. [ 47%]
+  ....                                                                     [ 48%]
+  tools/tests/test_ibus_usage.py .......                                   [ 49%]
+  tools/tests/test_icon.py ............                                    [ 52%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 53%]
+  tools/tests/test_mirror.py ................                              [ 57%]
+  tools/tests/test_package_deps.py .............                           [ 60%]
+  tools/tests/test_public_workflows.py ................................... [ 67%]
+  .....                                                                    [ 68%]
+  tools/tests/test_readme_install.py ..................................... [ 77%]
+  .....                                                                    [ 78%]
+  tools/tests/test_windows_dictionary.py ........                          [ 80%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 90%]
+  tools/tests/test_windows_publish.py ....                                 [ 91%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 451 passed in 3.32s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t009-verify' is dirty
+  ```
+- 2026-12-22 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t009-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_manual_check.py .................................. [ 47%]
+  ....                                                                     [ 48%]
+  tools/tests/test_ibus_usage.py .......                                   [ 49%]
+  tools/tests/test_icon.py ............                                    [ 52%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 53%]
+  tools/tests/test_mirror.py ................                              [ 57%]
+  tools/tests/test_package_deps.py .............                           [ 60%]
+  tools/tests/test_public_workflows.py ................................... [ 67%]
+  .....                                                                    [ 68%]
+  tools/tests/test_readme_install.py ..................................... [ 77%]
+  .....                                                                    [ 78%]
+  tools/tests/test_windows_dictionary.py ........                          [ 80%]
+  tools/tests/test_windows_installer.py .........................          [ 85%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 90%]
+  tools/tests/test_windows_publish.py ....                                 [ 91%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 451 passed in 3.12s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t009-verify' is dirty
+  ```

@@ -187,12 +187,12 @@ PR のコメントに返し、記録欄と表に写す）。
 | M030-ED-3 | 続けて Enter（改行を1つ入れる）。次に `Nihongo` を1文字ずつ打つ。続けて `h` を打って手を止める。最後に Ctrl-G | 打っている間、プリエディットは打ったローマ字のままで、候補の上の1行（候補が無いのでその1行だけのポップアップ）にその時の第1候補を `[` と `]` で囲んだガイドが出る（新しいイメージなら `Nihongo` の後は `[日本語]`）。`h` の直後は前のガイドのままで、止めてから約 0.4 秒後に、そのまま Ctrl-J を押したら出るものに切り替わる。Ctrl-G でローマ字とガイドが消える。文書にガイドは入らない | 合 |  |
 | M030-ED-4 | 続けて `Kanji` と打ってから Ctrl-J、Ctrl-X。次に Esc。最後に Enter | Ctrl-X で候補の上の1行に「削除 その時の第1候補（かんじ）を辞書から消す？（Enter: 消す／Esc: やめる）」が出る。Esc でやめるとその1行が消えてプリエディットはその時の第1候補の表示のまま、文書には何も入らない。最後の Enter でその時の第1候補と改行が1つ入る。問いが出ている間に Enter（消す）は打たない（後の確認で第1候補が変わるため） | 合 |  |
 | M030-ED-5 | Ctrl-R（単語登録）は打たない | （M030 の時点の行。M031 で単語登録の行 `M031-RG-1`・`M031-RG-2` を足した）Ctrl-R は M031 まで使わない（登録のプロンプトを IBus にまだ出さない）。打たずに確認を終えたことを合否に書く | 合 | Ctrl-R は打たずに確認を終えた |
-| M031-RG-1 | テキストエディターで新しい文書を開く（設定ファイルはまだ無く、変換キーは既定の Ctrl-J）。`Sekka` と打って Ctrl-J、Ctrl-R。次に `Ishi` と打って Ctrl-J、`Ka` と打って Ctrl-J。続けて Enter。最後に `Sekka` と打って Ctrl-J、Enter | SC4: Ctrl-J でプリエディットがその時の第1候補（新しいイメージなら 石化）になる。Ctrl-R で候補の上の1行に「読み 登録 」の形の `せっか 登録 ` が出て、プリエディットは空になる（文書には何も入らない）。`Ishi` Ctrl-J・`Ka` Ctrl-J で、プリエディットに組み立て中の語（区切りごとのその時の第1候補をつないだもの。新しいイメージなら 石 の後に 石蚊）が出て、今打っている区切りだけに下線が付き（`Ka` を打っている間は Ka だけ、Ctrl-J の後は 蚊 だけ。語の全体には付かない）、カーソルは語の末尾にある。その間、候補の上の1行は `せっか 登録 ` のまま。Enter で組み立てた語が文書に確定し（改行は入らない）、候補の上の1行が消える。最後の `Sekka` Ctrl-J で、登録した語がその時の第1候補になり、Enter でその語と改行が1つ入る |  |  |
-| M031-RG-2 | 続けて `Sekka` と打って Ctrl-J、Ctrl-R、`Ishi` と打って Ctrl-J、`Ka` と打ってから Esc。次に Ctrl-R、`Ishi` と打ってから Ctrl-G。最後に Enter | SC4: Esc で登録をやめ、候補の上の1行の `せっか 登録 ` と組み立てかけの語が消え、プリエディットは Ctrl-R の前の表示（その時の第1候補。`M031-RG-1` の後なら RG-1 で登録した語）に戻る。文書には何も入らない。Ctrl-R の後の Ctrl-G でも同じ表示に戻り、文書には何も入らない。最後の Enter でその時の第1候補と改行が1つ入る |  |  |
-| M031-CF-1 | Super+Space で英語（US）に切り替え、端末で `mkdir -p ~/.config/ibus-sekka` と `gnome-text-editor ~/.config/ibus-sekka/config.json` を打つ。開いた文書（テキストエディターの新しいタブ）に `{"TriggerKey": ["Control+space"], "SandS": true}` と書いて Ctrl-S で保存し、そのタブを閉じる。Super+Space で Sekka に戻し、ほかの窓（端末）へ切り替えてから、テキストエディターの M031 の文書に戻る。`Kanji` と打って Ctrl+Space、Enter。次に `Kanji` と打って Ctrl-J | SC2: 設定ファイル（`$HOME/.config/ibus-sekka/config.json`）は、保存しただけでは今フォーカスのある窓に効かず、次のフォーカス（ほかの窓へ切り替えて戻った後）から効く。`Kanji` + Ctrl+Space でプリエディットがその時の第1候補（漢字）に変わり、Enter でその語と改行が1つ入る。`Kanji` + Ctrl-J では変換せず、打った `Kanji` がそのまま文書に確定する（Ctrl-J はテキストエディターへ渡る）。知らせ（通知と候補の上の1行）は出ない |  |  |
-| M031-SS-1 | 続けて Enter（改行を1つ入れる）。次に Space を押したまま `k` を打ち、Space を離す。続けて `anji` と打って Ctrl+Space、Enter | SC4: Space を押したままの `k` が大文字の `K` としてプリエディットに出て、Space を離しても空白は入らない。`anji` の後のプリエディットは `Kanji` で、Ctrl+Space でその時の第1候補（漢字）に変わり、Enter でその語と改行が1つ入る |  |  |
-| M031-SS-2 | 続けて Space を押して離す（ほかのキーを挟まない単打）を2回。次に `abc` と打って Space を単打。続けて `def` と打って Enter | SC4: 単打のたびに空白がちょうど1つ入り（2回で2つ）、止まらずに続けて打てる。`abc` の後の単打で `abc` と空白1つが入り、続けて `def` を打てる。Enter で `def` と改行が1つ入り、その行は空白2つ・`abc`・空白1つ・`def` になる。空白が2つ以上入る単打・空白が入り続けて止まらない（往復）・打鍵が止まるのは否 |  |  |
-| M031-NT-1 | Super+Space で英語（US）に切り替え、端末で `gnome-text-editor ~/.config/ibus-sekka/config.json` を打ち、中身を `{"TriggerKey": ["Control+space"], "SandS": true, "DictionaryPath": "/nonexistent/master-dict.db"}` に書き換えて保存し、そのタブを閉じる。端末で `ibus restart` を打つ。Super+Space で Sekka に戻し、テキストエディターの M031 の文書で `Kanji` と打って Ctrl-G。次に `Nihongo` と打って手を止め、Ctrl-G。ほかの窓（端末）へ切り替えて戻り、もう一度 `Kanji` と打って Ctrl-G。最後に英語に切り替えて設定ファイルから `"DictionaryPath": "/nonexistent/master-dict.db"` を消して（中身を `M031-CF-1` の JSON に戻して）保存し、`ibus restart`、Sekka に戻して `Nihongo` と打って Ctrl+Space、Enter | SC3: `ibus restart` の後、エンジンが起動すると（テキストエディターに戻って最初に打ったころ）GNOME の通知に「Sekka: マスター辞書が見つかりません」が1回出る。最初の打鍵で候補の上の1行に `Sekka: マスター辞書が見つかりません` が出て、打鍵は止まらずプリエディットに `Kanji` が出る（その1行は Ctrl-G でプリエディットが空になると消える）。`Nihongo` のガイドは `[にほんご]` で、`[日本語]` にならない（マスター辞書が無い）。ほかの窓へ切り替えて戻り続けて打っても、通知も候補の上の1行の知らせも繰り返さない。通知にも1行にも打った文字は入らない。元に戻して `ibus restart` した後は通知が出ず、`Nihongo` + Ctrl+Space がその時の第1候補（日本語）になり、Enter でその語と改行が1つ入る |  |  |
+| M031-RG-1 | テキストエディターで新しい文書を開く（設定ファイルはまだ無く、変換キーは既定の Ctrl-J）。`Sekka` と打って Ctrl-J、Ctrl-R。次に `Ishi` と打って Ctrl-J、`Ka` と打って Ctrl-J。続けて Enter。最後に `Sekka` と打って Ctrl-J、Enter | SC4: Ctrl-J でプリエディットがその時の第1候補（新しいイメージなら 石化）になる。Ctrl-R で候補の上の1行に「読み 登録 」の形の `せっか 登録 ` が出て、プリエディットは空になる（文書には何も入らない）。`Ishi` Ctrl-J・`Ka` Ctrl-J で、プリエディットに組み立て中の語（区切りごとのその時の第1候補をつないだもの。新しいイメージなら 石 の後に 石蚊）が出て、今打っている区切りだけに下線が付き（`Ka` を打っている間は Ka だけ、Ctrl-J の後は 蚊 だけ。語の全体には付かない）、カーソルは語の末尾にある。その間、候補の上の1行は `せっか 登録 ` のまま。Enter で組み立てた語が文書に確定し（改行は入らない）、候補の上の1行が消える。最後の `Sekka` Ctrl-J で、登録した語がその時の第1候補になり、Enter でその語と改行が1つ入る | 合 |  |
+| M031-RG-2 | 続けて `Sekka` と打って Ctrl-J、Ctrl-R、`Ishi` と打って Ctrl-J、`Ka` と打ってから Esc。次に Ctrl-R、`Ishi` と打ってから Ctrl-G。最後に Enter | SC4: Esc で登録をやめ、候補の上の1行の `せっか 登録 ` と組み立てかけの語が消え、プリエディットは Ctrl-R の前の表示（その時の第1候補。`M031-RG-1` の後なら RG-1 で登録した語）に戻る。文書には何も入らない。Ctrl-R の後の Ctrl-G でも同じ表示に戻り、文書には何も入らない。最後の Enter でその時の第1候補と改行が1つ入る | 合 |  |
+| M031-CF-1 | Super+Space で英語（US）に切り替え、端末で `mkdir -p ~/.config/ibus-sekka` と `gnome-text-editor ~/.config/ibus-sekka/config.json` を打つ。開いた文書（テキストエディターの新しいタブ）に `{"TriggerKey": ["Control+space"], "SandS": true}` と書いて Ctrl-S で保存し、そのタブを閉じる。Super+Space で Sekka に戻し、ほかの窓（端末）へ切り替えてから、テキストエディターの M031 の文書に戻る。`Kanji` と打って Ctrl+Space、Enter。次に `Kanji` と打って Ctrl-J | SC2: 設定ファイル（`$HOME/.config/ibus-sekka/config.json`）は、保存しただけでは今フォーカスのある窓に効かず、次のフォーカス（ほかの窓へ切り替えて戻った後）から効く。`Kanji` + Ctrl+Space でプリエディットがその時の第1候補（漢字）に変わり、Enter でその語と改行が1つ入る。`Kanji` + Ctrl-J では変換せず、打った `Kanji` がそのまま文書に確定する（Ctrl-J はテキストエディターへ渡る）。知らせ（通知と候補の上の1行）は出ない | 合 |  |
+| M031-SS-1 | 続けて Enter（改行を1つ入れる）。次に Space を押したまま `k` を打ち、Space を離す。続けて `anji` と打って Ctrl+Space、Enter | SC4: Space を押したままの `k` が大文字の `K` としてプリエディットに出て、Space を離しても空白は入らない。`anji` の後のプリエディットは `Kanji` で、Ctrl+Space でその時の第1候補（漢字）に変わり、Enter でその語と改行が1つ入る | 合 |  |
+| M031-SS-2 | 続けて Space を押して離す（ほかのキーを挟まない単打）を2回。次に `abc` と打って Space を単打。続けて `def` と打って Enter | SC4: 単打のたびに空白がちょうど1つ入り（2回で2つ）、止まらずに続けて打てる。`abc` の後の単打で `abc` と空白1つが入り、続けて `def` を打てる。Enter で `def` と改行が1つ入り、その行は空白2つ・`abc`・空白1つ・`def` になる。空白が2つ以上入る単打・空白が入り続けて止まらない（往復）・打鍵が止まるのは否 | 合 |  |
+| M031-NT-1 | Super+Space で英語（US）に切り替え、端末で `gnome-text-editor ~/.config/ibus-sekka/config.json` を打ち、中身を `{"TriggerKey": ["Control+space"], "SandS": true, "DictionaryPath": "/nonexistent/master-dict.db"}` に書き換えて保存し、そのタブを閉じる。端末で `ibus restart` を打つ。Super+Space で Sekka に戻し、テキストエディターの M031 の文書で `Kanji` と打って Ctrl-G。次に `Nihongo` と打って手を止め、Ctrl-G。ほかの窓（端末）へ切り替えて戻り、もう一度 `Kanji` と打って Ctrl-G。最後に英語に切り替えて設定ファイルから `"DictionaryPath": "/nonexistent/master-dict.db"` を消して（中身を `M031-CF-1` の JSON に戻して）保存し、`ibus restart`、Sekka に戻して `Nihongo` と打って Ctrl+Space、Enter | SC3: `ibus restart` の後、エンジンが起動すると（テキストエディターに戻って最初に打ったころ）GNOME の通知に「Sekka: マスター辞書が見つかりません」が1回出る。最初の打鍵で候補の上の1行に `Sekka: マスター辞書が見つかりません` が出て、打鍵は止まらずプリエディットに `Kanji` が出る（その1行は Ctrl-G でプリエディットが空になると消える）。`Nihongo` のガイドは `[にほんご]` で、`[日本語]` にならない（マスター辞書が無い）。ほかの窓へ切り替えて戻り続けて打っても、通知も候補の上の1行の知らせも繰り返さない。通知にも1行にも打った文字は入らない。元に戻して `ibus restart` した後は通知が出ず、`Nihongo` + Ctrl+Space がその時の第1候補（日本語）になり、Enter でその語と改行が1つ入る | 合 |  |
 
 ## 外す手順
 
@@ -276,18 +276,18 @@ M031 の確認の表の行（`M031-RG-1`〜`M031-NT-1`）を、作者が全て�
 （と ship で作る milestone の PR）のコメントに貼る。記録は手順書と PR のコメントの両方に載せる: PR のコメントの
 記録を、合否と備考は確認の表に、ほかの項目は下の項目に写す。外す手順の3項と入れる前の2項は、それぞれ別の行に書く。
 
-- 日付:
-- 確かめたコミット:
-- `flake.lock` の nixpkgs の rev:
-- 仮想環境の ibus の版:
-- 仮想環境の GNOME（gnome-shell）の版:
-- PR のコメントの URL:
-- 入れる前の入力ソース:
-- 入れる前のフレームワーク:
-- 外す手順: 入力ソースの一覧が元に戻ったか:
-- 外す手順: 仮想環境を止めたか:
-- 外す手順: ディスクのイメージと out-link を消したか:
-- 気づいたこと:
+- 日付: 2026-12-22
+- 確かめたコミット: edd085ad5b0b105d8f0a258f568137ebae4ea602
+- `flake.lock` の nixpkgs の rev: e80236013dc8b77aa49ca90e7a12d86f5d8d64c9
+- 仮想環境の ibus の版: 1.5.33
+- 仮想環境の GNOME（gnome-shell）の版: 49.4
+- PR のコメントの URL: https://github.com/YuSabo90002/sekka-workspace/pull/65#issuecomment-7950002093
+- 入れる前の入力ソース: US
+- 入れる前のフレームワーク: ibus-daemon
+- 外す手順: 入力ソースの一覧が元に戻ったか: 合
+- 外す手順: 仮想環境を止めたか: 止めた
+- 外す手順: ディスクのイメージと out-link を消したか: 消した
+- 気づいたこと: なし
 
 #### 作者の返答の形
 
