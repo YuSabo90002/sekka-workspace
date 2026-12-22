@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The IBus component of Sekka. Replace @ENGINE_EXEC@ with the absolute path
-     of ibus-engine-sekka and install the result as sekka.xml in the IBus
-     component directory. -->
+     of ibus-engine-sekka and @ENGINE_ICON@ with the absolute path of the
+     installed data/icons/ibus-sekka.svg, and install the result as sekka.xml
+     in the IBus component directory. -->
 <component>
 	<name>org.freedesktop.IBus.Sekka</name>
 	<description>Sekka Japanese input method</description>
@@ -10,7 +11,7 @@
 	<version>0.1.0</version>
 	<author>yuta</author>
 	<license>GPL-3.0-or-later</license>
-	<homepage>https://github.com/YuSabo90002/sekka-workspace</homepage>
+	<homepage>https://github.com/YuSabo90002/ibus-sekka</homepage>
 	<textdomain>ibus-sekka</textdomain>
 	<engines>
 		<engine>
@@ -20,6 +21,7 @@
 			<author>yuta</author>
 			<layout>default</layout>
 			<longname>Sekka</longname>
+			<icon>@ENGINE_ICON@</icon>
 			<description>Modeless romaji-to-kana-kanji conversion</description>
 			<rank>0</rank>
 		</engine>

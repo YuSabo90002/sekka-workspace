@@ -1,0 +1,61 @@
+# nFPM configuration for the ibus-sekka .deb/.rpm.
+#
+# Used by packaging/build-packages.sh only. It runs nFPM from the staging root the script
+# installed into, so every `src` below is relative to that root. The .deb (Ubuntu 26.04) and
+# the .rpm (Fedora 44/45) carry the same files at the same paths: the engine goes into
+# /usr/libexec on both, like the engines the distributions ship (ibus-anthy, for example).
+# The script checks that the package carries every staged file.
+# The script sets:
+#   SEKKA_VERSION  the [package] version of Cargo.toml
+#   SEKKA_RELEASE  the package release, e.g. "1~ubuntu26.04" or "1.fc44"
+#
+# libsekka is linked statically (as an rlib) and the master dictionary is part of this
+# package, so the only dependency is ibus itself: ibus-sekka needs neither the libsekka nor
+# the fcitx5-sekka package.
+name: ibus-sekka
+arch: amd64
+platform: linux
+version: ${SEKKA_VERSION}
+version_schema: none
+release: ${SEKKA_RELEASE}
+section: utils
+priority: optional
+maintainer: yuta <yusabo90002@gmail.com>
+description: |-
+  Sekka modeless Japanese input method for IBus.
+  The IBus engine and its master dictionary. The master dictionary is generated
+  from SKK-JISYO.L of skk-dev/dict, which is licensed under GPL-2.0-or-later; see
+  /usr/share/doc/ibus-sekka/DICTIONARY for its source and license.
+vendor: Sekka
+homepage: https://github.com/YuSabo90002/ibus-sekka
+# The engine is GPL-3.0-or-later; the bundled dictionary data (SKK-JISYO.L) is GPL-2.0-or-later.
+license: GPL-3.0-or-later AND GPL-2.0-or-later
+
+depends:
+  - ibus
+
+contents:
+  - src: usr/libexec/ibus-engine-sekka
+    dst: /usr/libexec/ibus-engine-sekka
+    file_info:
+      mode: 0755
+  - src: usr/share/ibus/component/sekka.xml
+    dst: /usr/share/ibus/component/sekka.xml
+    file_info:
+      mode: 0644
+  - src: usr/share/ibus-sekka/master-dict.db
+    dst: /usr/share/ibus-sekka/master-dict.db
+    file_info:
+      mode: 0444
+  - src: usr/share/ibus-sekka/icons/ibus-sekka.svg
+    dst: /usr/share/ibus-sekka/icons/ibus-sekka.svg
+    file_info:
+      mode: 0644
+  - src: usr/share/doc/ibus-sekka/LICENSE
+    dst: /usr/share/doc/ibus-sekka/LICENSE
+    file_info:
+      mode: 0644
+  - src: usr/share/doc/ibus-sekka/DICTIONARY
+    dst: /usr/share/doc/ibus-sekka/DICTIONARY
+    file_info:
+      mode: 0644

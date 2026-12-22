@@ -3,9 +3,9 @@ id: T003
 title: ミラーの木を公開 libsekka v0.19.1 で単独にビルドし、deb（Ubuntu 26.04）・rpm（Fedora 44・45）を nFPM で作って新しいコンテナに入れて確かめる（アイコンと component の公開 URL を含む）
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 3f3d3ba935cb8c75ae9ccad5e86c38d9efa7908c
 worktree: null
 task_branch: null
 files:
@@ -113,3 +113,50 @@ Heavy: yes
   E: Sub-process http returned an error code (112)
   ```
 - 2026-12-22 — orchestrator: 失敗の原因は host の環境（このセッションの包みの中から走らせた `podman unshare` が、subuid の見えない1対1の uid 対応で pause プロセスを作り直し、利用者の端末の podman がそれを使い回した）。製品の不具合ではない。この試みは許可の付け直し（--reauthorize）ができなかった（pin した runtime の activate-task は dispatch の ledger に起動を記録しない）ので、deactivate して full retry にする。同じ差分を新しい base で取り直し、利用者の端末で `podman system migrate` の後に finish を流す。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): fail, exit 1; output tail:
+  ```
+     Compiling memchr v2.8.0
+     Compiling fxhash v0.2.1
+     Compiling encoding_rs v0.8.41
+     Compiling crossbeam-epoch v0.9.18
+     Compiling syn v3.0.6
+     Compiling syn v2.0.117
+     Compiling parking_lot_core v0.8.6
+     Compiling fs2 v0.4.3
+     Compiling memmap2 v0.9.11
+     Compiling parking_lot v0.11.2
+     Compiling sled v0.34.7
+     Compiling serde_derive v1.0.228
+     Compiling multiversion-macros v0.9.0
+     Compiling multiversion v0.9.0
+     Compiling sekka v0.19.1 (/tmp/ibus-sekka-pkg.gFpcjl/cargo/git/checkouts/libsekka-dcd865d0c1e9a476/b116cbf)
+      Finished `release` profile [optimized] target(s) in 5.09s
+    Installing /tmp/ibus-sekka-pkg.gFpcjl/dict-tool/bin/sekka-dict-tool
+     Installed package `sekka v0.19.1 (https://github.com/YuSabo90002/libsekka?tag=v0.19.1#b116cbf4)` (executable `sekka-dict-tool`)
+  warning: be sure to add `/tmp/ibus-sekka-pkg.gFpcjl/dict-tool/bin` to your PATH to be able to run the installed binaries
+  check-installed.sh: /usr/share/doc/ibus-sekka/LICENSE is not installed
+  ```
+- 2026-12-22 — orchestrator: 上の失敗は製品のスクリプトの漏れ。コンテナは動き（利用者の端末で `podman system migrate` の後）、ubuntu:26.04 の deb の作成と `apt-get install` までは通った。ubuntu のイメージは minimized で dpkg が `/usr/share/doc/*` を落とすため LICENSE が入らない。fcitx5-sekka の `.github/ci/packages.sh:133-135` と同じく、`ibus-sekka/packaging/check-installed.sh` の ubuntu の枝に `rm -f /etc/dpkg/dpkg.cfg.d/excludes`（と英語のコメント）を足した。serial なので同じ base で finish を流し直す。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  [227/243] Installing ibus-sekka-0:0.1.0 100% | 628.5 MiB/s |  40.9 MiB |  00m00s
+  [228/243] Installing ibus-setup-0:1.5.3 100% |  17.0 MiB/s | 191.6 KiB |  00m00s
+  [229/243] Installing libcanberra-gtk3-0 100% |   6.9 MiB/s |  77.9 KiB |  00m00s
+  [230/243] Installing libheif-ffmpeg-0:1 100% |   0.0   B/s |  32.7 KiB |  00m00s
+  [231/243] Installing intel-mediasdk-0:2 100% | 874.0 MiB/s |  24.5 MiB |  00m00s
+  [232/243] Installing intel-vpl-gpu-rt-0 100% | 685.5 MiB/s |  11.7 MiB |  00m00s
+  [233/243] Installing libcanberra-backen 100% |   0.0   B/s |  35.8 KiB |  00m00s
+  [234/243] Installing libcanberra-backen 100% |   0.0   B/s |  23.7 KiB |  00m00s
+  [235/243] Installing python-unversioned 100% |  41.4 KiB/s | 424.0   B |  00m00s
+  [236/243] Installing tinysparql-0:3.12. 100% | 151.7 MiB/s |   2.6 MiB |  00m00s
+  [237/243] Installing libcanberra-backen 100% |   0.0   B/s |  23.7 KiB |  00m00s
+  [238/243] Installing exiv2-0:0.28.9-1.f 100% | 612.5 MiB/s |  12.2 MiB |  00m00s
+  [239/243] Installing urw-base35-d050000 100% |   0.0   B/s |  85.4 KiB |  00m00s
+  [240/243] Installing urw-base35-standar 100% |   0.0   B/s |  66.0 KiB |  00m00s
+  [241/243] Installing icu-tzdata-0:2026f 100% | 586.0 MiB/s |   1.2 MiB |  00m00s
+  [242/243] Installing adwaita-mono-fonts 100% | 696.8 MiB/s |   5.6 MiB |  00m00s
+  [243/243] Installing adwaita-sans-fonts 100% |   5.5 MiB/s |   1.7 MiB |  00m00s
+  Warning: skipped OpenPGP checks for 1 package from repository: @commandline
+  Complete!
+  usage: ibus-engine-sekka --ibus  (started by ibus-daemon)
+  ```
