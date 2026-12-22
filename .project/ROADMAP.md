@@ -398,8 +398,8 @@ Open questions
 Goal: IBus 版で、単語登録・SandS・sticky shift を fcitx5 版と同じ打鍵で使えるようにし、設定とエラーの通知を用意する。
 Depends on: [M030]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus 版の設定, デスクトップの通知
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/031-ibus-registration-sands-settings
 Integrated: null
 
 Scope: in
