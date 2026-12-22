@@ -1,0 +1,48 @@
+name: CI
+
+# ibus-sekka depends on the published libsekka by its release tag (the
+# `sekka = { git = ..., tag = ... }` line of Cargo.toml). Cargo.lock is shared with the
+# development repository, where the sekka entry is a local path, so the job first re-resolves
+# the lock (`cargo update --workspace`, which updates only the workspace members: the sekka
+# entry gains the source of the published tag, and every other dependency stays at its
+# locked version). Every later cargo step runs with --locked against that lock.
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  ibus-sekka:
+    name: ibus-sekka (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - name: Resolve the published libsekka (cargo update --workspace)
+        run: cargo update --workspace
+      - name: Check that sekka comes from the published libsekka
+        run: |
+          cargo metadata --locked --format-version 1 | python3 -c '
+          import json, sys
+          sekka = [p for p in json.load(sys.stdin)["packages"] if p["name"] == "sekka"]
+          assert len(sekka) == 1, sekka
+          source = sekka[0]["source"] or ""
+          assert source.startswith("git+https://github.com/YuSabo90002/libsekka?tag=v"), sekka
+          print("sekka comes from", source)
+          '
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --locked

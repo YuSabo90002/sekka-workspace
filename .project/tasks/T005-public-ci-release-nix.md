@@ -3,9 +3,9 @@ id: T005
 title: 公開 ibus-sekka の ci・release・nix の workflow と release-notes を書き、版の照合・パッケージ・新しいコンテナでの入れた確かめ・SHA256SUMS・Cachix の形を検査で縛る
 wave: 2
 deps: [T003, T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: faac103f8ffac0402c4de66ebe67801f19c71ebb
 worktree: null
 task_branch: null
 files:
@@ -81,3 +81,27 @@ Heavy: no
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — coder: `ibus-sekka/.github/workflows/ci.yml`（`cargo update --workspace` → sekka の source が公開タグの確かめ → fmt・clippy・build・test を `--locked`）、`release.yml`（check-version〔タグ・Cargo.toml の版・component の `<version>` の照合と `check_libsekka_tag.sh`〕→ packages〔3イメージで `build-packages.sh dist`〕→ install-check〔新しいコンテナで artifact を取り `check-installed.sh`、matrix の include で各イメージの glob〕→ release〔needs: packages・install-check、`SHA256SUMS`・softprops@v3・`fail_on_unmatched_files`・同じタグの concurrency〕）、`nix.yml`（タグの検査 → install-nix → cachix `sekka`〔PR は skipPush、token は authToken だけ〕→ `nix build .#default` → 中身・`<exec>`・`<icon>`・辞書 0444 の確かめ）、`release-notes.md`（英語）、`tools/tests/test_ibus_public_workflows.py`（31件。E3 は check-version の run を一時の木で実際に走らせ v0.1.0 で 0・v0.1.1 と component の版違いで 0 以外）を書いた。dispatch_driver の verify は pass（31 passed、tools/tests 全体 522 passed）。コンテナ・workflow は走らせていない。手元の pytest で ignored の `tools/tests/__pycache__/` ができ、guard が削除を拒んだので残っている（未追跡でなく ignored）。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_public_workflows.py .............................. [ 54%]
+  .                                                                        [ 54%]
+  tools/tests/test_ibus_usage.py .......                                   [ 56%]
+  tools/tests/test_icon.py ..............                                  [ 58%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 59%]
+  tools/tests/test_mirror.py .................                             [ 63%]
+  tools/tests/test_package_deps.py .............                           [ 65%]
+  tools/tests/test_public_workflows.py ................................... [ 72%]
+  .....                                                                    [ 73%]
+  tools/tests/test_readme_install.py ..................................... [ 80%]
+  .....                                                                    [ 81%]
+  tools/tests/test_windows_dictionary.py ........                          [ 82%]
+  tools/tests/test_windows_installer.py .........................          [ 87%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 91%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 522 passed in 4.09s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t005-verify' is dirty
+  ```
