@@ -26,8 +26,10 @@
 - M031 E11: 確認の表の M031 の6行の合否が「合」か「否」で埋まり、M031 の記録の日付・確かめたコミット・
   nixpkgs の rev・ibus と GNOME の版・PR のコメントの URL・入れる前の2項・外す手順の3項が埋まっている
   （作者の 2026-12-22 の記録）。
-- `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
-- ルートの `flake.nix` が `ibus-sekka-dev` と `ibus-sekka-manual-check` の2つの出力を持つ。
+- M032 SC4: 公開 flake `ibus-sekka/flake.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake`
+  と同じ。パッケージは `meta.isIbusEngine`。ルートの `flake.nix` は入力 `ibus-sekka` と `ibus-sekka-manual-check`・
+  `ibus-sekka-engines-check` の2つの構成を持ち、`nix/ibus-sekka-dev.nix`・`packages.ibus-sekka-dev` は無い。
+  手順書の準備は公開 flake のパッケージ（`ibus-sekka-0.1.0`）を指す。
 """
 
 import re
@@ -35,7 +37,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANUAL_CHECK = REPO_ROOT / "ibus-sekka" / "docs" / "manual-check.md"
-PACKAGE_NIX = REPO_ROOT / "nix" / "ibus-sekka-dev.nix"
+PACKAGE_NIX = REPO_ROOT / "ibus-sekka" / "flake.nix"
+OLD_PACKAGE_NIX = REPO_ROOT / "nix" / "ibus-sekka-dev.nix"
 VM_NIX = REPO_ROOT / "nix" / "ibus-sekka-manual-check-vm.nix"
 ROOT_FLAKE = REPO_ROOT / "flake.nix"
 FETCH_SKK_JISYO = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
@@ -508,7 +511,7 @@ def _cmake_value(name: str) -> str:
 
 
 def test_skkjisyo_pins_match_cmake():
-    """nix/ibus-sekka-dev.nix の SKK-JISYO.L の commit・SHA256 が FetchSkkJisyo.cmake と同じ。"""
+    """公開 flake（ibus-sekka/flake.nix）の SKK-JISYO.L の commit・SHA256 が FetchSkkJisyo.cmake と同じ。"""
     text = PACKAGE_NIX.read_text(encoding="utf-8")
     commits = re.findall(r'skkJisyoCommit = "([0-9a-f]+)"', text)
     hashes = re.findall(r'sha256 = "([0-9a-f]{64})"', text)
@@ -517,11 +520,14 @@ def test_skkjisyo_pins_match_cmake():
 
 
 def test_package_is_ibus_engine():
-    """package が meta.isIbusEngine = true で、component の exec を置き換え、ビルド時のデータのディレクトリを渡す。"""
+    """公開 flake の package が meta.isIbusEngine = true で、component の exec と icon を置き換え、ビルド時のデータの
+    ディレクトリを渡す。手確認用の nix/ibus-sekka-dev.nix は無い。"""
     text = PACKAGE_NIX.read_text(encoding="utf-8")
     assert re.search(r"isIbusEngine\s*=\s*true;", text)
     assert "share/ibus/component/sekka.xml" in text
     assert "@ENGINE_EXEC@" in text and "libexec/ibus-engine-sekka" in text
+    assert "@ENGINE_ICON@" in text and "share/ibus-sekka/icons/ibus-sekka.svg" in text
+    assert not OLD_PACKAGE_NIX.exists(), "nix/ibus-sekka-dev.nix が残っている"
     assert "IBUS_SEKKA_DATADIR" in text
     assert "share/ibus-sekka/master-dict.db" in text
 
@@ -531,18 +537,32 @@ def test_vm_module():
     text = VM_NIX.read_text(encoding="utf-8")
     assert "services.displayManager.gdm.enable = true;" in text
     assert "services.desktopManager.gnome.enable = true;" in text
-    assert re.search(r"ibus\.engines\s*=\s*\[\s*ibusSekkaDev\s*\]", text)
+    assert "{ pkgs, ibusSekka, ... }:" in text
+    assert re.search(r"ibus\.engines\s*=\s*\[\s*ibusSekka\s*\]", text)
     assert 'networking.hostName = "sekka-ibus";' in text
     assert "isNormalUser = true;" in text
     assert "memorySize = 4096;" in text
 
 
 def test_root_flake_outputs():
-    """ルートの flake.nix が packages の ibus-sekka-dev と nixosConfigurations の ibus-sekka-manual-check を持ち、
-    dev shell に qemu を入れない。"""
+    """ルートの flake.nix が入力 ibus-sekka（公開 flake）と nixosConfigurations の ibus-sekka-manual-check・
+    ibus-sekka-engines-check を持ち、packages.ibus-sekka-dev を持たず、dev shell に qemu を入れない。"""
     text = ROOT_FLAKE.read_text(encoding="utf-8")
-    assert re.search(r"packages\.\$\{system\}\.ibus-sekka-dev\s*=", text)
+    assert 'ibus-sekka.url = "path:./ibus-sekka";' in text
+    assert "ibus-sekka.packages.${system}.default" in text
     assert re.search(r"nixosConfigurations\.ibus-sekka-manual-check\s*=", text)
-    assert "./nix/ibus-sekka-dev.nix" in text
+    assert re.search(r"nixosConfigurations\.ibus-sekka-engines-check\s*=", text)
+    assert "ibus-sekka-dev" not in text
     assert "./nix/ibus-sekka-manual-check-vm.nix" in text
+    assert "./nix/ibus-sekka-engines-check.nix" in text
     assert "qemu" not in text, "ルートの flake.nix に qemu がある（dev shell に入れない）"
+
+
+def test_preparation_names_public_flake_package():
+    """M032 SC4: 準備 1 のエンジンの package は公開 flake（ibus-sekka/flake.nix）のもので、準備 5 の例のパスは
+    ibus-sekka-0.1.0。準備に ibus-sekka-dev・nix/ibus-sekka-dev.nix の案内が残らない。"""
+    prep = _section("準備")
+    assert "ibus-sekka/flake.nix" in prep
+    assert "/nix/store/...-ibus-sekka-0.1.0/share/ibus-sekka/master-dict.db" in prep
+    assert "ibus-sekka-dev" not in prep
+    assert "nix/ibus-sekka-dev.nix" not in prep

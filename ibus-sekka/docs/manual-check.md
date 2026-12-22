@@ -35,11 +35,13 @@ nix build .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm -
 ```
 
 - 設定はルートの `flake.nix` の `nixosConfigurations.ibus-sekka-manual-check`（式は
-  `nix/ibus-sekka-manual-check-vm.nix`）。GNOME と GDM、IBus（`i18n.inputMethod.ibus.engines` に手元の木から
-  作った `ibus-sekka-dev`）、ホスト名 `sekka-ibus`、メモリ 4096 MB。
-- エンジンの package は `packages.x86_64-linux.ibus-sekka-dev`（式は `nix/ibus-sekka-dev.nix`）。
-  手元の `libsekka/` と `ibus-sekka/` から作り、`libexec/ibus-engine-sekka`・`share/ibus/component/sekka.xml`・
-  `share/ibus-sekka/master-dict.db`（SKK-JISYO.L から作ったマスター辞書）を持つ。
+  `nix/ibus-sekka-manual-check-vm.nix`）。GNOME と GDM、IBus（`i18n.inputMethod.ibus.engines` に公開 flake の
+  パッケージ `ibus-sekka`）、ホスト名 `sekka-ibus`、メモリ 4096 MB。
+- エンジンの package は公開 flake（`ibus-sekka/flake.nix`）の `packages.x86_64-linux.default`（`ibus-sekka-0.1.0`）。
+  ルートの flake は入力 `ibus-sekka`（`path:./ibus-sekka`）でこれを取り、NixOS の利用者と同じ形で engines に足す。
+  手元の `ibus-sekka/` と公開 libsekka のタグ（flake の入力）から作り、`libexec/ibus-engine-sekka`・
+  `share/ibus/component/sekka.xml`・`share/ibus-sekka/master-dict.db`（SKK-JISYO.L から作ったマスター辞書）・
+  `share/ibus-sekka/icons/ibus-sekka.svg` を持つ。
 - 初回は GNOME の閉包（数 GB）を取るので時間がかかる。
 
 確かめるコミットを控える（記録欄に書く）:
@@ -96,7 +98,7 @@ grep -i dic /proc/$(pgrep -f engine-sekka)/maps
 ```
 
 - 行の末尾のパスに `master-dict.db` があれば、マスター辞書は見つかっている。そのパスを記録欄に書く。
-  ビルド時の `IBUS_SEKKA_DATADIR` の側なら `/nix/store/...-ibus-sekka-dev-0.1.0/share/ibus-sekka/master-dict.db`、
+  ビルド時の `IBUS_SEKKA_DATADIR` の側なら `/nix/store/...-ibus-sekka-0.1.0/share/ibus-sekka/master-dict.db`、
   `XDG_DATA_DIRS` の側ならそちらの `share` の下（`ibus-with-plugins` の `share` か `/run/current-system/sw/share`）。
 - 何も出なければ、マスター辞書が見つかっていない（変換しても漢字にならない）。エンジンが起動していないことも
   あるので、SC4-1 の後か（Sekka に切り替えたか）を確かめる。それでも出なければ、そこで止めて記録する。

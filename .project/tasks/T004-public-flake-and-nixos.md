@@ -3,9 +3,9 @@ id: T004
 title: 公開 ibus-sekka の flake（公開 libsekka v0.19.1 の入力で単独に作る）を足し、ルートの flake と手確認の仮想環境をそのパッケージに替え、ルート CI の nix ジョブでサブツリーだけの木から flake と engines に足した NixOS の構成を作る
 wave: 1
 deps: [T001, T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 0b4a35a34d3032401f602868eae24a5ba10f212d
 worktree: null
 task_branch: null
 files:
@@ -94,3 +94,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — build_T004: 公開 flake `ibus-sekka/flake.nix`（入力 libsekka v0.19.1・nixpkgs は libsekka/nixpkgs に follows、出力は packages の default と ibus-sekka だけ、postPatch で Cargo.toml に入力 libsekka の源の木への `[patch]` を足して offline で作る、SKK-JISYO.L は build-packages.sh と同じ固定、component は `<exec>`・`<icon>` の要素だけを `$out` の絶対パスに置換、meta.isIbusEngine）と `flake.lock`（サブツリーの写しで `nix flake lock`）、`bin/check_libsekka_tag.sh`（Cargo.toml・flake.nix・flake.lock の3つのタグ）を足した。ルートの flake に入力 `ibus-sekka.url = "path:./ibus-sekka"` を足し（lock は `path:./ibus-sekka` で narHash 無し、木の変更で lock は変わらない。主案は通った）、`ibus-sekka-manual-check` の engines を公開 flake のパッケージに、`ibus-sekka-engines-check`（nix/ibus-sekka-engines-check.nix、boot.isContainer）を足し、`packages.ibus-sekka-dev` と `nix/ibus-sekka-dev.nix` を消した。ルート CI の nix ジョブに ibus-sekka の段（git archive HEAD ibus-sekka → check_libsekka_tag → nix build path: → 中身の確かめ → engines-check の toplevel を --override-input で作り閉包にパッケージがあることの確かめ → manual-check の vm の drvPath の評価）を足した（ジョブ名は不変、Cachix なし）。tools/tests: test_ibus_flake.py を新設、test_public_workflows.py の test_root_ci_nix_job と test_ibus_manual_check.py を公開 flake に合わせた。手順書の準備 1・準備 5 を公開 flake のパッケージ（ibus-sekka-0.1.0）に直した（過去の記録は不変）。Verify（dispatch_driver verify、証拠ではない）: pass、exit 0（tools/tests 491 passed、toplevel の閉包に ibus-sekka-0.1.0、vm drvPath 評価）。注: 新しいファイルが Git に追跡されるまで、手元のルートでの `nix develop` は ibus-sekka/flake.nix が見えずに失敗する（land の後は解消）。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  .....                                                                    [ 80%]
+  tools/tests/test_windows_dictionary.py ........                          [ 81%]
+  tools/tests/test_windows_installer.py .........................          [ 86%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 91%]
+  tools/tests/test_windows_publish.py ....                                 [ 91%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 491 passed in 3.94s ==============================
+  /nix/store/lpry8ayxwj55llf6yqin8dx9vs72xli0-nixos-vm.drvwarning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.b8vZoz31w3/ibus-sekka?lastModified=1797950238&narHash=sha256-EwM67qbHqrVq/wfX0r3DH%2Bo2luUzWW9ItAeqxDqYQNY%3D' (2026-12-22)
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t004-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.b8vZoz31w3/ibus-sekka?lastModified=1797950238&narHash=sha256-EwM67qbHqrVq/wfX0r3DH%2Bo2luUzWW9ItAeqxDqYQNY%3D' (2026-12-22)
+  ```
