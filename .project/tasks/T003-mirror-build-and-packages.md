@@ -86,3 +86,30 @@ Heavy: yes
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — coder: 実装した。`ibus-sekka/packaging/{nfpm.yaml,build-packages.sh,check-installed.sh}`、`ibus-sekka/{DICTIONARY,.gitignore,rust-toolchain.toml}`、`ibus-sekka/data/icons/ibus-sekka.svg`（fcitx5 の SVG と同じバイト列）、`ibus-sekka/data/sekka.xml.in`（`<homepage>` を公開 URL、`<icon>@ENGINE_ICON@</icon>`）、`e2e-ibus/conftest.py`（`@ENGINE_ICON@` の置き換え）、`tools/ibus_packages.sh`、`tools/tests/test_ibus_packaging.py`、`tools/tests/test_icon.py`。build-packages.sh の nFPM の展開は rootless のコンテナでも通るよう `tar --no-same-owner` にした。component の置き換えは要素の中だけ（コメントの説明文は残す）。
+- 2026-12-22 — coder: dispatch_driver verify は exit 100（証拠ではない）。`nix develop` の段は全部緑: test_ibus_packaging.py・test_icon.py 23 passed、ミラーの木で `cargo update --workspace` 後に lock の `sekka` が `git+https://github.com/YuSabo90002/libsekka?tag=v0.19.1`、fmt・clippy `--locked`・test 86 passed、test_walking_skeleton.py 2 passed、tools/tests 474 passed。落ちたのは `SEKKA_CONTAINER_ENGINE=docker bash tools/ibus_packages.sh` の ubuntu:26.04 の `apt-get update`（`E: setgroups 65534 failed` … `E: Method http has died unexpectedly!`）。この host の `docker` は Podman 6.2.1 の shim（`docker version` が「Client: Podman Engine」、`rootless: true`、`/var/run/docker.sock` も `/etc/subuid` も無く、uid_map は `0 1000 1` の1行だけ）で、PLAN.md「決めたこと」の「docker（root の daemon）」は今の host には当てはまらない。別に手で試したこと: fedora:44 の build-packages.sh は rootless でも 0 で終わり `ibus-sekka-0.1.0-1.fc44.x86_64.rpm` を書いた（段とパッケージの中身の一致の確かめを含む）。その rpm の `dnf install` は ibus の依存（polkit・cups-filesystem・geoclue2）の展開で `cpio: chown failed` になり transaction が落ちた。`rpm -i --nodeps` で入れて dnf の段だけ飛ばした check-installed.sh は 0（depends は `ibus`、`--help` は 0、辞書は 0444、exec・icon・homepage・version が合い、daemon なしの `ibus write-cache`・`ibus read-cache` に engine `sekka` と icon のパスが出た）。試しのコンテナの生成物は消した。
+- NEEDS-ORCHESTRATOR: Verify の最後の `SEKKA_CONTAINER_ENGINE=docker bash tools/ibus_packages.sh` は、この host の `docker` が `/etc/subuid` の無い rootless podman なので（apt が利用者を切り替えられず、dnf も ibus の依存の chown で落ちる）この環境では通せない。どうするか — readings: (1) root の docker の daemon か `/etc/subuid`・`/etc/subgid` を設けた podman を host に用意して Verify を再実行する（host の設定の変更で、作者の操作が要る）、(2) コンテナの段の証拠を公開 release の install-check のジョブ（T005、GitHub Actions の root の docker）に移すよう Verify を改める（計画の変更）。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): fail, exit 100; output tail:
+  ```
+     Compiling zbus_names v4.3.5
+     Compiling zbus_macros v5.19.0
+     Compiling zbus v5.19.0
+     Compiling ibus-sekka v0.1.0 (/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t003-verify/ibus-sekka)
+      Finished `release` profile [optimized] target(s) in 10.36s
+  E: setgroups 65534 failed - setgroups (1: Operation not permitted)
+  E: setegid 65534 failed - setegid (22: Invalid argument)
+  E: seteuid 42 failed - seteuid (22: Invalid argument)
+  E: setgroups 0 failed - setgroups (1: Operation not permitted)
+  rm: cannot remove '/var/cache/apt/archives/partial/*.deb': Permission denied
+  W: chown to _apt:root of directory /var/lib/apt/lists/partial failed - SetupAPTPartialDirectory (22: Invalid argument)
+  W: chown to _apt:root of directory /var/lib/apt/lists/auxfiles failed - SetupAPTPartialDirectory (22: Invalid argument)
+  E: setgroups 65534 failed - setgroups (1: Operation not permitted)
+  E: setegid 65534 failed - setegid (22: Invalid argument)
+  E: seteuid 42 failed - seteuid (22: Invalid argument)
+  E: setgroups 0 failed - setgroups (1: Operation not permitted)
+  E: Method gave invalid 400 URI Failure message: Failed to setgroups - setgroups (1: Operation not permitted)
+  E: Method gave invalid 400 URI Failure message: Failed to setgroups - setgroups (1: Operation not permitted)
+  E: Method http has died unexpectedly!
+  E: Sub-process http returned an error code (112)
+  ```
+- 2026-12-22 — orchestrator: 失敗の原因は host の環境（このセッションの包みの中から走らせた `podman unshare` が、subuid の見えない1対1の uid 対応で pause プロセスを作り直し、利用者の端末の podman がそれを使い回した）。製品の不具合ではない。この試みは許可の付け直し（--reauthorize）ができなかった（pin した runtime の activate-task は dispatch の ledger に起動を記録しない）ので、deactivate して full retry にする。同じ差分を新しい base で取り直し、利用者の端末で `podman system migrate` の後に finish を流す。
