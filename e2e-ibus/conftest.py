@@ -13,6 +13,9 @@
 - 起動の前に必ず門番 `assert_ibus_isolation` を通す。`--replace` は付けない（付けると、
   環境が漏れたときに実デスクトップの fcitx5（IBus を装っている）に Exit を送る）。
 - 後始末では ibus-daemon のプロセスグループごと止める（エンジンはその中にいる）。
+- 設定ファイル（`config_file`）は隔離した `XDG_CONFIG_HOME` の下にだけ書く。偽の通知のサーバー
+  （`fake_notifications.FakeNotificationDaemon`）はテストの自前のバスにだけ立てる。
+  `DBUS_SESSION_BUS_ADDRESS` は外さない（外すとエンジンが実のセッションバスに落ちうる）。
 
 既存の `e2e/` のモジュールは import しない（dbus-daemon の policy は写してある）。
 """
@@ -22,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import json
 import os
 import pathlib
 import re
@@ -31,10 +35,11 @@ import subprocess
 import tempfile
 import time
 import uuid
-from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Union
 
 import pytest
 
+from fake_notifications import FakeNotificationDaemon
 from ibus_helpers import IBusSession
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -236,6 +241,50 @@ def build_daemon_argv(ibus_daemon: str, root: pathlib.Path) -> List[str]:
     ]
 
 
+#: IBus 版の設定ファイルの、`XDG_CONFIG_HOME` からの相対の場所。
+CONFIG_RELATIVE = pathlib.Path("ibus-sekka") / "config.json"
+
+#: `start_isolated_ibus` の `config`・`write_config` が受け付ける形。
+ConfigValue = Union[dict, str, bytes]
+
+#: `start_isolated_ibus` の `notifications` の値と、偽の通知のサーバーが返答するか。
+_NOTIFICATION_MODES = {"reply": True, "silent": False}
+
+
+def config_file(env: Dict[str, str]) -> pathlib.Path:
+    """隔離した環境 `env` での IBus 版の設定ファイル（`$XDG_CONFIG_HOME/ibus-sekka/config.json`）。"""
+    return pathlib.Path(env["XDG_CONFIG_HOME"]) / CONFIG_RELATIVE
+
+
+def _config_bytes(config: ConfigValue) -> bytes:
+    if isinstance(config, dict):
+        return json.dumps(config, ensure_ascii=False).encode("utf-8")
+    if isinstance(config, str):
+        return config.encode("utf-8")
+    if isinstance(config, bytes):
+        return config
+    raise TypeError(f"設定は dict・str・bytes のどれか: {type(config).__name__}")
+
+
+def write_config(env: Dict[str, str], config: ConfigValue) -> None:
+    """設定ファイルを書く（親のディレクトリを作る）。
+
+    dict は `json.dumps(config, ensure_ascii=False)` を UTF-8 で、str は UTF-8 でそのまま、
+    bytes はそのまま書く。書く先は隔離した `XDG_CONFIG_HOME` の下でなければならない。
+    """
+    path = config_file(env)
+    root = pathlib.Path(env["XDG_CONFIG_HOME"])
+    assert root.is_absolute() and pathlib.Path(env["HOME"]) in root.parents, (
+        f"XDG_CONFIG_HOME が隔離した HOME の下でない: {root}"
+    )
+    assert pathlib.Path(env["HOME"]).name == "home" and pathlib.Path(env["HOME"]).parent.name.startswith(ROOT_PREFIX), (
+        f"HOME が隔離の一時ディレクトリの下でない: {env['HOME']}"
+    )
+    data = _config_bytes(config)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
 @dataclasses.dataclass
 class IsolatedIBus:
     """1つのテストの隔離した IBus の一式。"""
@@ -248,6 +297,8 @@ class IsolatedIBus:
     dbus: subprocess.Popen
     ibus_address: str
     session: IBusSession
+    #: `notifications` を渡したときの偽の通知のサーバー（渡さなければ None）。
+    notifications: Optional[FakeNotificationDaemon] = None
 
     @property
     def address_file(self) -> pathlib.Path:
@@ -264,6 +315,29 @@ class IsolatedIBus:
             if cmdline and os.path.basename(cmdline[0]) == "ibus-engine-sekka":
                 pids.append(pid)
         return pids
+
+    def restart_engine(self, timeout: float = 10.0) -> None:
+        """エンジンのプロセスを SIGTERM で止めて終わるのを待ち、新しいエンジンで Sekka を選び直す。
+
+        同じ `env`・同じ XDG のディレクトリのまま。戻った時点で `session.events`・
+        `ui_events`・`preedit_attrs` は空。`ibus-daemon --replace` は使わない。
+        """
+        old = self.engine_pids()
+        assert old, "止めるエンジンのプロセスが無い"
+        for pid in old:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + timeout
+        while any(_is_alive(pid) for pid in old):
+            if time.monotonic() >= deadline:
+                pytest.fail(f"エンジンが SIGTERM の後 {timeout} 秒で終わらなかった: {old}", pytrace=False)
+            time.sleep(0.02)
+        # ibus-daemon がエンジンの終わりに気づいて InputContext からエンジンを外すまで待つ
+        # （外れる前に同じ名前を選ぶと、ibus-daemon は今のエンジンを有効にするだけで起こし直さない）。
+        self.session.wait_for(0.3)
+        self.session.reselect_engine()
+        new = self.engine_pids()
+        assert new and set(new).isdisjoint(old), f"新しいエンジンのプロセスが起きていない: 前 {old}、後 {new}"
 
 
 def _require_executable(path: pathlib.Path, build: str) -> None:
@@ -305,8 +379,28 @@ def _wait_for_address(path: pathlib.Path, daemon: subprocess.Popen, timeout: flo
 
 
 @contextlib.contextmanager
-def start_isolated_ibus(master_dict: pathlib.Path) -> Iterator[IsolatedIBus]:
-    """隔離した dbus-daemon と ibus-daemon を起こし、エンジン Sekka を選んだ IBusSession を渡す。"""
+def start_isolated_ibus(
+    master_dict: Optional[pathlib.Path],
+    *,
+    config: Optional[ConfigValue] = None,
+    notifications: Optional[str] = None,
+    prepare: Optional[Callable[[Dict[str, str]], None]] = None,
+) -> Iterator[IsolatedIBus]:
+    """隔離した dbus-daemon と ibus-daemon を起こし、エンジン Sekka を選んだ IBusSession を渡す。
+
+    - `master_dict`: 置くマスター辞書。None なら置かない（エンジンの探し方では見つからない）。
+    - `config`: None なら設定ファイルを書かない。dict・str・bytes は `write_config` と同じ書き方で、
+      ibus-daemon を起こす前に `config_file(env)` に書く。
+    - `notifications`: None なら誰も `org.freedesktop.Notifications` を持たない。`"reply"` は応える、
+      `"silent"` は名前を取って返答しない偽の通知のサーバーを、自前のバスに ibus-daemon より前に立てる。
+    - `prepare(env)`: 設定ファイルと偽の通知のサーバーの後、門番と ibus-daemon の前に呼ぶ。
+
+    起こす順は dbus-daemon → 隔離のディレクトリ → マスター辞書 → 設定ファイル → 偽の通知のサーバー
+    → `prepare` → 門番 → ibus-daemon。止める順は session → ibus-daemon → 偽の通知のサーバー →
+    dbus-daemon。
+    """
+    if notifications is not None and notifications not in _NOTIFICATION_MODES:
+        raise ValueError(f"notifications は None・'reply'・'silent' のどれか: {notifications!r}")
     _require_executable(ENGINE_EXEC, ENGINE_BUILD)
     ibus_daemon = shutil.which("ibus-daemon")
     dbus_daemon = shutil.which("dbus-daemon")
@@ -317,6 +411,7 @@ def start_isolated_ibus(master_dict: pathlib.Path) -> Iterator[IsolatedIBus]:
     dbus_proc: Optional[subprocess.Popen] = None
     daemon_proc: Optional[subprocess.Popen] = None
     session: Optional[IBusSession] = None
+    fake: Optional[FakeNotificationDaemon] = None
     daemon_log = root / "ibus-daemon.log"
     try:
         # --- 自前の dbus-daemon ---
@@ -352,9 +447,20 @@ def start_isolated_ibus(master_dict: pathlib.Path) -> Iterator[IsolatedIBus]:
         component = COMPONENT_TEMPLATE.read_text(encoding="utf-8").replace("@ENGINE_EXEC@", str(ENGINE_EXEC))
         (pathlib.Path(env["IBUS_COMPONENT_PATH"]) / "sekka.xml").write_text(component, encoding="utf-8")
         # 本番と同じ探し方（XDG_DATA_DIRS の下の ibus-sekka/master-dict.db）で見つけさせる。
-        dict_dir = pathlib.Path(env["XDG_DATA_DIRS"]) / "ibus-sekka"
-        dict_dir.mkdir(parents=True)
-        shutil.copy(master_dict, dict_dir / "master-dict.db")
+        # None なら置かない。
+        if master_dict is not None:
+            dict_dir = pathlib.Path(env["XDG_DATA_DIRS"]) / "ibus-sekka"
+            dict_dir.mkdir(parents=True)
+            shutil.copy(master_dict, dict_dir / "master-dict.db")
+
+        # --- 設定ファイル・偽の通知のサーバー・準備 ---
+        if config is not None:
+            write_config(env, config)
+        if notifications is not None:
+            fake = FakeNotificationDaemon(bus_address, reply=_NOTIFICATION_MODES[notifications])
+            fake.start()
+        if prepare is not None:
+            prepare(env)
 
         # --- 門番を通してから ibus-daemon ---
         argv = build_daemon_argv(ibus_daemon, root)
@@ -390,6 +496,7 @@ def start_isolated_ibus(master_dict: pathlib.Path) -> Iterator[IsolatedIBus]:
             dbus=dbus_proc,
             ibus_address=ibus_address,
             session=session,
+            notifications=fake,
         )
     finally:
         if session is not None:
@@ -397,6 +504,9 @@ def start_isolated_ibus(master_dict: pathlib.Path) -> Iterator[IsolatedIBus]:
                 session.close()
         if daemon_proc is not None:
             _stop_group(daemon_proc)
+        if fake is not None:
+            with contextlib.suppress(Exception):
+                fake.stop()
         if dbus_proc is not None:
             _stop_group(dbus_proc)
         shutil.rmtree(root, ignore_errors=True)
@@ -526,6 +636,23 @@ def ibus_sekka_factory(request) -> Iterator[Callable[[pathlib.Path], IBusSession
             request.node._sekka_ibus_logs = getattr(request.node, "_sekka_ibus_logs", []) + [iso.session.daemon_log]
             iso.session.clear_events()
             return iso.session
+
+        yield start
+
+
+@pytest.fixture()
+def ibus_env_factory(request) -> Iterator[Callable[..., IsolatedIBus]]:
+    """`start_isolated_ibus` と同じ引数で隔離した IBus の一式を起こし、`IsolatedIBus` を返す関数。
+
+    返る `session` の `events`・`ui_events` は空。テストの終わりに止める。1つのテストで何度も呼べる。
+    """
+    with contextlib.ExitStack() as stack:
+
+        def start(master_dict: Optional[pathlib.Path], **kwargs) -> IsolatedIBus:
+            iso = stack.enter_context(start_isolated_ibus(master_dict, **kwargs))
+            request.node._sekka_ibus_logs = getattr(request.node, "_sekka_ibus_logs", []) + [iso.session.daemon_log]
+            iso.session.clear_events()
+            return iso
 
         yield start
 

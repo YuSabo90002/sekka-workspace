@@ -34,6 +34,7 @@ MOD1_MASK = 1 << 3
 MOD2_MASK = 1 << 4
 MOD4_MASK = 1 << 6
 SUPER_MASK = 1 << 26
+FORWARD_MASK = 1 << 25
 RELEASE_MASK = 1 << 30
 
 KEYVAL_RETURN = 0xFF0D
@@ -171,7 +172,9 @@ class IBusSession:
     """1つの隔離した ibus-daemon と、その上の1つの InputContext。
 
     `events` は届いた順の記録で、要素は `("commit", text)`・
-    `("preedit", text, cursor_pos, visible)`・`("reply", handled)` のどれか。
+    `("preedit", text, cursor_pos, visible)`・`("reply", handled)`・
+    `("forward", keyval, keycode, state)` のどれか。`forward` は InputContext の
+    `ForwardKeyEvent`（エンジンがアプリへ送り返したキー）で、ほかの要素と同じ列に届いた順に入る。
 
     `ui_events` は候補表と補助の文字の、届いた順の別の記録で、要素は
     `("lookup", LookupTable, visible)`・`("lookup-show",)`・`("lookup-hide",)`・
@@ -214,6 +217,18 @@ class IBusSession:
         self._call(self._ic, "FocusIn")
         # InputContext の SetEngine は use-global-engine で必ず拒まれるので、大域のエンジンを選ぶ。
         # 返答はエンジンの起動（component の exec と CreateEngine）を待ってから来る。
+        self._call(self._ibus, "SetGlobalEngine", "s", ("sekka",), timeout=_ENGINE_TIMEOUT)
+        name = self.global_engine_name()
+        if name != "sekka":
+            raise IBusError(f"大域のエンジンが sekka になっていない: {name!r}")
+        self._drain_quiet()
+        self.clear_events()
+
+    def reselect_engine(self) -> None:
+        """大域のエンジンにもう一度 Sekka を選ぶ（エンジンのプロセスが終わった後に新しく起こさせる）。
+
+        戻った時点で `events`・`ui_events`・`preedit_attrs` は空。
+        """
         self._call(self._ibus, "SetGlobalEngine", "s", ("sekka",), timeout=_ENGINE_TIMEOUT)
         name = self.global_engine_name()
         if name != "sekka":
@@ -401,6 +416,9 @@ class IBusSession:
                 text, cursor_pos, visible = msg.body[0], msg.body[1], msg.body[2]
                 self.events.append(("preedit", _ibus_text(text), int(cursor_pos), bool(visible)))
                 self.preedit_attrs.append(_ibus_text_attrs(text))
+            elif member == "ForwardKeyEvent":
+                keyval, keycode, state = msg.body
+                self.events.append(("forward", int(keyval), int(keycode), int(state)))
             elif member == "UpdateLookupTable":
                 self.ui_events.append(("lookup", _lookup_table(msg.body[0]), bool(msg.body[1])))
             elif member == "ShowLookupTable":

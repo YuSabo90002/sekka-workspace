@@ -51,6 +51,20 @@ pub fn key_from_ibus(keyval: u32, keycode: u32, state: u32) -> Option<SekkaKey> 
     })
 }
 
+/// Reads a key written the way fcitx5 writes it (`Control+j`, `semicolon`)
+/// with `sekka_key_from_string`: its keysym and modifiers; `(0, 0)` for the
+/// empty string (no key); `None` when libsekka cannot read it (also for a
+/// string holding a NUL)
+pub fn key_from_string(text: &str) -> Option<(u32, u32)> {
+    let text = CString::new(text).ok()?;
+    let mut keysym: u32 = 0;
+    let mut modifiers: u32 = 0;
+    // SAFETY: `text` is a live NUL-terminated string and both output pointers
+    // point to live, writable `u32` locals; none is kept after the call.
+    let read = unsafe { capi::sekka_key_from_string(text.as_ptr(), &mut keysym, &mut modifiers) };
+    (read == 1).then_some((keysym, modifiers))
+}
+
 /// Takes ownership of a string libsekka returned, copies it and frees it
 ///
 /// # Safety
@@ -175,6 +189,35 @@ impl Context {
     pub fn set_hint_key(&mut self, keysym: u32, modifiers: u32) -> bool {
         // SAFETY: `self.0` is a live context, used by this thread alone.
         unsafe { capi::sekka_context_set_hint_key_with_modifiers(self.0, keysym, modifiers) != 0 }
+    }
+
+    /// Sets the conversion trigger keys, as (keysym, modifiers) pairs
+    /// (`sekka_context_set_trigger_keys`); whether libsekka took them (it
+    /// takes at most 16, and keeps the previous keys when it refuses)
+    pub fn set_trigger_keys(&mut self, keys: &[(u32, u32)]) -> bool {
+        let flat: Vec<u32> = keys
+            .iter()
+            .flat_map(|&(keysym, modifiers)| [keysym, modifiers])
+            .collect();
+        // SAFETY: `self.0` is a live context used by this thread alone, and
+        // `flat` holds `2 * keys.len()` readable values that outlive the call
+        // (libsekka copies them).
+        unsafe { capi::sekka_context_set_trigger_keys(self.0, flat.as_ptr(), keys.len()) == 1 }
+    }
+
+    /// Turns SandS on or off (`sekka_context_set_sands`); whether libsekka
+    /// applied it
+    pub fn set_sands(&mut self, enabled: bool) -> bool {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_set_sands(self.0, c_int::from(enabled)) == 1 }
+    }
+
+    /// Sets the sticky shift key from a keysym and its modifiers, `(0, 0)` for
+    /// none (`sekka_context_set_sticky_key`); whether libsekka took it (when
+    /// it does not, sticky shift is off)
+    pub fn set_sticky_key(&mut self, keysym: u32, modifiers: u32) -> bool {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_set_sticky_key(self.0, keysym, modifiers) == 1 }
     }
 
     /// Sets the selection keys (`sekka_context_set_selection_keys_v2`);
@@ -303,6 +346,40 @@ impl Context {
         let raw = unsafe { capi::sekka_context_get_purge_prompt(self.0) };
         // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
         unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// Whether a word is being registered (`sekka_context_is_registering`)
+    pub fn is_registering(&mut self) -> bool {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        unsafe { capi::sekka_context_is_registering(self.0) != 0 }
+    }
+
+    /// The reading of the outermost registration step
+    /// (`sekka_context_get_registration_reading`, okurigana joined by `*`);
+    /// empty when not registering
+    pub fn registration_reading(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_registration_reading(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// The registration prompt (`sekka_context_get_registration_prompt`): the
+    /// readings of the nested steps, then "登録 "; empty when not registering
+    pub fn registration_prompt(&mut self) -> String {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        let raw = unsafe { capi::sekka_context_get_registration_prompt(self.0) };
+        // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
+        unsafe { take_string(raw) }.unwrap_or_default()
+    }
+
+    /// Where the part being typed or converted starts in the word being
+    /// registered, as a UTF-8 byte offset into the preedit
+    /// (`sekka_context_get_registration_segment_start`); -1 when not
+    /// registering
+    pub fn registration_segment_start(&mut self) -> i64 {
+        // SAFETY: `self.0` is a live context, used by this thread alone.
+        i64::from(unsafe { capi::sekka_context_get_registration_segment_start(self.0) })
     }
 }
 

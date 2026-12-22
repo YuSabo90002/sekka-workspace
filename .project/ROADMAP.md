@@ -366,7 +366,7 @@ Depends on: [M029]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus の候補ウィンドウ
 Status: shipped
 Archive: .project/archive/030-ibus-candidates-and-editing
-Integrated: null
+Integrated: f495727ba6cb8c947ed31b0c5448623a5ed7b9c9
 
 Scope: in
 - 候補: `IBusLookupTable` に libsekka の候補・ページ・ラベルを写し、ページ送りとラベルのキーで選ぶ
@@ -398,8 +398,8 @@ Open questions
 Goal: IBus 版で、単語登録・SandS・sticky shift を fcitx5 版と同じ打鍵で使えるようにし、設定とエラーの通知を用意する。
 Depends on: [M030]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus 版の設定, デスクトップの通知
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/031-ibus-registration-sands-settings
 Integrated: null
 
 Scope: in

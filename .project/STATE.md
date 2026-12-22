@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ibus-candidates-and-editing
+milestone: ibus-registration-sands-settings
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M030
+branch: gsd-path/M031
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/030-ibus-candidates-and-editing
+archive: .project/archive/031-ibus-registration-sands-settings
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -536,3 +536,18 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-20 — build — wave 2 CI evidence (after T005-T007): draft PR #63 wip/m030-ci head 2e5f6c3 root CI run 50622897917 success (12 jobs); e2e-ibus job 156204315893 success; [GUIDE-E5] elapsed 0.402/0.402
 - 2026-12-20 — ship — build done; final review pending
 - 2026-12-20 — shipped — archive preflight passed; shipment recorded
+- 2026-12-20 — inspect — next milestone bound: gsd-path/M031 at base f495727ba6cb8c947ed31b0c5448623a5ed7b9c9; M030 integrated f495727ba6cb8c947ed31b0c5448623a5ed7b9c9 (PR #64, ship 6cd554f, archive .project/archive/030-ibus-candidates-and-editing, previous branch gsd-path/M030)
+- 2026-12-20 — inspect — inspection artifacts passed
+- 2026-12-20 — define — milestone intent definition started
+- 2026-12-20 — define — milestone intent approved
+- 2026-12-20 — research — research started
+- 2026-12-20 — research — research complete: manifest .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar; skipped none; 4 questions
+- 2026-12-20 — decide — decision synthesis started
+- 2026-12-20 — decide — synthesis validated: .project/research/SYNTHESIS.md
+- 2026-12-20 — plan — planning started
+- 2026-12-20 — plan — plan approved
+- 2026-12-20 — build — build started
+- 2026-12-20 — build — wave 1 CI evidence (after T001-T003): draft PR #65 wip/m031-ci head 1dc3674 root CI run 50639361175 conclusion success; 12 jobs success: libsekka 156255805179, master-dict-windows 156255805414, libsekka-windows 156255805422, e2e-ibus 156255805424, e2e 156255805433, commitlint 156255805440, nix 156255805442, tools 156255805462, ibus-sekka 156255805536, windows-sekka 156256036235, tsf-host 156256036293, fcitx5-sekka 156256253221
+- 2026-12-21 — build — wave 2 CI evidence (after T004-T008): draft PR #65 wip/m031-ci head b671b4d root CI run 50644445740 conclusion success; 12 jobs success: commitlint 156271742555, tools 156271742796, libsekka 156271742805, e2e-ibus 156271742826, master-dict-windows 156271742841, nix 156271742892, ibus-sekka 156271742907, e2e 156271743008, libsekka-windows 156271743082, tsf-host 156271972880, windows-sekka 156271972892, fcitx5-sekka 156272171515
+- 2026-12-22 — ship — build done; final review pending
+- 2026-12-22 — shipped — archive preflight passed; shipment recorded

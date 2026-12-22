@@ -407,7 +407,9 @@ version = "0.1.0"
 dependencies = [
  "async-executor",
  "async-io",
+ "futures-lite",
  "sekka",
+ "serde_json",
  "zbus",
 ]
 

@@ -35,3 +35,5 @@
 - 029-ibus-walking-skeleton — ship/active の間はプロダクトのコミットができないので、patch の後の手確認の打ち直しの結果は手順書の記録欄に入らず、STATE の Log と PR のコメントが証拠になる。打ち直しが要りそうな手確認は、patch の task の land の前に作者に打ってもらうか、記録欄の書き込みを取り込み後の PR に回すと先に決めておく。
 - 030-ibus-candidates-and-editing — コーダーが作業ツリーに試しのファイル（未追跡）を残すと、land は宣言外のパスとして止まり、ガードは `rm`・`mv`・`git clean` のどれでもオーケストレーターに消させない（作者に消してもらった）。コーダーの brief に「試しのファイルは作らないか、作ったら Verify の前に自分で消す」と書き、コミットは land が作るので coder にさせない。
 - 030-ibus-candidates-and-editing — 作者の手確認の返答の「外す手順: OK」だけでは N4（入力ソースが元に戻った・イメージを消した）を写せず、T008 が止まって2往復の問い直しになった。作者に記録を頼むときは、外す手順の3項（一覧が元に戻ったか・VM を止めたか・イメージと out-link を消したか）と入れる前の2項を別々の欄にした返答の形を渡す。
+- 031-ibus-registration-sands-settings — final reviewer が形式の検査を通すために本体の final-gap-1.md を sidecar に写し、collect-artifact が「想定外の sidecar のパス」で止まった。ガードは sidecar の中の削除もさせないので作者に消してもらった。final reviewer の brief に「gap の写しは sidecar に置かず、検査は本体の gap を読む形で回す（置くなら終える前に自分で消す）」と書く。
+- 031-ibus-registration-sands-settings — 仮想環境の手確認で JSON とコマンドを手で打つ手間は、起動スクリプトの既存の 9p の共有フォルダ（`SHARED_DIR` → 仮想環境の `/tmp/shared`）にメモを置き、仮想環境の中でコピーして貼ることで避けられた（リポジトリは変えない）。次の手確認を頼むときは、手順書の注か作者への依頼に最初から書く。

@@ -17,8 +17,9 @@
 //!
 //! A non-empty preedit carries one single underline over its whole text (from
 //! 0 to its number of characters, i.e. code points), so the user can tell it
-//! from committed text. Committed text and an empty preedit carry no
-//! attributes.
+//! from committed text. While a word is being registered, the preedit (the
+//! word) carries one single underline over the part being typed or converted
+//! only, or none. Committed text and an empty preedit carry no attributes.
 
 use std::collections::HashMap;
 use zbus::zvariant::{Structure, Value};
@@ -34,6 +35,9 @@ pub const IBUS_ATTRIBUTE_TYPE: &str = "IBusAttribute";
 
 /// The type name an `IBusLookupTable` carries
 pub const IBUS_LOOKUP_TABLE_TYPE: &str = "IBusLookupTable";
+
+/// `IBUS_ORIENTATION_HORIZONTAL` of ibustypes.h
+pub const IBUS_ORIENTATION_HORIZONTAL: i32 = 0;
 
 /// `IBUS_ORIENTATION_VERTICAL` of ibustypes.h
 pub const IBUS_ORIENTATION_VERTICAL: i32 = 1;
@@ -89,18 +93,32 @@ pub fn ibus_text(text: &str) -> Value<'static> {
     text_with_attrs(text, empty_attr_list())
 }
 
-/// The preedit `text` as an `IBusText`, in the variant the `text` argument of
-/// `UpdatePreeditText` takes: a non-empty text carries one single underline
-/// from 0 to its number of characters (code points); an empty text carries no
-/// attributes
-pub fn preedit_ibus_text(text: &str) -> Value<'static> {
+/// The underline span `[0, number of characters)` (code points) of a whole
+/// preedit `text`, the one a preedit carries outside a registration; `None`
+/// for an empty text, which carries no attributes
+pub fn whole_underline(text: &str) -> Option<(u32, u32)> {
     if text.is_empty() {
-        return ibus_text(text);
+        return None;
     }
     // A preedit longer than u32::MAX characters cannot exist; saturate anyway.
-    let end = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-    let underline = Value::new(underline_attribute(0, end));
-    text_with_attrs(text, attr_list(vec![underline]))
+    Some((0, u32::try_from(text.chars().count()).unwrap_or(u32::MAX)))
+}
+
+/// The preedit `text` as an `IBusText`, in the variant the `text` argument of
+/// `UpdatePreeditText` takes, with one single underline over the characters
+/// `[start, end)` of `underline`; no attributes when `underline` is `None` or
+/// an empty span
+pub fn preedit_ibus_text_with_underline(
+    text: &str,
+    underline: Option<(u32, u32)>,
+) -> Value<'static> {
+    match underline {
+        Some((start, end)) if start < end => {
+            let underline = Value::new(underline_attribute(start, end));
+            text_with_attrs(text, attr_list(vec![underline]))
+        }
+        _ => ibus_text(text),
+    }
 }
 
 /// The values of an `IBusLookupTable`
@@ -251,6 +269,11 @@ mod tests {
         }
     }
 
+    /// The preedit `text` underlined as a whole
+    fn preedit_ibus_text(text: &str) -> Value<'static> {
+        preedit_ibus_text_with_underline(text, whole_underline(text))
+    }
+
     fn assert_single_underline(text: &str, end: u32) {
         let value = preedit_ibus_text(text);
         assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
@@ -280,6 +303,49 @@ mod tests {
     #[test]
     fn preedit_romaji_has_one_single_underline_to_4() {
         assert_single_underline("kanj", 4);
+    }
+
+    /// The `(type, value, start, end)` of each attribute of `text`
+    fn spans(text: &Value<'_>) -> Vec<(u32, u32, u32, u32)> {
+        attributes(text)
+            .iter()
+            .map(|attr| {
+                let f = fields(&attribute_structure(attr));
+                let n = |v: &Value<'_>| match v {
+                    Value::U32(n) => *n,
+                    other => panic!("not a u32: {other:?}"),
+                };
+                (n(&f[2]), n(&f[3]), n(&f[4]), n(&f[5]))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_span_underlines_only_its_characters() {
+        // The registered word 石Bi: only "Bi" (characters 1 to 3) is underlined.
+        let value = preedit_ibus_text_with_underline("石Bi", Some((1, 3)));
+        assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
+        assert_eq!(fields(&value)[2], Value::from("石Bi"));
+        assert_eq!(spans(&value), vec![(1, 1, 1, 3)]);
+        let value = preedit_ibus_text_with_underline("Ka石火", Some((0, 2)));
+        assert_eq!(spans(&value), vec![(1, 1, 0, 2)]);
+    }
+
+    #[test]
+    fn no_span_or_an_empty_span_has_no_attributes() {
+        assert!(spans(&preedit_ibus_text_with_underline("石火", None)).is_empty());
+        assert!(spans(&preedit_ibus_text_with_underline("石火", Some((2, 2)))).is_empty());
+        assert!(spans(&preedit_ibus_text_with_underline("石火", Some((2, 1)))).is_empty());
+    }
+
+    #[test]
+    fn the_whole_underline_spans_every_character() {
+        assert_eq!(whole_underline("漢字"), Some((0, 2)));
+        assert_eq!(whole_underline(""), None);
+        assert_eq!(
+            spans(&preedit_ibus_text("漢字")),
+            spans(&preedit_ibus_text_with_underline("漢字", Some((0, 2))))
+        );
     }
 
     #[test]

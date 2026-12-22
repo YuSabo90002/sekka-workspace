@@ -282,3 +282,98 @@ def test_合う候補が無ければskipでなく失敗にする(tmp_path, monke
             assert "SKK-JISYO.L" in str(exc)
         else:
             pytest.fail("合う候補が無いのに find_skkjisyo が戻った")
+
+
+# --- M031 の新しい口（config・notifications・prepare）でも隔離は崩れない（N3） -------------------
+
+
+def test_write_configは隔離したXDG_CONFIG_HOMEの下に3つの形で書く(good):
+    from conftest import config_file, write_config
+
+    root, env, _argv = good
+    try:
+        path = config_file(env)
+        assert path == pathlib.Path(env["XDG_CONFIG_HOME"]) / "ibus-sekka" / "config.json"
+        assert path.is_relative_to(root)
+        write_config(env, {"SelectionKeys": "あいう", "SandS": True})
+        assert path.read_bytes() == '{"SelectionKeys": "あいう", "SandS": true}'.encode("utf-8")
+        write_config(env, "{\"HintKey\": \"slash\"}")
+        assert path.read_bytes() == b'{"HintKey": "slash"}'
+        write_config(env, b"\xef\xbb\xbf{}")
+        assert path.read_bytes() == b"\xef\xbb\xbf{}"
+    finally:
+        import shutil
+
+        shutil.rmtree(root / "home", ignore_errors=True)
+
+
+def test_write_configは隔離先の外のXDG_CONFIG_HOMEを拒む(good):
+    from conftest import write_config
+
+    _root, env, _argv = good
+    env = dict(env, XDG_CONFIG_HOME="/home/someone/.config")
+    with pytest.raises(AssertionError):
+        write_config(env, {})
+
+
+@pytest.mark.e2e_ibus
+@pytest.mark.parametrize("notifications", ["reply", "silent"])
+def test_新しい口を使っても環境は許した変数だけで設定は隔離先の下だけに書かれる(ibus_env_factory, master_dict_db, notifications):
+    from conftest import _ALLOWED_ENV, config_file
+
+    real_config = pathlib.Path.home() / ".config" / "ibus-sekka" / "config.json"
+    real_before = real_config.stat() if real_config.exists() else None
+    seen = {}
+
+    def prepare(env):
+        seen.update(env)
+        # 準備の時点で、設定ファイルはもう書かれている。
+        assert config_file(env).read_bytes() == b'{"SandS": true}'
+
+    iso = ibus_env_factory(master_dict_db, config={"SandS": True}, notifications=notifications, prepare=prepare)
+
+    assert seen == iso.env, "prepare に渡した環境が ibus-daemon の環境と違う"
+    assert set(iso.env) <= _ALLOWED_ENV, f"余分な変数: {sorted(set(iso.env) - _ALLOWED_ENV)}"
+    for pid in [iso.daemon.pid] + iso.engine_pids():
+        environ = _read_proc_environ(pid)
+        assert_ibus_isolation(environ, _read_proc_cmdline(iso.daemon.pid), iso.root)
+        assert environ["XDG_CONFIG_HOME"] == iso.env["XDG_CONFIG_HOME"]
+    path = config_file(iso.env)
+    assert path.is_relative_to(pathlib.Path(iso.env["XDG_CONFIG_HOME"])) and path.is_relative_to(iso.root)
+    # 隔離した XDG_CONFIG_HOME の下にあるのは、書いた設定ファイルだけ。
+    written = sorted(p.relative_to(iso.env["XDG_CONFIG_HOME"]) for p in pathlib.Path(iso.env["XDG_CONFIG_HOME"]).rglob("*") if p.is_file())
+    assert written == [pathlib.Path("ibus-sekka") / "config.json"], written
+    # 偽の通知のサーバーは自前のバスの上にいる。
+    assert iso.notifications is not None and iso.notifications.bus_address == iso.bus_address
+    assert iso.bus_address.startswith(f"unix:abstract={BUS_PREFIX}")
+    # 実の HOME の設定ファイルには触れていない（読むだけで比べる）。
+    real_after = real_config.stat() if real_config.exists() else None
+    assert real_before == real_after
+
+
+@pytest.mark.e2e_ibus
+def test_マスター辞書をNoneにすると置かない(ibus_env_factory):
+    iso = ibus_env_factory(None)
+    assert not (pathlib.Path(iso.env["XDG_DATA_DIRS"]) / "ibus-sekka").exists()
+    assert not list(iso.root.rglob("master-dict.db"))
+    assert iso.session.global_engine_name() == "sekka"
+
+
+@pytest.mark.e2e_ibus
+def test_偽の通知のサーバーは止める順でdbus_daemonより先に止まる(master_dict_db):
+    from conftest import start_isolated_ibus
+
+    with start_isolated_ibus(master_dict_db, notifications="reply") as iso:
+        fake = iso.notifications
+        assert fake is not None and fake._thread is not None and fake._thread.is_alive()
+        root = iso.root
+    assert fake._thread is None and fake._conn is None
+    assert not root.exists()
+
+
+def test_notificationsの知らない値は拒む(master_dict_db):
+    from conftest import start_isolated_ibus
+
+    with pytest.raises(ValueError):
+        with start_isolated_ibus(master_dict_db, notifications="loud"):
+            pass

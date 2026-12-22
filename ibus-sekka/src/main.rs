@@ -13,21 +13,30 @@
 //! It speaks IBus's D-Bus interfaces directly with zbus (no libibus). Every
 //! conversion decision is libsekka's, through its C ABI.
 //!
+//! A dictionary that cannot be opened and a settings file with a problem are
+//! also told to the user (see `notify`): as a desktop notification sent once
+//! the component name is taken, never awaited, and on the auxiliary text at
+//! the next key press.
+//!
 //! Logs go to standard error only and never hold what was typed, the preedit,
 //! committed text, candidates, the real-time guide or a prompt: only paths,
 //! kinds of failure and codes.
 
 mod bus;
+mod config;
 mod dict_path;
 mod engine;
 mod factory;
 mod ibus_text;
+mod notify;
 mod sekka_ffi;
 
 use async_executor::Executor;
 use bus::BusEnv;
+use config::{ConfigEnv, ConfigProblem, Settings, SharedConfig};
 use dict_path::DictEnv;
 use factory::{SekkaFactory, FACTORY_PATH};
+use notify::{Notice, NoticeKind, Notices};
 use sekka_ffi::{DictOpen, Dictionaries};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -39,11 +48,29 @@ pub const COMPONENT_NAME: &str = "org.freedesktop.IBus.Sekka";
 /// The prefix of every log line
 const LOG: &str = "ibus-engine-sekka";
 
-/// Opens the master and user dictionaries where `env` says they are; a
-/// dictionary that cannot be opened is left out with a warning
-fn open_dictionaries(env: &DictEnv) -> Dictionaries {
-    let master = dict_path::find_master_dict(env, Path::exists);
-    let user = dict_path::user_dict_path(env);
+/// Opens the master and user dictionaries: where the settings
+/// `DictionaryPath` and `UserDictionaryPath` say, or where `env` says when
+/// they are empty; a dictionary that cannot be opened is left out with a
+/// warning and its notice set in `notices`; the dictionaries, and the notices
+/// to send once the IBus name is taken
+///
+/// A `DictionaryPath` with no file there is the same as no master dictionary
+/// found. A user dictionary that does not exist yet is created, wherever it is.
+fn open_dictionaries(
+    env: &DictEnv,
+    settings: &Settings,
+    notices: &Notices,
+) -> (Dictionaries, Vec<Notice>) {
+    let master = if settings.dictionary_path.is_empty() {
+        dict_path::find_master_dict(env, Path::exists)
+    } else {
+        Some(PathBuf::from(&settings.dictionary_path)).filter(|path| path.exists())
+    };
+    let user = if settings.user_dictionary_path.is_empty() {
+        dict_path::user_dict_path(env)
+    } else {
+        Some(PathBuf::from(&settings.user_dictionary_path))
+    };
     if let Some(parent) = user.as_deref().and_then(Path::parent) {
         if let Err(e) = std::fs::create_dir_all(parent) {
             eprintln!(
@@ -57,7 +84,17 @@ fn open_dictionaries(env: &DictEnv) -> Dictionaries {
         Dictionaries::open(master.as_deref(), user.as_deref());
     report("master", master.as_deref(), master_result);
     report("user", user.as_deref(), user_result);
-    dictionaries
+    let to_send = [
+        notices.update(
+            NoticeKind::MasterDictionary,
+            Notice::master_dictionary(master_result, master.as_deref()),
+        ),
+        notices.update(
+            NoticeKind::UserDictionary,
+            Notice::user_dictionary(user_result, user.as_deref()),
+        ),
+    ];
+    (dictionaries, to_send.into_iter().flatten().collect())
 }
 
 /// Logs how opening one dictionary went
@@ -75,20 +112,47 @@ fn report(kind: &str, path: Option<&Path>, result: DictOpen) {
     }
 }
 
+/// Logs what is wrong with the settings file, by setting name only
+fn report_config(problem: &ConfigProblem) {
+    match problem {
+        ConfigProblem::None => {}
+        ConfigProblem::Unreadable => {
+            eprintln!("{LOG}: warning: cannot read the settings file; using the defaults")
+        }
+        ConfigProblem::Rejected(names) => eprintln!(
+            "{LOG}: warning: invalid settings ({}); using their defaults",
+            names.join(", ")
+        ),
+    }
+}
+
 /// Connects to the IBus bus at `address`, serves the factory, takes the
-/// component name, and waits until the connection closes; the engines run
-/// their real-time guide timers on `executor`
+/// component name, and waits until the connection closes; the engines share
+/// the settings `config` and the failure notices `notices`, and run their
+/// real-time guide timers on `executor`
+///
+/// Once the name is taken, the notifications of `startup` (the notices found
+/// before connecting) are sent from spawned tasks; nothing waits for them.
 async fn serve(
     address: &str,
     dictionaries: Arc<Mutex<Dictionaries>>,
     executor: Arc<Executor<'static>>,
+    config: SharedConfig,
+    notices: Notices,
+    startup: Vec<Notice>,
 ) -> zbus::Result<()> {
     let connection = zbus::connection::Builder::address(address)?
-        .serve_at(FACTORY_PATH, SekkaFactory::new(dictionaries, executor))?
+        .serve_at(
+            FACTORY_PATH,
+            SekkaFactory::new(dictionaries, executor, config, notices.clone()),
+        )?
         .name(COMPONENT_NAME)?
         .build()
         .await?;
     eprintln!("{LOG}: connected to the IBus bus");
+    for notice in startup {
+        notices.send(notice);
+    }
     connection.closed().await;
     Ok(())
 }
@@ -113,14 +177,27 @@ fn main() -> ExitCode {
             }
         };
 
-    let dictionaries = Arc::new(Mutex::new(open_dictionaries(&DictEnv::from_process())));
-    // The executor runs the real-time guide timers of the engines while it
-    // drives `serve`; it stops with it.
+    // The settings are read once here; the dictionary paths come from this
+    // read alone (the dictionaries are never opened again), while the key
+    // settings are read again on `CreateEngine` and `FocusIn`.
+    // The executor runs the real-time guide timers of the engines and the
+    // notifications while it drives `serve`; it stops with it.
     let executor = Arc::new(Executor::new());
+    let notices = Notices::new(Arc::clone(&executor));
+    let config = SharedConfig::load(config::config_path(&ConfigEnv::from_process()));
+    let startup = config.snapshot();
+    report_config(&startup.problem);
+    let (dictionaries, mut to_send) =
+        open_dictionaries(&DictEnv::from_process(), &startup.settings, &notices);
+    let dictionaries = Arc::new(Mutex::new(dictionaries));
+    to_send.extend(notices.update(NoticeKind::Config, Notice::config(&startup.problem)));
     let result = async_io::block_on(executor.run(serve(
         &address,
         Arc::clone(&dictionaries),
         Arc::clone(&executor),
+        config,
+        notices,
+        to_send,
     )));
 
     // The bus is gone (or was never reached): save and close the dictionaries
