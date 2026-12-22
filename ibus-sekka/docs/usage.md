@@ -1,8 +1,10 @@
 # ibus-sekka の使い方と設定
 
+[English version](usage.en.md)
+
 IBus 版 Sekka（`ibus-engine-sekka`）の設定ファイルの項目と効く時期、失敗の知らせ、単語登録・SandS・sticky shift の
 IBus での見え方を書く。打鍵（モードレスのローマ字かな漢字変換、変換キー、候補の選び方、単語登録など）は fcitx5 版と
-同じなので、操作そのものは fcitx5 版の [操作の説明](../../fcitx5-sekka/docs/usage.md) を見る。
+同じなので、操作そのものは fcitx5 版の [操作の説明](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/docs/usage.md) を見る。
 
 ## 設定ファイル
 
@@ -94,7 +96,7 @@ gnome-text-editor ~/.config/ibus-sekka/config.json
 
 ## 単語登録・SandS・sticky shift
 
-打鍵は fcitx5 版と同じ（fcitx5 版の [操作の説明](../../fcitx5-sekka/docs/usage.md) の単語登録と
+打鍵は fcitx5 版と同じ（fcitx5 版の [操作の説明](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/docs/usage.md#sands-と-sticky-shift) の単語登録と
 「SandS と sticky shift」の節）。SandS と sticky shift は設定ファイルの `SandS`・`StickyShiftKey` で ON にする
 （既定は OFF）。
 

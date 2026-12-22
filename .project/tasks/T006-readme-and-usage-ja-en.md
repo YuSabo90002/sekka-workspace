@@ -3,9 +3,9 @@ id: T006
 title: ibus-sekka の日英の README と docs/usage の日英（fcitx5 版への参照を公開 URL に）を書き、日英の組と README の中身を検査で縛る
 wave: 2
 deps: [T003, T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: faac103f8ffac0402c4de66ebe67801f19c71ebb
 worktree: null
 task_branch: null
 files:
@@ -79,3 +79,27 @@ Heavy: no
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — coder: ibus-sekka/README.md・README.en.md を新規（入れ方: リリースのページ・SHA256SUMS・sha256sum -c・deb/rpm の名前の表・apt/dnf、NixOS の flake と i18n.inputMethod.ibus.engines、Cachix は鍵の値を書かずページを写す案内／入力ソースへの足し方（GNOME の設定・ibus-setup）／消し方（入力ソースから外し apt/dnf remove、NixOS は engines から外す、ユーザー辞書と設定は残る）／文書（日本語だけ manual-check.md にも）／ライセンス GPL-3.0-or-later・GPL-2.0-or-later・LICENSE・DICTIONARY）。docs/usage.md は先頭に英語版への切り替えを足し、fcitx5 版への2つの参照を公開 fcitx5-sekka の URL に（2つ目は #sands-と-sticky-shift 付き）。docs/usage.en.md を同じ形で新規（fcitx5 版は usage.en.md の公開 URL）。test_docs_pairs.py の SUBTREES に ibus-sekka、JA_ONLY に ibus-sekka/docs/manual-check.md。test_ibus_usage.py のリンクの検査を公開 URL と ../../fcitx5-sekka/ の不在に。test_ibus_readme.py を新規（SC1 の各項目と N1 の禁止の語）。Verify（dispatch_driver verify）: pass — 99 passed / tools/tests 全体 515 passed。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_packaging.py .........                             [ 51%]
+  tools/tests/test_ibus_readme.py ..............                           [ 54%]
+  tools/tests/test_ibus_usage.py .......                                   [ 55%]
+  tools/tests/test_icon.py ..............                                  [ 58%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 59%]
+  tools/tests/test_mirror.py .................                             [ 62%]
+  tools/tests/test_package_deps.py .............                           [ 65%]
+  tools/tests/test_public_workflows.py ................................... [ 71%]
+  .....                                                                    [ 72%]
+  tools/tests/test_readme_install.py ..................................... [ 80%]
+  .....                                                                    [ 80%]
+  tools/tests/test_windows_dictionary.py ........                          [ 82%]
+  tools/tests/test_windows_installer.py .........................          [ 87%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 91%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 515 passed in 4.00s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t006-verify' is dirty
+  ```
