@@ -3,9 +3,9 @@ id: T007
 title: PUBLISHING.md に ibus-sekka の公開（初回公開・secret・タグ・2回目以降・版の運用）を足し、手順書に Ubuntu 26.04 の仮想環境でリリースの deb を入れて全行を打つ M032 の節と記録欄・作者の返答の形を足す
 wave: 2
 deps: [T001, T003, T004, T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T007
+base: 6357386bfedcd521b74f7017846b044c6feb6280
 worktree: null
 task_branch: null
 files:
@@ -111,3 +111,50 @@ Heavy: no
 ## Log
 
 - 2026-12-22 — created by planner
+- 2026-12-22 — build_T007: PUBLISHING.md に表の行・`## ibus-sekka の初回公開`・2回目以降・版の運用・版上げの例・公開の順序とタグ（9〜11、3つの workflow）・`--no-tags` を足した（e186de3 の行は変えず、数の行だけ「4つ」に）。manual-check.md に `## M032 の確かめ（Ubuntu 26.04 とリリースの deb）`（6小節、表は 23 行）と `### M032 の記録`・作者の返答の形を足した。テスト2本を足し、C2 で CLAUDE.md（1行）と憲章（4行、6.6.1・Last Amended 2026-12-22）を直した。
+- 2026-12-22 — orchestrator Verify (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_publishing.py .......                              [ 55%]
+  tools/tests/test_ibus_readme.py ..............                           [ 58%]
+  tools/tests/test_ibus_usage.py .......                                   [ 59%]
+  tools/tests/test_icon.py ..............                                  [ 61%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 62%]
+  tools/tests/test_mirror.py .................                             [ 65%]
+  tools/tests/test_package_deps.py .............                           [ 68%]
+  tools/tests/test_public_workflows.py ................................... [ 74%]
+  .....                                                                    [ 75%]
+  tools/tests/test_readme_install.py ..................................... [ 81%]
+  .....                                                                    [ 82%]
+  tools/tests/test_windows_dictionary.py ........                          [ 84%]
+  tools/tests/test_windows_installer.py .........................          [ 88%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 92%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 563 passed in 4.10s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  ```
+- 2026-12-22 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t007-verify): pass, exit 0; output tail:
+  ```
+  .....                                                                    [ 82%]
+  tools/tests/test_windows_dictionary.py ........                          [ 84%]
+  tools/tests/test_windows_installer.py .........................          [ 88%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 92%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 563 passed in 3.83s ==============================
+  /nix/store/lpry8ayxwj55llf6yqin8dx9vs72xli0-nixos-vm.drvwarning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.IkYXY7kCFi/ibus-sekka?lastModified=1797951880&narHash=sha256-00IUaFfhJUuTkEJPM9iBaTN9SXCOwrm5kv%2BauY4/Udc%3D' (2026-12-22)
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t007-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.IkYXY7kCFi/ibus-sekka?lastModified=1797951880&narHash=sha256-00IUaFfhJUuTkEJPM9iBaTN9SXCOwrm5kv%2BauY4/Udc%3D' (2026-12-22)
+  ```
