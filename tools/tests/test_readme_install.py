@@ -311,11 +311,15 @@ SPLIT_REWORDED = {
         "（入れ方は fcitx5-sekka の README のインストールの節）。ここでは libsekka 単体の入れ方を書く。",
         "`i18n.inputMethod.fcitx5.addons` に入れる（設定例は fcitx5-sekka の README）。",
         "ほかのディストリでは、下の「ビルド」の節のとおりソースからビルドする。",
+        # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
+        "| `2023nen` | 数字始まり → `#` 置換辞書引き | 二千二十三年 |",
     },
     ("libsekka", "en"): {
         "the installation section of the fcitx5-sekka README). This section covers libsekka on its own.",
         "`i18n.inputMethod.fcitx5.addons` (see the fcitx5-sekka README for an example).",
         'On other distributions, build from source as described in "Building" below.',
+        # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
+        "| `2023nen` | digit-leading -> `#`-substituted lookup | 二千二十三年 |",
     },
     # 「ライセンス」「辞書の探索」「ビルド」の節へのリンクを、節が移った文書に直した行。
     ("fcitx5-sekka", "ja"): {

@@ -162,6 +162,39 @@ def test_数字始まりの候補に置換し残しのシャープが無い(sekk
         assert "#" not in cand, f"置換し残しの#が候補に残っている: {cand!r} (候補列全体: {candidates})"
 
 
+@pytest.mark.e2e
+def test_大文字入りの入力は途中の数字も変換する(sekka_session):
+    """`Dai3kai` はミニ辞書の `だい#かい` → `#1`・`#3` に打った数字を入れて `第３回`・`第三回` を出す。
+    `#1` のような印は候補に残らない。
+    """
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    _convert_and_check_committed(conn, addr, queue, "Dai3kai", "第３回")
+
+    candidates, cursor = _enter_reselect(conn, addr, queue)
+    assert cursor == 0
+    assert candidates[:2] == ["第３回", "第三回"], f"先頭2件が期待の並びと不一致: {candidates}"
+    assert not any("#" in cand for cand in candidates), f"候補に#が残っている: {candidates}"
+
+
+@pytest.mark.e2e
+def test_数字の無い入力に数字の印の候補が出ない(sekka_session):
+    """`Sla` はあいまい検索でミニ辞書の `s#` → `昭和#0年` に当たるが、入れる数字が無いので出さない。"""
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "Sla")), "全キーが handled=True であるべき"
+    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
+    drain_all(conn, queue, settle=0.1)
+    queue.clear()
+    candidates, _cursor = _enter_reselect(conn, addr, queue)
+    assert candidates, "候補が1件も出ていない"
+    assert not any("#" in cand for cand in candidates), f"候補に#が残っている: {candidates}"
+
+
 # --- D. 混在バッファが記号分岐へ落ちる（D-23/D-26） -------------------------
 
 
