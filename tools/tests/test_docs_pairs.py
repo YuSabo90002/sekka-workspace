@@ -1,4 +1,4 @@
-"""公開3リポジトリの README と docs/ の文書（日英の組）を静的に検査する。
+"""公開4リポジトリの README と docs/ の文書（日英の組）を静的に検査する。
 
 README を短い概要と `docs/<topic>.md`（日本語）・`docs/<topic>.en.md`（英語）に分けたので、
 組がずれないこと・リンクが切れないことを見る。
@@ -19,9 +19,9 @@ from urllib.parse import unquote
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SUBTREES = ["libsekka", "fcitx5-sekka", "windows-sekka"]
+SUBTREES = ["libsekka", "fcitx5-sekka", "windows-sekka", "ibus-sekka"]
 # 英語版の無い日本語だけの文書（手確認の手順書）。
-JA_ONLY = {"windows-sekka/docs/manual-check.md"}
+JA_ONLY = {"windows-sekka/docs/manual-check.md", "ibus-sekka/docs/manual-check.md"}
 
 HEADING_RE = re.compile(r"^(#{1,6}) (\S.*?)\s*#*\s*$")
 FENCE_RE = re.compile(r"^```")

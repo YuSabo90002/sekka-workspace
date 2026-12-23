@@ -11,9 +11,16 @@ contract の Walkthrough 1〜4 をなぞる。
   それぞれ変えるべき箇所だけが変わる。
 - M028 E9（held-out）: windows-sekka の枝（`test_e9_` で始まるテスト）。自分の版・`--libsekka`・
   両方で書き換わる行がちょうどその行だけで、誤りの版では何も書き換えずに 0 以外。
+
+- M032 E12（held-out）: ibus-sekka の枝（`test_e12_` で始まるテスト）。自分の版で Cargo.toml・
+  sekka.xml.in・Cargo.lock の ibus-sekka の項、`--libsekka` で Cargo.toml のタグと flake.nix の行と
+  flake.lock の削除（無ければ飛ばす）、誤りの版・3つの版の不揃いでは何も書き換えずに 0 以外。
+- M032 E13（held-out）: `libsekka <版>` が `ibus-sekka/Cargo.lock` の sekka の版も書き換える
+  （`test_e13_` で始まるテスト）。
 """
 
 import datetime
+import importlib.util
 import io
 import re
 import subprocess
@@ -575,6 +582,281 @@ def test_e9_windows_sekka_rejects_missing_dependency_line(wtree):
     assert result.stdout == ""
     assert rel in result.stderr
     assert _snapshot(wtree) == before
+
+
+# --- ibus-sekka の枝（M032 SC6・E12・E13、held-out） --------------------------------------
+#
+# IBUS_BASE は M031 の取り込み（ibus-sekka 0.1.0、依存は公開 libsekka のタグ、libsekka と
+# ibus-sekka/Cargo.lock の sekka の項は同じ版）。旧い値は字面で持たず、fixture の版から組み立てる。
+
+IBUS_BASE = "d3b9f69faff0ac332d507f93cbd9749750553024"
+IBUS_TOML = "ibus-sekka/Cargo.toml"
+IBUS_LOCK = "ibus-sekka/Cargo.lock"
+IBUS_COMPONENT = "ibus-sekka/data/sekka.xml.in"
+IBUS_FLAKE_NIX = "ibus-sekka/flake.nix"
+IBUS_FLAKE_LOCK = "ibus-sekka/flake.lock"
+IBUS_EXPORTED = [
+    "libsekka/Cargo.toml",
+    "libsekka/Cargo.lock",
+    WINDOWS_LOCK,
+    IBUS_TOML,
+    IBUS_LOCK,
+    IBUS_COMPONENT,
+]
+
+
+@pytest.fixture(scope="module")
+def ibus_archive() -> bytes:
+    return subprocess.run(
+        ["git", "archive", IBUS_BASE, *IBUS_EXPORTED],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+@pytest.fixture
+def itree(tmp_path, ibus_archive) -> Path:
+    root = tmp_path / "itree"
+    root.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(ibus_archive)) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(root, filter="data")
+        else:
+            tar.extractall(root)
+    return root
+
+
+def _bumped(version: str, part: int) -> str:
+    """version の part 番目（0: メジャー、1: マイナー、2: パッチ）を1つ上げ、下の位を 0 にする。"""
+    nums = [int(p) for p in version.split(".")]
+    nums[part] += 1
+    for i in range(part + 1, 3):
+        nums[i] = 0
+    return ".".join(str(n) for n in nums)
+
+
+def _lowered(version: str) -> str:
+    """version より古い版（下の位から1つ下げられる所を下げる）。"""
+    nums = [int(p) for p in version.split(".")]
+    for i in (2, 1, 0):
+        if nums[i] > 0:
+            nums[i] -= 1
+            return ".".join(str(n) for n in nums)
+    raise AssertionError(f"{version} より古い版が無い")
+
+
+def _ibus_own_version(root: Path) -> str:
+    package = re.search(r"^\[package\]\n(.*?)(?=^\[|\Z)", _text(root, IBUS_TOML), re.M | re.S).group(1)
+    return re.search(r'^version = "([^"]+)"$', package, re.M).group(1)
+
+
+def _ibus_dep_version(root: Path) -> str:
+    m = re.search(
+        r'^sekka = \{ git = "https://github\.com/YuSabo90002/libsekka", tag = "v([^"]+)" \}$',
+        _text(root, IBUS_TOML),
+        re.M,
+    )
+    assert m, "ibus-sekka/Cargo.toml に公開 libsekka への依存の行が無い"
+    return m.group(1)
+
+
+def _component_line(version: str) -> str:
+    return f"\t<version>{version}</version>"
+
+
+def _flake_line(version: str) -> str:
+    return f'    libsekka.url = "github:YuSabo90002/libsekka/v{version}";'
+
+
+def _add_flake(root: Path, version: str) -> None:
+    """公開 flake の形（libsekka の入力の1行）と flake.lock を木に足す。"""
+    (root / IBUS_FLAKE_NIX).write_text(
+        "{\n  inputs = {\n" + _flake_line(version) + '\n    nixpkgs.follows = "libsekka/nixpkgs";\n  };\n}\n',
+        encoding="utf-8",
+    )
+    (root / IBUS_FLAKE_LOCK).write_text('{ "nodes": {} }\n', encoding="utf-8")
+
+
+def test_e12_ibus_sekka_fixture_versions_agree(itree):
+    """fixture の前提: 自分の版が3か所でそろい、lock の sekka の項は libsekka の版と同じ。"""
+    own = _ibus_own_version(itree)
+    assert _component_line(own) in _text(itree, IBUS_COMPONENT).splitlines()
+    locks = _lock_versions(_text(itree, IBUS_LOCK))
+    assert locks["ibus-sekka"] == own
+    lib = re.search(r'^version = "([^"]+)"$', _text(itree, "libsekka/Cargo.toml"), re.M).group(1)
+    assert locks["sekka"] == lib
+
+
+def test_e12_ibus_sekka_own_version_only(itree):
+    """E12: 自分の版だけ。Cargo.toml・sekka.xml.in・lock の ibus-sekka の項の1行ずつだけが変わる。"""
+    own = _ibus_own_version(itree)
+    new = _bumped(own, 2)
+    before = _snapshot(itree)
+    result = _run(itree, "ibus-sekka", new)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [IBUS_TOML, IBUS_COMPONENT, IBUS_LOCK]
+    after = _snapshot(itree)
+    assert _changed(before, after) == {IBUS_TOML, IBUS_COMPONENT, IBUS_LOCK}
+    assert _changed_lines(before[IBUS_TOML], after[IBUS_TOML]) == [(f'version = "{own}"', f'version = "{new}"')]
+    assert _changed_lines(before[IBUS_COMPONENT], after[IBUS_COMPONENT]) == [
+        (_component_line(own), _component_line(new))
+    ]
+    assert _changed_lines(before[IBUS_LOCK], after[IBUS_LOCK]) == [(f'version = "{own}"', f'version = "{new}"')]
+    old_locks = _lock_versions(before[IBUS_LOCK].decode("utf-8"))
+    new_locks = _lock_versions(after[IBUS_LOCK].decode("utf-8"))
+    assert {k for k in new_locks if new_locks[k] != old_locks[k]} == {"ibus-sekka"}
+
+
+def test_e12_ibus_sekka_libsekka_without_flake(itree):
+    """E12: --libsekka だけ（flake.nix・flake.lock が無い）。Cargo.toml のタグの1行だけが変わる。"""
+    dep = _ibus_dep_version(itree)
+    new = _bumped(dep, 2)
+    before = _snapshot(itree)
+    result = _run(itree, "ibus-sekka", "--libsekka", new)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [IBUS_TOML]
+    after = _snapshot(itree)
+    assert _changed(before, after) == {IBUS_TOML}
+    assert _changed_lines(before[IBUS_TOML], after[IBUS_TOML]) == [(_dep_line(dep), _dep_line(new))]
+    assert not (itree / IBUS_FLAKE_NIX).exists()
+    assert not (itree / IBUS_FLAKE_LOCK).exists()
+
+
+def test_e12_ibus_sekka_libsekka_with_flake(itree):
+    """E12: --libsekka で flake.nix の入力の行も変わり、flake.lock は消える。"""
+    dep = _ibus_dep_version(itree)
+    new = _bumped(dep, 1)
+    _add_flake(itree, dep)
+    before = _snapshot(itree)
+    result = _run(itree, "ibus-sekka", "--libsekka", new)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [IBUS_TOML, IBUS_FLAKE_NIX, IBUS_FLAKE_LOCK]
+    after = _snapshot(itree)
+    assert _changed(before, after) == {IBUS_TOML, IBUS_FLAKE_NIX, IBUS_FLAKE_LOCK}
+    assert not (itree / IBUS_FLAKE_LOCK).exists()
+    assert _changed_lines(before[IBUS_TOML], after[IBUS_TOML]) == [(_dep_line(dep), _dep_line(new))]
+    assert _changed_lines(before[IBUS_FLAKE_NIX], after[IBUS_FLAKE_NIX]) == [(_flake_line(dep), _flake_line(new))]
+
+
+def test_e12_ibus_sekka_both(itree):
+    """E12: 両方。自分の版の3ファイルとタグの行が変わり、ほかは変わらない。"""
+    own = _ibus_own_version(itree)
+    dep = _ibus_dep_version(itree)
+    new_own = _bumped(own, 1)
+    new_dep = _bumped(dep, 2)
+    before = _snapshot(itree)
+    result = _run(itree, "ibus-sekka", new_own, "--libsekka", new_dep)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [IBUS_TOML, IBUS_COMPONENT, IBUS_LOCK]
+    after = _snapshot(itree)
+    assert _changed(before, after) == {IBUS_TOML, IBUS_COMPONENT, IBUS_LOCK}
+    assert sorted(_changed_lines(before[IBUS_TOML], after[IBUS_TOML])) == sorted(
+        [(f'version = "{own}"', f'version = "{new_own}"'), (_dep_line(dep), _dep_line(new_dep))]
+    )
+
+
+def _ibus_bad_args(own: str, dep: str) -> list:
+    return [
+        [".".join(own.split(".")[:2])],
+        [f"v{_bumped(own, 2)}"],
+        [f"{_bumped(own, 2)}-rc1"],
+        [own],
+        *([[_lowered(own)]] if own != "0.0.0" else []),
+        ["--libsekka", ".".join(dep.split(".")[:2])],
+        ["--libsekka", f"v{_bumped(dep, 2)}"],
+        ["--libsekka", dep],
+        ["--libsekka", _lowered(dep)],
+        # 自分の版は正しくても、依存が今と同じなら何も書かない（途中で半分だけ変わらない）。
+        [_bumped(own, 2), "--libsekka", dep],
+        [own, "--libsekka", _bumped(dep, 2)],
+        [],
+    ]
+
+
+def test_e12_ibus_sekka_rejects_without_changes(itree):
+    own = _ibus_own_version(itree)
+    dep = _ibus_dep_version(itree)
+    _add_flake(itree, dep)
+    for args in _ibus_bad_args(own, dep):
+        before = _snapshot(itree)
+        result = _run(itree, "ibus-sekka", *args)
+        assert result.returncode != 0, args
+        assert result.stdout == "", args
+        assert result.stderr.strip(), args
+        assert _snapshot(itree) == before, args
+
+
+@pytest.mark.parametrize("where", [IBUS_COMPONENT, IBUS_LOCK])
+def test_e12_ibus_sekka_rejects_mismatched_own_versions(itree, where):
+    """E12: 3つの今の版がそろっていなければ、自分の版の上げは何も書き換えない。"""
+    own = _ibus_own_version(itree)
+    other = _bumped(own, 0)
+    path = itree / where
+    if where == IBUS_COMPONENT:
+        text = _text(itree, where).replace(_component_line(own), _component_line(other))
+    else:
+        text = _text(itree, where).replace(
+            f'name = "ibus-sekka"\nversion = "{own}"', f'name = "ibus-sekka"\nversion = "{other}"'
+        )
+    assert text != _text(itree, where)
+    path.write_text(text, encoding="utf-8")
+    before = _snapshot(itree)
+    result = _run(itree, "ibus-sekka", _bumped(other, 2))
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert where in result.stderr
+    assert _snapshot(itree) == before
+
+
+def test_e13_libsekka_bump_rewrites_ibus_sekka_lock(itree):
+    """E13: libsekka <版> は windows-sekka と ibus-sekka の lock の sekka の版も書き換える。"""
+    lib = re.search(r'^version = "([^"]+)"$', _text(itree, "libsekka/Cargo.toml"), re.M).group(1)
+    new = _bumped(lib, 2)
+    before = _snapshot(itree)
+    result = _run(itree, "libsekka", new)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["libsekka/Cargo.toml", "libsekka/Cargo.lock", WINDOWS_LOCK, IBUS_LOCK]
+    after = _snapshot(itree)
+    assert _changed(before, after) == {"libsekka/Cargo.toml", "libsekka/Cargo.lock", WINDOWS_LOCK, IBUS_LOCK}
+    assert _changed_lines(before[IBUS_LOCK], after[IBUS_LOCK]) == [(f'version = "{lib}"', f'version = "{new}"')]
+    assert _lock_versions(after[IBUS_LOCK].decode("utf-8"))["sekka"] == new
+
+
+def test_e13_libsekka_bump_fails_without_sekka_entry_in_ibus_lock(itree):
+    lock = _text(itree, IBUS_LOCK)
+    (itree / IBUS_LOCK).write_text(lock.replace('name = "sekka"\n', 'name = "sekka-renamed"\n'), encoding="utf-8")
+    lib = re.search(r'^version = "([^"]+)"$', _text(itree, "libsekka/Cargo.toml"), re.M).group(1)
+    before = _snapshot(itree)
+    result = _run(itree, "libsekka", _bumped(lib, 2))
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert IBUS_LOCK in result.stderr
+    assert _snapshot(itree) == before
+
+
+def _load_command_module():
+    spec = importlib.util.spec_from_file_location("bump_version_under_test", COMMAND)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_e12_real_tree_lines_match_the_patterns_once():
+    """実の木で、ibus-sekka の書き換え先の行がこの道具の正規表現にちょうど1つずつ当たる。"""
+    bump = _load_command_module()
+    toml = (REPO_ROOT / IBUS_TOML).read_text(encoding="utf-8")
+    assert len(bump.WINDOWS_SEKKA_DEP_RE.findall(toml)) == 1
+    assert len(bump.LIBSEKKA_URL_RE.findall(toml)) == 1
+    component = (REPO_ROOT / IBUS_COMPONENT).read_text(encoding="utf-8")
+    assert len(bump.IBUS_COMPONENT_VERSION_RE.findall(component)) == 1
+    lock = (REPO_ROOT / IBUS_LOCK).read_text(encoding="utf-8")
+    assert len(bump.IBUS_LOCK_ENTRY_RE.findall(lock)) == 1
+    sekka_entry = re.compile(r'^\[\[package\]\]\nname = "sekka"\n(version = ")([^"]*)(")$', re.M)
+    assert len(sekka_entry.findall(lock)) == 1
+    if (REPO_ROOT / IBUS_FLAKE_NIX).is_file():
+        flake = (REPO_ROOT / IBUS_FLAKE_NIX).read_text(encoding="utf-8")
+        assert len(bump.FLAKE_URL_RE.findall(flake)) == 1
 
 
 # --- N1: コミット・push・タグ・gh を使わない -----------------------------------------------

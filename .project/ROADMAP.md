@@ -400,7 +400,7 @@ Depends on: [M030]
 Surfaces: IBus が既定のデスクトップのテキストエディタ, IBus 版の設定, デスクトップの通知
 Status: shipped
 Archive: .project/archive/031-ibus-registration-sands-settings
-Integrated: null
+Integrated: d3b9f69faff0ac332d507f93cbd9749750553024
 
 Scope: in
 - 単語登録（Ctrl-R、送り仮名付きを含む、入れ子の登録、登録中の下線）。単語の行とプロンプトの2行を IBus の表示に写す
@@ -432,8 +432,8 @@ Open questions
 Goal: IBus 版を deb・rpm・Nix flake で配り、公開ミラー `ibus-sekka` を立ち上げて、日英の README とリリースを出す。
 Depends on: [M031]
 Surfaces: 公開リポジトリ ibus-sekka の GitHub ページ, ibus-sekka のリリースのページ, IBus が既定のデスクトップのテキストエディタ
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/032-ibus-packaging-and-publish
 Integrated: null
 
 Scope: in

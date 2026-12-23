@@ -33,7 +33,7 @@
 サブディレクトリを含む。fcitx5-cskkと同様のスキームを採用する。
 将来、各サブディレクトリは独立リポジトリに分離する前提で設計する
 （libsekkaは作者個人アカウント、fcitx5-sekkaはfcitx5 organizationに移管、
-windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーをM032で立ち上げる予定）。
+windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーで公開する）。
 
 - **libsekka/**: Rustで実装するSekka変換ライブラリ。C ABIを公開し、
   辞書管理、入力状態管理、候補リスト構築を担当する。
@@ -44,7 +44,7 @@ windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーを
   つながる）からなる。設定exe（設定ファイルと設定のダイアログ）はM026で、インストーラ（Inno Setupのsetup.exe）はM027で加えた。公開ミラー（`YuSabo90002/windows-sekka`）はM028で立ち上げ、そこで公開している。
 - **ibus-sekka/**: Rustで実装するIBus版のエンジン。zbusでIBusのDBusを直接話し
   （libibusは使わない）、libsekkaをrlibでリンクしてC ABI（`sekka::capi`の`sekka_*`）だけを
-  呼ぶ。M029で加えた。公開ミラーはM032で立ち上げる予定。
+  呼ぶ。M029で加えた。公開ミラー（`YuSabo90002/ibus-sekka`）はM032で立ち上げ、そこで公開している。
 
 開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
 リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
@@ -82,7 +82,7 @@ sekka-workspace/                   # 開発用メタリポジトリ
 │   ├── test/                      # GoogleTest
 │   └── CMakeLists.txt
 ├── windows-sekka/                 # Windows 版（Rust の TIP・辞書サーバ、公開ミラー YuSabo90002/windows-sekka）
-└── ibus-sekka/                    # IBus 版（Rust、zbus で IBus の DBus を直接話すエンジン、libsekka を rlib でリンク。公開ミラーは M032）
+└── ibus-sekka/                    # IBus 版（Rust、zbus で IBus の DBus を直接話すエンジン、libsekka を rlib でリンク。公開ミラー YuSabo90002/ibus-sekka）
 ```
 
 ### 責務分離
@@ -418,4 +418,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.6.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-21
+**Version**: 6.6.1 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-22

@@ -10,7 +10,9 @@ Sekka が使わないキーの素通し）。M030 で候補ウィンドウ・ラ
 確認のプロンプトの行（確認の表の `M030-` の行）と M030 の記録欄を足した。M031 で単語登録・設定ファイルの変換キー・
 SandS・マスター辞書を外したときのデスクトップの通知の行（確認の表の `M031-` の行）と M031 の記録欄を足した。
 **M031 から Ctrl-R（単語登録）を打つ**（M030 までは登録のプロンプトを IBus に出さなかったので打たなかった。
-`M030-ED-5` はその時点の行として残す）。
+`M030-ED-5` はその時点の行として残す）。M032 で、公開リポジトリのリリースの deb を Ubuntu 26.04 の仮想環境に入れて
+全行を打ち直す節（`## M032 の確かめ（Ubuntu 26.04 とリリースの deb）`、準備と外す手順もその節にある）と M032 の
+記録欄を足した。
 
 手順はすべて仮想環境の中で行う。ホスト（作者の実デスクトップ）でするのは、仮想環境を `nix build` で作る・
 起動する・止めた後にディスクのイメージと out-link を消すことだけで、ホストの入力メソッドの設定（IBus・
@@ -35,11 +37,13 @@ nix build .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm -
 ```
 
 - 設定はルートの `flake.nix` の `nixosConfigurations.ibus-sekka-manual-check`（式は
-  `nix/ibus-sekka-manual-check-vm.nix`）。GNOME と GDM、IBus（`i18n.inputMethod.ibus.engines` に手元の木から
-  作った `ibus-sekka-dev`）、ホスト名 `sekka-ibus`、メモリ 4096 MB。
-- エンジンの package は `packages.x86_64-linux.ibus-sekka-dev`（式は `nix/ibus-sekka-dev.nix`）。
-  手元の `libsekka/` と `ibus-sekka/` から作り、`libexec/ibus-engine-sekka`・`share/ibus/component/sekka.xml`・
-  `share/ibus-sekka/master-dict.db`（SKK-JISYO.L から作ったマスター辞書）を持つ。
+  `nix/ibus-sekka-manual-check-vm.nix`）。GNOME と GDM、IBus（`i18n.inputMethod.ibus.engines` に公開 flake の
+  パッケージ `ibus-sekka`）、ホスト名 `sekka-ibus`、メモリ 4096 MB。
+- エンジンの package は公開 flake（`ibus-sekka/flake.nix`）の `packages.x86_64-linux.default`（`ibus-sekka-0.1.0`）。
+  ルートの flake は入力 `ibus-sekka`（`path:./ibus-sekka`）でこれを取り、NixOS の利用者と同じ形で engines に足す。
+  手元の `ibus-sekka/` と公開 libsekka のタグ（flake の入力）から作り、`libexec/ibus-engine-sekka`・
+  `share/ibus/component/sekka.xml`・`share/ibus-sekka/master-dict.db`（SKK-JISYO.L から作ったマスター辞書）・
+  `share/ibus-sekka/icons/ibus-sekka.svg` を持つ。
 - 初回は GNOME の閉包（数 GB）を取るので時間がかかる。
 
 確かめるコミットを控える（記録欄に書く）:
@@ -96,7 +100,7 @@ grep -i dic /proc/$(pgrep -f engine-sekka)/maps
 ```
 
 - 行の末尾のパスに `master-dict.db` があれば、マスター辞書は見つかっている。そのパスを記録欄に書く。
-  ビルド時の `IBUS_SEKKA_DATADIR` の側なら `/nix/store/...-ibus-sekka-dev-0.1.0/share/ibus-sekka/master-dict.db`、
+  ビルド時の `IBUS_SEKKA_DATADIR` の側なら `/nix/store/...-ibus-sekka-0.1.0/share/ibus-sekka/master-dict.db`、
   `XDG_DATA_DIRS` の側ならそちらの `share` の下（`ibus-with-plugins` の `share` か `/run/current-system/sw/share`）。
 - 何も出なければ、マスター辞書が見つかっていない（変換しても漢字にならない）。エンジンが起動していないことも
   あるので、SC4-1 の後か（Sekka に切り替えたか）を確かめる。それでも出なければ、そこで止めて記録する。
@@ -218,6 +222,195 @@ M031 の行で書いた設定ファイル（仮想環境の中の `~/.config/ibu
 ホストで戻すものは無い（ホストの入力メソッドを直接入力に切り替えていたら、元の入力に切り替え直すだけ）。
 仮想環境の閉包は Nix のストアに残るが、out-link を消した後の `nix store gc` で消せる（消さなくてよい）。
 
+## M032 の確かめ（Ubuntu 26.04 とリリースの deb）
+
+M032 で、公開リポジトリ `YuSabo90002/ibus-sekka` のリリースのページから取った deb を、IBus が既定の
+デスクトップ（Ubuntu 26.04 の GNOME）の仮想環境に入れて、上の「確認の表」の全行（M029〜M031）を打ち直す。
+上の「準備」（NixOS の仮想環境）の代わりにこの節の準備を使い、外す手順もこの節のものを使う。
+
+作者の実デスクトップに deb を入れない。実デスクトップの入力メソッドの設定も変えない。ホストでするのは、
+リポジトリの外の `~/.cache/sekka-ubuntu-vm/` に ISO とディスクのイメージと共有フォルダを置く・仮想環境を
+起動する・止めた後にそのディレクトリを消すことだけで、ホストの入力メソッドの設定（IBus・fcitx5 の設定の
+ディレクトリ、GNOME の設定のデータベース）には何も書かない。deb を入れるのも、確認の表を打つのも、
+仮想環境の中だけで行う。
+
+### Ubuntu 26.04 の仮想環境を用意する（ホスト）
+
+ホストで KVM が使えること（`/dev/kvm` がある）を確かめる。QEMU は `nix shell nixpkgs#qemu_kvm` でその場だけ
+使い、ホストに QEMU や virt-manager を常に入れることは求めない。
+
+1. 作業の場所をリポジトリの外に作り、Ubuntu の公式のリリースのページ（`https://releases.ubuntu.com/`）の
+   26.04 のディレクトリから desktop の ISO と、そのリリースの `SHA256SUMS` を取る。ISO のファイル名は
+   ページに出ているもの（`ubuntu-26.04*-desktop-amd64.iso` の形）を写す。
+
+   ```sh
+   VM="$HOME/.cache/sekka-ubuntu-vm"
+   mkdir -p "$VM/shared"
+   cd "$VM"
+   curl -fLO https://releases.ubuntu.com/26.04/SHA256SUMS
+   curl -fLO https://releases.ubuntu.com/26.04/<ISO のファイル名>
+   sha256sum -c --ignore-missing SHA256SUMS
+   ```
+
+   `sha256sum -c` が ISO の行に `OK` を出すことを見る（出なければ取り直す。先へ進まない）。
+
+2. ディスクのイメージを作る（同じ `~/.cache/sekka-ubuntu-vm/` の中）:
+
+   ```sh
+   nix shell nixpkgs#qemu_kvm --command qemu-img create -f qcow2 "$HOME/.cache/sekka-ubuntu-vm/ubuntu-26.04.qcow2" 40G
+   ```
+
+3. ISO から起動して Ubuntu を入れる（KVM、メモリ 4096 MB）。入れるときの言語とキーボードは英語（US）の
+   ままでよく、ユーザーは仮想環境の中だけのもの（例 `sekka`）にする。共有フォルダ（次の小節）もこの起動から
+   付けておく:
+
+   ```sh
+   VM="$HOME/.cache/sekka-ubuntu-vm"
+   nix shell nixpkgs#qemu_kvm --command qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 4096 \
+     -drive file="$VM/ubuntu-26.04.qcow2",if=virtio \
+     -cdrom "$VM/<ISO のファイル名>" -boot once=d \
+     -nic user,model=virtio-net-pci -vga virtio -display gtk \
+     -virtfs local,path="$VM/shared",mount_tag=sekka-shared,security_model=none
+   ```
+
+4. 入れ終えて再起動した後は、同じコマンドから `-cdrom` と `-boot` の行の中身を除いて起動する:
+
+   ```sh
+   VM="$HOME/.cache/sekka-ubuntu-vm"
+   nix shell nixpkgs#qemu_kvm --command qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 4096 \
+     -drive file="$VM/ubuntu-26.04.qcow2",if=virtio \
+     -nic user,model=virtio-net-pci -vga virtio -display gtk \
+     -virtfs local,path="$VM/shared",mount_tag=sekka-shared,security_model=none
+   ```
+
+- 仮想環境の中で打つ間は、ホストの入力メソッドを直接入力（英字）にしておく（設定は変えず、切り替えるだけ）。
+- Super+Space などをホストのデスクトップが先に取るときは、QEMU の窓をクリックしてキーボードを掴ませる。
+- 仮想環境の中の変更（入れた deb・入力ソース・ユーザー辞書・設定ファイル）はすべてディスクのイメージにあり、
+  外す手順でイメージを消せば残らない。
+
+### ホストとの受け渡し（共有フォルダ）
+
+仮想環境にはホストのクリップボードが届かない。手で打つ長いコマンド・設定ファイルの JSON・下の「作者の返答の形」の
+枠は、ホストの `~/.cache/sekka-ubuntu-vm/shared`（リポジトリの外）にメモのファイルで置き、仮想環境の中で
+開いてコピーする。起動のコマンドの `-virtfs`（QEMU の 9p）で渡したものを、仮想環境の「端末」で見る:
+
+```sh
+sudo mkdir -p /mnt/shared
+sudo mount -t 9p -o trans=virtio sekka-shared /mnt/shared
+ls /mnt/shared
+```
+
+仮想環境で埋めた返答の枠も、ここに保存してホストへ持ち出す。リポジトリにも、ホストの入力メソッドの設定にも
+何も書かない（共有フォルダは外す手順で消す）。
+
+### 入れる前の設定（M032）
+
+入れた Ubuntu に初めてログインした直後、deb を入れる前に次を記録する（外す手順の後にこの状態へ戻す）。
+
+- 入力ソースの一覧: 「設定（Settings）→ キーボード（Keyboard）→ 入力ソース（Input Sources）」に並ぶもの。
+- 動いている入力メソッドのフレームワーク: 「端末」で次を打ち、動いているものを控える（ibus-daemon だけが出るはず）:
+
+  ```sh
+  pgrep -a ibus-daemon
+  pgrep -a fcitx5
+  ```
+
+- 版: 次を打ち、出た値を記録欄に書く。
+
+  ```sh
+  grep PRETTY_NAME /etc/os-release
+  ibus version
+  gnome-shell --version
+  ```
+
+### リリースの deb を入れる（仮想環境）
+
+1. 仮想環境の中のブラウザ（Firefox）でリリースのページ
+   `https://github.com/YuSabo90002/ibus-sekka/releases/tag/v0.1.0` を開き、
+   `ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb` と `SHA256SUMS` を同じディレクトリ（例 `~/Downloads`）に取る。
+2. 取った deb が `SHA256SUMS` と一致することを確かめる。出た1行（`ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb: OK`
+   の形）をそのまま記録欄に書く（64桁のハッシュの値は書かない）:
+
+   ```sh
+   cd ~/Downloads
+   sha256sum -c --ignore-missing SHA256SUMS
+   ```
+
+3. 入れて、ログアウトしてログインし直す（IBus に新しい component を読ませる）:
+
+   ```sh
+   sudo apt install ./ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb
+   ```
+
+4. マスター辞書の確かめ（下の `M032-SC4-1` の後、エンジンが起動してから）。行の末尾のパスが
+   `/usr/share/ibus-sekka/master-dict.db` なら見つかっている。そのパスを記録欄に書く:
+
+   ```sh
+   grep -i dic /proc/$(pgrep -f engine-sekka)/maps
+   ```
+
+### 確認の表（M032）
+
+**学習の注**: 上の「確認の表」の学習の注と同じく、期待は「その時の第1候補」の相対の書き方で読む。新しい
+ディスクのイメージに deb を入れた最初の打鍵では、`Kanji` + Ctrl-J の第1候補は 漢字 になる。同じイメージで
+何度も打ち直すと、前の確定の学習で第1候補が変わりうる。最初からやり直すときは、外す手順でイメージを消して
+用意からやり直す。ユーザー辞書は仮想環境の中の `~/.local/share/fcitx5/sekka/user-dict.db` で、この仮想環境は
+IBus だけなので fcitx5 との衝突は起きない。
+
+`M032-PK-1`・`M032-PK-2`・`M032-IC-1` の後、`M032-` に続く id の行は上の「確認の表」の同じ id の行と同じ手順・
+同じ期待で、上の表と同じ順に打つ（M029・M030・M031 の文書の分け方も上の表のとおり）。Ubuntu で違うところ
+（マスター辞書のパス、テキストエディター・端末の名前、`ibus restart` の打ち方）だけを書き換えてある。
+合否と備考は作者が書く（合否は「合」か「否」）。下の「作者の返答の形」で PR のコメントに返し、この表と記録欄に写す。
+
+| id | 手順 | 期待 | 合否 | 備考 |
+|---|---|---|---|---|
+| M032-PK-1 | 「リリースの deb を入れる（仮想環境）」の 1・2 のとおり、リリースのページから deb と `SHA256SUMS` を取り、`sha256sum -c --ignore-missing SHA256SUMS` を打つ | deb の行に `OK` が出る（`FAILED` や行が無いのは否） | 合 |  |
+| M032-PK-2 | 「リリースの deb を入れる（仮想環境）」の 3 のとおり `sudo apt install` で入れる。続けて `ls -l /usr/libexec/ibus-engine-sekka /usr/share/ibus/component/sekka.xml /usr/share/ibus-sekka/master-dict.db /usr/share/ibus-sekka/icons/ibus-sekka.svg /usr/share/doc/ibus-sekka/LICENSE /usr/share/doc/ibus-sekka/DICTIONARY` と `grep -e '<exec>' -e '<icon>' /usr/share/ibus/component/sekka.xml` を打つ | apt が誤りなく入れ終える（パッケージの依存は `ibus` だけ）。6つのファイルがすべてあり、`master-dict.db` は `-r--r--r--`。component の `<exec>` は `/usr/libexec/ibus-engine-sekka --ibus`、`<icon>` は `/usr/share/ibus-sekka/icons/ibus-sekka.svg` | 合 |  |
+| M032-IC-1 | ログインし直した後、「設定 → キーボード → 入力ソース → ＋（Add Input Source）→ 日本語（Japanese）」を開き、Sekka を選んで追加する | 「日本語」の下に Sekka が出て（見つからなければ検索欄に `Sekka` と打っても出る）、追加でき、入力ソースの一覧に Sekka が並ぶ。GNOME 50 の一覧は「日本語」の段を出さず1つのリストに `Japanese (sekka)` と出ることがあり、アイコンの表示は確かめの対象にしない（`YuSabo90002/sekka-workspace#68`） | 合 | 日本語の段は出ず、1つのリストから Japanese (sekka) を選んで追加できた。アイコンは設定にも ibus-setup にも出ない（#68、SC3 を改める裁定 2026-12-24） |
+| M032-E9-1 | `M032-IC-1` で開いた「日本語」の一覧で、`E9-1` と同じことを見る | `E9-1` と同じ（「日本語」の下に Sekka が出る） | 合 | 日本語の段は出ず、1つのリストに Japanese (sekka) が出た |
+| M032-SC4-1 | `SC4-1` と同じ（`M032-IC-1` で足した Sekka に Super+Space で切り替える）。続けて「リリースの deb を入れる（仮想環境）」の 4 のとおりマスター辞書のパスを見る | `SC4-1` と同じ。マスター辞書のパスは `/usr/share/ibus-sekka/master-dict.db`（準備 5 の Nix のストアのパスの代わり） | 合 |  |
+| M032-SC4-2 | `SC4-2` と同じ（Ubuntu の「テキストエディター」（Text Editor）の新しい文書で） | `SC4-2` と同じ（プリエディットに その時の第1候補。新しいイメージの最初の打鍵なら 漢字） | 合 |  |
+| M032-SC4-3 | `SC4-3` と同じ | `SC4-3` と同じ | 合 |  |
+| M032-SC5-1 | `SC5-1` と同じ | `SC5-1` と同じ | 合 |  |
+| M032-SC5-2 | `SC5-2` と同じ | `SC5-2` と同じ | 合 |  |
+| M032-SC5-3 | `SC5-3` と同じ | `SC5-3` と同じ | 合 |  |
+| M032-M030-CW-1 | `M030-CW-1` と同じ | `M030-CW-1` と同じ | 合 |  |
+| M032-M030-CW-2 | `M030-CW-2` と同じ | `M030-CW-2` と同じ | 合 |  |
+| M032-M030-ED-1 | `M030-ED-1` と同じ | `M030-ED-1` と同じ | 合 |  |
+| M032-M030-ED-2 | `M030-ED-2` と同じ | `M030-ED-2` と同じ | 合 |  |
+| M032-M030-ED-3 | `M030-ED-3` と同じ | `M030-ED-3` と同じ | 合 |  |
+| M032-M030-ED-4 | `M030-ED-4` と同じ | `M030-ED-4` と同じ | 合 |  |
+| M032-M030-ED-5 | `M030-ED-5` の行は M030 の時点の行なので、Ctrl-R は `M032-M031-RG-1` から打つ。この行では何もしない | （M030 の時点の行の相当）何もせずに次の行へ進んだことを合否に書く | 合 |  |
+| M032-M031-RG-1 | `M031-RG-1` と同じ | `M031-RG-1` と同じ | 合 |  |
+| M032-M031-RG-2 | `M031-RG-2` と同じ | `M031-RG-2` と同じ | 合 |  |
+| M032-M031-CF-1 | `M031-CF-1` と同じ（端末は Ubuntu の「端末」。設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ） | `M031-CF-1` と同じ | 合 |  |
+| M032-M031-SS-1 | `M031-SS-1` と同じ | `M031-SS-1` と同じ | 合 |  |
+| M032-M031-SS-2 | `M031-SS-2` と同じ | `M031-SS-2` と同じ | 合 |  |
+| M032-M031-NT-1 | `M031-NT-1` と同じ（設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ。`ibus restart` は Ubuntu の「端末」で、Super+Space で英語（US）に切り替えてから打つ） | `M031-NT-1` と同じ（「Sekka: マスター辞書が見つかりません」の通知が1回、元に戻して `ibus restart` した後は通知が出ない） | 合 |  |
+
+### 外す手順（M032）
+
+確かめ終えたら、入れる前の設定に戻して仮想環境を片付ける。
+
+1. 仮想環境で「設定 → キーボード → 入力ソース」から Sekka を外す（Sekka の行のメニュー → 削除（Remove））。
+   一覧が「入れる前の設定（M032）」に書いたものと同じになったことを見る。
+2. 仮想環境の「端末」でパッケージを外す:
+
+   ```sh
+   sudo apt remove ibus-sekka
+   ```
+
+3. 仮想環境を止める（トップバーのメニュー → 電源 → 電源を切る、または端末で `systemctl poweroff`）。QEMU の窓が
+   閉じたことを見る。
+4. ホストで `~/.cache/sekka-ubuntu-vm/`（ディスクのイメージ・ISO・共有フォルダ）を消す:
+
+   ```sh
+   rm -rf "$HOME/.cache/sekka-ubuntu-vm"
+   ```
+
+作者の実デスクトップの入力メソッドの設定には、用意・起動・消すのどの手順も何も書かないので、ホストで戻すものは
+無い（ホストの入力メソッドを直接入力に切り替えていたら、元の入力に切り替え直すだけ）。
+
 ## 記録欄
 
 ### M029 の記録
@@ -312,5 +505,77 @@ PR のコメントの URL:
 外す手順: 入力ソースの一覧が元に戻ったか:
 外す手順: 仮想環境を止めたか:
 外す手順: ディスクのイメージと out-link を消したか:
+気づいたこと:
+```
+
+### M032 の記録
+
+「M032 の確かめ（Ubuntu 26.04 とリリースの deb）」の確認の表の行を、作者が公開リポジトリの `v0.1.0` の Release が
+できた後・final review の前に Ubuntu 26.04 の仮想環境で打つ。各行の合否と備考、環境と全体のことを下の
+「作者の返答の形」のとおりに書き、milestone の PR のコメントに貼る。記録は手順書と PR のコメントの両方に載せる:
+PR のコメントの記録を、合否と備考は M032 の確認の表に、ほかの項目は下の項目に写す。入れる前の2項と外す手順の
+4項は、それぞれ別の行に書く。deb の確かめは `sha256sum -c` が出した1行を書き、ハッシュの値は書かない。
+
+- 日付: 2026-12-23
+- Ubuntu の版（/etc/os-release の PRETTY_NAME）: Ubuntu 26.04.1 LTS
+- IBus の版（ibus version）: 1.5.34-rc2
+- GNOME の版（gnome-shell --version）: GNOME Shell 50.1
+- リリースの URL: https://github.com/YuSabo90002/ibus-sekka/releases/tag/v0.1.0
+- deb のファイル名: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb
+- deb の SHA256SUMS の確かめ（sha256sum -c の結果）: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb: OK
+- マスター辞書のパス（/proc の maps）: 記録したが残っていない
+- PR のコメントの URL: https://github.com/YuSabo90002/sekka-workspace/pull/67#issuecomment-7997986780
+- 入れる前の入力ソース: US
+- 入れる前のフレームワーク: ibus
+- 外す手順: 入力ソースの一覧が元に戻ったか: 戻った
+- 外す手順: パッケージを外したか: 外した
+- 外す手順: 仮想環境を止めたか: 止めた
+- 外す手順: ディスクのイメージと ISO と共有フォルダを消したか: 消した
+- 気づいたこと: answer.txt を写す前にディスクのイメージごと消したため、確認の後に記憶から書いた
+
+#### 作者の返答の形
+
+次の枠をそのまま PR のコメントに貼り、`=` の後と `:` の後を埋める（合否は「合」か「否」）。
+`PR のコメントの URL:` は貼った後に分かるので空のままでよく、記録欄に写すときに埋める。
+
+```text
+M032-PK-1: 合否= / 備考=
+M032-PK-2: 合否= / 備考=
+M032-IC-1: 合否= / 備考=
+M032-E9-1: 合否= / 備考=
+M032-SC4-1: 合否= / 備考=
+M032-SC4-2: 合否= / 備考=
+M032-SC4-3: 合否= / 備考=
+M032-SC5-1: 合否= / 備考=
+M032-SC5-2: 合否= / 備考=
+M032-SC5-3: 合否= / 備考=
+M032-M030-CW-1: 合否= / 備考=
+M032-M030-CW-2: 合否= / 備考=
+M032-M030-ED-1: 合否= / 備考=
+M032-M030-ED-2: 合否= / 備考=
+M032-M030-ED-3: 合否= / 備考=
+M032-M030-ED-4: 合否= / 備考=
+M032-M030-ED-5: 合否= / 備考=
+M032-M031-RG-1: 合否= / 備考=
+M032-M031-RG-2: 合否= / 備考=
+M032-M031-CF-1: 合否= / 備考=
+M032-M031-SS-1: 合否= / 備考=
+M032-M031-SS-2: 合否= / 備考=
+M032-M031-NT-1: 合否= / 備考=
+日付:
+Ubuntu の版（/etc/os-release の PRETTY_NAME）:
+IBus の版（ibus version）:
+GNOME の版（gnome-shell --version）:
+リリースの URL:
+deb のファイル名:
+deb の SHA256SUMS の確かめ（sha256sum -c の結果）:
+マスター辞書のパス（/proc の maps）:
+PR のコメントの URL:
+入れる前の入力ソース:
+入れる前のフレームワーク:
+外す手順: 入力ソースの一覧が元に戻ったか:
+外す手順: パッケージを外したか:
+外す手順: 仮想環境を止めたか:
+外す手順: ディスクのイメージと ISO と共有フォルダを消したか:
 気づいたこと:
 ```

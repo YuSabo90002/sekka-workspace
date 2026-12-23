@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: sekka-fcitx5
-milestone: ibus-registration-sands-settings
+milestone: ibus-packaging-and-publish
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M031
+branch: gsd-path/M032
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/031-ibus-registration-sands-settings
+archive: .project/archive/032-ibus-packaging-and-publish
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -551,3 +551,26 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-21 — build — wave 2 CI evidence (after T004-T008): draft PR #65 wip/m031-ci head b671b4d root CI run 50644445740 conclusion success; 12 jobs success: commitlint 156271742555, tools 156271742796, libsekka 156271742805, e2e-ibus 156271742826, master-dict-windows 156271742841, nix 156271742892, ibus-sekka 156271742907, e2e 156271743008, libsekka-windows 156271743082, tsf-host 156271972880, windows-sekka 156271972892, fcitx5-sekka 156272171515
 - 2026-12-22 — ship — build done; final review pending
 - 2026-12-22 — shipped — archive preflight passed; shipment recorded
+- 2026-12-22 — inspect — next milestone bound: gsd-path/M032 base d3b9f69 (origin/master); M031 archive .project/archive/031-ibus-registration-sands-settings ship dc93df6 integrated d3b9f69 via PR #66, tag milestone/031-ibus-registration-sands-settings; previous branch gsd-path/M031
+- 2026-12-22 — inspect — inspection artifacts passed
+- 2026-12-22 — define — definition started
+- 2026-12-22 — define — milestone intent approved
+- 2026-12-22 — plan — planning started
+- 2026-12-22 — plan — plan approved
+- 2026-12-22 — build — build started
+- 2026-12-22 — build — H1 done: author published libsekka 0.19.1; public master and tag v0.19.1 at b116cbf; public runs success: Nix 51072940290 (v0.19.1), Release 51072940230 (v0.19.1, deb/rpm x2/SHA256SUMS), CI 51072935851 (master), Nix 51072935755 (master)
+- 2026-12-22 — build — wave 1 CI evidence: draft PR #67 wip/m032-ci head 24993fe, run 51084826027 success, 12 jobs success (ibus-sekka 157739146590, e2e-ibus 157739147264, nix 157739147319, tools 157739147224, libsekka 157739147310, libsekka-win 157739147307, dict-win 157739146997, e2e 157739147321, commitlint 157739147332, tsf-host 157739832897, windows 157739832898, fcitx5 157739981316)
+- 2026-12-23 — build — wave 2 CI evidence: draft PR #67 wip/m032-ci head 6c0d4fe, run 51090780275 success, 12 jobs success (libsekka 157759935672, dict-win 157759936298, libsekka-win 157759936358, e2e 157759936369, commitlint 157759936437, e2e-ibus 157759936478, tools 157759936612, ibus-sekka 157759936618, nix 157759936945, windows 157760720918, tsf-host 157760721081, fcitx5 157761063621)
+- 2026-12-23 — build — H3 done (orchestrator on author's request; author set secret CACHIX_AUTH_TOKEN via stdin): created public YuSabo90002/ibus-sekka, root commit 0fc52ef = HEAD:ibus-sekka at 08c1da4 pushed to master, local tag mirror/ibus-sekka at 08c1da4 (not pushed to origin); master CI 51096407120 and Nix 51096407048 success; tag v0.1.0 -> 0fc52ef: Release 51097983600 success (check-version, 3 packages, 3 install-checks, release), CI 51097983729 success, Nix 51097983884 success (skipPush false); release ibus-sekka v0.1.0 assets: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb, ibus-sekka-0.1.0-1.fc44.x86_64.rpm, ibus-sekka-0.1.0-1.fc45.x86_64.rpm, SHA256SUMS
+- 2026-12-24 — build — H4 finding and user ruling: v0.1.0 icon SVG is not recognized on Ubuntu 26.04 (svg tag at byte 259, sniffed application/xml), and GNOME Settings never draws engine icons. Ruling: 「v0.1.0 で出荷、修正は後で (Recommended) — M032 は v0.1.0 のまま進め、SC3 は「一覧に出て足せる」だけにします。SVG の修正と「ibus-setup でアイコンが出ること」の確かめは issue に書き、次の版で行います。」 Issues #68 (ibus-sekka) and #69 (other copies). Pending after H4 answers: build recovery to correct SC3, and T008 Verify row pattern (it expects backticked ids, T007 rows have none)
+- 2026-12-24 — build — H4 done: author record on draft PR #67 https://github.com/YuSabo90002/sekka-workspace/pull/67#issuecomment-7997986780 (23 rows all 合, dated 2026-12-23; written from memory after answer.txt was deleted with the VM image, master dictionary path not preserved). Build blocked for the ruled SC3 change (icon display removed, issue #68)
+- 2026-12-24 — define — build intent corrections requested
+- 2026-12-24 — define — build recovery: {"base": "4224c2575912e290decc02948e593a0e1618d0e4", "branch": "gsd-path/M032", "kind": "define", "source": "build"}
+- 2026-12-24 — define — milestone intent approved
+- 2026-12-24 — plan — planning started
+- 2026-12-24 — plan — plan approved
+- 2026-12-24 — build — build started
+- 2026-12-24 — build — wave 3 CI run 51369968664 (head 2d02160) success; wave 3 review pass
+- 2026-12-24 — ship — build done; final review pending
+- 2026-12-24 — ship — final gate passed; shipping approval pending
+- 2026-12-24 — shipped — archive preflight passed; shipment recorded; program complete

@@ -1,0 +1,17 @@
+# Gap Review — 1: project Verify
+
+Reviewed HEAD: e860c328e35a94874d0df99f294bbc3bd1f359a0
+Gap verdict: pass
+Risk: project Verify
+Waves checked: 1, 2, 3
+
+## Checked evidence
+
+- **Check**: `T="$(mktemp -d)" && git archive HEAD ibus-sekka | tar -x -C "$T" && nix build ./libsekka --no-link && nix build ./fcitx5-sekka --override-input libsekka ./libsekka --no-write-lock-file --no-link && nix build "path:$T/ibus-sekka" --no-link && nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel --override-input ibus-sekka "path:$T/ibus-sekka" --no-write-lock-file --no-link && nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath --override-input ibus-sekka "path:$T/ibus-sekka" --no-write-lock-file && rm -rf "$T" && nix develop --command rustc --version | grep -qF 'rustc 1.100.1' && nix develop --command bash -c 'set -e && export SEKKA_PREFIX="$PWD/.sekka-prefix" && export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" SEKKA_E2E_REQUIRE_FULLDICT=1 && command -v ibus-daemon && python3 -c "import xdist" && ls "$(rustc --print sysroot)/lib/rustlib" | grep -qx i686-pc-windows-msvc && python3 -m pytest -p no:cacheprovider tools/tests && (cd libsekka && cargo build && cargo build --release --bin sekka-dict-tool && cargo cinstall --release --prefix="$SEKKA_PREFIX" --libdir=lib && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check && cargo clippy --target x86_64-pc-windows-msvc --lib --bins --tests -- -D warnings) && cc -std=c11 -Wall -Wextra -Werror -fsyntax-only -I"$SEKKA_PREFIX/include" libsekka/tests/c/header_check.c && (cd windows-sekka && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo clippy --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings && cargo clippy --locked -p sekka-tip --lib --target i686-pc-windows-msvc -- -D warnings && cargo clippy --locked -p sekka-imm-probe --bins --tests --target i686-pc-windows-msvc -- -D warnings && cargo test --locked --workspace) && (cd ibus-sekka && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --release --locked && cargo test --locked && sh bin/check_libsekka_tag.sh) && M="$(mktemp -d)" && git archive HEAD ibus-sekka | tar -x -C "$M" && (cd "$M/ibus-sekka" && cargo update --workspace && grep -qF "git+https://github.com/YuSabo90002/libsekka?tag=v0.19.1" Cargo.lock && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --release --locked && cargo test --locked) && rm -rf "$M" && cmake -S fcitx5-sekka -B fcitx5-sekka/build -DENABLE_TEST=ON -DCMAKE_INSTALL_PREFIX="$SEKKA_PREFIX" && cmake --build fcitx5-sekka/build --parallel && cmake --install fcitx5-sekka/build && ctest --test-dir fcitx5-sekka/build --output-on-failure && (cd e2e && pytest -p no:cacheprovider --basetemp=/tmp/sekka-e2e-final) && (cd e2e-ibus && python3 -m pytest -p no:cacheprovider -n auto -rA)' && git diff --quiet d3b9f69faff0ac332d507f93cbd9749750553024 -- e2e .github/ci/e2e.sh fcitx5-sekka libsekka/src windows-sekka ":(exclude)windows-sekka/Cargo.lock"`
+- **Observed**: Exit 0; exact stdout and stderr are in the command/commit ledger entry.
+- **Reference**: .project/build/verify-ledger.jsonl — e860c328e35a94874d0df99f294bbc3bd1f359a0, command above
+
+## Finding
+
+- **Found**: Project Verify passed at the reviewed commit.
+- **Fix direction**: none

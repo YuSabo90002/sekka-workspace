@@ -7,9 +7,12 @@
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # 公開 ibus-sekka の flake（ibus-sekka/flake.nix）。公開 libsekka のタグを入力で取って作るので、
+    # モノレポの libsekka/ には頼らない。ルート CI はサブツリーだけの木を --override-input で差す。
+    ibus-sekka.url = "path:./ibus-sekka";
   };
 
-  outputs = { self, nixpkgs, fenix }:
+  outputs = { self, nixpkgs, fenix, ibus-sekka }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
@@ -21,25 +24,22 @@
         sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
       };
 
-      # 手確認用の ibus-sekka（手元の木から、dev shell と同じ Rust で作る）。式は nix/ にある。
-      rustPlatform = pkgs.makeRustPlatform {
-        cargo = rustToolchain;
-        rustc = rustToolchain;
-      };
-      ibus-sekka-dev = pkgs.callPackage ./nix/ibus-sekka-dev.nix {
-        inherit rustPlatform;
-        root = ./.;
-      };
+      # 公開 flake の ibus-sekka のパッケージ（NixOS の利用者が i18n.inputMethod.ibus.engines に足すもの）。
+      ibusSekka = ibus-sekka.packages.${system}.default;
     in
     {
-      # モノレポの手確認専用。公開の ibus-sekka の flake・deb・rpm は M032。
-      packages.${system}.ibus-sekka-dev = ibus-sekka-dev;
-
       # GNOME と IBus の NixOS の仮想環境（ibus-sekka/docs/manual-check.md の「準備」）。
       nixosConfigurations.ibus-sekka-manual-check = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { ibusSekkaDev = ibus-sekka-dev; };
+        specialArgs = { inherit ibusSekka; };
         modules = [ ./nix/ibus-sekka-manual-check-vm.nix ];
+      };
+
+      # ルート CI の nix ジョブが toplevel を作る小さな構成（engines に公開 flake のパッケージを足すだけ）。
+      nixosConfigurations.ibus-sekka-engines-check = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { inherit ibusSekka; };
+        modules = [ ./nix/ibus-sekka-engines-check.nix ];
       };
 
       devShells.${system}.default = pkgs.mkShell {

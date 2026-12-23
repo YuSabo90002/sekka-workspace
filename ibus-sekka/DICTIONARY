@@ -1,0 +1,19 @@
+Master dictionary of ibus-sekka
+===============================
+
+share/ibus-sekka/master-dict.db (/usr/share/ibus-sekka/master-dict.db in
+the deb and rpm packages) is generated at build time from SKK-JISYO.L of
+the SKK dictionary project:
+
+  Source:  https://github.com/skk-dev/dict
+  File:    SKK-JISYO.L
+  Commit:  14a1df7ec8f84410f5fb006978cf00878768150a
+  URL:     https://raw.githubusercontent.com/skk-dev/dict/14a1df7ec8f84410f5fb006978cf00878768150a/SKK-JISYO.L
+
+SKK-JISYO.L is distributed under the GNU General Public License,
+version 2 or (at your option) any later version (GPL-2.0-or-later).
+The generated master-dict.db is a work derived from it and is
+distributed under the same terms. The full source of the dictionary is
+available at the commit above.
+
+ibus-sekka itself is licensed under GPL-3.0-or-later.

@@ -4,7 +4,7 @@
 - 8項目の名前・型・既定値（T001 の Interface contract「設定ファイル」のとおり）が項目の表に1行ずつある。
 - 効く時期: キーの6項目は次のフォーカスから、辞書の場所2つは `ibus restart` の後。
 - 知らせの4つの文（T003 の Interface contract）と、通知・候補の上の1行・状態が変わるまで1回。
-- 単語登録・SandS・sticky shift は fcitx5 版と同じ打鍵で、fcitx5 版の usage へのリンクがある。
+- 単語登録・SandS・sticky shift は fcitx5 版と同じ打鍵で、公開 fcitx5-sekka の usage への URL のリンクがある。
 """
 
 import re
@@ -12,6 +12,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 USAGE = REPO_ROOT / "ibus-sekka" / "docs" / "usage.md"
+FCITX5_USAGE_URL = "https://github.com/YuSabo90002/fcitx5-sekka/blob/master/docs/usage.md"
 
 ITEMS = {
     "DictionaryPath": '`""`',
@@ -94,10 +95,14 @@ def test_notices():
 
 
 def test_registration_and_sands_link_fcitx5_usage():
-    """単語登録・SandS・sticky shift は fcitx5 版と同じ打鍵で、fcitx5 版の usage へのリンクと IBus での表示がある。"""
+    """単語登録・SandS・sticky shift は fcitx5 版と同じ打鍵で、公開 fcitx5-sekka の usage へのリンクと IBus での表示がある。
+
+    公開ミラーでも切れないよう、fcitx5 版への参照は公開リポジトリの URL で、モノレポの相対パスは残らない（M032 E2）。
+    """
     text = _flat()
-    assert "](../../fcitx5-sekka/docs/usage.md)" in text
-    assert (USAGE.parent / "../../fcitx5-sekka/docs/usage.md").resolve().is_file()
+    assert f"]({FCITX5_USAGE_URL})" in text
+    assert "../../fcitx5-sekka/" not in text
+    assert (REPO_ROOT / "fcitx5-sekka" / "docs" / "usage.md").is_file()
     section = _join(_section("単語登録・SandS・sticky shift"))
     for word in ["「読み 登録 」", "今打っている区切りだけに下線", "空白を1つ", "`SandS`", "`StickyShiftKey`"]:
         assert word in section, f"単語登録・SandS の節に {word!r} が無い"

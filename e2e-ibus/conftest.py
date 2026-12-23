@@ -46,6 +46,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENGINE_EXEC = REPO_ROOT / "ibus-sekka" / "target" / "release" / "ibus-engine-sekka"
 DICT_TOOL = REPO_ROOT / "libsekka" / "target" / "release" / "sekka-dict-tool"
 COMPONENT_TEMPLATE = REPO_ROOT / "ibus-sekka" / "data" / "sekka.xml.in"
+ENGINE_ICON = REPO_ROOT / "ibus-sekka" / "data" / "icons" / "ibus-sekka.svg"
 # 打鍵表の変換の5行に要る見出し（かんじ・かんj・おこなu）がある小さな辞書。読むだけ。
 DICT_SOURCE = REPO_ROOT / "e2e" / "fixtures" / "uppercase-rescue-dict.skk"
 # フル辞書（SKK-JISYO.L）の pin（commit と SHA256）を持つ唯一の場所。読むだけ。
@@ -444,7 +445,11 @@ def start_isolated_ibus(
             pathlib.Path(env[name]).mkdir(parents=True, exist_ok=True)
         os.chmod(env["XDG_RUNTIME_DIR"], 0o700)
         (root / "s").mkdir()
-        component = COMPONENT_TEMPLATE.read_text(encoding="utf-8").replace("@ENGINE_EXEC@", str(ENGINE_EXEC))
+        component = (
+            COMPONENT_TEMPLATE.read_text(encoding="utf-8")
+            .replace("@ENGINE_EXEC@", str(ENGINE_EXEC))
+            .replace("@ENGINE_ICON@", str(ENGINE_ICON))
+        )
         (pathlib.Path(env["IBUS_COMPONENT_PATH"]) / "sekka.xml").write_text(component, encoding="utf-8")
         # 本番と同じ探し方（XDG_DATA_DIRS の下の ibus-sekka/master-dict.db）で見つけさせる。
         # None なら置かない。

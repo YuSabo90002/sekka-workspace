@@ -330,7 +330,8 @@ def test_root_ci_tools_tests_installs_pyyaml():
 
 
 def test_root_ci_nix_job():
-    """nix ジョブは flake を2つ・サブツリーだけのツリーでビルドし、-m nixpkg の E2E を走らせる。Cachix へは push しない。"""
+    """nix ジョブは flake を2つ・サブツリーだけのツリーでビルドし、-m nixpkg の E2E を走らせる。Cachix へは push しない。
+    ibus-sekka はサブツリーだけの木で公開 flake と engines に足した NixOS の構成を作る（M032 SC4・E9）。"""
     job = _root_ci()["jobs"]["nix"]
     assert job["runs-on"] == "ubuntu-latest"
     assert "container" not in job
@@ -350,6 +351,27 @@ def test_root_ci_nix_job():
         "nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'"
         in joined
     )
+    # ibus-sekka の段（M032 SC4・E9）: サブツリーだけの木で公開 flake を作り、engines に足した NixOS の構成を作る。
+    # 行の継ぎ（` \`）を外して1行として読む。
+    joined = joined.replace(" \\ ", " ")
+    assert "git archive HEAD ibus-sekka" in joined
+    assert "sh bin/check_libsekka_tag.sh" in joined
+    assert 'nix build "path:$tree/ibus-sekka"' in joined
+    assert (
+        "nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel"
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        in joined
+    )
+    assert "nix-store -qR" in joined
+    assert (
+        "nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath"
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        in joined
+    )
+    # ibus-sekka の段はモノレポの libsekka/ を差さない。
+    ibus_runs = [r for r in runs if "ibus-sekka" in r]
+    assert ibus_runs
+    assert not any("--override-input libsekka" in r for r in ibus_runs)
 
 
 def test_root_ci_windows_sekka_rejects_dynamic_crt():

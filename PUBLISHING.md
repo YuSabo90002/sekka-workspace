@@ -1,7 +1,7 @@
 # 公開リポジトリへのミラー手順
 
 このリポジトリ（`sekka-workspace`）が開発の canonical である。公開しているのは
-3つのサブディレクトリだけで、どれも**ミラー**であり、直接コミットしない（モノレポ自体も
+4つのサブディレクトリだけで、どれも**ミラー**であり、直接コミットしない（モノレポ自体も
 2026-12-12 から public だが、公開の単位はこのミラーである）。公開履歴のメッセージは、2026-12-14 から
 モノレポの日本語のメッセージをそのまま使う（それより前の公開履歴は英語）。
 
@@ -10,6 +10,7 @@
 | `libsekka/` | `YuSabo90002/libsekka` | public |
 | `fcitx5-sekka/` | `YuSabo90002/fcitx5-sekka` | public |
 | `windows-sekka/` | `YuSabo90002/windows-sekka` | public |
+| `ibus-sekka/` | `YuSabo90002/ibus-sekka` | public |
 | `e2e/`、`.project/`、`.planning/`、`flake.nix` | 公開しない | — |
 
 ## なぜミラーなのか
@@ -33,6 +34,12 @@ windows-sekka も 2026-12-12 に下の「windows-sekka の初回公開」の手�
 `master` のルートにし、タグ `v0.1.0` を同じ commit に付けた。ローカルブランチ `pub/windows-sekka` は
 公開リポジトリの現在の先頭を指し、タグ `mirror/windows-sekka` はモノレポ側の公開した commit を指す。
 
+ibus-sekka も 2026-12-23 に下の「ibus-sekka の初回公開」の手順で公開した（M032）。モノレポの
+`08c1da4` の `git commit-tree HEAD:ibus-sekka` で作った親なしの commit
+（`初回の公開: ibus-sekka 0.1.0`、`0fc52ef`）を公開リポジトリ `YuSabo90002/ibus-sekka` の
+`master` のルートにし、タグ `v0.1.0` を同じ commit に付けた。ローカルブランチ `pub/ibus-sekka` は
+公開リポジトリの現在の先頭を指し、タグ `mirror/ibus-sekka` はモノレポ側の公開した commit を指す。
+
 ```sh
 git rev-list --max-parents=0 pub/libsekka   # 公開リポジトリのルート commit
 git rev-parse pub/libsekka                  # 公開リポジトリの現在の先頭
@@ -41,6 +48,10 @@ git rev-parse mirror/libsekka               # 現在の先頭に対応するモ�
 git rev-list --max-parents=0 pub/windows-sekka   # 公開 windows-sekka のルート commit（cb94d8e）
 git rev-parse pub/windows-sekka                  # 公開 windows-sekka の現在の先頭
 git rev-parse mirror/windows-sekka               # 現在の先頭に対応するモノレポ側の commit（タグ。初回は 8b9b231）
+
+git rev-list --max-parents=0 pub/ibus-sekka   # 公開 ibus-sekka のルート commit（0fc52ef）
+git rev-parse pub/ibus-sekka                  # 公開 ibus-sekka の現在の先頭
+git rev-parse mirror/ibus-sekka               # 現在の先頭に対応するモノレポ側の commit（タグ。初回は 08c1da4）
 ```
 
 ## windows-sekka の初回公開
@@ -115,6 +126,81 @@ shipped でない）だと、GSD Path の pre-push のガードは origin への
 `git push -f origin mirror/windows-sekka` する（再生するものが無ければ `nothing new to replay` と
 出て、`mirror/windows-sekka` が `master` の HEAD に進む）。
 
+## ibus-sekka の初回公開
+
+ibus-sekka（IBus 版のエンジン）は windows-sekka と同じ形のミラーとして出す（M032）。公開の履歴に
+`ibus-sekka/` の外のファイル（`.project/`・`tools/`・ルートの `.cargo/config.toml`・`nix/` など）を
+出さないよう、木はサブツリーだけ（`HEAD:ibus-sekka`）の親なしの commit から始める。
+`git subtree split --onto` は使わない（下の「公開の順序とタグ」の注意のとおり、モノレポの履歴が
+まるごと出る）。初回の commit のメッセージは、2026-12-14 からの方針どおり日本語でよい。
+
+公開側の CI（`ci.yml`）・release（`release.yml`）・nix（`nix.yml`）は公開 libsekka のタグ
+（`ibus-sekka/Cargo.toml` の `tag = "v<版>"` と `ibus-sekka/flake.nix` の入力 `libsekka` のタグ、
+M032 では `v0.19.1`）でビルドするので、そのタグの公開 libsekka を先に出しておく。
+
+以下の 1〜8 は作者が手で行う（GSD Path の milestone の中の agent は行わない）。
+
+1. 作者が GitHub に空の public リポジトリ `YuSabo90002/ibus-sekka` を作る。README・LICENSE・
+   .gitignore を足さない（足すと最初の push が既存の履歴とぶつかる）。
+2. Cachix の `sekka` へ push できる auth token を、公開リポジトリの Actions の secret
+   `CACHIX_AUTH_TOKEN` に登録する。token は標準入力で渡し、値をリポジトリ・コミット・ログに
+   書かない。secret が無くても `nix.yml` は失敗せず、Cachix へ push しないだけになる。
+
+   ```sh
+   gh secret set CACHIX_AUTH_TOKEN --repo YuSabo90002/ibus-sekka
+   ```
+
+3. モノレポの根で公開リモートを足す。fetch するときは `--no-tags` を付ける。
+
+   ```sh
+   git remote add ibus-sekka-public https://github.com/YuSabo90002/ibus-sekka.git
+   git fetch --no-tags ibus-sekka-public
+   ```
+
+4. `git commit-tree HEAD:ibus-sekka` で親なしの初回の commit を作り、木が `ibus-sekka/` の中身
+   だけであることを確かめる。
+
+   ```sh
+   root=$(git commit-tree HEAD:ibus-sekka -m "初回の公開: ibus-sekka <版>")
+   git log --format='%h %an %aI %s' "$root"    # 親なしを確かめる
+   git ls-tree --name-only "$root"             # ibus-sekka/ の中身だけ（.project/・tools/・nix/ などが無い）
+   ```
+
+5. その commit を `pub/ibus-sekka` にし、公開リポジトリの `master` に押す。
+
+   ```sh
+   git branch pub/ibus-sekka "$root"
+   git push ibus-sekka-public pub/ibus-sekka:refs/heads/master
+   ```
+
+6. 公開した位置をモノレポのタグ `mirror/ibus-sekka` に記録する（`tools/mirror.sh` が次回の
+   差分の起点に使う）。
+
+   ```sh
+   git tag mirror/ibus-sekka HEAD
+   ```
+
+7. 公開側の `CI` と `Nix` の workflow が `master` の push で緑になるのを待つ
+   （例: `gh run list --repo YuSabo90002/ibus-sekka --branch master`）。
+8. 緑になったら版のタグを押す。`<版>` は `ibus-sekka/Cargo.toml` の `[package]` の `version`
+   （`ibus-sekka/data/sekka.xml.in` の `<version>` と同じ、初版は `0.1.0`）。タグの push で
+   `Release` の workflow が動き、Release `ibus-sekka v<版>` を作る。
+
+   ```sh
+   git push ibus-sekka-public pub/ibus-sekka:refs/tags/v<版>
+   ```
+
+**ローカルタグとの名前の重なり**: モノレポにはローカルタグ `v0.1.0` など古い版のタグがあり、
+ibus-sekka の版（初版 `0.1.0`）と名前が重なる。ibus-sekka のタグはローカルに作らず、必ず
+refspec `pub/ibus-sekka:refs/tags/v<版>` で直接押す。`git push ibus-sekka-public v<版>` や
+`--tags` は使わない（モノレポの古い `v0.1.0` が公開リポジトリに出る）。
+
+**ガードと `mirror/*` タグ**: windows-sekka の初回公開と同じく、bound branch（`gsd-path/M032`）から
+出したときは origin へ `mirror/ibus-sekka`（と、同じ milestone で出した `mirror/libsekka`）を押さない。
+PR を `master` に取り込んだ後に `master` で `tools/mirror.sh ibus-sekka --push` を打ち直してから
+`git push -f origin mirror/ibus-sekka` する（再生するものが無ければ `nothing new to replay` と
+出て、`mirror/ibus-sekka` が `master` の HEAD に進む）。
+
 ## PR の取り込み（merge）
 
 公開は `master` に取り込んだ後に行う。GSD Path の ship は `gsd-path/M###` から `master` への
@@ -135,9 +221,9 @@ PR を作り（またはすでにある PR を使い）、人が merge するま
 ## 2回目以降
 
 `tools/mirror.sh <name> [--messages <dir>] [--push]`（引数の順は問わない）を使う。
-`<name>` は `libsekka`・`fcitx5-sekka`・`windows-sekka` のどれか（公開リモートはそれぞれ
-`libsekka-public`・`fcitx5-sekka-public`・`windows-sekka-public`）。windows-sekka も
-`tools/mirror.sh windows-sekka --push` で出す。
+`<name>` は `libsekka`・`fcitx5-sekka`・`windows-sekka`・`ibus-sekka` のどれか（公開リモートはそれぞれ
+`libsekka-public`・`fcitx5-sekka-public`・`windows-sekka-public`・`ibus-sekka-public`）。windows-sekka も
+`tools/mirror.sh windows-sekka --push`、ibus-sekka も `tools/mirror.sh ibus-sekka --push` で出す。
 
 スクリプトは `mirror/<name>..HEAD` のうち当該サブツリーを触ったコミットを1本ずつ
 `pub/<name>` の上に再生する。author 名・メール・author date は元のコミットのまま写す。
@@ -180,7 +266,7 @@ git log --format='%h %an %aI %s' pub/libsekka
 
 ### 版の運用
 
-libsekka と fcitx5-sekka と windows-sekka は、それぞれ自分の版を持つ。番号をそろえる
+libsekka と fcitx5-sekka と windows-sekka と ibus-sekka は、それぞれ自分の版を持つ。番号をそろえる
 必要は無い。
 
 - fcitx5-sekka は libsekka に `fcitx5-sekka/CMakeLists.txt` の
@@ -207,16 +293,31 @@ libsekka と fcitx5-sekka と windows-sekka は、それぞれ自分の版を持
   `ci.yml` と `release.yml` は、まず `cargo update --workspace` で workspace の crate（`sekka` の項は
   公開のタグに解き直される）だけを解き直し、ほかの依存は lock の版のまま `--locked` でビルドする。
   `cargo update -p sekka` はミラーの木では使えない。
+- ibus-sekka は libsekka に、`ibus-sekka/Cargo.toml` の git 依存のタグ
+  （`sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v<版>" }`）と、
+  `ibus-sekka/flake.nix` の入力 `libsekka` のタグ（`github:YuSabo90002/libsekka/v<版>`）で依存する。
+  windows-sekka と同じく rlib でリンクするので SONAME の規則は無く、モノレポではルートの
+  `.cargo/config.toml` の `[patch]` が手元の `libsekka/` に差し替える。公開 libsekka にそのタグが
+  無い間は公開 ibus-sekka の CI が落ちるので、libsekka を先に出す。
+- `ibus-sekka/Cargo.lock` はモノレポの `sekka` の項（path の項）のまま1つだけ持つ。公開側の
+  `ci.yml` と `release.yml` は `cargo update --workspace` の後に `--locked` でビルドする
+  （windows-sekka と同じ）。
+- `--libsekka` で ibus-sekka の依存を上げると `ibus-sekka/flake.lock` が消える。libsekka の公開の後に、
+  fcitx5-sekka の「公開の順序とタグ」の手順 2 と同じ形で、普通のブランチで
+  `nix flake lock ./ibus-sekka` と `(cd ibus-sekka && sh bin/check_libsekka_tag.sh)` で作り直し、
+  PR で `master` に入れてから ibus-sekka を出す。
 
 版上げは `tools/bump_version.py` で行う（モノレポの根で打つ。`tools/` は公開しない）。
 
 ```sh
-# libsekka の版を上げる（Cargo.toml・Cargo.lock と windows-sekka/Cargo.lock の sekka の版。マイナー以上が変わるときは SONAME の箇所も）
+# libsekka の版を上げる（Cargo.toml・Cargo.lock と windows-sekka/Cargo.lock・ibus-sekka/Cargo.lock の sekka の版。マイナー以上が変わるときは SONAME の箇所も）
 python3 tools/bump_version.py libsekka 0.14.0
 # fcitx5-sekka の自分の版と、依存する libsekka の版を上げる（どちらか片方だけでもよい）
 python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
 # windows-sekka の自分の版と、依存する公開 libsekka のタグを上げる（どちらか片方だけでもよい）
 python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
+# ibus-sekka の自分の版と、依存する公開 libsekka のタグを上げる（どちらか片方だけでもよい）
+python3 tools/bump_version.py ibus-sekka 0.2.0 --libsekka 0.14.0
 ```
 
 - 書き換えた・消したファイルを1行に1つ出して終了コード 0 で終わる。版が `X.Y.Z` の形でない・
@@ -230,6 +331,10 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
 - windows-sekka の自分の版を指定すると、`windows-sekka/Cargo.toml` の `[workspace.package]` の
   `version` と、`windows-sekka/Cargo.lock` の workspace の crate の版を書き換える。`--libsekka` は
   4つの `Cargo.toml` の `tag = "v<版>"` を書き換える（4つのタグがそろっていなければ止まる）。
+- ibus-sekka の自分の版を指定すると、`ibus-sekka/Cargo.toml` の `[package]` の `version`・
+  `ibus-sekka/data/sekka.xml.in` の `<version>`・`ibus-sekka/Cargo.lock` の `ibus-sekka` の版を
+  書き換える。`--libsekka` は `ibus-sekka/Cargo.toml` の `tag = "v<版>"` と `ibus-sekka/flake.nix` の
+  入力 `libsekka` のタグを書き換え、`ibus-sekka/flake.lock` を消す。
 - 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
 
 ### 公開の順序とタグ
@@ -246,6 +351,8 @@ python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
   `CACHIX_AUTH_TOKEN` に登録する（例: `gh secret set CACHIX_AUTH_TOKEN --repo YuSabo90002/libsekka`
   を打ち、token は標準入力で渡す）。token の値はリポジトリ・コミット・ログに書かない。
   secret が無くても `nix.yml` は失敗せず、Cachix へ push しないだけになる。
+- 公開 ibus-sekka（`YuSabo90002/ibus-sekka`）にも同じ secret `CACHIX_AUTH_TOKEN` を登録する
+  （「ibus-sekka の初回公開」の 2）。
 
 1. libsekka を `--push` する。
 2. 公開 libsekka に軽量タグ `v<版>` を付ける。モノレポのローカルタグと名前が重ならない
@@ -313,6 +420,18 @@ windows-sekka は libsekka の後に出す（libsekka → fcitx5-sekka → windo
 8. モノレポの `mirror/windows-sekka` タグを origin へ更新する
    （`git push -f origin mirror/windows-sekka`）。
 
+ibus-sekka も libsekka の後に出す（fcitx5-sekka・windows-sekka には依存しない）。初回は
+「ibus-sekka の初回公開」の節で出し、2回目以降は次のとおり。
+
+9. ibus-sekka を `--push` する
+   （`./tools/mirror.sh ibus-sekka --push`）。
+10. 公開 ibus-sekka の `CI` が緑になったら `v<版>` を付ける。ローカルタグ（`v0.1.0` など）と
+    名前が重なるので、必ず refspec で直接押す
+    （例: `git push ibus-sekka-public pub/ibus-sekka:refs/tags/v0.2.0`。
+    `git push ibus-sekka-public v<版>` や `--tags` は使わない）。
+11. モノレポの `mirror/ibus-sekka` タグを origin へ更新する
+    （`git push -f origin mirror/ibus-sekka`）。
+
 `v*` のタグの push（2 と 4）で、そのリポジトリの公開 CI が動く。
 
 - `nix.yml` がタグのツリーを `nix build` し、結果を Cachix の `sekka` へ push する
@@ -340,8 +459,28 @@ windows-sekka の公開側の workflow は、公開リポジトリの根の `.gi
 - 同じタグで再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、重複しない。
   ページは `https://github.com/YuSabo90002/windows-sekka/releases/tag/v<版>`。
 
+ibus-sekka の公開側の workflow は、公開リポジトリの根の `.github/workflows/` にある3つ
+（モノレポでは `ibus-sekka/.github/workflows/`）である。Rust のビルドは
+`cargo update --workspace` の後に `--locked` で行う。
+
+- `ci.yml`（`name: CI`）は `master` の push・`v*` タグの push・`master` への pull_request で動き、
+  fmt・clippy・ビルド・テストを通す。
+- `release.yml`（`name: Release`）は `v*` タグの push だけで動く。`check-version` でタグの版を
+  `Cargo.toml` の `[package]` の `version` と `data/sekka.xml.in` の `<version>` と照らし、一致すれば
+  `packages`（Ubuntu 26.04・Fedora 44・Fedora 45 のコンテナで deb・rpm を作る）→ `install-check`
+  （新しいコンテナで入れて確かめる）→ `release` の順に進み、Release `ibus-sekka v<版>` を作って
+  `ibus-sekka_<版>-1.ubuntu26.04_amd64.deb`・`ibus-sekka-<版>-1.fc44.x86_64.rpm`・
+  `ibus-sekka-<版>-1.fc45.x86_64.rpm`・`SHA256SUMS` の4つを添付する。本文は
+  `.github/release-notes.md`。Release を手で作らない。
+- `nix.yml`（`name: Nix`）は `master` の push・`v*` タグの push・pull_request で動き、公開 flake の
+  `packages.default` を `nix build` して Cachix の `sekka` へ push する（PR では push しない、secret
+  `CACHIX_AUTH_TOKEN`）。
+- 同じタグで再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、重複しない。
+  ページは `https://github.com/YuSabo90002/ibus-sekka/releases/tag/v<版>`。
+
 公開リモート（`libsekka-public`・`fcitx5-sekka-public`）を fetch するときは `--no-tags` を付ける（既定のタグの自動追従が、取り込んだ公開コミットを指す版タグ（例: `v0.7.0`）をローカルに作り直すため）。
 `windows-sekka-public` も同じく `--no-tags` で fetch する（例: `git fetch --no-tags windows-sekka-public`）。
+`ibus-sekka-public` も同じく `--no-tags` で fetch する（例: `git fetch --no-tags ibus-sekka-public`）。
 
 **`git subtree split --onto` は使えない。** `--onto` を付けてもフィルタ済みの履歴全体を
 作り直し、既存の英語 initial commit を無視するため、公開リポジトリにモノレポの日本語コミットが

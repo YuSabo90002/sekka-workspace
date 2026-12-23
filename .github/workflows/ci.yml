@@ -144,6 +144,30 @@ jobs:
           nix build "path:$tree/libsekka" --no-link --print-build-logs
           nix build "path:$tree/fcitx5-sekka" --override-input libsekka "path:$tree/libsekka" \
             --no-write-lock-file --no-link --print-build-logs
+      - name: Build the ibus-sekka flake and a NixOS system with it from the subtree alone
+        # The public ibus-sekka flake takes the published libsekka tag as its input, so the
+        # subtree builds without the monorepo's libsekka/. The NixOS configurations of the root
+        # flake get the same subtree through --override-input.
+        run: |
+          tree="$RUNNER_TEMP/ibus-subtree"
+          mkdir -p "$tree"
+          git archive HEAD ibus-sekka | tar -x -C "$tree"
+          (cd "$tree/ibus-sekka" && sh bin/check_libsekka_tag.sh)
+          nix build "path:$tree/ibus-sekka" --out-link "$RUNNER_TEMP/ibus-sekka-pkg" --print-build-logs
+          pkg="$(readlink -f "$RUNNER_TEMP/ibus-sekka-pkg")"
+          test -x "$pkg/libexec/ibus-engine-sekka"
+          test "$(stat -c %a "$pkg/share/ibus-sekka/master-dict.db")" = 444
+          grep -qF "<exec>$pkg/libexec/ibus-engine-sekka --ibus</exec>" "$pkg/share/ibus/component/sekka.xml"
+          grep -qF "<icon>$pkg/share/ibus-sekka/icons/ibus-sekka.svg</icon>" "$pkg/share/ibus/component/sekka.xml"
+          test -f "$pkg/share/ibus-sekka/icons/ibus-sekka.svg"
+          nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel \
+            --override-input ibus-sekka "path:$tree/ibus-sekka" \
+            --no-write-lock-file --out-link "$RUNNER_TEMP/ibus-sekka-system" --print-build-logs
+          # The engine package must be in the closure of the system that lists it in
+          # i18n.inputMethod.ibus.engines.
+          nix-store -qR "$RUNNER_TEMP/ibus-sekka-system" | grep -qxF "$pkg"
+          nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath \
+            --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file
       - name: e2e with the flake packages (-m nixpkg)
         run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
 

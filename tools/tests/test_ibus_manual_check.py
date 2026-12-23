@@ -26,8 +26,13 @@
 - M031 E11: 確認の表の M031 の6行の合否が「合」か「否」で埋まり、M031 の記録の日付・確かめたコミット・
   nixpkgs の rev・ibus と GNOME の版・PR のコメントの URL・入れる前の2項・外す手順の3項が埋まっている
   （作者の 2026-12-22 の記録）。
-- `nix/ibus-sekka-dev.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake` と同じ。
-- ルートの `flake.nix` が `ibus-sekka-dev` と `ibus-sekka-manual-check` の2つの出力を持つ。
+- M032 SC4: 公開 flake `ibus-sekka/flake.nix` の SKK-JISYO.L の commit・SHA256 が `fcitx5-sekka/cmake/FetchSkkJisyo.cmake`
+  と同じ。パッケージは `meta.isIbusEngine`。ルートの `flake.nix` は入力 `ibus-sekka` と `ibus-sekka-manual-check`・
+  `ibus-sekka-engines-check` の2つの構成を持ち、`nix/ibus-sekka-dev.nix`・`packages.ibus-sekka-dev` は無い。
+  手順書の準備は公開 flake のパッケージ（`ibus-sekka-0.1.0`）を指す。
+- M032 SC3（E6）: M032 の確認の表の全行の合否が「合」か「否」で埋まり、M032 の記録の日付・Ubuntu と IBus と GNOME の版・
+  リリースの URL・deb のファイル名・`sha256sum -c` の結果・PR のコメントの URL・入れる前の2項・外す手順の4項が
+  埋まっている（作者の 2026-12-23 の記録）。
 """
 
 import re
@@ -35,7 +40,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANUAL_CHECK = REPO_ROOT / "ibus-sekka" / "docs" / "manual-check.md"
-PACKAGE_NIX = REPO_ROOT / "nix" / "ibus-sekka-dev.nix"
+PACKAGE_NIX = REPO_ROOT / "ibus-sekka" / "flake.nix"
+OLD_PACKAGE_NIX = REPO_ROOT / "nix" / "ibus-sekka-dev.nix"
 VM_NIX = REPO_ROOT / "nix" / "ibus-sekka-manual-check-vm.nix"
 ROOT_FLAKE = REPO_ROOT / "flake.nix"
 FETCH_SKK_JISYO = REPO_ROOT / "fcitx5-sekka" / "cmake" / "FetchSkkJisyo.cmake"
@@ -508,7 +514,7 @@ def _cmake_value(name: str) -> str:
 
 
 def test_skkjisyo_pins_match_cmake():
-    """nix/ibus-sekka-dev.nix の SKK-JISYO.L の commit・SHA256 が FetchSkkJisyo.cmake と同じ。"""
+    """公開 flake（ibus-sekka/flake.nix）の SKK-JISYO.L の commit・SHA256 が FetchSkkJisyo.cmake と同じ。"""
     text = PACKAGE_NIX.read_text(encoding="utf-8")
     commits = re.findall(r'skkJisyoCommit = "([0-9a-f]+)"', text)
     hashes = re.findall(r'sha256 = "([0-9a-f]{64})"', text)
@@ -517,11 +523,14 @@ def test_skkjisyo_pins_match_cmake():
 
 
 def test_package_is_ibus_engine():
-    """package が meta.isIbusEngine = true で、component の exec を置き換え、ビルド時のデータのディレクトリを渡す。"""
+    """公開 flake の package が meta.isIbusEngine = true で、component の exec と icon を置き換え、ビルド時のデータの
+    ディレクトリを渡す。手確認用の nix/ibus-sekka-dev.nix は無い。"""
     text = PACKAGE_NIX.read_text(encoding="utf-8")
     assert re.search(r"isIbusEngine\s*=\s*true;", text)
     assert "share/ibus/component/sekka.xml" in text
     assert "@ENGINE_EXEC@" in text and "libexec/ibus-engine-sekka" in text
+    assert "@ENGINE_ICON@" in text and "share/ibus-sekka/icons/ibus-sekka.svg" in text
+    assert not OLD_PACKAGE_NIX.exists(), "nix/ibus-sekka-dev.nix が残っている"
     assert "IBUS_SEKKA_DATADIR" in text
     assert "share/ibus-sekka/master-dict.db" in text
 
@@ -531,18 +540,248 @@ def test_vm_module():
     text = VM_NIX.read_text(encoding="utf-8")
     assert "services.displayManager.gdm.enable = true;" in text
     assert "services.desktopManager.gnome.enable = true;" in text
-    assert re.search(r"ibus\.engines\s*=\s*\[\s*ibusSekkaDev\s*\]", text)
+    assert "{ pkgs, ibusSekka, ... }:" in text
+    assert re.search(r"ibus\.engines\s*=\s*\[\s*ibusSekka\s*\]", text)
     assert 'networking.hostName = "sekka-ibus";' in text
     assert "isNormalUser = true;" in text
     assert "memorySize = 4096;" in text
 
 
 def test_root_flake_outputs():
-    """ルートの flake.nix が packages の ibus-sekka-dev と nixosConfigurations の ibus-sekka-manual-check を持ち、
-    dev shell に qemu を入れない。"""
+    """ルートの flake.nix が入力 ibus-sekka（公開 flake）と nixosConfigurations の ibus-sekka-manual-check・
+    ibus-sekka-engines-check を持ち、packages.ibus-sekka-dev を持たず、dev shell に qemu を入れない。"""
     text = ROOT_FLAKE.read_text(encoding="utf-8")
-    assert re.search(r"packages\.\$\{system\}\.ibus-sekka-dev\s*=", text)
+    assert 'ibus-sekka.url = "path:./ibus-sekka";' in text
+    assert "ibus-sekka.packages.${system}.default" in text
     assert re.search(r"nixosConfigurations\.ibus-sekka-manual-check\s*=", text)
-    assert "./nix/ibus-sekka-dev.nix" in text
+    assert re.search(r"nixosConfigurations\.ibus-sekka-engines-check\s*=", text)
+    assert "ibus-sekka-dev" not in text
     assert "./nix/ibus-sekka-manual-check-vm.nix" in text
+    assert "./nix/ibus-sekka-engines-check.nix" in text
     assert "qemu" not in text, "ルートの flake.nix に qemu がある（dev shell に入れない）"
+
+
+def test_preparation_names_public_flake_package():
+    """M032 SC4: 準備 1 のエンジンの package は公開 flake（ibus-sekka/flake.nix）のもので、準備 5 の例のパスは
+    ibus-sekka-0.1.0。準備に ibus-sekka-dev・nix/ibus-sekka-dev.nix の案内が残らない。"""
+    prep = _section("準備")
+    assert "ibus-sekka/flake.nix" in prep
+    assert "/nix/store/...-ibus-sekka-0.1.0/share/ibus-sekka/master-dict.db" in prep
+    assert "ibus-sekka-dev" not in prep
+    assert "nix/ibus-sekka-dev.nix" not in prep
+
+
+# --- M032 SC3（E6・N4）: Ubuntu 26.04 の仮想環境でリリースの deb を入れて全行を打つ節 ---
+
+M032_SECTION = "M032 の確かめ（Ubuntu 26.04 とリリースの deb）"
+M032_SUBSECTIONS = [
+    "Ubuntu 26.04 の仮想環境を用意する（ホスト）",
+    "ホストとの受け渡し（共有フォルダ）",
+    "入れる前の設定（M032）",
+    "リリースの deb を入れる（仮想環境）",
+    "確認の表（M032）",
+    "外す手順（M032）",
+]
+M032_ROW_IDS = ["M032-PK-1", "M032-PK-2", "M032-IC-1"] + [f"M032-{i}" for i in ALL_ROW_IDS]
+M032_RECORD_FIELDS = [
+    "日付",
+    "Ubuntu の版（/etc/os-release の PRETTY_NAME）",
+    "IBus の版（ibus version）",
+    "GNOME の版（gnome-shell --version）",
+    "リリースの URL",
+    "deb のファイル名",
+    "deb の SHA256SUMS の確かめ（sha256sum -c の結果）",
+    "マスター辞書のパス（/proc の maps）",
+    "PR のコメントの URL",
+    "入れる前の入力ソース",
+    "入れる前のフレームワーク",
+    "外す手順: 入力ソースの一覧が元に戻ったか",
+    "外す手順: パッケージを外したか",
+    "外す手順: 仮想環境を止めたか",
+    "外す手順: ディスクのイメージと ISO と共有フォルダを消したか",
+    "気づいたこと",
+]
+DEB_NAME = "ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb"
+RELEASE_URL = "https://github.com/YuSabo90002/ibus-sekka/releases/tag/v0.1.0"
+
+
+def _m032_sub(title: str) -> str:
+    """M032 の節の `### <title>` から次の `### ` の見出しまで。"""
+    m = re.search(rf"^### {re.escape(title)}$(.*?)(?=^### |\Z)", _section(M032_SECTION), re.M | re.S)
+    assert m, f"M032 の節に「### {title}」が無い"
+    return m.group(1)
+
+
+def _m032_rows() -> list[list[str]]:
+    return [
+        _cells(line)
+        for line in _m032_sub("確認の表（M032）").splitlines()
+        if line.startswith("|") and _cells(line)[0].startswith("M032-")
+    ]
+
+
+def test_m032_section_between_uninstall_and_record():
+    """M032 の節が「外す手順」の後・「記録欄」の前にあり、6つの小節をこの順で持つ。"""
+    text = _doc()
+    starts = [re.search(rf"^## {re.escape(n)}$", text, re.M) for n in ["外す手順", M032_SECTION, "記録欄"]]
+    assert all(starts), "外す手順・M032 の節・記録欄のどれかが無い"
+    assert starts[0].start() < starts[1].start() < starts[2].start(), "M032 の節が外す手順と記録欄の間に無い"
+    section = _section(M032_SECTION)
+    positions = []
+    for title in M032_SUBSECTIONS:
+        m = re.search(rf"^### {re.escape(title)}$", section, re.M)
+        assert m, f"M032 の節に「### {title}」が無い"
+        positions.append(m.start())
+    assert positions == sorted(positions), f"M032 の小節の順が {M032_SUBSECTIONS} と違う"
+
+
+def test_m032_vm_outside_repo_with_iso_check():
+    """N4: 仮想環境の用意はリポジトリの外の ~/.cache/sekka-ubuntu-vm で、ISO を公式の SHA256SUMS で確かめ、
+    qcow2 のイメージと QEMU（KVM、4096 MB）の起動のコマンドを fenced code block に持つ。実デスクトップに入れない。"""
+    prep = _m032_sub("Ubuntu 26.04 の仮想環境を用意する（ホスト）")
+    for word in ['VM="$HOME/.cache/sekka-ubuntu-vm"', "https://releases.ubuntu.com/", "SHA256SUMS",
+                 "sha256sum -c --ignore-missing SHA256SUMS", "qemu-img create -f qcow2", "nix shell nixpkgs#qemu_kvm",
+                 "-enable-kvm", "-m 4096", "desktop-amd64.iso"]:
+        assert word in prep, f"仮想環境の用意に {word!r} が無い"
+    assert re.search(r"^\s*```sh\n(?:(?!```).)*qemu-system-x86_64(?:(?!```).)*```", prep, re.M | re.S), \
+        "起動のコマンドが fenced code block に無い"
+    intro = _flat(_section(M032_SECTION).split("### ")[0])
+    assert "作者の実デスクトップに deb を入れない" in intro
+    assert "実デスクトップの入力メソッドの設定も変えない" in intro
+    assert "リポジトリの外の `~/.cache/sekka-ubuntu-vm/`" in intro
+
+
+def test_m032_shared_folder():
+    """LESSONS 031: ホストとの受け渡しはリポジトリの外の共有フォルダ（QEMU の 9p）で、リポジトリに何も書かない。"""
+    shared = _m032_sub("ホストとの受け渡し（共有フォルダ）")
+    assert "~/.cache/sekka-ubuntu-vm/shared" in shared
+    assert "sudo mount -t 9p -o trans=virtio sekka-shared /mnt/shared" in shared
+    assert "リポジトリにも、ホストの入力メソッドの設定にも" in _flat(shared)
+    prep = _m032_sub("Ubuntu 26.04 の仮想環境を用意する（ホスト）")
+    assert "-virtfs local,path=" in prep and "mount_tag=sekka-shared,security_model=none" in prep
+
+
+def test_m032_prior_settings_and_versions():
+    """入れる前の設定（M032）: 入力ソースの一覧・フレームワーク（pgrep）・版（PRETTY_NAME・ibus version・gnome-shell）。"""
+    prior = _m032_sub("入れる前の設定（M032）")
+    for word in ["入力ソースの一覧", "pgrep -a ibus-daemon", "pgrep -a fcitx5", "PRETTY_NAME", "/etc/os-release",
+                 "ibus version", "gnome-shell --version"]:
+        assert word in prior, f"入れる前の設定（M032）に {word!r} が無い"
+
+
+def test_m032_install_release_deb():
+    """リリースのページから deb と SHA256SUMS を取り、sha256sum -c の結果の行を書き（ハッシュの値は書かない）、
+    apt で入れ、/proc の maps で /usr/share/ibus-sekka/master-dict.db を見る。"""
+    inst = _m032_sub("リリースの deb を入れる（仮想環境）")
+    for word in [RELEASE_URL, DEB_NAME, "SHA256SUMS", "sha256sum -c --ignore-missing SHA256SUMS",
+                 f"sudo apt install ./{DEB_NAME}", f"{DEB_NAME}: OK", "ハッシュの値は書かない",
+                 "grep -i dic /proc/$(pgrep -f engine-sekka)/maps", "/usr/share/ibus-sekka/master-dict.db"]:
+        assert word in _flat(inst), f"deb の入れ方に {word!r} が無い"
+
+
+def test_m032_table():
+    """C5・E6: M032 の確認の表は5列で、M032-PK-1・PK-2・IC-1 と既存の全行に M032- を付けた行がちょうど同じ順。
+    手順と期待は空でなく、合否と備考の列がある（値の空・非空は見ない）。表の前に学習の注がある。"""
+    table = _m032_sub("確認の表（M032）")
+    headers = [_cells(l) for l in table.splitlines() if l.startswith("| id ")]
+    assert headers == [HEADER], f"M032 の確認の表の見出しが {HEADER} でない: {headers}"
+    rows = _m032_rows()
+    assert [r[0] for r in rows] == M032_ROW_IDS, f"M032 の確認の表の行が違う: {[r[0] for r in rows]}"
+    for cells in rows:
+        assert len(cells) == len(HEADER), f"{cells[0]} の行が5列でない: {cells}"
+        assert cells[1] and cells[2], f"{cells[0]} の行の手順か期待が空"
+    note = table.find("学習の注")
+    assert 0 <= note < table.find("| id "), "M032 の表の前に学習の注が無い"
+    assert "その時の第1候補" in table[:table.find("| id ")]
+
+
+def test_m032_table_rows_content():
+    """SC3: PK-1 は SHA256SUMS の一致、PK-2 は入る先（Interface contract C2）、IC-1 は Sekka が出て足せる
+    （アイコンの表示は求めない。INTENT C3、sekka-workspace の #68）。
+    既存の行の相当行は既存の id を名指し、SC4-1 はマスター辞書のパス、NT-1 は仮想環境の中の設定ファイルだけ。"""
+    rows = {r[0]: r for r in _m032_rows()}
+    assert "sha256sum -c" in rows["M032-PK-1"][1] and "OK" in rows["M032-PK-1"][2]
+    for path in ["/usr/libexec/ibus-engine-sekka", "/usr/share/ibus/component/sekka.xml",
+                 "/usr/share/ibus-sekka/master-dict.db", "/usr/share/ibus-sekka/icons/ibus-sekka.svg",
+                 "/usr/share/doc/ibus-sekka/LICENSE", "/usr/share/doc/ibus-sekka/DICTIONARY"]:
+        assert path in rows["M032-PK-2"][1], f"M032-PK-2 の手順に {path!r} が無い"
+    assert "sudo apt install" in rows["M032-PK-2"][1]
+    assert "アイコン付き" not in rows["M032-IC-1"][2], "M032-IC-1 の期待がアイコンの表示を求めている"
+    assert "Sekka" in rows["M032-IC-1"][2] and "#68" in rows["M032-IC-1"][2]
+    assert "入力ソース" in rows["M032-IC-1"][1]
+    for row_id in ALL_ROW_IDS:
+        cells = rows[f"M032-{row_id}"]
+        assert f"`{row_id}`" in cells[1] + cells[2], f"M032-{row_id} が既存の行 {row_id} を名指していない"
+    assert "/usr/share/ibus-sekka/master-dict.db" in rows["M032-SC4-1"][2]
+    assert "仮想環境の中の `~/.config/ibus-sekka/config.json` だけ" in rows["M032-M031-NT-1"][1]
+    assert "`ibus restart`" in rows["M032-M031-NT-1"][1]
+
+
+def test_m032_uninstall_four_steps():
+    """N4: 外す手順（M032）は、入力ソースから外す・apt remove・仮想環境を止める・ホストの作業の場所を消すの4項。"""
+    steps = _m032_sub("外す手順（M032）")
+    numbered = re.findall(r"^(\d+)\. ", steps, re.M)
+    assert numbered == ["1", "2", "3", "4"], f"外す手順（M032）が4項でない: {numbered}"
+    for word in ["Sekka を外す", "sudo apt remove ibus-sekka", "poweroff", 'rm -rf "$HOME/.cache/sekka-ubuntu-vm"']:
+        assert word in steps, f"外す手順（M032）に {word!r} が無い"
+
+
+def test_m032_no_host_settings_or_repo_writes():
+    """N4: M032 の節はホストの入力メソッドの設定に触れず、作業の場所はリポジトリの外だけ。"""
+    section = _section(M032_SECTION)
+    for banned in ["dconf", "gsettings", "--replace", ".config/fcitx5", "dbus-run-session", "im-config"]:
+        assert banned not in section, f"M032 の節に {banned!r} がある"
+    assert not re.search(r"\.config/ibus(?!-sekka\b)", section)
+    # 作業の場所（-drive・-virtfs・qemu-img）はどれも ~/.cache/sekka-ubuntu-vm の下
+    for path in re.findall(r'(?:file=|path=|qcow2 )"([^"]+)"', section):
+        assert path.startswith(("$VM", "$HOME/.cache/sekka-ubuntu-vm")), f"作業の場所がリポジトリの外でない: {path}"
+
+
+def test_m032_record_fields_and_reply_form():
+    """C5: 記録欄の `### M032 の記録` が項目を1行ずつ持ち、`#### 作者の返答の形` の fenced code block が M032 の
+    全行の `id: 合否= / 備考=` と記録の項目を持つ（値の空・非空は見ない）。SHA-256 の値を書かせない。"""
+    m032 = _subsection(_section("記録欄"), "M032 の記録")
+    head = m032.split("#### 作者の返答の形")[0]
+    for label in M032_RECORD_FIELDS:
+        _record_field(head, label)
+    flat = _flat(head)
+    for word in ["final review の", "PR のコメント", "両方", "ハッシュの値は書かない"]:
+        assert word in flat, f"M032 の記録の説明に {word!r} が無い"
+    assert not re.search(r"[0-9a-f]{64}", m032), "M032 の記録に SHA-256 の値がある"
+    m = re.search(r"^#### 作者の返答の形$(.*)", m032, re.M | re.S)
+    assert m, "M032 の記録に「#### 作者の返答の形」が無い"
+    fence = re.search(r"^```text\n(.*?)^```$", m.group(1), re.M | re.S)
+    assert fence, "作者の返答の形に fenced code block が無い"
+    lines = fence.group(1).splitlines()
+    for row_id in M032_ROW_IDS:
+        assert any(re.match(rf"{re.escape(row_id)}: 合否=.* / 備考=", line) for line in lines), \
+            f"作者の返答の形に {row_id} の行が無い"
+    for label in M032_RECORD_FIELDS:
+        assert any(line.startswith(f"{label}:") for line in lines), f"作者の返答の形に「{label}:」が無い"
+
+
+def test_m032_table_results_recorded():
+    """E6: M032 の確認の表の全行の合否がどれも「合」か「否」で空でない（作者の 2026-12-23 の記録）。"""
+    rows = {r[0]: r for r in _m032_rows()}
+    for row_id in M032_ROW_IDS:
+        assert rows[row_id][3] in ("合", "否"), f"{row_id} の合否が「合」か「否」でない: {rows[row_id][3]!r}"
+
+
+def test_m032_record_filled():
+    """E6・N4: M032 の記録の日付・版・リリースの URL・deb のファイル名・`sha256sum -c` の結果・PR のコメントの URL・
+    入れる前の2項・外す手順の4項が埋まっている。"""
+    head = _subsection(_section("記録欄"), "M032 の記録").split("#### 作者の返答の形")[0]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", _record_field(head, "日付")), "日付が YYYY-MM-DD でない"
+    assert "26.04" in _record_field(head, "Ubuntu の版（/etc/os-release の PRETTY_NAME）"), "Ubuntu の版が 26.04 でない"
+    assert re.search(r"\d+\.\d+", _record_field(head, "IBus の版（ibus version）")), "IBus の版が無い"
+    assert re.search(r"\d+\.\d+", _record_field(head, "GNOME の版（gnome-shell --version）")), "GNOME の版が無い"
+    assert _record_field(head, "リリースの URL") == RELEASE_URL
+    assert _record_field(head, "deb のファイル名") == DEB_NAME
+    assert "OK" in _record_field(head, "deb の SHA256SUMS の確かめ（sha256sum -c の結果）"), "sha256sum -c の結果が OK でない"
+    assert re.match(
+        r"https://github\.com/YuSabo90002/sekka-workspace/pull/\d+#issuecomment-\d+",
+        _record_field(head, "PR のコメントの URL"),
+    ), "PR のコメントの URL が無い"
+    for label in M032_RECORD_FIELDS:
+        if label.startswith(("入れる前の", "外す手順: ")):
+            assert _record_field(head, label), f"M032 の記録の「{label}」が空"

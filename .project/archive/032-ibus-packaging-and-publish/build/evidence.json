@@ -1,0 +1,200 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "f848d461786876fe53b00336d3643ef5b2ccb907",
+            "commit": "6ba4ae0a496a7972cebb7af40f7811b2b75c2e2c",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T001: tools/mirror.sh \u3068 tools/bump_version.py \u3092 ibus-sekka \u306b\u5e83\u3052\u3001\u305d\u306e\u9053\u5177\u3067 libsekka \u3092 0.19.1 \u306b\u3001ibus-sekka \u306e libsekka \u306e\u30bf\u30b0\u3092 v0.19.1 \u306b\u3059\u308b"
+      },
+      "landed_commit": "6ba4ae0a496a7972cebb7af40f7811b2b75c2e2c",
+      "reasons": [],
+      "task": {
+        "base": "f848d461786876fe53b00336d3643ef5b2ccb907",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-publish-tools-and-libsekka-0-19-1.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "20a42895219bf8448dccca6c80f2820db005d303",
+            "commit": "d04fcef648b7c2dc7239c47e027012fd7ec73098",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T002: \u30a8\u30f3\u30b8\u30f3\u304c SIGTERM\u30fbSIGINT \u3092\u53d7\u3051\u305f\u3089\u30e6\u30fc\u30b6\u30fc\u8f9e\u66f8\u30921\u56de\u3060\u3051\u4fdd\u5b58\u3057\u3066\u9589\u3058 0 \u3067\u7d42\u308f\u308b\u3088\u3046\u306b\u3057\u3001\u518d\u8d77\u52d5\u3067\u767b\u9332\u304c\u6b8b\u308b E2E \u3092\u8db3\u3059"
+      },
+      "landed_commit": "d04fcef648b7c2dc7239c47e027012fd7ec73098",
+      "reasons": [],
+      "task": {
+        "base": "20a42895219bf8448dccca6c80f2820db005d303",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-engine-sigterm-save.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "3f3d3ba935cb8c75ae9ccad5e86c38d9efa7908c",
+            "commit": "5d67405cdb7e6655154af06cc2a057f6d4b60641",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T003: \u30df\u30e9\u30fc\u306e\u6728\u3092\u516c\u958b libsekka v0.19.1 \u3067\u5358\u72ec\u306b\u30d3\u30eb\u30c9\u3057\u3001deb\uff08Ubuntu 26.04\uff09\u30fbrpm\uff08Fedora 44\u30fb45\uff09\u3092 nFPM \u3067\u4f5c\u3063\u3066\u65b0\u3057\u3044\u30b3\u30f3\u30c6\u30ca\u306b\u5165\u308c\u3066\u78ba\u304b\u3081\u308b\uff08\u30a2\u30a4\u30b3\u30f3\u3068 component \u306e\u516c\u958b URL \u3092\u542b\u3080\uff09"
+      },
+      "landed_commit": "5d67405cdb7e6655154af06cc2a057f6d4b60641",
+      "reasons": [],
+      "task": {
+        "base": "3f3d3ba935cb8c75ae9ccad5e86c38d9efa7908c",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-mirror-build-and-packages.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "0b4a35a34d3032401f602868eae24a5ba10f212d",
+            "commit": "b751454e4b3809f3386f2b5aa08d900c73471c56",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T004: \u516c\u958b ibus-sekka \u306e flake\uff08\u516c\u958b libsekka v0.19.1 \u306e\u5165\u529b\u3067\u5358\u72ec\u306b\u4f5c\u308b\uff09\u3092\u8db3\u3057\u3001\u30eb\u30fc\u30c8\u306e flake \u3068\u624b\u78ba\u8a8d\u306e\u4eee\u60f3\u74b0\u5883\u3092\u305d\u306e\u30d1\u30c3\u30b1\u30fc\u30b8\u306b\u66ff\u3048\u3001\u30eb\u30fc\u30c8 CI \u306e nix \u30b8\u30e7\u30d6\u3067\u30b5\u30d6\u30c4\u30ea\u30fc\u3060\u3051\u306e\u6728\u304b\u3089 flake \u3068 engines \u306b\u8db3\u3057\u305f NixOS \u306e\u69cb\u6210\u3092\u4f5c\u308b"
+      },
+      "landed_commit": "b751454e4b3809f3386f2b5aa08d900c73471c56",
+      "reasons": [],
+      "task": {
+        "base": "0b4a35a34d3032401f602868eae24a5ba10f212d",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-public-flake-and-nixos.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "faac103f8ffac0402c4de66ebe67801f19c71ebb",
+            "commit": "6357386bfedcd521b74f7017846b044c6feb6280",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T005: \u516c\u958b ibus-sekka \u306e ci\u30fbrelease\u30fbnix \u306e workflow \u3068 release-notes \u3092\u66f8\u304d\u3001\u7248\u306e\u7167\u5408\u30fb\u30d1\u30c3\u30b1\u30fc\u30b8\u30fb\u65b0\u3057\u3044\u30b3\u30f3\u30c6\u30ca\u3067\u306e\u5165\u308c\u305f\u78ba\u304b\u3081\u30fbSHA256SUMS\u30fbCachix \u306e\u5f62\u3092\u691c\u67fb\u3067\u7e1b\u308b"
+      },
+      "landed_commit": "6357386bfedcd521b74f7017846b044c6feb6280",
+      "reasons": [],
+      "task": {
+        "base": "faac103f8ffac0402c4de66ebe67801f19c71ebb",
+        "id": "T005",
+        "status": "done",
+        "task_file": ".project/tasks/T005-public-ci-release-nix.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "faac103f8ffac0402c4de66ebe67801f19c71ebb",
+            "commit": "81eb439feda6df443c12e847491c966cccdecbc2",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T006: ibus-sekka \u306e\u65e5\u82f1\u306e README \u3068 docs/usage \u306e\u65e5\u82f1\uff08fcitx5 \u7248\u3078\u306e\u53c2\u7167\u3092\u516c\u958b URL \u306b\uff09\u3092\u66f8\u304d\u3001\u65e5\u82f1\u306e\u7d44\u3068 README \u306e\u4e2d\u8eab\u3092\u691c\u67fb\u3067\u7e1b\u308b"
+      },
+      "landed_commit": "81eb439feda6df443c12e847491c966cccdecbc2",
+      "reasons": [],
+      "task": {
+        "base": "faac103f8ffac0402c4de66ebe67801f19c71ebb",
+        "id": "T006",
+        "status": "done",
+        "task_file": ".project/tasks/T006-readme-and-usage-ja-en.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "6357386bfedcd521b74f7017846b044c6feb6280",
+            "commit": "b1d15a74fbbae50d5d137ee70af3a76ef66efb55",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T007: PUBLISHING.md \u306b ibus-sekka \u306e\u516c\u958b\uff08\u521d\u56de\u516c\u958b\u30fbsecret\u30fb\u30bf\u30b0\u30fb2\u56de\u76ee\u4ee5\u964d\u30fb\u7248\u306e\u904b\u7528\uff09\u3092\u8db3\u3057\u3001\u624b\u9806\u66f8\u306b Ubuntu 26.04 \u306e\u4eee\u60f3\u74b0\u5883\u3067\u30ea\u30ea\u30fc\u30b9\u306e deb \u3092\u5165\u308c\u3066\u5168\u884c\u3092\u6253\u3064 M032 \u306e\u7bc0\u3068\u8a18\u9332\u6b04\u30fb\u4f5c\u8005\u306e\u8fd4\u7b54\u306e\u5f62\u3092\u8db3\u3059"
+      },
+      "landed_commit": "b1d15a74fbbae50d5d137ee70af3a76ef66efb55",
+      "reasons": [],
+      "task": {
+        "base": "6357386bfedcd521b74f7017846b044c6feb6280",
+        "id": "T007",
+        "status": "done",
+        "task_file": ".project/tasks/T007-publishing-and-ubuntu-manual-check.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M032",
+        "candidates": [
+          {
+            "base": "7be596590835fee68d65968a7621167ec01f8985",
+            "commit": "344fe7749d19a362bf212c070dd0dcec23132da4",
+            "valid": true
+          }
+        ],
+        "head": "9e1efa61023bde3c99c0f71510cfa49aa415c8f1",
+        "subject": "T008: ibus-sekka \u306e\u521d\u56de\u516c\u958b\u3068\u30ea\u30ea\u30fc\u30b9 v0.1.0 \u3092 gh \u3067\u78ba\u304b\u3081\u3066 PUBLISHING.md \u306b\u8a18\u9332\u3057\u3001\u4f5c\u8005\u306e Ubuntu 26.04 \u3067\u306e\u624b\u78ba\u8a8d\u306e\u8a18\u9332\u3092\u624b\u9806\u66f8\u306e M032 \u306e\u8868\u3068\u8a18\u9332\u6b04\u306b\u305d\u306e\u307e\u307e\u5199\u3059"
+      },
+      "landed_commit": "344fe7749d19a362bf212c070dd0dcec23132da4",
+      "reasons": [],
+      "task": {
+        "base": "7be596590835fee68d65968a7621167ec01f8985",
+        "id": "T008",
+        "status": "done",
+        "task_file": ".project/tasks/T008-initial-publication-and-manual-check-record.md"
+      }
+    }
+  ]
+}

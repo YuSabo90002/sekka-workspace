@@ -1,12 +1,13 @@
 """Sekka のアイコン（2026-12-14）を静的に検査する。
 
-- fcitx5-sekka の `data/icons/fcitx-sekka.svg` と windows-sekka の `assets/sekka.svg` が同じで、
+- fcitx5-sekka の `data/icons/fcitx-sekka.svg` と windows-sekka の `assets/sekka.svg` と ibus-sekka の
+  `data/icons/ibus-sekka.svg`（M032）が同じで、
   メッシュグラデーション・script を含まない素の SVG であること（Inkscape のメッシュは librsvg・Qt・
   Windows で描かれず、背景が抜ける）。
 - windows-sekka の `assets/sekka.ico` が `tools/make_icon.py` の大きさを全部持ち、256 は PNG、ほかは
   32 ビットの BMP であること。
 - アイコンが使われる場所（fcitx5 の入力メソッドの定義・インストール・パッケージ、TIP と設定 exe の
-  リソース、setup.exe）がそのファイルを指していること。
+  リソース、setup.exe、IBus の component とパッケージ）がそのファイルを指していること。
 - `tools/make_icon.py` の PNG の読み取りと ICO の組み立て。
 """
 
@@ -22,9 +23,12 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FCITX5 = REPO_ROOT / "fcitx5-sekka"
 WINDOWS = REPO_ROOT / "windows-sekka"
+IBUS = REPO_ROOT / "ibus-sekka"
 FCITX5_SVG = FCITX5 / "data" / "icons" / "fcitx-sekka.svg"
 WINDOWS_SVG = WINDOWS / "assets" / "sekka.svg"
 WINDOWS_ICO = WINDOWS / "assets" / "sekka.ico"
+IBUS_SVG = IBUS / "data" / "icons" / "ibus-sekka.svg"
+IBUS_ICON_PATH = "/usr/share/ibus-sekka/icons/ibus-sekka.svg"
 
 _spec = importlib.util.spec_from_file_location("make_icon", REPO_ROOT / "tools" / "make_icon.py")
 make_icon = importlib.util.module_from_spec(_spec)
@@ -48,6 +52,10 @@ def ico_entries(data: bytes) -> list[tuple[int, bytes]]:
 
 def test_二つのSVGが同じ():
     assert FCITX5_SVG.read_bytes() == WINDOWS_SVG.read_bytes()
+
+
+def test_ibus_sekkaのSVGも同じ():
+    assert IBUS_SVG.read_bytes() == FCITX5_SVG.read_bytes()
 
 
 def test_SVGはメッシュとscriptを含まない素のSVG():
@@ -79,6 +87,19 @@ def test_fcitx5の入力メソッドがアイコンを指す():
     assert '"${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"' in cmake
     nfpm = (FCITX5 / "packaging" / "nfpm.yaml").read_text(encoding="utf-8")
     assert nfpm.count("dst: /usr/share/icons/hicolor/scalable/apps/fcitx-sekka.svg") == 2, "deb と rpm の両方"
+
+
+def test_IBusのcomponentとパッケージがアイコンを指す():
+    engine = ET.parse(IBUS / "data" / "sekka.xml.in").getroot().find("engines/engine")
+    assert engine.findtext("icon") == "@ENGINE_ICON@"
+    build = (IBUS / "packaging" / "build-packages.sh").read_text(encoding="utf-8")
+    assert f"engine_icon={IBUS_ICON_PATH}" in build
+    assert 'install -Dm0644 "$src_dir/data/icons/ibus-sekka.svg" "$stage$engine_icon"' in build
+    nfpm = (IBUS / "packaging" / "nfpm.yaml").read_text(encoding="utf-8")
+    assert nfpm.count(f"dst: {IBUS_ICON_PATH}") == 1, "deb と rpm で共通の1項"
+    conftest = (REPO_ROOT / "e2e-ibus" / "conftest.py").read_text(encoding="utf-8")
+    assert 'ENGINE_ICON = REPO_ROOT / "ibus-sekka" / "data" / "icons" / "ibus-sekka.svg"' in conftest
+    assert '.replace("@ENGINE_ICON@", str(ENGINE_ICON))' in conftest
 
 
 def test_Windowsのリソースとsetupがアイコンを指す():

@@ -1,6 +1,6 @@
 """tools/mirror.sh の --messages と停止の挙動を確かめる（INTENT SC1、held-out E1・E2・E4・E5）。
 
-すべて tmp_path の一時リポジトリで行う。公開 remote（libsekka-public・windows-sekka-public）は tmp_path の bare
+すべて tmp_path の一時リポジトリで行う。公開 remote（libsekka-public・windows-sekka-public・ibus-sekka-public）は tmp_path の bare
 リポジトリを指すので、本物の公開リポジトリ・origin・このリポジトリの pub/*・mirror/* には
 触れない。
 """
@@ -320,3 +320,21 @@ def test_windows_sekkaはwindows_sekka_publicのmasterにpushしタグを進め�
     )
     assert win.git("rev-parse", "mirror/windows-sekka") == sha
     assert win.pub_log("%s") == "feat: english"
+
+
+# --- ibus-sekka の prefix（M032 SC6・E13） ---------------------------------------------------
+
+
+def test_E13_ibus_sekkaはibus_sekka_publicのmasterにpushしタグを進める(tmp_path, msgdir):
+    ibus = Mono(tmp_path, prefix="ibus-sekka")
+    assert ibus.remote == "ibus-sekka-public"
+    remote_before = ibus.bare_master()
+    sha = ibus.commit("T001: 日本語\n")
+    r = ibus.run_mirror("ibus-sekka", "--messages", str(msgdir), "--push")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ibus.bare_master() != remote_before
+    assert ibus.bare_master() == ibus.pub()
+    assert ibus.git("rev-parse", "pub/ibus-sekka~1") == remote_before
+    assert ibus.git("rev-parse", "pub/ibus-sekka^{tree}") == ibus.git("rev-parse", f"{sha}:ibus-sekka")
+    assert ibus.git("rev-parse", "mirror/ibus-sekka") == sha
+    assert ibus.pub_log("%s") == "T001: 日本語"
