@@ -18,7 +18,7 @@ IBus 版（ibus-sekka）を、fcitx5-sekka・windows-sekka と同じ「モノレ
 Release + Cachix の Nix」の型に載せて配る。M031 までで機能は揃ったが、`ibus-sekka/` には README・公開 CI・パッケージの
 定義・公開 flake が無く、`tools/` の公開の道具にも ibus-sekka の枝が無い。M032 は公開ミラー `ibus-sekka` を立ち上げ、
 deb（Ubuntu 26.04）・rpm（Fedora 44・45）・Nix flake を公開の CI で作り、初版 0.1.0 のリリースを出す。あわせて、
-エンジンが SIGTERM で終わるときにユーザー辞書を保存し、IBus の入力ソースにアイコンを付ける。作者は Ubuntu 26.04 の
+エンジンが SIGTERM で終わるときにユーザー辞書を保存し、アイコンを同梱して component に書く（表示は SC3 に含めない、Corrections C3）。作者は Ubuntu 26.04 の
 仮想環境でリリースの deb を入れて手順書の全項目を確かめる。
 
 ## Problem
@@ -43,7 +43,7 @@ Ubuntu 26.04 の仮想環境で、リリースから入れた版を確かめる�
    45）と `SHA256SUMS` がある。公開の CI（`master` への push とタグの push で動く）は、モノレポの `[patch]` なしで
    公開 libsekka のタグへの git 依存だけで、fmt・clippy・build・test とパッケージの作成を通して緑。
 3. IBus が既定のデスクトップ（Ubuntu 26.04 の仮想環境）で、作者がリリースのページから deb を取り `SHA256SUMS` と
-   一致することを確かめて入れると、入力ソースの一覧に Sekka がアイコン付きで出て足せ、テキストエディタで手順書の
+   一致することを確かめて入れると、入力ソースの一覧に Sekka が出て足せ、テキストエディタで手順書の
    全項目（M029〜M031 の行）が fcitx5 版と同じ結果になる。作者が手順書の記録欄に結果を残す。rpm は公開の CI の
    Fedora のコンテナで入れて、実行ファイル・component・マスター辞書・アイコンが置かれ、component の `exec` と
    `icon` の絶対パスが在ることを確かめる。
@@ -160,3 +160,4 @@ Ubuntu 26.04 の仮想環境で、リリースから入れた版を確かめる�
 <!-- Verbatim user corrections from playback and later phases. Append-only. -->
 - C1 2026-12-22: 公開 libsekka v0.19.0 に `sekka_keysym_from_ibus_key` が無く（公開タグ f20ec80 の capi.rs に0件、M029 の 027fd1e で足した未公開の関数）、公開ミラーの ibus-sekka が v0.19.0 ではビルドできないことへの裁定: 「0.19.1 を出す (Recommended) — パッチ版なので SONAME は変わらず、PUBLISHING の規則で libsekka だけ出せる。T001 で版を上げ、ibus-sekka のタグを v0.19.1 にし、作者が wave 1 の途中で公開する。windows-sekka/Cargo.lock の版の行も変わる」。Constraints の「libsekka v0.19.0 は公開済みで、ibus-sekka はそのタグに git で依存する」と「libsekka・fcitx5-sekka・windows-sekka の版も変えない」は、libsekka を 0.19.1 に上げて公開し ibus-sekka を `v0.19.1` に依存させる、に改める（fcitx5-sekka・windows-sekka の版は変えない。windows-sekka は `Cargo.lock` の `sekka` の版の行だけが変わり、N6 の製品のコードの変更には当たらない）。
 - C2 2026-12-22: 公開の後に古くなる CLAUDE.md と憲章の「ibus-sekka の公開ミラーは M032 で立ち上げる予定」への裁定: 「M032 で直す (Recommended) — M028 で windows-sekka について同じ文を直した前例どおり。憲章は表現の修正なので PATCH（6.6.0 → 6.6.1）、承認は milestone の PR で取る。T007 に足す」。
+- C3 2026-12-24: 手確認（H4）で、リリース v0.1.0 の SVG が Ubuntu 26.04 で SVG と判定されず（`<svg` が 259 バイト目から始まり `application/xml` になる）`ibus-setup` にアイコンが出ないこと、GNOME 50 の「設定 → 入力ソース」はどの IBus エンジンのアイコンも表示しないことが分かった。それへの裁定: 「v0.1.0 で出荷、修正は後で (Recommended) — M032 は v0.1.0 のまま進め、SC3 は「一覧に出て足せる」だけにします。SVG の修正と「ibus-setup でアイコンが出ること」の確かめは issue に書き、次の版で行います。変換に影響がなく、今の手確認をそのまま続けられます。」SC3 の「アイコン付きで出て足せ」を「出て足せ」に改める。アイコンのファイルを入れ component の `<icon>` に絶対パスを書くことと、rpm・deb のコンテナでの確かめは変えない。SVG の修正は YuSabo90002/sekka-workspace の #68（ibus-sekka）、ほかの版の確かめは #69。

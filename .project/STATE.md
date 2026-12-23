@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-packaging-and-publish
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M032
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -564,3 +564,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-23 — build — H3 done (orchestrator on author's request; author set secret CACHIX_AUTH_TOKEN via stdin): created public YuSabo90002/ibus-sekka, root commit 0fc52ef = HEAD:ibus-sekka at 08c1da4 pushed to master, local tag mirror/ibus-sekka at 08c1da4 (not pushed to origin); master CI 51096407120 and Nix 51096407048 success; tag v0.1.0 -> 0fc52ef: Release 51097983600 success (check-version, 3 packages, 3 install-checks, release), CI 51097983729 success, Nix 51097983884 success (skipPush false); release ibus-sekka v0.1.0 assets: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb, ibus-sekka-0.1.0-1.fc44.x86_64.rpm, ibus-sekka-0.1.0-1.fc45.x86_64.rpm, SHA256SUMS
 - 2026-12-24 — build — H4 finding and user ruling: v0.1.0 icon SVG is not recognized on Ubuntu 26.04 (svg tag at byte 259, sniffed application/xml), and GNOME Settings never draws engine icons. Ruling: 「v0.1.0 で出荷、修正は後で (Recommended) — M032 は v0.1.0 のまま進め、SC3 は「一覧に出て足せる」だけにします。SVG の修正と「ibus-setup でアイコンが出ること」の確かめは issue に書き、次の版で行います。」 Issues #68 (ibus-sekka) and #69 (other copies). Pending after H4 answers: build recovery to correct SC3, and T008 Verify row pattern (it expects backticked ids, T007 rows have none)
 - 2026-12-24 — build — H4 done: author record on draft PR #67 https://github.com/YuSabo90002/sekka-workspace/pull/67#issuecomment-7997986780 (23 rows all 合, dated 2026-12-23; written from memory after answer.txt was deleted with the VM image, master dictionary path not preserved). Build blocked for the ruled SC3 change (icon display removed, issue #68)
+- 2026-12-24 — define — build intent corrections requested
+- 2026-12-24 — define — build recovery: {"base": "4224c2575912e290decc02948e593a0e1618d0e4", "branch": "gsd-path/M032", "kind": "define", "source": "build"}
+- 2026-12-24 — define — milestone intent approved
+- 2026-12-24 — plan — planning started
+- 2026-12-24 — plan — plan approved

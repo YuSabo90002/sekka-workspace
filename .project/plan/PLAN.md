@@ -42,7 +42,7 @@ Review depth: full
 
 ## Wave 3 — 初回公開とリリース v0.1.0、作者の Ubuntu 26.04 での手確認の記録
 
-Goal: wave 2 の review の pass の後、作者が公開リポジトリ `YuSabo90002/ibus-sekka` を作り、secret `CACHIX_AUTH_TOKEN` を登録し、T007 の PUBLISHING.md のとおり初回公開（`git commit-tree HEAD:ibus-sekka`）→ 公開 ci・nix が `master` で緑 → `pub/ibus-sekka:refs/tags/v0.1.0` の push で release が deb・rpm・`SHA256SUMS` を載せる（H3）→ 作者が Ubuntu 26.04 の仮想環境でリリースの deb を入れて手順書の M032 の行を打ち、作者の返答の形で `wip/m032-ci` の draft PR のコメントに貼る（H4）。T008 が、公開側の GitHub のページ・CI・リリース（3つの surface のうち2つ）を gh で確かめ、作者の記録を手順書の M032 の表と記録欄にそのまま写し（3つ目の surface、E6）、`PUBLISHING.md` の「初回公開（済み）」に ibus-sekka を足す。dispatch の前提: H3・H4 が済み、作者の記録と公開側の run の URL がオーケストレーターから brief に渡されていること。無ければ build は wave 3 の dispatch の前で止まり、作者に頼む（コーダーは作者の観察を作らない）。否の行や公開 CI の失敗はそのまま写し、Verify が落ちて final review が not-met として patch に回す。文書の記録だけの変更で、Verify が公開側の状態と記録の欄を確かめるので verify-only。
+Goal: wave 2 の review の pass の後、作者が公開リポジトリ `YuSabo90002/ibus-sekka` を作り、secret `CACHIX_AUTH_TOKEN` を登録し、T007 の PUBLISHING.md のとおり初回公開（`git commit-tree HEAD:ibus-sekka`）→ 公開 ci・nix が `master` で緑 → `pub/ibus-sekka:refs/tags/v0.1.0` の push で release が deb・rpm・`SHA256SUMS` を載せる（H3）→ 作者が Ubuntu 26.04 の仮想環境でリリースの deb を入れて手順書の M032 の行を打ち、作者の返答の形で `wip/m032-ci` の draft PR のコメントに貼る（H4）。T008 が、公開側の GitHub のページ・CI・リリース（3つの surface のうち2つ）を gh で確かめ、作者の記録を手順書の M032 の表と記録欄にそのまま写し（3つ目の surface、E6）、`PUBLISHING.md` の「初回公開（済み）」に ibus-sekka を足す。あわせて INTENT C3（SC3 からアイコンの表示を外す）に手順書の `M032-IC-1` の期待と検査を合わせ、T002 で古くなった `e2e-ibus/` の2つの説明文（エンジンは SIGTERM を捕まえない）を直す（wave 1 の review の warning）。dispatch の前提: H3・H4 が済み、作者の記録と公開側の run の URL がオーケストレーターから brief に渡されていること。無ければ build は wave 3 の dispatch の前で止まり、作者に頼む（コーダーは作者の観察を作らない）。否の行や公開 CI の失敗はそのまま写し、Verify が落ちて final review が not-met として patch に回す。文書の記録と説明文だけの変更で、Verify が公開側の状態と記録の欄を確かめるので verify-only。
 Review depth: verify-only
 
 ## Surface contract
@@ -78,10 +78,10 @@ Walkthrough:
 
 Criteria: SC3
 Entry: 作者の Ubuntu 26.04 の仮想環境（手順書 `ibus-sekka/docs/manual-check.md` の「M032 の確かめ」の準備のとおり、リポジトリの外のディスクのイメージから起動）で、リリースのページから deb と `SHA256SUMS` を取って入れ、ログインし直してから、「設定 → キーボード → 入力ソース」で日本語の Sekka を足し、GNOME の「テキストエディター」の新しい文書を開く
-States: 空: 新しい文書は空で、何も打たなければプリエディットも候補も無い。入力ソースの一覧は入れる前の設定（英語だけなど）。読み込み中: deb を入れた直後は ibus-daemon が component を読み直すまで（ログインし直すまで）一覧に Sekka が出ない。Sekka に切り替えた直後は、最初の打鍵までエンジンが起動しておらず、最初の打鍵がわずかに遅れて届く（失われない）。誤り: `sha256sum -c` が一致しない、`apt install` が依存で失敗する、入力ソースの一覧に Sekka が出ない・アイコンが出ない、`Kanji` + Ctrl-J で漢字にならない、手順書の M029〜M031 の行のどれかが期待と違う（fcitx5 版と違う結果）、ログアウトや `ibus restart` の後に登録した語が消えている（SC5 の実の環境での現れ）。成功: deb の SHA-256 が `SHA256SUMS` と一致して入り、入力ソースの一覧に Sekka がアイコン付きで出て足せ、テキストエディタで `Kanji` + Ctrl-J がその時の第1候補（漢字）になり、M029〜M031 の全行が期待どおりになる
+States: 空: 新しい文書は空で、何も打たなければプリエディットも候補も無い。入力ソースの一覧は入れる前の設定（英語だけなど）。読み込み中: deb を入れた直後は ibus-daemon が component を読み直すまで（ログインし直すまで）一覧に Sekka が出ない。Sekka に切り替えた直後は、最初の打鍵までエンジンが起動しておらず、最初の打鍵がわずかに遅れて届く（失われない）。誤り: `sha256sum -c` が一致しない、`apt install` が依存で失敗する、入力ソースの一覧に Sekka が出ない、`Kanji` + Ctrl-J で漢字にならない、手順書の M029〜M031 の行のどれかが期待と違う（fcitx5 版と違う結果）、ログアウトや `ibus restart` の後に登録した語が消えている（SC5 の実の環境での現れ）。成功: deb の SHA-256 が `SHA256SUMS` と一致して入り、入力ソースの一覧に Sekka が出て足せ、テキストエディタで `Kanji` + Ctrl-J がその時の第1候補（漢字）になり、M029〜M031 の全行が期待どおりになる
 Walkthrough:
 1. 手順書の「M032 の確かめ」の準備どおりに Ubuntu 26.04 の仮想環境を起動し、「入れる前の設定（M032）」の2項を記録してから、仮想環境の中でリリースのページから deb と `SHA256SUMS` を取り、`sha256sum -c --ignore-missing SHA256SUMS` が OK になることを見て（行 `M032-PK-1`）、`sudo apt install ./ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb` で入れる（行 `M032-PK-2`）。
-2. ログインし直し、「設定 → キーボード → 入力ソース → ＋ → 日本語」に Sekka がアイコン付きで出て足せることを見る（行 `M032-IC-1`）。
+2. ログインし直し、「設定 → キーボード → 入力ソース → ＋」に Sekka が出て足せることを見る（行 `M032-IC-1`。アイコンの表示は見ない、INTENT C3）。
 3. テキストエディターで、手順書の `M032-` を前に付けた M029〜M031 の全行（`M032-E9-1`〜`M032-M031-NT-1`）を表の順に打ち、期待どおりかを見る。
 4. 各行の合否と備考と環境の項目を、手順書の「作者の返答の形」の欄のとおりに `wip/m032-ci` の draft PR のコメントに書く（T008 が手順書の記録欄に写す）。最後に「外す手順（M032）」で入力ソースを外し、パッケージを消し、仮想環境を止め、ディスクのイメージと ISO を消して、外す手順の各項を別々の欄に書く（N4）。
 
@@ -154,6 +154,7 @@ Walkthrough:
 - 手確認の記録（SC3、E6）: H4 で作者が手順書の「作者の返答の形」（行ごとの合否と備考、日付・Ubuntu と IBus と GNOME の版・リリースの URL・deb のファイル名と `sha256sum -c` の結果・入れる前の2項・外す手順の4項を別々の欄）のとおりに `wip/m032-ci` の draft PR のコメントに貼る（LESSONS 030）。ホストと仮想環境の受け渡しは手順書の共有フォルダ（リポジトリの外）を使う（LESSONS 031）。ship で milestone の PR を作ったら、同じ表をそのコメントにも貼る。
 - コーダーの作法（INTENT Constraints「build」、LESSONS 030）: どの task のコーダーもコミットせず（land が作る）、試しのファイルを作業ツリーに残さない（作ったら Verify の前に自分で消す。一時のファイルは `/tmp` か scratchpad に置く）。公開リモート・origin へ push しない（公開は作者の操作）。
 - final review の brief（LESSONS 031）: final reviewer は gap の写しを sidecar に置かない（検査は本体の gap を読む形で回す。置くなら終える前に自分で消す）。
+- build の直し（2026-12-24、INTENT C3）: 変えたのは T008 の契約（IC-1 の期待、`e2e-ibus/` の2つの説明文、Verify の表の行の形）と、この PLAN.md の wave 3・テキストエディタの surface だけ。land 済みの T001〜T007 は変えない。T008 の Verify は、T007 が表の id を backtick なしで書いたのに backtick 付きの行を探していて必ず落ちるので直した。アイコンの SVG の修正は sekka-workspace の #68・#69 で次の版に回す。wave 1 と wave 2 は INTENT が変わったので、build の再開の後に review をやり直す（コードは変わらない）。
 - DOCS-AUDIT の取り込み: キューは空（inspect の 174 件はすべて verified、新しい裁定なし）。
 
 ## 公開の順序（H1〜H5、人の操作と作者の承認の上での操作）
