@@ -30,6 +30,9 @@
   と同じ。パッケージは `meta.isIbusEngine`。ルートの `flake.nix` は入力 `ibus-sekka` と `ibus-sekka-manual-check`・
   `ibus-sekka-engines-check` の2つの構成を持ち、`nix/ibus-sekka-dev.nix`・`packages.ibus-sekka-dev` は無い。
   手順書の準備は公開 flake のパッケージ（`ibus-sekka-0.1.0`）を指す。
+- M032 SC3（E6）: M032 の確認の表の全行の合否が「合」か「否」で埋まり、M032 の記録の日付・Ubuntu と IBus と GNOME の版・
+  リリースの URL・deb のファイル名・`sha256sum -c` の結果・PR のコメントの URL・入れる前の2項・外す手順の4項が
+  埋まっている（作者の 2026-12-23 の記録）。
 """
 
 import re
@@ -693,7 +696,8 @@ def test_m032_table():
 
 
 def test_m032_table_rows_content():
-    """SC3: PK-1 は SHA256SUMS の一致、PK-2 は入る先（Interface contract C2）、IC-1 はアイコン付きで出て足せる。
+    """SC3: PK-1 は SHA256SUMS の一致、PK-2 は入る先（Interface contract C2）、IC-1 は Sekka が出て足せる
+    （アイコンの表示は求めない。INTENT C3、sekka-workspace の #68）。
     既存の行の相当行は既存の id を名指し、SC4-1 はマスター辞書のパス、NT-1 は仮想環境の中の設定ファイルだけ。"""
     rows = {r[0]: r for r in _m032_rows()}
     assert "sha256sum -c" in rows["M032-PK-1"][1] and "OK" in rows["M032-PK-1"][2]
@@ -702,7 +706,8 @@ def test_m032_table_rows_content():
                  "/usr/share/doc/ibus-sekka/LICENSE", "/usr/share/doc/ibus-sekka/DICTIONARY"]:
         assert path in rows["M032-PK-2"][1], f"M032-PK-2 の手順に {path!r} が無い"
     assert "sudo apt install" in rows["M032-PK-2"][1]
-    assert "アイコン付き" in rows["M032-IC-1"][2] and "Sekka" in rows["M032-IC-1"][2]
+    assert "アイコン付き" not in rows["M032-IC-1"][2], "M032-IC-1 の期待がアイコンの表示を求めている"
+    assert "Sekka" in rows["M032-IC-1"][2] and "#68" in rows["M032-IC-1"][2]
     assert "入力ソース" in rows["M032-IC-1"][1]
     for row_id in ALL_ROW_IDS:
         cells = rows[f"M032-{row_id}"]
@@ -753,3 +758,30 @@ def test_m032_record_fields_and_reply_form():
             f"作者の返答の形に {row_id} の行が無い"
     for label in M032_RECORD_FIELDS:
         assert any(line.startswith(f"{label}:") for line in lines), f"作者の返答の形に「{label}:」が無い"
+
+
+def test_m032_table_results_recorded():
+    """E6: M032 の確認の表の全行の合否がどれも「合」か「否」で空でない（作者の 2026-12-23 の記録）。"""
+    rows = {r[0]: r for r in _m032_rows()}
+    for row_id in M032_ROW_IDS:
+        assert rows[row_id][3] in ("合", "否"), f"{row_id} の合否が「合」か「否」でない: {rows[row_id][3]!r}"
+
+
+def test_m032_record_filled():
+    """E6・N4: M032 の記録の日付・版・リリースの URL・deb のファイル名・`sha256sum -c` の結果・PR のコメントの URL・
+    入れる前の2項・外す手順の4項が埋まっている。"""
+    head = _subsection(_section("記録欄"), "M032 の記録").split("#### 作者の返答の形")[0]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", _record_field(head, "日付")), "日付が YYYY-MM-DD でない"
+    assert "26.04" in _record_field(head, "Ubuntu の版（/etc/os-release の PRETTY_NAME）"), "Ubuntu の版が 26.04 でない"
+    assert re.search(r"\d+\.\d+", _record_field(head, "IBus の版（ibus version）")), "IBus の版が無い"
+    assert re.search(r"\d+\.\d+", _record_field(head, "GNOME の版（gnome-shell --version）")), "GNOME の版が無い"
+    assert _record_field(head, "リリースの URL") == RELEASE_URL
+    assert _record_field(head, "deb のファイル名") == DEB_NAME
+    assert "OK" in _record_field(head, "deb の SHA256SUMS の確かめ（sha256sum -c の結果）"), "sha256sum -c の結果が OK でない"
+    assert re.match(
+        r"https://github\.com/YuSabo90002/sekka-workspace/pull/\d+#issuecomment-\d+",
+        _record_field(head, "PR のコメントの URL"),
+    ), "PR のコメントの URL が無い"
+    for label in M032_RECORD_FIELDS:
+        if label.startswith(("入れる前の", "外す手順: ")):
+            assert _record_field(head, label), f"M032 の記録の「{label}」が空"

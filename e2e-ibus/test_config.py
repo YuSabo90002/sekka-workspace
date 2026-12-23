@@ -27,8 +27,8 @@ fcitx5 版の手本は `e2e/test_config_trigger_key.py`・`e2e/test_config_dicti
 
 辞書はテストの中で作る小さな辞書（`dict_from_skk`）。かんじ の候補は9つ（既定の1ページ7件を超える）、
 かんどう・あいだ はヒント（`Kandou;aida` → 間道）を見るため、てすと は別の辞書にだけある語。
-エンジンは SIGTERM を捕まえないので、再起動でユーザー辞書の中身が残ることには頼らず、ユーザー辞書は
-作られた場所で見る。
+エンジンは SIGTERM・SIGINT でユーザー辞書を保存して終わる（M032 T002）。再起動をまたいで中身が残ることは
+`e2e-ibus/test_sigterm_save.py` が確かめるので、ここではユーザー辞書は作られた場所で見る。
 
 設定ファイルは隔離した `$XDG_CONFIG_HOME/ibus-sekka/config.json` にだけ書き、隔離した
 `$XDG_CONFIG_HOME/fcitx5` が作られないことも確かめる（N3）。

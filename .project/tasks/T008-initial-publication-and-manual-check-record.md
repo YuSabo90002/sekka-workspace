@@ -3,9 +3,9 @@ id: T008
 title: ibus-sekka の初回公開とリリース v0.1.0 を gh で確かめて PUBLISHING.md に記録し、作者の Ubuntu 26.04 での手確認の記録を手順書の M032 の表と記録欄にそのまま写す
 wave: 3
 deps: [T005, T006, T007]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T008
+base: 7be596590835fee68d65968a7621167ec01f8985
 worktree: null
 task_branch: null
 files:
@@ -102,3 +102,73 @@ Heavy: no
 
 - 2026-12-22 — created by planner
 - 2026-12-24 — build の直し: INTENT C3 で IC-1 の期待を改め、古い SIGTERM の説明文2か所と、表の行の形に合わない Verify を直した。`set -e` の下で落ちない `! grep` を `if …; then exit 1; fi` に直した。
+- 2026-12-24 — coder: 作者の記録（PR #67 のコメント）を手順書の M032 の表の23行と記録の16項目に写し、IC-1 の期待を INTENT C3 に合わせた。E6 の記録の検査2件を足し、PUBLISHING.md の「初回公開（済み）」に ibus-sekka を足し、e2e-ibus の docstring 2か所を直した（docstring のほかは AST が同じ）。マスター辞書のパスは作者の記録どおり「記録したが残っていない」。Verify（dispatch_driver verify）は pass（tools/tests 565 passed、リリースの3つのパッケージの sha256sum -c は OK）。
+- 2026-12-23 — orchestrator Verify (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_publishing.py .......                              [ 55%]
+  tools/tests/test_ibus_readme.py ..............                           [ 58%]
+  tools/tests/test_ibus_usage.py .......                                   [ 59%]
+  tools/tests/test_icon.py ..............                                  [ 61%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 62%]
+  tools/tests/test_mirror.py .................                             [ 65%]
+  tools/tests/test_package_deps.py .............                           [ 68%]
+  tools/tests/test_public_workflows.py ................................... [ 74%]
+  .....                                                                    [ 75%]
+  tools/tests/test_readme_install.py ..................................... [ 81%]
+  .....                                                                    [ 82%]
+  tools/tests/test_windows_dictionary.py ........                          [ 84%]
+  tools/tests/test_windows_installer.py .........................          [ 88%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 92%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 565 passed in 4.11s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```
+- 2026-12-23 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  .....                                                                    [ 82%]
+  tools/tests/test_windows_dictionary.py ........                          [ 84%]
+  tools/tests/test_windows_installer.py .........................          [ 88%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 92%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 565 passed in 3.85s ==============================
+  /nix/store/lpry8ayxwj55llf6yqin8dx9vs72xli0-nixos-vm.drvwarning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.q0E1TRLzAA/ibus-sekka?lastModified=1798039900&narHash=sha256-wqBF8r0cVhcNGX%2B1zsKyXnWrUQRnD1e4Cry01uqvdzA%3D' (2026-12-23)
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  warning: not writing modified lock file of flake 'git+file:///home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify':
+  • Updated input 'ibus-sekka':
+      'path:./ibus-sekka'
+    → 'path:/tmp/tmp.q0E1TRLzAA/ibus-sekka?lastModified=1798039900&narHash=sha256-wqBF8r0cVhcNGX%2B1zsKyXnWrUQRnD1e4Cry01uqvdzA%3D' (2026-12-23)
+  ```
+- 2026-12-23 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t008-verify): pass, exit 0; output tail:
+  ```
+  tools/tests/test_ibus_publishing.py .......                              [ 55%]
+  tools/tests/test_ibus_readme.py ..............                           [ 58%]
+  tools/tests/test_ibus_usage.py .......                                   [ 59%]
+  tools/tests/test_icon.py ..............                                  [ 61%]
+  tools/tests/test_libsekka_flake.py .....                                 [ 62%]
+  tools/tests/test_mirror.py .................                             [ 65%]
+  tools/tests/test_package_deps.py .............                           [ 68%]
+  tools/tests/test_public_workflows.py ................................... [ 74%]
+  .....                                                                    [ 75%]
+  tools/tests/test_readme_install.py ..................................... [ 81%]
+  .....                                                                    [ 82%]
+  tools/tests/test_windows_dictionary.py ........                          [ 84%]
+  tools/tests/test_windows_installer.py .........................          [ 88%]
+  tools/tests/test_windows_public_workflows.py .....................       [ 92%]
+  tools/tests/test_windows_publish.py ....                                 [ 92%]
+  tools/tests/test_windows_readme.py ..................................... [ 99%]
+  ...                                                                      [100%]
+  
+  ============================= 565 passed in 3.85s ==============================
+  warning: Git tree '/home/yuta/.gsd-path/projects/e02add6e82256ac8c8453b59d0d0ce5577b9b54812ce657dc63c2fa205a2a8e8/92c8130e6b40bf312828bfb261531df2c3361b99ea73f753fe90e7e7985a862b/verify/task-t008-verify' is dirty
+  ```

@@ -364,29 +364,29 @@ IBus だけなので fcitx5 との衝突は起きない。
 
 | id | 手順 | 期待 | 合否 | 備考 |
 |---|---|---|---|---|
-| M032-PK-1 | 「リリースの deb を入れる（仮想環境）」の 1・2 のとおり、リリースのページから deb と `SHA256SUMS` を取り、`sha256sum -c --ignore-missing SHA256SUMS` を打つ | deb の行に `OK` が出る（`FAILED` や行が無いのは否） |  |  |
-| M032-PK-2 | 「リリースの deb を入れる（仮想環境）」の 3 のとおり `sudo apt install` で入れる。続けて `ls -l /usr/libexec/ibus-engine-sekka /usr/share/ibus/component/sekka.xml /usr/share/ibus-sekka/master-dict.db /usr/share/ibus-sekka/icons/ibus-sekka.svg /usr/share/doc/ibus-sekka/LICENSE /usr/share/doc/ibus-sekka/DICTIONARY` と `grep -e '<exec>' -e '<icon>' /usr/share/ibus/component/sekka.xml` を打つ | apt が誤りなく入れ終える（パッケージの依存は `ibus` だけ）。6つのファイルがすべてあり、`master-dict.db` は `-r--r--r--`。component の `<exec>` は `/usr/libexec/ibus-engine-sekka --ibus`、`<icon>` は `/usr/share/ibus-sekka/icons/ibus-sekka.svg` |  |  |
-| M032-IC-1 | ログインし直した後、「設定 → キーボード → 入力ソース → ＋（Add Input Source）→ 日本語（Japanese）」を開き、Sekka を選んで追加する | 「日本語」の下に Sekka がアイコン付きで出て（見つからなければ検索欄に `Sekka` と打っても出る）、追加でき、入力ソースの一覧に Sekka が並ぶ |  |  |
-| M032-E9-1 | `M032-IC-1` で開いた「日本語」の一覧で、`E9-1` と同じことを見る | `E9-1` と同じ（「日本語」の下に Sekka が出る） |  |  |
-| M032-SC4-1 | `SC4-1` と同じ（`M032-IC-1` で足した Sekka に Super+Space で切り替える）。続けて「リリースの deb を入れる（仮想環境）」の 4 のとおりマスター辞書のパスを見る | `SC4-1` と同じ。マスター辞書のパスは `/usr/share/ibus-sekka/master-dict.db`（準備 5 の Nix のストアのパスの代わり） |  |  |
-| M032-SC4-2 | `SC4-2` と同じ（Ubuntu の「テキストエディター」（Text Editor）の新しい文書で） | `SC4-2` と同じ（プリエディットに その時の第1候補。新しいイメージの最初の打鍵なら 漢字） |  |  |
-| M032-SC4-3 | `SC4-3` と同じ | `SC4-3` と同じ |  |  |
-| M032-SC5-1 | `SC5-1` と同じ | `SC5-1` と同じ |  |  |
-| M032-SC5-2 | `SC5-2` と同じ | `SC5-2` と同じ |  |  |
-| M032-SC5-3 | `SC5-3` と同じ | `SC5-3` と同じ |  |  |
-| M032-M030-CW-1 | `M030-CW-1` と同じ | `M030-CW-1` と同じ |  |  |
-| M032-M030-CW-2 | `M030-CW-2` と同じ | `M030-CW-2` と同じ |  |  |
-| M032-M030-ED-1 | `M030-ED-1` と同じ | `M030-ED-1` と同じ |  |  |
-| M032-M030-ED-2 | `M030-ED-2` と同じ | `M030-ED-2` と同じ |  |  |
-| M032-M030-ED-3 | `M030-ED-3` と同じ | `M030-ED-3` と同じ |  |  |
-| M032-M030-ED-4 | `M030-ED-4` と同じ | `M030-ED-4` と同じ |  |  |
-| M032-M030-ED-5 | `M030-ED-5` の行は M030 の時点の行なので、Ctrl-R は `M032-M031-RG-1` から打つ。この行では何もしない | （M030 の時点の行の相当）何もせずに次の行へ進んだことを合否に書く |  |  |
-| M032-M031-RG-1 | `M031-RG-1` と同じ | `M031-RG-1` と同じ |  |  |
-| M032-M031-RG-2 | `M031-RG-2` と同じ | `M031-RG-2` と同じ |  |  |
-| M032-M031-CF-1 | `M031-CF-1` と同じ（端末は Ubuntu の「端末」。設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ） | `M031-CF-1` と同じ |  |  |
-| M032-M031-SS-1 | `M031-SS-1` と同じ | `M031-SS-1` と同じ |  |  |
-| M032-M031-SS-2 | `M031-SS-2` と同じ | `M031-SS-2` と同じ |  |  |
-| M032-M031-NT-1 | `M031-NT-1` と同じ（設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ。`ibus restart` は Ubuntu の「端末」で、Super+Space で英語（US）に切り替えてから打つ） | `M031-NT-1` と同じ（「Sekka: マスター辞書が見つかりません」の通知が1回、元に戻して `ibus restart` した後は通知が出ない） |  |  |
+| M032-PK-1 | 「リリースの deb を入れる（仮想環境）」の 1・2 のとおり、リリースのページから deb と `SHA256SUMS` を取り、`sha256sum -c --ignore-missing SHA256SUMS` を打つ | deb の行に `OK` が出る（`FAILED` や行が無いのは否） | 合 |  |
+| M032-PK-2 | 「リリースの deb を入れる（仮想環境）」の 3 のとおり `sudo apt install` で入れる。続けて `ls -l /usr/libexec/ibus-engine-sekka /usr/share/ibus/component/sekka.xml /usr/share/ibus-sekka/master-dict.db /usr/share/ibus-sekka/icons/ibus-sekka.svg /usr/share/doc/ibus-sekka/LICENSE /usr/share/doc/ibus-sekka/DICTIONARY` と `grep -e '<exec>' -e '<icon>' /usr/share/ibus/component/sekka.xml` を打つ | apt が誤りなく入れ終える（パッケージの依存は `ibus` だけ）。6つのファイルがすべてあり、`master-dict.db` は `-r--r--r--`。component の `<exec>` は `/usr/libexec/ibus-engine-sekka --ibus`、`<icon>` は `/usr/share/ibus-sekka/icons/ibus-sekka.svg` | 合 |  |
+| M032-IC-1 | ログインし直した後、「設定 → キーボード → 入力ソース → ＋（Add Input Source）→ 日本語（Japanese）」を開き、Sekka を選んで追加する | 「日本語」の下に Sekka が出て（見つからなければ検索欄に `Sekka` と打っても出る）、追加でき、入力ソースの一覧に Sekka が並ぶ。GNOME 50 の一覧は「日本語」の段を出さず1つのリストに `Japanese (sekka)` と出ることがあり、アイコンの表示は確かめの対象にしない（`YuSabo90002/sekka-workspace#68`） | 合 | 日本語の段は出ず、1つのリストから Japanese (sekka) を選んで追加できた。アイコンは設定にも ibus-setup にも出ない（#68、SC3 を改める裁定 2026-12-24） |
+| M032-E9-1 | `M032-IC-1` で開いた「日本語」の一覧で、`E9-1` と同じことを見る | `E9-1` と同じ（「日本語」の下に Sekka が出る） | 合 | 日本語の段は出ず、1つのリストに Japanese (sekka) が出た |
+| M032-SC4-1 | `SC4-1` と同じ（`M032-IC-1` で足した Sekka に Super+Space で切り替える）。続けて「リリースの deb を入れる（仮想環境）」の 4 のとおりマスター辞書のパスを見る | `SC4-1` と同じ。マスター辞書のパスは `/usr/share/ibus-sekka/master-dict.db`（準備 5 の Nix のストアのパスの代わり） | 合 |  |
+| M032-SC4-2 | `SC4-2` と同じ（Ubuntu の「テキストエディター」（Text Editor）の新しい文書で） | `SC4-2` と同じ（プリエディットに その時の第1候補。新しいイメージの最初の打鍵なら 漢字） | 合 |  |
+| M032-SC4-3 | `SC4-3` と同じ | `SC4-3` と同じ | 合 |  |
+| M032-SC5-1 | `SC5-1` と同じ | `SC5-1` と同じ | 合 |  |
+| M032-SC5-2 | `SC5-2` と同じ | `SC5-2` と同じ | 合 |  |
+| M032-SC5-3 | `SC5-3` と同じ | `SC5-3` と同じ | 合 |  |
+| M032-M030-CW-1 | `M030-CW-1` と同じ | `M030-CW-1` と同じ | 合 |  |
+| M032-M030-CW-2 | `M030-CW-2` と同じ | `M030-CW-2` と同じ | 合 |  |
+| M032-M030-ED-1 | `M030-ED-1` と同じ | `M030-ED-1` と同じ | 合 |  |
+| M032-M030-ED-2 | `M030-ED-2` と同じ | `M030-ED-2` と同じ | 合 |  |
+| M032-M030-ED-3 | `M030-ED-3` と同じ | `M030-ED-3` と同じ | 合 |  |
+| M032-M030-ED-4 | `M030-ED-4` と同じ | `M030-ED-4` と同じ | 合 |  |
+| M032-M030-ED-5 | `M030-ED-5` の行は M030 の時点の行なので、Ctrl-R は `M032-M031-RG-1` から打つ。この行では何もしない | （M030 の時点の行の相当）何もせずに次の行へ進んだことを合否に書く | 合 |  |
+| M032-M031-RG-1 | `M031-RG-1` と同じ | `M031-RG-1` と同じ | 合 |  |
+| M032-M031-RG-2 | `M031-RG-2` と同じ | `M031-RG-2` と同じ | 合 |  |
+| M032-M031-CF-1 | `M031-CF-1` と同じ（端末は Ubuntu の「端末」。設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ） | `M031-CF-1` と同じ | 合 |  |
+| M032-M031-SS-1 | `M031-SS-1` と同じ | `M031-SS-1` と同じ | 合 |  |
+| M032-M031-SS-2 | `M031-SS-2` と同じ | `M031-SS-2` と同じ | 合 |  |
+| M032-M031-NT-1 | `M031-NT-1` と同じ（設定ファイルは仮想環境の中の `~/.config/ibus-sekka/config.json` だけ。`ibus restart` は Ubuntu の「端末」で、Super+Space で英語（US）に切り替えてから打つ） | `M031-NT-1` と同じ（「Sekka: マスター辞書が見つかりません」の通知が1回、元に戻して `ibus restart` した後は通知が出ない） | 合 |  |
 
 ### 外す手順（M032）
 
@@ -516,22 +516,22 @@ PR のコメントの URL:
 PR のコメントの記録を、合否と備考は M032 の確認の表に、ほかの項目は下の項目に写す。入れる前の2項と外す手順の
 4項は、それぞれ別の行に書く。deb の確かめは `sha256sum -c` が出した1行を書き、ハッシュの値は書かない。
 
-- 日付:
-- Ubuntu の版（/etc/os-release の PRETTY_NAME）:
-- IBus の版（ibus version）:
-- GNOME の版（gnome-shell --version）:
-- リリースの URL:
-- deb のファイル名:
-- deb の SHA256SUMS の確かめ（sha256sum -c の結果）:
-- マスター辞書のパス（/proc の maps）:
-- PR のコメントの URL:
-- 入れる前の入力ソース:
-- 入れる前のフレームワーク:
-- 外す手順: 入力ソースの一覧が元に戻ったか:
-- 外す手順: パッケージを外したか:
-- 外す手順: 仮想環境を止めたか:
-- 外す手順: ディスクのイメージと ISO と共有フォルダを消したか:
-- 気づいたこと:
+- 日付: 2026-12-23
+- Ubuntu の版（/etc/os-release の PRETTY_NAME）: Ubuntu 26.04.1 LTS
+- IBus の版（ibus version）: 1.5.34-rc2
+- GNOME の版（gnome-shell --version）: GNOME Shell 50.1
+- リリースの URL: https://github.com/YuSabo90002/ibus-sekka/releases/tag/v0.1.0
+- deb のファイル名: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb
+- deb の SHA256SUMS の確かめ（sha256sum -c の結果）: ibus-sekka_0.1.0-1.ubuntu26.04_amd64.deb: OK
+- マスター辞書のパス（/proc の maps）: 記録したが残っていない
+- PR のコメントの URL: https://github.com/YuSabo90002/sekka-workspace/pull/67#issuecomment-7997986780
+- 入れる前の入力ソース: US
+- 入れる前のフレームワーク: ibus
+- 外す手順: 入力ソースの一覧が元に戻ったか: 戻った
+- 外す手順: パッケージを外したか: 外した
+- 外す手順: 仮想環境を止めたか: 止めた
+- 外す手順: ディスクのイメージと ISO と共有フォルダを消したか: 消した
+- 気づいたこと: answer.txt を写す前にディスクのイメージごと消したため、確認の後に記憶から書いた
 
 #### 作者の返答の形
 

@@ -34,6 +34,12 @@ windows-sekka も 2026-12-12 に下の「windows-sekka の初回公開」の手�
 `master` のルートにし、タグ `v0.1.0` を同じ commit に付けた。ローカルブランチ `pub/windows-sekka` は
 公開リポジトリの現在の先頭を指し、タグ `mirror/windows-sekka` はモノレポ側の公開した commit を指す。
 
+ibus-sekka も 2026-12-23 に下の「ibus-sekka の初回公開」の手順で公開した（M032）。モノレポの
+`08c1da4` の `git commit-tree HEAD:ibus-sekka` で作った親なしの commit
+（`初回の公開: ibus-sekka 0.1.0`、`0fc52ef`）を公開リポジトリ `YuSabo90002/ibus-sekka` の
+`master` のルートにし、タグ `v0.1.0` を同じ commit に付けた。ローカルブランチ `pub/ibus-sekka` は
+公開リポジトリの現在の先頭を指し、タグ `mirror/ibus-sekka` はモノレポ側の公開した commit を指す。
+
 ```sh
 git rev-list --max-parents=0 pub/libsekka   # 公開リポジトリのルート commit
 git rev-parse pub/libsekka                  # 公開リポジトリの現在の先頭
@@ -42,9 +48,11 @@ git rev-parse mirror/libsekka               # 現在の先頭に対応するモ�
 git rev-list --max-parents=0 pub/windows-sekka   # 公開 windows-sekka のルート commit（cb94d8e）
 git rev-parse pub/windows-sekka                  # 公開 windows-sekka の現在の先頭
 git rev-parse mirror/windows-sekka               # 現在の先頭に対応するモノレポ側の commit（タグ。初回は 8b9b231）
-```
 
-ibus-sekka は M032 で下の「ibus-sekka の初回公開」の手順で出す。
+git rev-list --max-parents=0 pub/ibus-sekka   # 公開 ibus-sekka のルート commit（0fc52ef）
+git rev-parse pub/ibus-sekka                  # 公開 ibus-sekka の現在の先頭
+git rev-parse mirror/ibus-sekka               # 現在の先頭に対応するモノレポ側の commit（タグ。初回は 08c1da4）
+```
 
 ## windows-sekka の初回公開
 
