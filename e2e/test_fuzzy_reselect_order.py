@@ -11,7 +11,8 @@ M014 は libsekka のあいまい一致の段（SymSpell の tier1）の中の�
   `e2e/test_fuzzy_search.py` の `test_脱落_Henka…` が確かめるので、ここでは位置を記録だけする。
 - (SC3) 5語それぞれで、候補の表示文字列の多重集合（件数を含む）が、HEAD `950fadf` の
   libsekka で採った基準線 `e2e/fixtures/fuzzy-reselect-baseline.json` と等しい
-  （基準線の作り方は `e2e/make_fuzzy_reselect_baseline.py` の docstring）。
+  （基準線の作り方は `e2e/make_fuzzy_reselect_baseline.py` の docstring）。基準線には、数字の
+  無い入力に `#0日` のような数字の印がそのまま出る不具合も写っているので、それだけは除いて比べる。
 - (SC4) 同じ入力を2回変換すると、まったく同じ並びになる。
 
 位置は内部 API ではなく、キーを打って開いた候補ウィンドウ（`UpdateClientSideUI`）から
@@ -28,6 +29,7 @@ M014 は libsekka のあいまい一致の段（SymSpell の tier1）の中の�
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import List, Optional
 
@@ -58,6 +60,9 @@ _狙う語 = {
 
 #: SC2 の判定に含める入力。
 _SC2の入力 = {"Jika", "Shinbu", "Setsume", "Benkyo"}
+
+#: 辞書の語の中で、打った数字を入れる場所を示す印。
+_数字の印 = re.compile(r"#[0-9]")
 
 #: 1つの候補の列を集めるときに送るページの上限（無限ループの防止）。
 _ページの上限 = 1000
@@ -142,7 +147,8 @@ def test_末尾1かな落ちの選び直しは候補を消さずに狙う語を�
     """
     baseline = _基準線()
     assert baseline["source_commit"].startswith("950fadf"), baseline["source_commit"]
-    expected_sorted = baseline["candidates"][romaji]
+    # 数字の印（`#0`〜`#9`）が残った候補は、数字の無いこの5語では出さない。
+    expected_sorted = [c for c in baseline["candidates"][romaji] if not _数字の印.search(c)]
 
     session = sekka_session_factory(dict_path=fulldict_db)
     first = _変換して候補をすべて集める(session, romaji)
