@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-packaging-and-publish
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M032
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/032-ibus-packaging-and-publish
 integration_default: pull-request
 integration: pull-request
 integration_source: default
@@ -572,3 +572,5 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-24 — build — build started
 - 2026-12-24 — build — wave 3 CI run 51369968664 (head 2d02160) success; wave 3 review pass
 - 2026-12-24 — ship — build done; final review pending
+- 2026-12-24 — ship — final gate passed; shipping approval pending
+- 2026-12-24 — shipped — archive preflight passed; shipment recorded; program complete

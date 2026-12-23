@@ -37,3 +37,8 @@
 - 030-ibus-candidates-and-editing — 作者の手確認の返答の「外す手順: OK」だけでは N4（入力ソースが元に戻った・イメージを消した）を写せず、T008 が止まって2往復の問い直しになった。作者に記録を頼むときは、外す手順の3項（一覧が元に戻ったか・VM を止めたか・イメージと out-link を消したか）と入れる前の2項を別々の欄にした返答の形を渡す。
 - 031-ibus-registration-sands-settings — final reviewer が形式の検査を通すために本体の final-gap-1.md を sidecar に写し、collect-artifact が「想定外の sidecar のパス」で止まった。ガードは sidecar の中の削除もさせないので作者に消してもらった。final reviewer の brief に「gap の写しは sidecar に置かず、検査は本体の gap を読む形で回す（置くなら終える前に自分で消す）」と書く。
 - 031-ibus-registration-sands-settings — 仮想環境の手確認で JSON とコマンドを手で打つ手間は、起動スクリプトの既存の 9p の共有フォルダ（`SHARED_DIR` → 仮想環境の `/tmp/shared`）にメモを置き、仮想環境の中でコピーして貼ることで避けられた（リポジトリは変えない）。次の手確認を頼むときは、手順書の注か作者への依頼に最初から書く。
+- 032-ibus-packaging-and-publish — エージェントのセッションは利用者の名前空間の包み（`/etc/subuid` が見えない）の中で動くことがあり、そこで podman を打つと pause のプロセスが uid 1つだけの対応で作り直され、作者の端末の podman まで `setgroups 65534 failed` で壊れた（`podman system migrate` で直る）。コンテナの段を持つ Verify は、最初から作者の端末で打つ段として計画し、セッションの中では podman・docker を打たない（T003）。
+- 032-ibus-packaging-and-publish — 最小化した ubuntu のイメージは dpkg の excludes で `/usr/share/doc` を入れないので、告知のファイルの確かめが落ちる。コンテナで入れる前に `/etc/dpkg/dpkg.cfg.d/excludes` を消す（T003）。
+- 032-ibus-packaging-and-publish — SVG の先頭に長いコメントを置くと `<svg` が先頭の 256 バイトの外に出て、gdk-pixbuf が SVG と判定せず（`application/xml`）`ibus-setup` にアイコンが出ない。ファイルの有無だけを見る検査では見つからない。GNOME 50 の「設定」はどの IBus エンジンのアイコンも出さない。画面の表示を成功基準に入れるときは、計画の前にその画面が何を出すかをソースで確かめる（INTENT C3、#68・#69）。
+- 032-ibus-packaging-and-publish — 作者が記録を写す前に仮想環境のディスクを消し、手確認の記録を記憶から書くことになり、マスター辞書のパスが残らなかった。手順書の「外す手順」の最初に「記録を仮想環境の外（PR のコメント）へ写したことを確かめる」を置く。
+- 032-ibus-packaging-and-publish — `set -e` の Verify の `! grep …` は、一致しても止まらず何も確かめない。`if grep …; then exit 1; fi` で書く（T002・T008）。表の行を探す Verify は、書く側の task の形（backtick の有無）と突き合わせる（T008）。

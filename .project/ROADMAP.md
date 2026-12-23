@@ -432,8 +432,8 @@ Open questions
 Goal: IBus 版を deb・rpm・Nix flake で配り、公開ミラー `ibus-sekka` を立ち上げて、日英の README とリリースを出す。
 Depends on: [M031]
 Surfaces: 公開リポジトリ ibus-sekka の GitHub ページ, ibus-sekka のリリースのページ, IBus が既定のデスクトップのテキストエディタ
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/032-ibus-packaging-and-publish
 Integrated: null
 
 Scope: in
