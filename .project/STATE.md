@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: sekka-fcitx5
 milestone: ibus-packaging-and-publish
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -571,3 +571,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-24 — plan — plan approved
 - 2026-12-24 — build — build started
 - 2026-12-24 — build — wave 3 CI run 51369968664 (head 2d02160) success; wave 3 review pass
+- 2026-12-24 — ship — build done; final review pending
