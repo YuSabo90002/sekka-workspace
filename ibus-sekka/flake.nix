@@ -4,7 +4,7 @@
   inputs = {
     # The tag must equal the tag of the sekka dependency in Cargo.toml;
     # bin/check_libsekka_tag.sh checks this (and flake.lock) in CI.
-    libsekka.url = "github:YuSabo90002/libsekka/v0.19.1";
+    libsekka.url = "github:YuSabo90002/libsekka/v0.20.0";
     # Build against the same nixpkgs as libsekka, so sekka-dict-tool comes from
     # the same store path the libsekka flake builds.
     nixpkgs.follows = "libsekka/nixpkgs";
