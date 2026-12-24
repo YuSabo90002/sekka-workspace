@@ -13,7 +13,8 @@ Linux の `SUBTREES`（`test_readme_install.py`）とは別に置く。README �
 - 設定の表に8項目のファイルの名前。ライセンスの節に GPL-3.0-or-later・GPL-2.0-or-later・`LICENSE`・`DICTIONARY`。
 - N1: 未署名の節に SmartScreen と Smart App Control があり、README と docs/ の文書に Windows の守りを切る
   手順の字面が無い。
-- 打鍵表に `Kanji` + Ctrl-J の行がある。
+- 操作の文書は、基本の打ち方の表と Windows での見え方を持ち、どの版でも同じ操作は公開 libsekka の
+  `docs/usage.md`・`docs/usage.en.md` へリンクする。
 """
 
 import re
@@ -38,7 +39,8 @@ SECTIONS = {
         "install": ("install", "## 入れ方"),
         "uninstall": ("install", "## 消し方"),
         "unsigned": ("install", "## 未署名であることと警告"),
-        "usage": ("usage", "## 操作"),
+        "usage": ("usage", "## まず使ってみる"),
+        "look": ("usage", "## Windows での見え方"),
         "config": ("settings", "## 項目と既定値"),
         "license": ("readme", "## ライセンス"),
         "readme_install": ("readme", "## 入れ方"),
@@ -47,7 +49,8 @@ SECTIONS = {
         "install": ("install", "## Installation"),
         "uninstall": ("install", "## Uninstallation"),
         "unsigned": ("install", "## Unsigned binaries and warnings"),
-        "usage": ("usage", "## Usage"),
+        "usage": ("usage", "## Try it first"),
+        "look": ("usage", "## How it looks on Windows"),
         "config": ("settings", "## Items and defaults"),
         "license": ("readme", "## License"),
         "readme_install": ("readme", "## Installation"),
@@ -172,8 +175,8 @@ def test_e1_表の行数の列が日英で同じ(doc):
 
 
 def test_e1_表がそろっている():
-    # 打鍵表・操作表・SandS・sticky shift・ヒント（usage）と設定の表（settings）
-    assert len(table_rows(_text("ja", "usage"))) >= 5
+    # 基本の打ち方の表（usage）と設定の表（settings）
+    assert len(table_rows(_text("ja", "usage"))) >= 1
     assert len(table_rows(_text("ja", "settings"))) >= 1
 
 
@@ -190,11 +193,11 @@ def test_e1_コードブロックが日英で同じ(doc):
 
 def test_e1_見出しか表の行を1つ消すと食い違う():
     text = _text("ja", "usage")
-    heading = next(line for line in text.splitlines() if line.startswith("### "))
+    heading = next(line for line in text.splitlines() if line.startswith("## "))
     no_heading = text.replace(heading + "\n", "", 1)
     assert heading_levels(no_heading) != heading_levels(_text("en", "usage"))
 
-    row = next(line for line in text.splitlines() if line.startswith("| `Kanji` + Ctrl-J"))
+    row = next(line for line in text.splitlines() if line.startswith("| `Nihongo` Ctrl-J"))
     no_row = text.replace(row + "\n", "", 1)
     assert table_rows(no_row) != table_rows(_text("en", "usage"))
 
@@ -269,6 +272,18 @@ def test_n1_全体で守りを切る手順の字面が無い(lang, doc):
 
 
 @pytest.mark.parametrize("lang", LANGS)
-def test_打鍵表にKanjiとCtrl_Jの行がある(lang):
-    section = _section(lang, "usage")
-    assert re.search(r"^\| `Kanji` \+ Ctrl-J \| 漢字 \|$", section, re.M), lang
+def test_打鍵表とWindowsでの見え方がある(lang):
+    assert re.search(r"^\| `Nihongo` Ctrl-J \| 日本語 \|$", _section(lang, "usage"), re.M), lang
+    look = _section(lang, "look")
+    for needle in ["Ctrl-R", "Ctrl-X", "`[日本語]`", "%APPDATA%\\Sekka\\user-dict.db"]:
+        assert needle in look, (lang, needle)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_どの版でも同じ操作はlibsekkaの文書へリンクする(lang):
+    name = "usage.md" if lang == "ja" else "usage.en.md"
+    url = f"https://github.com/YuSabo90002/libsekka/blob/master/docs/{name}"
+    for doc in ["readme", "usage"]:
+        assert f"]({url})" in _text(lang, doc), (lang, doc)
+    # Alt を押しながら打つ機能は Linux 版だけなので、Windows 版の操作の文書では案内しない
+    assert "Alt" not in _text(lang, "usage"), lang

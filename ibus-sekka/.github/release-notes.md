@@ -36,7 +36,7 @@ Log out and back in (or restart IBus), then add Sekka in the input sources of yo
 
 To remove it, remove Sekka from the input sources and uninstall the package (`sudo apt remove ibus-sekka` or `sudo dnf remove ibus-sekka`).
 
-See the README (https://github.com/YuSabo90002/ibus-sekka/blob/master/README.en.md) for details, and docs/usage.en.md (https://github.com/YuSabo90002/ibus-sekka/blob/master/docs/usage.en.md) for how to type. On Nix and NixOS, use the flake in this repository as described in the README.
+See the README (https://github.com/YuSabo90002/ibus-sekka/blob/master/README.en.md) for details, and docs/usage.en.md (https://github.com/YuSabo90002/ibus-sekka/blob/master/docs/usage.en.md) for how to type. On Nix and NixOS, use the flake in this repository as described in docs/install.en.md (https://github.com/YuSabo90002/ibus-sekka/blob/master/docs/install.en.md).
 
 ## License
 

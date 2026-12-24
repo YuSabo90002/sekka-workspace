@@ -1,6 +1,6 @@
 """単語登録（Ctrl-R、M031 の SC1・E3・E4・N1）: 隔離した ibus-daemon を通ったプリエディットと補助の文字（aux）を読む。
 
-期待は fcitx5 版の E2E（`e2e/test_word_registration.py`）と `fcitx5-sekka/docs/usage.md` の単語登録の文から
+期待は fcitx5 版の E2E（`e2e/test_word_registration.py`）と `libsekka/docs/usage.md` の単語登録の文から
 写した。fcitx5 版の2つの表示（アプリの入力位置の client preedit と、パネルの preedit・auxUp）は、IBus では
 次のように写る（INTENT の Constraints「登録の表示」、fcitx5 版がアプリにプリエディットが無いときに使う並び）。
 
@@ -349,7 +349,7 @@ def test_M031_E3_送り仮名付きの登録は読みが星印付きで語幹を
 def test_M031_E3_フル辞書の送り仮名付きの変換から入った登録の読みは星印付き(
     ibus_sekka_factory, fulldict_db, romaji, reading
 ):
-    """`fcitx5-sekka/docs/usage.md` の `ShiraBeru`・`kanJi`: Ctrl-J の後の Ctrl-R で登録に入り、aux は
+    """`libsekka/docs/usage.md` の `ShiraBeru`・`kanJi`: Ctrl-J の後の Ctrl-R で登録に入り、aux は
     語幹と送り仮名を `*` でつないだ読み＋「 登録 」。Esc で登録の前の表示に戻る。"""
     s = ibus_sekka_factory(fulldict_db)
     before = _登録を始める(s, romaji)

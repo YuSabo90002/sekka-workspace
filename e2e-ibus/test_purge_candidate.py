@@ -1,7 +1,7 @@
 """辞書の項目の削除（#9、Ctrl-X、M030 の SC1・E4）: 隔離した ibus-daemon を通った補助の文字（aux）と候補表を読む。
 
-期待は fcitx5 版の E2E（`e2e/test_purge_candidate.py`）と `fcitx5-sekka/docs/usage.md` の「辞書の項目を消す」の
-文から写した。fcitx5 の観測点との対応: auxUp → `aux_state()`（fcitx5 の空の auxUp は、IBus では隠れた aux で
+期待は fcitx5 版の E2E（`e2e/test_purge_candidate.py`）と `libsekka/docs/usage.md` の「消す」「辞書から消す」の
+節から書いた。fcitx5 の観測点との対応: auxUp → `aux_state()`（fcitx5 の空の auxUp は、IBus では隠れた aux で
 None）、候補 → `lookup_state()`、client preedit → `events` の `preedit`、CommitString → `commit`、
 ForwardKey → `ProcessKeyEvent` の返答が偽（アプリへ渡す）。
 
@@ -51,7 +51,7 @@ _OKURI_DICT_SKK = """;; #9 の削除 E2E 専用（送り仮名付き）。
 
 _消すかを聞く = "を辞書から消す？（Enter: 消す／Esc: やめる）"
 _キーを聞く = "削除 消す候補のキーを押す（Esc: やめる）"
-#: E4 の期待の文（fcitx5 版の Ctrl-X の文の形、`fcitx5-sekka/docs/usage.md`）。
+#: E4 の期待の文（fcitx5 版の Ctrl-X の文の形）。
 _送り仮名の問い = "削除 感じ（かん*）を辞書から消す？（Enter: 消す／Esc: やめる）"
 
 # ログに出てはならない中身（打ったローマ字、候補・プロンプト・確定の文）。
