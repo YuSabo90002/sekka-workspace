@@ -35,61 +35,74 @@
         modules = [ ./nix/ibus-sekka-manual-check-vm.nix ];
       };
 
-      # ルート CI の nix ジョブが toplevel を作る小さな構成（engines に公開 flake のパッケージを足すだけ）。
+      # ルート CI の nix-ibus ジョブが toplevel を作る小さな構成（engines に公開 flake のパッケージを足すだけ）。
       nixosConfigurations.ibus-sekka-engines-check = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit ibusSekka; };
         modules = [ ./nix/ibus-sekka-engines-check.nix ];
       };
 
-      devShells.${system}.default = pkgs.mkShell {
-        name = "sekka-fcitx5-dev";
+      devShells.${system} = {
+        # ルート CI の nix ジョブが、flake のパッケージの E2E（e2e の -m nixpkg）だけを走らせる小さな環境。
+        # Rust の toolchain を取らずに済ませる。ふだんの開発は下の default を使う。
+        e2e-nixpkg = pkgs.mkShellNoCC {
+          name = "sekka-e2e-nixpkg";
+          packages = [
+            (pkgs.python3.withPackages (ps: with ps; [ jeepney pytest ]))
+            pkgs.dbus
+            pkgs.fcitx5
+          ];
+        };
 
-        nativeBuildInputs = with pkgs; [
-          # Rust（rust-toolchain.toml の stable を fenix で）
-          rustToolchain
-          cargo-c
-          rust-cbindgen
-          pkg-config
+        default = pkgs.mkShell {
+          name = "sekka-fcitx5-dev";
 
-          # C++
-          cmake
-          extra-cmake-modules
-          gcc
+          nativeBuildInputs = with pkgs; [
+            # Rust（rust-toolchain.toml の stable を fenix で）
+            rustToolchain
+            cargo-c
+            rust-cbindgen
+            pkg-config
 
-          # テスト
-          gtest
+            # C++
+            cmake
+            extra-cmake-modules
+            gcc
 
-          # E2Eテスト (Python)
-          (python3.withPackages (ps: with ps; [ jeepney pytest pytest-xdist pyyaml ]))
-          dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
-          ibus  # ibus-daemon（e2e-ibus の隔離した IBus の E2E に必須）
+            # テスト
+            gtest
 
-          # i18n（fcitx5-sekka の po/ 翻訳を msgfmt でビルドする）
-          gettext
+            # E2Eテスト (Python)
+            (python3.withPackages (ps: with ps; [ jeepney pytest pytest-xdist pyyaml ]))
+            dbus  # dbus-daemon（e2e/conftest.pyの隔離バス起動に必須。WR-01）
+            ibus  # ibus-daemon（e2e-ibus の隔離した IBus の E2E に必須）
 
-          # ユーティリティ
-          nkf
-        ];
+            # i18n（fcitx5-sekka の po/ 翻訳を msgfmt でビルドする）
+            gettext
 
-        buildInputs = with pkgs; [
-          fcitx5
-        ];
+            # ユーティリティ
+            nkf
+          ];
 
-        shellHook = ''
-          # libsekka の開発用インストール先（fcitx5-sekka が pkg-config で参照する）
-          export SEKKA_PREFIX="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.sekka-prefix"
-          export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          buildInputs = with pkgs; [
+            fcitx5
+          ];
 
-          echo "sekka-fcitx5 開発環境"
-          echo "  Rust:   $(rustc --version)"
-          echo "  CMake:  $(cmake --version | head -1)"
-          echo "  fcitx5: $(pkg-config --modversion Fcitx5Core 2>/dev/null || echo '未検出')"
-          echo ""
-          echo "ビルド手順:"
-          echo "  cd libsekka && cargo cinstall --release --prefix=\"\$SEKKA_PREFIX\" --libdir=lib"
-          echo "  cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build"
-        '';
+          shellHook = ''
+            # libsekka の開発用インストール先（fcitx5-sekka が pkg-config で参照する）
+            export SEKKA_PREFIX="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.sekka-prefix"
+            export PKG_CONFIG_PATH="$SEKKA_PREFIX/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
+            echo "sekka-fcitx5 開発環境"
+            echo "  Rust:   $(rustc --version)"
+            echo "  CMake:  $(cmake --version | head -1)"
+            echo "  fcitx5: $(pkg-config --modversion Fcitx5Core 2>/dev/null || echo '未検出')"
+            echo ""
+            echo "ビルド手順:"
+            echo "  cd libsekka && cargo cinstall --release --prefix=\"\$SEKKA_PREFIX\" --libdir=lib"
+            echo "  cd fcitx5-sekka && cmake -S . -B build -DENABLE_TEST=ON && cmake --build build"
+          '';
+        };
       };
     };
 }

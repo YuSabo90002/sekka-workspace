@@ -70,9 +70,9 @@ def _replace(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-def _nix_job_runs() -> str:
+def _nix_ibus_job_runs() -> str:
     ci = yaml.safe_load(ROOT_CI.read_text(encoding="utf-8"))
-    steps = ci["jobs"]["nix"]["steps"]
+    steps = ci["jobs"]["nix-ibus"]["steps"]
     runs = [" ".join(s.get("run", "").split()) for s in steps]
     # 行の継ぎ（` \`）を外して1行として読む。
     return "\n".join(runs).replace(" \\ ", " ")
@@ -235,7 +235,7 @@ def test_engines_check_module():
 
 def test_e9_root_ci_builds_from_subtree_alone():
     """E9: サブツリーだけの木で公開 flake を作り、その木を差した engines-check の toplevel を作る。"""
-    joined = _nix_job_runs()
+    joined = _nix_ibus_job_runs()
     assert "git archive HEAD ibus-sekka" in joined
     assert '(cd "$tree/ibus-sekka" && sh bin/check_libsekka_tag.sh)' in joined
     assert 'nix build "path:$tree/ibus-sekka"' in joined
@@ -253,7 +253,7 @@ def test_e9_root_ci_builds_from_subtree_alone():
 def test_e9_root_ci_does_not_use_monorepo_libsekka_for_ibus():
     """E9: ibus-sekka の段はモノレポの libsekka/ を差さず、Cachix へも push しない。"""
     ci = yaml.safe_load(ROOT_CI.read_text(encoding="utf-8"))
-    steps = ci["jobs"]["nix"]["steps"]
+    steps = ci["jobs"]["nix-ibus"]["steps"]
     ibus = [s for s in steps if "ibus-sekka" in s.get("run", "")]
     assert len(ibus) == 1
     run = ibus[0]["run"]

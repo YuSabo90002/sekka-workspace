@@ -144,6 +144,26 @@ jobs:
           nix build "path:$tree/libsekka" --no-link --print-build-logs
           nix build "path:$tree/fcitx5-sekka" --override-input libsekka "path:$tree/libsekka" \
             --no-write-lock-file --no-link --print-build-logs
+      - name: e2e with the flake packages (-m nixpkg)
+        # The small shell (flake.nix) has only what these tests use: no Rust toolchain to fetch.
+        run: nix develop .#e2e-nixpkg --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
+
+  nix-ibus:
+    name: nix (ibus-sekka flake and a NixOS system)
+    # Apart from the nix job because the two share no build: this flake takes the published
+    # libsekka tag. Nothing is pushed to Cachix.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          # Read-only: the published libsekka that the ibus-sekka flake takes as its input is in
+          # the public cache, so it is not built again here. A package is taken from the cache
+          # only when all of its inputs are the same as the published one's.
+          extra_nix_config: |
+            extra-substituters = https://sekka.cachix.org
+            extra-trusted-public-keys = sekka.cachix.org-1:CimVZFeBBtflAG4Qh2yt4v/ap/20a5cwX3eIV1La0QM=
       - name: Build the ibus-sekka flake and a NixOS system with it from the subtree alone
         # The public ibus-sekka flake takes the published libsekka tag as its input, so the
         # subtree builds without the monorepo's libsekka/. The NixOS configurations of the root
@@ -168,8 +188,6 @@ jobs:
           nix-store -qR "$RUNNER_TEMP/ibus-sekka-system" | grep -qxF "$pkg"
           nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath \
             --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file
-      - name: e2e with the flake packages (-m nixpkg)
-        run: nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'
 
   master-dict:
     name: master dictionary for Windows (built on Linux)
@@ -237,25 +255,15 @@ jobs:
     # The tests run the key table in fcitx5-sekka/docs/usage.md over the real pipe and connect from a
     # client inside an AppContainer; they start sekka-server.exe and sekka-pipe-probe.exe
     # from target/debug, so the debug build comes before the tests.
-    # The x86 TIP (sekka_tip.dll for 32-bit applications) is built for i686-pc-windows-msvc
-    # too: release build, --lib clippy and the C runtime import check only. Its tests do
-    # not run on i686, so the dev-dependencies (libsekka, the server) are not built for it;
-    # the server and libsekka are 64-bit only, and the x86 TIP talks to the same server.
-    # The IMM32 diagnostic window (sekka-imm-probe.exe) is built for both: the x64 one comes
-    # with the workspace release build, the x86 one is built, linted and import-checked on
-    # i686 and shipped next to the x86 TIP. Its tests run on x64 only.
-    # The settings dialog (sekka-settings.exe) is x64 only: it comes with the workspace
-    # release build, its build script embeds settings.rc with embed-resource (rc.exe), and
-    # its test checks that the dialog resource is in the executable.
+    # The x86 TIP and IMM32 probe are only linted here; the release job builds them. The
+    # tests do not run on i686, so the dev-dependencies (libsekka, the server) are not built
+    # for it.
+    # The settings dialog's test checks that the dialog resource (settings.rc, embedded by
+    # its build script with rc.exe) is in the executable.
     # The full master dictionary comes from the master-dict job (built on Linux); the E12
     # test opens it with the server after the other tests (it is #[ignore]d there).
-    # setup.exe is built last with Inno Setup at the version pinned below, from the release
-    # binaries (x64 and x86), that dictionary and LICENSE/DICTIONARY, at the windows-sekka
-    # version in windows-sekka/Cargo.toml.
     needs: master-dict
     runs-on: windows-latest
-    env:
-      INNO_SETUP_VERSION: 6.5.4
     defaults:
       run:
         working-directory: windows-sekka
@@ -287,6 +295,47 @@ jobs:
           '
       - name: Build (debug)
         run: cargo build --workspace --locked
+      - name: Download the master dictionary
+        uses: actions/download-artifact@v4
+        with:
+          name: sekka-master-dict
+          path: windows-sekka/target/master-dict
+      - name: Test
+        # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
+        run: cargo test --workspace --locked -- --show-output
+      - name: Test the master dictionary built on Linux (E12)
+        shell: bash
+        run: |
+          export SEKKA_FULL_MASTER_DICT="$(pwd -W)/target/master-dict/master-dict.db"
+          cargo test -p sekka-server --test full_dict --locked -- --ignored
+
+  windows-sekka-release:
+    name: windows-sekka release and installer
+    # The binaries the users get, apart from the windows-sekka job (clippy, debug build and
+    # tests) because the two share no build output.
+    # The x86 TIP (sekka_tip.dll for 32-bit applications) is built for i686-pc-windows-msvc
+    # too. The server and libsekka are 64-bit only, and the x86 TIP talks to the same server.
+    # The IMM32 diagnostic window (sekka-imm-probe.exe) is built for both: the x64 one comes
+    # with the workspace release build, the x86 one is built and import-checked on i686 and
+    # shipped next to the x86 TIP.
+    # The settings dialog (sekka-settings.exe) is x64 only: it comes with the workspace
+    # release build.
+    # setup.exe is built last with Inno Setup at the version pinned below, from the release
+    # binaries (x64 and x86), the full master dictionary (from the master-dict job, built on
+    # Linux) and LICENSE/DICTIONARY, at the windows-sekka version in windows-sekka/Cargo.toml.
+    needs: master-dict
+    runs-on: windows-latest
+    env:
+      INNO_SETUP_VERSION: 6.5.4
+    defaults:
+      run:
+        working-directory: windows-sekka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: i686-pc-windows-msvc
       - name: Build (release)
         run: cargo build --workspace --release --locked
       - name: Build the x86 TIP (release)
@@ -360,14 +409,6 @@ jobs:
         with:
           name: sekka-master-dict
           path: windows-sekka/target/master-dict
-      - name: Test
-        # --show-output keeps the AppContainer probe's report ([SPIKE] child-token) in the log.
-        run: cargo test --workspace --locked -- --show-output
-      - name: Test the master dictionary built on Linux (E12)
-        shell: bash
-        run: |
-          export SEKKA_FULL_MASTER_DICT="$(pwd -W)/target/master-dict/master-dict.db"
-          cargo test -p sekka-server --test full_dict --locked -- --ignored
       - name: Upload the Windows binaries
         uses: actions/upload-artifact@v4
         with:
