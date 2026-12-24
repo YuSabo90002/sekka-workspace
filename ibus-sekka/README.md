@@ -22,6 +22,7 @@ Ubuntu 26.04・Fedora 44・Fedora 45 は、リリースのページ <https://git
 - [操作](docs/usage.md): 基本の打ち方、IBus での見え方、失敗の知らせ、既知の制限
 - [設定](docs/settings.md): 設定ファイルの項目と効く時期、辞書の場所
 - [手確認の手順書](docs/manual-check.md): 仮想環境で手で確かめる手順と記録欄
+- [変更点](CHANGELOG.md): 版ごとの変更点
 
 どの版の Sekka でも同じ操作は、libsekka の [Sekka の使い方](https://github.com/YuSabo90002/libsekka/blob/master/docs/usage.md) にまとめてある。
 

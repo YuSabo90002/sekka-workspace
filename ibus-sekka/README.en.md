@@ -24,6 +24,7 @@ the input sources. The steps and how to uninstall are in [docs/install.en.md](do
 - [Installation](docs/install.en.md): Ubuntu and Fedora (GitHub Releases), NixOS, the Cachix binary cache, adding the input source, uninstalling
 - [Usage](docs/usage.en.md): basic typing, how it looks in IBus, failure notices, known limitations
 - [Configuration](docs/settings.en.md): the items of the settings file and when they take effect, the dictionary location
+- [Changes](CHANGELOG.md): the changes of each version (in Japanese)
 
 What works the same way in every version of Sekka is described in
 [Using Sekka](https://github.com/YuSabo90002/libsekka/blob/master/docs/usage.en.md) of libsekka.
