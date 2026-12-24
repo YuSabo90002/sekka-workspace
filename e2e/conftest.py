@@ -384,6 +384,22 @@ def _find_skkjisyo() -> Optional[Path]:
 # --- フィクスチャ ---------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _serial_は並列で走らせない(request) -> None:
+    """`serial` のテスト（時間・メモリの計測）が pytest-xdist の worker で走ったら失敗にする。
+
+    ほかのテストと同時に測った値で合否を出さないため。黙って skip にはしない
+    （計測が抜けたまま緑になるのを防ぐ）。
+    """
+    if request.node.get_closest_marker("serial") and os.environ.get("PYTEST_XDIST_WORKER"):
+        pytest.fail(
+            "計測のテスト（serial）は並列に走らせない。次の2つに分けて走らせる:\n"
+            '  pytest -n auto --dist worksteal -m "not serial"\n'
+            "  pytest -m serial",
+            pytrace=False,
+        )
+
+
 @pytest.fixture(scope="session")
 def mini_dict_db(tmp_path_factory) -> Path:
     """D-52 のミニ辞書を毎回 sled DB に変換する。`sekka-dict-tool` のビルドは

@@ -39,6 +39,9 @@ from dbus_helpers import (
 )
 from test_full_dict_latency import _rss_breakdown
 
+#: 時間・メモリを測るので、ほかのテストと並列に走らせない（pytest.ini の serial）。
+pytestmark = pytest.mark.serial
+
 #: D-119: sekka を含む/含まない起動を各何回測るか。
 STARTUP_TRIALS = 5
 

@@ -8,6 +8,10 @@
 #   bash .github/ci/e2e.sh                    run the whole procedure
 #   bash .github/ci/e2e.sh --skkjisyo-sha256  print the pinned SHA256 of SKK-JISYO.L (cache key)
 #
+# Every test starts its own dbus-daemon and fcitx5 (e2e/conftest.py), so the tests run in
+# parallel with pytest-xdist. The `serial` tests measure time and memory, so they run
+# afterwards, one at a time.
+#
 # Environment:
 #   SEKKA_E2E_SKKJISYO  path of SKK-JISYO.L. Used when it exists and its SHA256 matches;
 #                       otherwise the file is downloaded there. Default: .e2e-ci/SKK-JISYO.L
@@ -45,7 +49,7 @@ fi
 # (1) Dependencies: those of the fcitx5-sekka job, plus what the e2e harness needs.
 pacman -Syu --needed --noconfirm \
   base-devel cmake extra-cmake-modules fcitx5 gtest gettext git rust cargo-c pkgconf \
-  python-pytest python-jeepney dbus strace
+  python-pytest python-pytest-xdist python-jeepney dbus strace
 
 # The e2e user. Cargo's home is the tester's, so the crates fetched here as root are reused
 # when the harness runs `cargo build` as the tester.
@@ -90,11 +94,30 @@ fi
 # The harness rebuilds sekka-dict-tool and a master dictionary, so the tester needs write
 # access to the tree and to cargo's home.
 chown -R tester: "$repo_root" /home/tester
-runuser -u tester -- env \
-  HOME=/home/tester \
-  CARGO_HOME="$CARGO_HOME" \
-  PKG_CONFIG_PATH="$PKG_CONFIG_PATH" \
-  SEKKA_PREFIX="$SEKKA_PREFIX" \
-  SEKKA_SKKJISYO_SOURCE="$skkjisyo" \
-  SEKKA_E2E_REQUIRE_FULLDICT=1 \
-  python3 -m pytest -p no:cacheprovider -rA -m "not nixpkg" e2e
+as_tester() {
+  runuser -u tester -- env \
+    HOME=/home/tester \
+    CARGO_HOME="$CARGO_HOME" \
+    PKG_CONFIG_PATH="$PKG_CONFIG_PATH" \
+    SEKKA_PREFIX="$SEKKA_PREFIX" \
+    SEKKA_SKKJISYO_SOURCE="$skkjisyo" \
+    SEKKA_E2E_REQUIRE_FULLDICT=1 \
+    "$@"
+}
+
+# Build what the harness builds with cargo first, so that the workers' own `cargo build`
+# calls find it up to date instead of queueing for cargo's lock.
+as_tester bash -c 'cd libsekka &&
+  cargo build --release --bin sekka-dict-tool --example make-legacy-user-dict'
+
+# The tests mostly wait for D-Bus signals and use little CPU, so run three workers per core.
+# worksteal: the slowest tests take 30 seconds, and the default distribution strands the
+# tests queued behind them. Run the serial tests even when a parallel one failed, and
+# report either failure at the end.
+workers=$(($(nproc) * 3))
+status=0
+as_tester python3 -m pytest -p no:cacheprovider -rA \
+  -n "$workers" --dist worksteal -m "not nixpkg and not serial" e2e || status=$?
+as_tester python3 -m pytest -p no:cacheprovider -rA \
+  -m "serial and not nixpkg" e2e || status=$?
+exit "$status"

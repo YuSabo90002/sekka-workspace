@@ -390,6 +390,20 @@ def test_root_ci_windows_sekka_rejects_dynamic_crt():
         assert needle in run, needle
 
 
+def test_root_ci_e2e_runs_in_parallel_and_measures_serially():
+    """e2e.sh は計測（serial）以外を pytest-xdist で並列に、計測は並列にせず走らせる。2つを合わせると
+    nixpkg 以外の全件になり、片方が落ちてももう片方を走らせて、最後に失敗を返す。"""
+    script = (REPO_ROOT / ".github" / "ci" / "e2e.sh").read_text(encoding="utf-8")
+    assert "python-pytest-xdist" in script
+    runs = re.findall(r"^as_tester python3 -m pytest .*(?:\n .*)*", script, re.M)
+    assert len(runs) == 2, runs
+    parallel, serial = runs
+    assert '-n "$workers"' in parallel and '-m "not nixpkg and not serial"' in parallel
+    assert " -n " not in serial and '-m "serial and not nixpkg"' in serial
+    assert all(run.endswith("e2e || status=$?") for run in runs), runs
+    assert script.rstrip().endswith('exit "$status"')
+
+
 def test_root_ci_e2e_ibus_caches_skkjisyo_from_the_pin():
     """e2e-ibus ジョブは archlinux:latest で、e2e-ibus.sh の出す pin の SHA256 を key に actions/cache@v4 で
     SKK-JISYO.L を持つ。スクリプトは pin を FetchSkkJisyo.cmake から読み、取得を sha256sum -c で確かめ、
