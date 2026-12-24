@@ -304,7 +304,7 @@ libsekka と fcitx5-sekka と windows-sekka と ibus-sekka は、それぞれ自
   （windows-sekka と同じ）。
 - ibus-sekka の `--libsekka` だけは、その版の libsekka を公開した後に打つ。ルートの `flake.nix` が
   `ibus-sekka` の flake を入力に取るので、まだ無いタグを書くと、モノレポの dev shell とルート CI の Nix の
-  ジョブが動かなくなる。版上げの PR では自分の版だけを上げ、依存は fcitx5-sekka の `flake.lock` と同じ PR で上げる。
+  ジョブが動かなくなる（ルート CI が ibus-sekka の flake を作るときの libsekka は、手元の `libsekka/`）。版上げの PR では自分の版だけを上げ、依存は fcitx5-sekka の `flake.lock` と同じ PR で上げる。
 - `--libsekka` で ibus-sekka の依存を上げると `ibus-sekka/flake.lock` が消える。libsekka の公開の後に、
   fcitx5-sekka の「公開の順序とタグ」の手順 2 と同じ形で、普通のブランチで
   `nix flake lock ./ibus-sekka` と `(cd ibus-sekka && sh bin/check_libsekka_tag.sh)` で作り直し、

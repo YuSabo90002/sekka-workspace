@@ -2,9 +2,12 @@
 
 ルート CI の tools-tests は Nix を持たないので、nix を呼ばずにファイルの中身と
 `ibus-sekka/bin/check_libsekka_tag.sh` の終了コードだけを見る。
-- E9（held-out）: ルート CI の nix ジョブは `git archive HEAD ibus-sekka` でサブツリーだけの木を作り、そこで
+- E9（held-out）: ルート CI の nix ジョブは `git archive HEAD ibus-sekka libsekka` でサブツリーだけの木を作り、そこで
   `nix build "path:$tree/ibus-sekka"` で公開 flake を作り、`ibus-sekka-engines-check` の toplevel を
-  `--override-input ibus-sekka "path:$tree/ibus-sekka"` で作る。モノレポの libsekka/ を差さない。
+  `--override-input ibus-sekka "path:$tree/ibus-sekka"` で作る。
+  libsekka はその木のもの（モノレポの libsekka/）を差す。`ibus-sekka/Cargo.lock` の sekka の版は手元の
+  libsekka/ の版なので、版上げからその版の公開までの間は、公開のタグでは作れないため。公開のタグで作る
+  確かめは、公開 ibus-sekka の nix.yml がする。
 - 公開 flake の入力のタグは Cargo.toml の sekka の依存のタグと同じで、nixpkgs は `libsekka/nixpkgs` に follows する。
   `bin/check_libsekka_tag.sh` は実ツリーで 0、Cargo.toml・flake.nix・flake.lock のどれか1つだけ違うと 1。
 - N8: 出力は packages（default と ibus-sekka）だけで、nixosModules・overlay を持たない。`meta.isIbusEngine = true`。
@@ -236,27 +239,28 @@ def test_engines_check_module():
 def test_e9_root_ci_builds_from_subtree_alone():
     """E9: サブツリーだけの木で公開 flake を作り、その木を差した engines-check の toplevel を作る。"""
     joined = _nix_ibus_job_runs()
-    assert "git archive HEAD ibus-sekka" in joined
+    assert "git archive HEAD ibus-sekka libsekka" in joined
     assert '(cd "$tree/ibus-sekka" && sh bin/check_libsekka_tag.sh)' in joined
-    assert 'nix build "path:$tree/ibus-sekka"' in joined
+    assert 'nix build "path:$tree/ibus-sekka" --override-input libsekka "path:$tree/libsekka"' in joined
     assert (
         "nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel"
-        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka"'
+        ' --override-input ibus-sekka/libsekka "path:$tree/libsekka" --no-write-lock-file'
     ) in joined
     assert "nix-store -qR" in joined
     assert (
         "nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath"
-        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka"'
+        ' --override-input ibus-sekka/libsekka "path:$tree/libsekka" --no-write-lock-file'
     ) in joined
 
 
-def test_e9_root_ci_does_not_use_monorepo_libsekka_for_ibus():
-    """E9: ibus-sekka の段はモノレポの libsekka/ を差さず、Cachix へも push しない。"""
+def test_e9_root_ci_uses_the_archived_libsekka_and_does_not_push():
+    """E9: ibus-sekka の段は、作業木でなく木に取り出した libsekka を差し、Cachix へ push しない。"""
     ci = yaml.safe_load(ROOT_CI.read_text(encoding="utf-8"))
     steps = ci["jobs"]["nix-ibus"]["steps"]
     ibus = [s for s in steps if "ibus-sekka" in s.get("run", "")]
     assert len(ibus) == 1
     run = ibus[0]["run"]
-    assert "--override-input libsekka" not in run
     assert "./libsekka" not in run
     assert "cachix" not in run.lower()

@@ -8,7 +8,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # 公開 ibus-sekka の flake（ibus-sekka/flake.nix）。公開 libsekka のタグを入力で取って作るので、
-    # モノレポの libsekka/ には頼らない。ルート CI はサブツリーだけの木を --override-input で差す。
+    # モノレポの libsekka/ には頼らない。ルート CI は、サブツリーだけの木（ibus-sekka と
+    # libsekka）を --override-input で差す。
     ibus-sekka.url = "path:./ibus-sekka";
   };
 

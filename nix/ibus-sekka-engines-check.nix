@@ -3,7 +3,8 @@
 # NixOS の利用者と同じ形で、公開 flake のパッケージを i18n.inputMethod.ibus.engines に足すだけ。
 # コンテナの構成にして、カーネルやブートローダを閉包に入れない。ルート CI は
 #   nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel \
-#     --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file
+#     --override-input ibus-sekka "path:$tree/ibus-sekka" \
+#     --override-input ibus-sekka/libsekka "path:$tree/libsekka" --no-write-lock-file
 # でサブツリーだけの木から作り、閉包に ibus-sekka-<版> が入ることを確かめる。
 { ibusSekka, ... }:
 
