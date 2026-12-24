@@ -129,7 +129,8 @@ def test_version_policy_names_ibus_sekka():
         "libsekka を先に出す",
         "nix flake lock ./ibus-sekka",
         "sh bin/check_libsekka_tag.sh",
-        "python3 tools/bump_version.py ibus-sekka 0.2.0 --libsekka 0.14.0",
+        "python3 tools/bump_version.py ibus-sekka 0.2.0",
+        "python3 tools/bump_version.py ibus-sekka --libsekka 0.14.0",
         "windows-sekka/Cargo.lock・ibus-sekka/Cargo.lock の sekka の版",
         "`ibus-sekka/data/sekka.xml.in` の `<version>`",
     ]:

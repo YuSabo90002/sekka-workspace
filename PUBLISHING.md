@@ -302,10 +302,13 @@ libsekka と fcitx5-sekka と windows-sekka と ibus-sekka は、それぞれ自
 - `ibus-sekka/Cargo.lock` はモノレポの `sekka` の項（path の項）のまま1つだけ持つ。公開側の
   `ci.yml` と `release.yml` は `cargo update --workspace` の後に `--locked` でビルドする
   （windows-sekka と同じ）。
+- ibus-sekka の `--libsekka` だけは、その版の libsekka を公開した後に打つ。ルートの `flake.nix` が
+  `ibus-sekka` の flake を入力に取るので、まだ無いタグを書くと、モノレポの dev shell とルート CI の Nix の
+  ジョブが動かなくなる。版上げの PR では自分の版だけを上げ、依存は fcitx5-sekka の `flake.lock` と同じ PR で上げる。
 - `--libsekka` で ibus-sekka の依存を上げると `ibus-sekka/flake.lock` が消える。libsekka の公開の後に、
   fcitx5-sekka の「公開の順序とタグ」の手順 2 と同じ形で、普通のブランチで
   `nix flake lock ./ibus-sekka` と `(cd ibus-sekka && sh bin/check_libsekka_tag.sh)` で作り直し、
-  PR で `master` に入れてから ibus-sekka を出す。
+  ルートの `flake.lock` も `nix flake lock` で合わせ、PR で `master` に入れてから ibus-sekka を出す。
 
 版上げは `tools/bump_version.py` で行う（モノレポの根で打つ。`tools/` は公開しない）。
 
@@ -316,8 +319,10 @@ python3 tools/bump_version.py libsekka 0.14.0
 python3 tools/bump_version.py fcitx5-sekka 0.14.0 --libsekka 0.14.0
 # windows-sekka の自分の版と、依存する公開 libsekka のタグを上げる（どちらか片方だけでもよい）
 python3 tools/bump_version.py windows-sekka 0.2.0 --libsekka 0.14.0
-# ibus-sekka の自分の版と、依存する公開 libsekka のタグを上げる（どちらか片方だけでもよい）
-python3 tools/bump_version.py ibus-sekka 0.2.0 --libsekka 0.14.0
+# ibus-sekka の自分の版を上げる
+python3 tools/bump_version.py ibus-sekka 0.2.0
+# ibus-sekka が依存する公開 libsekka のタグを上げる（その版の libsekka を公開した後に）
+python3 tools/bump_version.py ibus-sekka --libsekka 0.14.0
 ```
 
 - 書き換えた・消したファイルを1行に1つ出して終了コード 0 で終わる。版が `X.Y.Z` の形でない・

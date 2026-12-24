@@ -8,7 +8,7 @@
 	<name>org.freedesktop.IBus.Sekka</name>
 	<description>Sekka Japanese input method</description>
 	<exec>@ENGINE_EXEC@ --ibus</exec>
-	<version>0.1.0</version>
+	<version>0.2.0</version>
 	<author>yuta</author>
 	<license>GPL-3.0-or-later</license>
 	<homepage>https://github.com/YuSabo90002/ibus-sekka</homepage>
