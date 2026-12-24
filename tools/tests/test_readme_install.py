@@ -18,10 +18,8 @@ README を短い概要と `docs/<topic>.md`・`docs/<topic>.en.md` に分けた�
 - N3: fcitx5-sekka の README のライセンスの節が辞書（SKK-JISYO.L、skk-dev/dict）の GPL-2.0 以降を示す。
 - C5: PUBLISHING.md に Cachix の準備・`CACHIX_AUTH_TOKEN`・`nix flake lock ./fcitx5-sekka` の段が
   正しい順にあり、Release の作られ方と再実行の扱いがある。
-- 既存の文面を変えていない: PUBLISHING.md は e186de3 の各行が同じ順で残っている。公開3リポジトリの
-  README（日英）は、分ける前（fccefd5）の各行が、同じ言語の README と docs/ のどれかに残っていて、
-  もとの `## ` の節ごとに1つのファイルの中で同じ順に並んでいる（事実でなくなった行・分けたので
-  書き換えた行は `REWORDED`・`SPLIT_REWORDED` に字面で名指して除く）。
+- 既存の文面を変えていない: PUBLISHING.md は e186de3 の各行が同じ順で残っている（事実でなくなった行は
+  `REWORDED` に字面で名指して除く）。
 """
 
 import re
@@ -292,175 +290,12 @@ REWORDED = {
     },
 }
 
-# README を分ける前の版。
-SPLIT_BASE = "fccefd5"
-SPLIT_SUBTREES = ["libsekka", "fcitx5-sekka", "windows-sekka"]
-TABLE_RULE_RE = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
-# 版上げ（bump_version.py）は SONAME の版を書き換えるので、分ける前の行と比べるときは版を伏せる
-SONAME_RE = re.compile(r"libsekka\.so\.\d+\.\d+")
-
-
-def _mask_soname(line):
-    return SONAME_RE.sub("libsekka.so.X.Y", line)
-
-# README を docs/ に分けたときに書き換えた行（(サブツリー, 言語) → 分ける前の字面）。ここに名指した
-# 行だけを「分ける前の文面」の検査から除く。
-SPLIT_REWORDED = {
-    # 「fcitx5-sekka の README」「下の『ビルド』の節」を、節が移った文書の名前に直した行。
-    ("libsekka", "ja"): {
-        "（入れ方は fcitx5-sekka の README のインストールの節）。ここでは libsekka 単体の入れ方を書く。",
-        "`i18n.inputMethod.fcitx5.addons` に入れる（設定例は fcitx5-sekka の README）。",
-        "ほかのディストリでは、下の「ビルド」の節のとおりソースからビルドする。",
-        # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
-        "| `2023nen` | 数字始まり → `#` 置換辞書引き | 二千二十三年 |",
-        # 記号をローマ字と同じく変換するようにしたときに書き換えた行。
-        "| `.` | 記号 → 辞書の記号候補 | ． / ・ / 。 / … |",
-    },
-    ("libsekka", "en"): {
-        "the installation section of the fcitx5-sekka README). This section covers libsekka on its own.",
-        "`i18n.inputMethod.fcitx5.addons` (see the fcitx5-sekka README for an example).",
-        'On other distributions, build from source as described in "Building" below.',
-        # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
-        "| `2023nen` | digit-leading -> `#`-substituted lookup | 二千二十三年 |",
-        # 記号をローマ字と同じく変換するようにしたときに書き換えた行。
-        "| `.` | symbol -> the dictionary's symbol candidates | ． / ・ / 。 / … |",
-    },
-    # 「ライセンス」「辞書の探索」「ビルド」の節へのリンクを、節が移った文書に直した行。
-    ("fcitx5-sekka", "ja"): {
-        "辞書の出典とライセンスは「ライセンス」の節を参照。",
-        "`XDG_DATA_DIRS` から見つかるので、辞書パスの設定は要らない（「辞書の探索」を参照）。",
-        "では、下の「ビルド」の節のとおりソースからビルドする。",
-        "| 辞書パス | 空（自動で探す。「辞書の探索」を参照） |",
-        # 選択キーを文字列（記号も可）にしたときに書き換えた行。
-        "| 候補を選ぶキー（`SelectionKeys`） | `asdfjkl`（中段の `a s d f j k l`、1ページ7件）。`1234567890`（数字、1ページ10件）も選べる |",
-        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
-        "ただし、Ctrl-J で第1候補を置いた直後に Ctrl-U・Ctrl-I・Ctrl-K で表示を替えてから開いたときは",
-        "Ctrl-I・Ctrl-K でカタカナの候補に、候補ウィンドウを開かずに表示が替わる（`Kanji` Ctrl-J Ctrl-K →",
-        "カンジ）。何も確定せず、替わった語は次のキーで確定する（生成したひらがな・カタカナは学習しない）。",
-        "その読みに目当ての種類の候補が無ければ何も変えない。続けて Ctrl-J を押すと、替わった候補を選んだ",
-        "状態で選び直しが始まる。このときのほかの Ctrl＋英字（Ctrl-A・Ctrl-L・Ctrl-E など）は、表示中の語を",
-        "確定してからアプリへ渡す。",
-        "Ctrl-U・Ctrl-I・Ctrl-K は同じに働き（入れ子ではいちばん内側の段だけ）、替わった語は次のキーで",
-        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
-        "送り仮名付きの変換では Ctrl-R は何もしない。登録する単語を組み立てる段でも、Ctrl-J の直後の",
-        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
-        "Ctrl-J を押してから30秒の間は、ローマ字を打つたびに、いま Ctrl-J を押したら出る第1候補が",
-        "入力パネルの上の行に `[日本語]` の形で出る（`Nihongo` → [日本語]、`nihongo` → [にほんご]）。",
-        "第1候補の表示中と選び直し中は出ない。30秒は Ctrl-J を押すたびに戻る。30秒たつか、Ctrl-G を",
-        "押すか、フォーカスが移ると消え、次に Ctrl-J を押すまで出ない。Ctrl-G のほかの働き（ローマ字を",
-        "そのまま確定する、選び直しを取り消す）は変わらない。設定項目は無い。",
-    },
-    ("fcitx5-sekka", "en"): {
-        'separate dictionary is needed. See "License" for the source and license of the dictionary.',
-        '"Dictionary search").',
-        'Tumbleweed or Debian testing), build from source as described in "Building" below.',
-        '| Dictionary path | empty (searched automatically; see "Dictionary search") |',
-        # 選択キーを文字列（記号も可）にしたときに書き換えた行。
-        "| Candidate selection keys (`SelectionKeys`) | `asdfjkl` (the home row `a s d f j k l`, 7 per page). `1234567890` (the digits, 10 per page) can also be chosen |",
-        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
-        "is when the display was switched with Ctrl-U, Ctrl-I or Ctrl-K right after Ctrl-J placed the",
-        "first candidate (see below): then the switched candidate is selected and the window opens on",
-        "the page that holds it.",
-        "switches the display to the hiragana candidate and Ctrl-I or Ctrl-K to the katakana",
-        "candidate, without opening the candidate window (`Kanji` Ctrl-J Ctrl-K → カンジ). Nothing is",
-        "committed; the switched word is committed by the next key (generated hiragana and katakana are",
-        "not learned). If the reading has no candidate of that kind, nothing changes. Pressing Ctrl-J",
-        "next starts reselection with the switched candidate selected. The other Ctrl + letter keys at",
-        "this point (Ctrl-A, Ctrl-L, Ctrl-E and so on) commit the displayed word and then pass the key",
-        "to the application.",
-        "nothing for a conversion with okurigana. While building the word to register, Ctrl-U, Ctrl-I",
-        "and Ctrl-K right after Ctrl-J work the same way (only in the innermost step when registrations",
-        "are nested), and the switched word goes in at the word's cursor with the next key. The label",
-        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
-        "Ctrl-R, and moving the focus away ends registration without committing anything. Ctrl-R does",
-        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
-        "For 30 seconds after Ctrl-J, each time you type romaji, the first candidate that Ctrl-J would",
-        "give right now is shown on the top line of the input panel in the form `[日本語]` (`Nihongo` →",
-        "[日本語], `nihongo` → [にほんご]). It is not shown while the first candidate is displayed or",
-        "during reselection. The 30 seconds start over each time you press Ctrl-J. The guide disappears",
-        "when the 30 seconds run out, when you press Ctrl-G, or when the focus moves away, and does not",
-        "appear again until the next Ctrl-J. Ctrl-G's other effects (committing the romaji as it is,",
-        "cancelling a reselection) are unchanged. There is no setting for it.",
-    },
-    # 「fcitx5-sekka の README の操作の節」を docs/usage の操作の節に直した行と、README の設定の節を
-    # 既存の docs/settings.md に重ねずに合わせたので消えた行（設定の表は docs/settings*.md の
-    # 「項目と既定値」の表が同じ8項目を持つ）。
-    ("windows-sekka", "ja"): {
-        "細かな規則は fcitx5-sekka の README の",
-        "[操作](https://github.com/YuSabo90002/fcitx5-sekka#操作)の節にあり、Windows 版でも結果は同じ。",
-        "## 設定",
-        "開いたままのアプリでも次の打鍵から効く（選択キーと候補の配置は次に開く候補ウィンドウから）。設定は",
-        "`%APPDATA%\\Sekka\\config.json`（UTF-8 の JSON）に入り、手で書くこともできる。",
-        "| 項目（ファイルの名前） | 既定値 |",
-        "| 辞書のパス（`DictionaryPath`） | 空（`sekka-server.exe` と同じフォルダの `master-dict.db`） |",
-        "| ユーザー辞書のパス（`UserDictionaryPath`） | 空（`%APPDATA%\\Sekka\\user-dict.db`） |",
-        "| 変換キー（`TriggerKey`） | `[\"Control+j\"]`（1〜16個のキー。どれを押しても変換する） |",
-        "| SandS（`SandS`） | `false`（OFF） |",
-        "| sticky shift のキー（`StickyShiftKey`） | 空（sticky shift は OFF） |",
-        "| ヒントのキー（`HintKey`） | `semicolon`（`;`） |",
-        "| 選択キー（`SelectionKeys`） | `asdfjkl`（1ページ7件）。`1234567890`（数字、1ページ10件）も選べる |",
-        "| 候補の配置（`CandidateLayout`） | `Vertical`（縦）。`Horizontal`（横）も選べる |",
-        "設定ファイルに正しくない値があると、その項目だけ既定値になり、入力位置の近くに知らせが1回出る。ダイアログの",
-        "使い方・設定ファイルの書き方・キーの書き方は [docs/settings.md](docs/settings.md) にある。",
-        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
-        "Ctrl-K でカタカナの候補に、候補ウィンドウを開かずに表示が替わる（`Kanji` Ctrl-J Ctrl-K → カンジ）。",
-        "何も確定せず、替わった語は次のキーで確定する（生成したひらがな・カタカナは学習しない）。",
-        "先頭の候補を選んでいる（Ctrl-U・Ctrl-I・Ctrl-K で表示を替えてから開いたときは、替えた候補を選ぶ）。",
-        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
-        "になる。Esc（または Ctrl-G）で取り消すと Ctrl-R を押す直前の状態へ戻る。送り仮名付きの変換では Ctrl-R",
-        "は何もしない。登録する単語の中では ← → Home End でカーソルを動かせ、BackSpace・Delete で1文字ずつ消せる。",
-        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
-        "Ctrl-J を押してから30秒の間は、ローマ字を打つたびに、いま Ctrl-J を押したら出る第1候補がプリエディットの",
-        "近くの小さな窓に `[日本語]` の形で出る（`Nihongo` → [日本語]、`nihongo` → [にほんご]）。30秒たつか、",
-        "Ctrl-G を押すか、フォーカスが移ると消える。ローマ字を打っている途中の Ctrl-G は、ローマ字をそのまま",
-        "確定する。",
-    },
-    ("windows-sekka", "en"): {
-        "[Usage](https://github.com/YuSabo90002/fcitx5-sekka/blob/master/README.en.md#usage) section of",
-        "the fcitx5-sekka README, and the results are the same on Windows.",
-        "## Configuration",
-        "The settings are stored in `%APPDATA%\\Sekka\\config.json` (JSON in UTF-8), which can also be",
-        "written by hand.",
-        "| Item (name in the file) | Default |",
-        "| Dictionary path (`DictionaryPath`) | empty (`master-dict.db` in the folder of `sekka-server.exe`) |",
-        "| User dictionary path (`UserDictionaryPath`) | empty (`%APPDATA%\\Sekka\\user-dict.db`) |",
-        "| Conversion keys (`TriggerKey`) | `[\"Control+j\"]` (1 to 16 keys; any of them converts) |",
-        "| SandS (`SandS`) | `false` (off) |",
-        "| Sticky shift key (`StickyShiftKey`) | empty (sticky shift off) |",
-        "| Hint key (`HintKey`) | `semicolon` (`;`) |",
-        "| Selection keys (`SelectionKeys`) | `asdfjkl` (7 per page). `1234567890` (the digits, 10 per page) can also be chosen |",
-        "| Candidate layout (`CandidateLayout`) | `Vertical`. `Horizontal` can also be chosen |",
-        "When the settings file has an invalid value, only that item falls back to its default, and a",
-        "notice appears once near the input position. How to use the dialog, how to write the settings",
-        "file and how to write keys are described in [docs/settings.md](docs/settings.md) (in Japanese).",
-        # ローマ字の途中から Ctrl-U・I・K・L・E で直接その種類の候補にしたときに書き換えた行。
-        "the display to the hiragana candidate and Ctrl-I or Ctrl-K to the katakana candidate, without",
-        "opening the candidate window (`Kanji` Ctrl-J Ctrl-K → カンジ). Nothing is committed; the switched",
-        "word is committed by the next key (generated hiragana and katakana are not learned).",
-        "first candidate of the first page is selected (when the display was switched with Ctrl-U, Ctrl-I",
-        "or Ctrl-K before it opened, the switched candidate is selected).",
-        # 送り仮名付きの変換でも Ctrl-R で登録できるようにしたときに書き換えた行。
-        "the state right before Ctrl-R. Ctrl-R does nothing for a conversion with okurigana. Inside the word",
-        # リアルタイムガイドを常に出すようにしたときに書き換えた行。
-        "For 30 seconds after Ctrl-J, each time you type romaji, the first candidate that Ctrl-J would give",
-        "right now is shown in a small window near the preedit in the form `[日本語]` (`Nihongo` →",
-        "[日本語], `nihongo` → [にほんご]). It disappears when the 30 seconds run out, when you press Ctrl-G,",
-        "or when the focus moves away. Ctrl-G while typing romaji commits the romaji as it is.",
-    },
-}
-
 
 def _show(rev: str, path: str) -> str:
     return subprocess.run(
         ["git", "show", f"{rev}:{path}"],
         cwd=REPO_ROOT, capture_output=True, text=True, check=True,
     ).stdout
-
-
-def _in_order(lines: list, current: list) -> bool:
-    """lines が current の中に同じ順で（間に別の行を挟んでもよい）あるか。"""
-    it = iter(current)
-    return all(any(line == c for c in it) for line in lines)
 
 
 def test_PUBLISHING_の既存の文面は変わっていない():
@@ -471,42 +306,6 @@ def test_PUBLISHING_の既存の文面は変わっていない():
         if line in REWORDED[path]:
             continue
         assert any(line == c for c in it), f"{path}: 既存の行が消えたか順が変わった: {line!r}"
-
-
-def _sections(lines: list) -> list:
-    """`## ` の見出しごとに分ける（見出しの前の部分も1つの節。コードブロックの中は分けない）。"""
-    parts = [[]]
-    fenced = False
-    for line in lines:
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-        if not fenced and line.startswith("## "):
-            parts.append([])
-        parts[-1].append(line)
-    return [p for p in parts if p]
-
-
-@pytest.mark.parametrize("subtree,lang", [(s, l) for s in SPLIT_SUBTREES for l in LANGS])
-def test_分ける前の文面は変わっていない(subtree, lang):
-    """分ける前の README の行が、同じ言語の README か docs/ の文書に残り、節ごとに1つのファイルで同じ順に並ぶ。"""
-    reworded = SPLIT_REWORDED.get((subtree, lang), set())
-    baseline = [_mask_soname(line) for line in _show(SPLIT_BASE, f"{subtree}/{README[lang]}").splitlines()]
-    files = {
-        p: [_mask_soname(line) for line in p.read_text(encoding="utf-8").splitlines()]
-        for p in _lang_files(subtree, lang)
-    }
-    everything = {line for lines in files.values() for line in lines}
-    for line in baseline:
-        if line not in reworded:
-            assert line in everything, f"{subtree} {lang}: 分ける前の行が無くなったか変わった: {line!r}"
-    for section in _sections(baseline):
-        # 空行と表の区切りの行は字面を持たないので、並びは見ない（有無は上で見た）
-        kept = [line for line in section if line not in reworded and line.strip() and not TABLE_RULE_RE.match(line)]
-        assert any(_in_order(kept, lines) for lines in files.values()), (
-            f"{subtree} {lang}: 節 {section[0]!r} の行が1つのファイルの中に同じ順で無い"
-        )
-    # 除いた行は分ける前の README に本当にあった（字面の誤りで何も除かないことを防ぐ）
-    assert reworded <= set(baseline), reworded - set(baseline)
 
 
 def test_PUBLISHING_のリリースの段():

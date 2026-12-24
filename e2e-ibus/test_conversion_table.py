@@ -1,4 +1,4 @@
-"""SC1・E1・N2: fcitx5-sekka の `docs/usage.md` の打鍵表の5行と、第1候補の表示中の Enter での確定。
+"""SC1・E1・N2: `libsekka/docs/usage.md` の打鍵表の行と `KAnji`（Shift の押しすぎ）と、第1候補の表示中の Enter での確定。
 
 期待は fcitx5 版の E2E（`e2e/test_uppercase_patterns.py`・`e2e/test_uppercase_rescue.py`）と
 同じ辞書の素材（`e2e/fixtures/uppercase-rescue-dict.skk`）での結果に合わせる。
