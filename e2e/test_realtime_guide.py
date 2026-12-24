@@ -559,6 +559,7 @@ def test_明示リセットの後も打てばガイドが出る(sekka_session_fa
 
 @pytest.mark.e2e
 @pytest.mark.slow
+@pytest.mark.serial
 @pytest.mark.fulldict
 def test_フル辞書で打鍵ごとの応答の遅れを記録する(sekka_session_factory, fulldict_db):
     """GUIDE-05 / D-232: フル辞書で、ガイドを出しながらの1打鍵の往復を測って記録する。

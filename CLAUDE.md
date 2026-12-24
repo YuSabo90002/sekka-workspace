@@ -13,7 +13,7 @@ Sekka（モードレスのローマ字かな漢字変換）の開発用モノレ
 | `fcitx5-sekka/` | C++ の fcitx5 アドオン。`libsekka` を fcitx5 の UI に写す薄い層。公開ミラーあり |
 | `windows-sekka/` | Rust の Windows 版（x64 と x86 の TSF の TIP と辞書サーバ）。`libsekka` を rlib でリンクする。Windows のビルドとテストは GitHub Actions の `windows-latest`。公開ミラーあり |
 | `ibus-sekka/` | Rust の IBus のエンジン。zbus で IBus の DBus を直接話し、`libsekka` を rlib でリンクする。公開ミラーあり |
-| `e2e/` | 隔離した fcitx5 に DBus で接続する pytest の E2E |
+| `e2e/` | 隔離した fcitx5 に DBus で接続する pytest の E2E。`pytest-xdist` で並列、時間・メモリの計測（`serial`）だけ1つずつ |
 | `e2e-ibus/` | 隔離した ibus-daemon に DBus で接続する pytest の E2E。テストごとに自前の dbus-daemon と ibus-daemon、`pytest-xdist` で並列 |
 | `tools/` | 公開ミラー用のスクリプト（`tools/mirror.sh`、手順は `PUBLISHING.md`）・版上げ（`bump_version.py`）・コミット件名の判定（`commitlint.py`） |
 | `.project/` | GSD Path のパイプラインの状態と成果物 |
@@ -40,7 +40,9 @@ cmake --install fcitx5-sekka/build
 ctest --test-dir fcitx5-sekka/build --output-on-failure
 
 # E2E（cmake --install の後）
-(cd e2e && pytest)
+# （serial は時間・メモリの計測。ほかと並列に走らせず、後から1つずつ走らせる）
+(cd e2e && pytest -n auto --dist worksteal -m "not serial")
+(cd e2e && pytest -m serial)
 
 # windows-sekka（手元での確かめ。合否は Windows の CI（windows-latest）が正）
 (cd windows-sekka && cargo test --workspace)

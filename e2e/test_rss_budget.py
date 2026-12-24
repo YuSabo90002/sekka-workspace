@@ -40,6 +40,9 @@ import pytest
 
 from dbus_helpers import KEYSYM, drain_all, measure_ctrl_j_latency, process_key, send_text
 
+#: 時間・メモリを測るので、ほかのテストと並列に走らせない（pytest.ini の serial）。
+pytestmark = pytest.mark.serial
+
 #: 変換させる20語。読みの長さ・送り仮名の有無・あいまい検索の当たり方が
 #: ばらけるように選ぶ（辞書の広い範囲のページに触れさせるため）。
 WORDS = [

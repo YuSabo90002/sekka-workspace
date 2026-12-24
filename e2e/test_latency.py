@@ -17,6 +17,9 @@ import pytest
 
 from dbus_helpers import KEYSYM, drain_all, measure_ctrl_j_latency, process_key, send_text
 
+#: 時間・メモリを測るので、ほかのテストと並列に走らせない（pytest.ini の serial）。
+pytestmark = pytest.mark.serial
+
 #: 02-RESEARCH.md `### SC2（100ms以下）の計測` 節の推奨どおり: 最初の3回を
 #: sledページキャッシュのウォームアップとして捨て、残り20サンプルを集計対象にする。
 TOTAL_ROUNDS = 23

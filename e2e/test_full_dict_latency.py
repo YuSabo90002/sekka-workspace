@@ -47,6 +47,9 @@ import pytest
 
 from dbus_helpers import KEYSYM, drain_all, measure_ctrl_j_latency, process_key, send_text
 
+#: 時間・メモリを測るので、ほかのテストと並列に走らせない（pytest.ini の serial）。
+pytestmark = pytest.mark.serial
+
 #: 既存 e2e/test_latency.py と同じ値（測定形式はそのまま踏襲し、辞書だけ
 #: フル辞書に差し替える）。ウォームアップ3回破棄の根拠は書き換える:
 #: 旧根拠の「sledページキャッシュのウォームアップ」はsledが消えた今では
