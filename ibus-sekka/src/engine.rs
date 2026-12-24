@@ -1444,7 +1444,7 @@ mod tests {
         type_text(&mut plain, "Kanji");
         press(&mut plain, ';' as u32, 0);
         let converted = press(&mut plain, 'j' as u32, CONTROL);
-        assert_eq!(preedit_of(&converted), shown("かんじ;", 4));
+        assert_eq!(preedit_of(&converted), shown("かんじ；", 4));
     }
 
     #[test]

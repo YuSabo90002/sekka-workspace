@@ -3,13 +3,12 @@
 
 規則の網羅は libsekka の単体テスト（romaji.rs・context.rs・capi.rs）が担う。ここでは
 規則が隔離した fcitx5 の打鍵経路（C ABI を含む）の端まで届くことを、少数の入力で
-確かめる。作者の判断で、規則は Ctrl-J で変換する入力の全体がちょうど1つの規則のときだけ働く。
+確かめる。記号の規則はローマ字と同じく、かなの語の中でも、続けて打っても働く。
 
-- 入力の全体が規則ちょうど1つなら、Ctrl-J で記号が第1候補になり、次のキーで確定する。
-- 規則の前に何かある入力（`sorez.`・`xz.`）は記号にならない。
-- `(` `)` `{` `}` `*` `/` は、入力がちょうど `z` のとき（`/` の区切りの後も）だけバッファに入る。それ以外は
-  これまでどおり（`(` だけなら確定するものが無いのでアプリへ届く）。
-- 作者の判断で入れなかった `z;`・`zL` は ゛・⇒ にならない。
+- 記号だけの入力なら、Ctrl-J で記号が第1候補になり、次のキーで確定する。
+- かなや送り仮名に続く記号は、一緒に変換される（`soudesuz.z.` → そうです……）。
+- `(` `)` `{` `}` `*` はプリエディットに入り、半角のまま変換される。`/` は常に区切り。
+- 入れなかった `z;`・`zL` は ゛・⇒ にならない。
 
 fixture は `sekka_session` だけを使い、E2E 用の隔離環境は conftest.py のものに任せる。
 """
@@ -62,10 +61,13 @@ def _選び直しの候補列(conn, addr, queue) -> list:
     ("romaji", "symbol"),
     [
         ("z.", "…"),
-        ("z,", "‥"),
+        ("z,", "・"),
+        (".", "。"),
+        (",", "、"),
+        ("...", "…"),
+        ("(", "("),
         ("z-", "〜"),  # 〜（WAVE DASH）
         ("zk", "↑"),
-        ("z/", "・"),
         ("z(", "（"),
         ("c1", "①"),
         ("c0", "⑩"),
@@ -103,8 +105,28 @@ def test_記号の候補のあとに英字の候補が並ぶ(sekka_session):
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("romaji", ["sorez.", "xz."])
-def test_規則の前に何かある入力は記号にならない(sekka_session, romaji):
+@pytest.mark.parametrize(
+    ("romaji", "expected"),
+    [
+        ("sorez.", "それ…"),
+        ("soudesuz.z.", "そうです……"),
+        ("[ka]", "「か」"),
+        ("soudesu(warai)", "そうです(わらい)"),
+        ("soudesuz(waraiz)", "そうです（わらい）"),
+    ],
+)
+def test_かなの中の記号は一緒に変換される(sekka_session, romaji, expected):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    first = _変換してプリエディットを返す(conn, addr, queue, romaji)
+    assert first == expected, f"{romaji} + Ctrl-J の第1候補: 実測 {first!r}"
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("romaji", ["xz."])
+def test_規則にならない入力は記号にならない(sekka_session, romaji):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
@@ -185,33 +207,46 @@ def test_区切りの後のzに続く丸括弧も規則になる(sekka_session):
 
 
 @pytest.mark.e2e
-def test_丸括弧だけはこれまでどおりアプリへ届く(sekka_session):
+def test_半角の丸括弧は区切りで漢字の語から分けられる(sekka_session):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    # 確定するものが無いので、`(` は消費されずにアプリへ届く（D-158、以前と同じ）。
-    assert process_key(conn, addr, ord("(")) is False
-    drain_all(conn, queue, settle=0.1)
+    # `/` で `(` が打ったまま確定し、後ろの語だけが変換される（D-220）。
+    assert all(send_text(conn, addr, "(/"))
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("(",)], f"区切りで確定した文字列: {_コミット列(step)}"
     queue.clear()
-
-    # 続けて打った語は `(` と関係なく変換される。
     first = _変換してプリエディットを返す(conn, addr, queue, "Nihongo")
-    assert first == "日本語", f"( の後の Nihongo + Ctrl-J: 実測 {first!r}"
+    assert first == "日本語", f"(/Nihongo + Ctrl-J: 実測 {first!r}"
 
 
 @pytest.mark.e2e
-def test_zだけの後でなければ丸括弧はローマ字と一緒にその場で確定する(sekka_session):
+def test_丸括弧を含む英字はCtrl_Jを押さなければ打ったまま出る(sekka_session):
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    assert all(send_text(conn, addr, "xz"))
-    drain_all(conn, queue, settle=0.1)
+    assert all(send_text(conn, addr, "foo(bar)"))
+    assert "CommitString" not in drain_all(conn, queue, settle=0.1)
     queue.clear()
-    assert process_key(conn, addr, ord("(")) is True
+    assert process_key(conn, addr, KEYSYM["Return"]) is True
     step = drain_all(conn, queue, settle=0.1)
-    assert _コミット列(step) == [("xz(",)], f"確定した文字列: {_コミット列(step)}"
+    assert _コミット列(step) == [("foo(bar)",)], f"確定した文字列: {_コミット列(step)}"
+
+
+@pytest.mark.e2e
+def test_zの後のスラッシュも区切りになる(sekka_session):
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    assert all(send_text(conn, addr, "jazz/"))
+    step = drain_all(conn, queue, settle=0.1)
+    assert _コミット列(step) == [("jazz",)], f"区切りで確定した文字列: {_コミット列(step)}"
+    queue.clear()
+    first = _変換してプリエディットを返す(conn, addr, queue, "Nihongo")
+    assert first == "日本語", f"jazz/Nihongo + Ctrl-J: 実測 {first!r}"
 
 
 @pytest.mark.e2e

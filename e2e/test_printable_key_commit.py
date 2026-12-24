@@ -21,7 +21,6 @@ from dbus_helpers import (
 # dbus_helpers.KEYSYM に無いキーシンボル。X11 keysym は印字可能ASCII域で
 # code point と一致する（dbus_helpers.py の KEYSYM 定義と同じ前提）。
 KEY_PLUS = 0x2B
-KEY_PARENLEFT = 0x28
 
 
 def _コミット列(step) -> list:
@@ -69,14 +68,14 @@ def test_確定表示状態の記号キーは確定語に連結して1回で確�
     drain_all(conn, queue, settle=0.1)
     queue.clear()
 
-    assert process_key(conn, addr, KEY_PARENLEFT) is True
+    assert process_key(conn, addr, KEY_PLUS) is True
 
     step = drain_all(conn, queue, settle=0.1)
-    assert _コミット列(step) == [("日本語(",)], (
-        f"「日本語(」が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
+    assert _コミット列(step) == [("日本語+",)], (
+        f"「日本語+」が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
     )
     assert "ForwardKey" not in step, (
-        f"( が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
+        f"+ が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
     )
 
 
@@ -113,22 +112,22 @@ def test_選び直し中の記号キーは選択中の候補を確定して連�
     drain_all(conn, queue, settle=0.1)
     queue.clear()
 
-    # 再度Ctrl-Jで選び直しモードへ入る。cursor 0の候補（控える）へ`(`を連結する。
+    # 再度Ctrl-Jで選び直しモードへ入る。cursor 0の候補（控える）へ`+`を連結する。
     assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
     sig = drain_until(conn, queue, "UpdateClientSideUI")
     candidates, cursor = candidates_from_client_side_ui(sig)
     selected = candidates[cursor]
     queue.clear()
 
-    assert process_key(conn, addr, KEY_PARENLEFT) is True
+    assert process_key(conn, addr, KEY_PLUS) is True
 
     step = drain_all(conn, queue, settle=0.1)
-    expected = selected + "("
+    expected = selected + "+"
     assert _コミット列(step) == [(expected,)], (
         f"選択中の候補への連結が1回で確定していない（D-158）: 実測 {_コミット列(step)}"
     )
     assert "ForwardKey" not in step, (
-        f"( が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
+        f"+ が転送されてはいけない（D-158）: {step.get('ForwardKey')}"
     )
     if "UpdateClientSideUI" in step:
         candidates2, _cursor2 = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
