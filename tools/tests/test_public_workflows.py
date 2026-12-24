@@ -248,7 +248,7 @@ def test_release_attaches_packages_and_sums(subtree):
     assert i_dl < i_sums < i_rel
     w = rel["with"]
     assert w["fail_on_unmatched_files"] is True
-    assert w["body_path"] == ".github/release-notes.md"
+    assert w["body_path"] == "release-body.md"
     assert "overwrite_files" not in w or w["overwrite_files"] is True
     files = w["files"].split()
     assert "dist/SHA256SUMS" in files

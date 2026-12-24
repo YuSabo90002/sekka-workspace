@@ -382,7 +382,7 @@ def test_release_attaches_packages_and_sums():
     w = rel["with"]
     assert w["files"].split() == ["dist/*.deb", "dist/*.rpm", "dist/SHA256SUMS"]
     assert re.fullmatch(r"ibus-sekka \$\{\{\s*github\.ref_name\s*\}\}", w["name"])
-    assert w["body_path"] == ".github/release-notes.md"
+    assert w["body_path"] == "release-body.md"
     assert NOTES.is_file()
 
 

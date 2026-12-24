@@ -337,6 +337,17 @@ python3 tools/bump_version.py ibus-sekka 0.2.0 --libsekka 0.14.0
   入力 `libsekka` のタグを書き換え、`ibus-sekka/flake.lock` を消す。
 - 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
 
+### 変更点（リリースのページに載せる）
+
+利用者に見える変更は、各サブツリーの `CHANGELOG.md` に日本語で書く。
+
+- 変更を入れる PR で、先頭の `## 未公開` の節に書き足す（節が無ければ作る）。libsekka の変更は、それを使う
+  fcitx5-sekka・windows-sekka・ibus-sekka の `CHANGELOG.md` にも書く。打ち方が変わるものを先に書く。
+- 版上げのときに `## 未公開` を `## v<版>` に書き換える。今の版の節が無いと、ルート CI の `tools/tests` が落ちる。
+- `v<版>` のタグを付けると、`release.yml` が `.github/release-body.sh` で、その版の節を `.github/release-notes.md`
+  （入れ方・ライセンスなど、どの版でも同じ文）の前に付けて Release の本文にする。節が無ければ、何も作らずに
+  最初のジョブで止まる。
+
 ### 公開の順序とタグ
 
 `fcitx5-sekka` の公開 CI は公開 `libsekka` の `v<版>` タグでビルドするので、libsekka を先に出す。
@@ -439,7 +450,7 @@ ibus-sekka も libsekka の後に出す（fcitx5-sekka・windows-sekka には依
 - `release.yml` がタグの版を `Cargo.toml`（libsekka）・`CMakeLists.txt`（fcitx5-sekka、
   `bin/check_libsekka_tag.sh` も）と照らし、一致すれば Ubuntu 26.04・Fedora 44・Fedora 45 の
   コンテナでパッケージを作り、そのタグの GitHub Release を作って .deb・.rpm と `SHA256SUMS` を
-  添付する。本文は各サブツリーの `.github/release-notes.md`。Release を手で作らない。
+  添付する。本文は `CHANGELOG.md` のその版の節と `.github/release-notes.md`。Release を手で作らない。
 - 同じタグで workflow を再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、
   Release も添付も重複しない。
 - 再実行はタグの付いた同じコミットの workflow で走るので、workflow や版の誤りは同じタグの
@@ -455,7 +466,7 @@ windows-sekka の公開側の workflow は、公開リポジトリの根の `.gi
   `[workspace.package]` の `version` と照らし（check-version）、一致すれば Linux でマスター辞書を
   作り、Windows で setup.exe を作り、Release `windows-sekka v<版>` を作って
   `sekka-<版>-setup.exe` と `SHA256SUMS`（`sha256sum` の出力の形）の2つを添付する。本文は
-  `.github/release-notes.md`。Release を手で作らない。
+  `CHANGELOG.md` のその版の節と `.github/release-notes.md`。Release を手で作らない。
 - 同じタグで再実行しても、既存の Release を更新し同じ名前の添付を置き換えるだけで、重複しない。
   ページは `https://github.com/YuSabo90002/windows-sekka/releases/tag/v<版>`。
 
@@ -471,7 +482,7 @@ ibus-sekka の公開側の workflow は、公開リポジトリの根の `.githu
   （新しいコンテナで入れて確かめる）→ `release` の順に進み、Release `ibus-sekka v<版>` を作って
   `ibus-sekka_<版>-1.ubuntu26.04_amd64.deb`・`ibus-sekka-<版>-1.fc44.x86_64.rpm`・
   `ibus-sekka-<版>-1.fc45.x86_64.rpm`・`SHA256SUMS` の4つを添付する。本文は
-  `.github/release-notes.md`。Release を手で作らない。
+  `CHANGELOG.md` のその版の節と `.github/release-notes.md`。Release を手で作らない。
 - `nix.yml`（`name: Nix`）は `master` の push・`v*` タグの push・pull_request で動き、公開 flake の
   `packages.default` を `nix build` して Cachix の `sekka` へ push する（PR では push しない、secret
   `CACHIX_AUTH_TOKEN`）。
