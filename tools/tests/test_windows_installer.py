@@ -294,7 +294,7 @@ def test_n8_settings_shortcut_runs_unelevated():
 
 
 def _job() -> dict:
-    return yaml.safe_load(ROOT_CI.read_text(encoding="utf-8"))["jobs"]["windows-sekka"]
+    return yaml.safe_load(ROOT_CI.read_text(encoding="utf-8"))["jobs"]["windows-sekka-release"]
 
 
 def _index(job: dict, name: str) -> int:

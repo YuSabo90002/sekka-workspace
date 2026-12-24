@@ -1,4 +1,4 @@
-# ルート CI の nix ジョブが作る小さな NixOS の構成（ibus-sekka の公開 flake の確かめ）。
+# ルート CI の nix-ibus ジョブが作る小さな NixOS の構成（ibus-sekka の公開 flake の確かめ）。
 #
 # NixOS の利用者と同じ形で、公開 flake のパッケージを i18n.inputMethod.ibus.engines に足すだけ。
 # コンテナの構成にして、カーネルやブートローダを閉包に入れない。ルート CI は

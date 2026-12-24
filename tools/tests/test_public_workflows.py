@@ -314,10 +314,10 @@ def _root_ci() -> dict:
 
 
 def test_root_ci_jobs():
-    """ルート ci.yml は既存の5つのジョブに nix・master-dict・libsekka-windows・windows-sekka・windows-sekka-tsf・ibus-sekka・e2e-ibus を足したもの。"""
+    """ルート ci.yml のジョブの一覧。"""
     assert list(_root_ci()["jobs"]) == [
-        "libsekka", "fcitx5-sekka", "commitlint", "tools-tests", "e2e", "nix",
-        "master-dict", "libsekka-windows", "windows-sekka", "windows-sekka-tsf",
+        "libsekka", "fcitx5-sekka", "commitlint", "tools-tests", "e2e", "nix", "nix-ibus",
+        "master-dict", "libsekka-windows", "windows-sekka", "windows-sekka-release", "windows-sekka-tsf",
         "ibus-sekka", "e2e-ibus",
     ]
 
@@ -330,8 +330,8 @@ def test_root_ci_tools_tests_installs_pyyaml():
 
 
 def test_root_ci_nix_job():
-    """nix ジョブは flake を2つ・サブツリーだけのツリーでビルドし、-m nixpkg の E2E を走らせる。Cachix へは push しない。
-    ibus-sekka はサブツリーだけの木で公開 flake と engines に足した NixOS の構成を作る（M032 SC4・E9）。"""
+    """nix ジョブは flake を2つ・サブツリーだけのツリーでビルドし、小さな環境で -m nixpkg の E2E を走らせる。
+    Cachix へは push しない。"""
     job = _root_ci()["jobs"]["nix"]
     assert job["runs-on"] == "ubuntu-latest"
     assert "container" not in job
@@ -348,12 +348,28 @@ def test_root_ci_nix_job():
     assert 'nix build "path:$tree/libsekka"' in joined
     assert 'nix build "path:$tree/fcitx5-sekka" --override-input libsekka "path:$tree/libsekka"' in joined
     assert (
-        "nix develop --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'"
+        "nix develop .#e2e-nixpkg --command bash -c 'cd e2e && python3 -m pytest -p no:cacheprovider -m nixpkg'"
         in joined
     )
-    # ibus-sekka の段（M032 SC4・E9）: サブツリーだけの木で公開 flake を作り、engines に足した NixOS の構成を作る。
+    # ibus-sekka は nix-ibus ジョブだけが作る。
+    assert "ibus-sekka" not in joined
+
+
+def test_root_ci_nix_ibus_job():
+    """nix-ibus ジョブは、サブツリーだけの木で ibus-sekka の公開 flake と engines に足した NixOS の構成を作る
+    （M032 SC4・E9）。Cachix は読むだけで、push の action も secret も使わない。"""
+    job = _root_ci()["jobs"]["nix-ibus"]
+    assert job["runs-on"] == "ubuntu-latest"
+    assert "container" not in job and "needs" not in job
+    _, install = _find_step(job, "cachix/install-nix-action@v32")
+    conf = install["with"]["extra_nix_config"]
+    assert "extra-substituters = https://sekka.cachix.org" in conf
+    assert "extra-trusted-public-keys = sekka.cachix.org-1:" in conf
+    assert not any(_uses(s).startswith("cachix/cachix-action") for s in _steps(job))
+    assert "CACHIX" not in str(job)
     # 行の継ぎ（` \`）を外して1行として読む。
-    joined = joined.replace(" \\ ", " ")
+    runs = [" ".join(s.get("run", "").split()).replace(" \\ ", " ") for s in _steps(job)]
+    joined = "\n".join(runs)
     assert "git archive HEAD ibus-sekka" in joined
     assert "sh bin/check_libsekka_tag.sh" in joined
     assert 'nix build "path:$tree/ibus-sekka"' in joined
@@ -368,16 +384,14 @@ def test_root_ci_nix_job():
         ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
         in joined
     )
-    # ibus-sekka の段はモノレポの libsekka/ を差さない。
-    ibus_runs = [r for r in runs if "ibus-sekka" in r]
-    assert ibus_runs
-    assert not any("--override-input libsekka" in r for r in ibus_runs)
+    # モノレポの libsekka/ を差さない。
+    assert "--override-input libsekka" not in joined
 
 
 def test_root_ci_windows_sekka_rejects_dynamic_crt():
-    """windows-sekka ジョブは release ビルドの後・artifact の upload の前に、sekka_tip.dll と
+    """windows-sekka-release ジョブは release ビルドの後・artifact の upload の前に、sekka_tip.dll と
     sekka-server.exe が動的な C ランタイム（VCRUNTIME*・api-ms-win-crt-*）を import していたら落ちる段を持つ。"""
-    job = _root_ci()["jobs"]["windows-sekka"]
+    job = _root_ci()["jobs"]["windows-sekka-release"]
     steps = _steps(job)
     names = [s.get("name", "") for s in steps]
     release = names.index("Build (release)")
