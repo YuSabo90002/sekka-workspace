@@ -356,7 +356,7 @@ def test_root_ci_nix_job():
 
 
 def test_root_ci_nix_ibus_job():
-    """nix-ibus ジョブは、サブツリーだけの木で ibus-sekka の公開 flake と engines に足した NixOS の構成を作る
+    """nix-ibus ジョブは、サブツリーだけの木と手元の libsekka/ で ibus-sekka の公開 flake と engines に足した NixOS の構成を作る
     （M032 SC4・E9）。Cachix は読むだけで、push の action も secret も使わない。"""
     job = _root_ci()["jobs"]["nix-ibus"]
     assert job["runs-on"] == "ubuntu-latest"
@@ -370,22 +370,22 @@ def test_root_ci_nix_ibus_job():
     # 行の継ぎ（` \`）を外して1行として読む。
     runs = [" ".join(s.get("run", "").split()).replace(" \\ ", " ") for s in _steps(job)]
     joined = "\n".join(runs)
-    assert "git archive HEAD ibus-sekka" in joined
+    assert "git archive HEAD ibus-sekka libsekka" in joined
     assert "sh bin/check_libsekka_tag.sh" in joined
-    assert 'nix build "path:$tree/ibus-sekka"' in joined
+    assert 'nix build "path:$tree/ibus-sekka" --override-input libsekka "path:$tree/libsekka"' in joined
     assert (
         "nix build .#nixosConfigurations.ibus-sekka-engines-check.config.system.build.toplevel"
-        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka"'
+        ' --override-input ibus-sekka/libsekka "path:$tree/libsekka" --no-write-lock-file'
         in joined
     )
     assert "nix-store -qR" in joined
     assert (
         "nix eval --raw .#nixosConfigurations.ibus-sekka-manual-check.config.system.build.vm.drvPath"
-        ' --override-input ibus-sekka "path:$tree/ibus-sekka" --no-write-lock-file'
+        ' --override-input ibus-sekka "path:$tree/ibus-sekka"'
+        ' --override-input ibus-sekka/libsekka "path:$tree/libsekka" --no-write-lock-file'
         in joined
     )
-    # モノレポの libsekka/ を差さない。
-    assert "--override-input libsekka" not in joined
 
 
 def test_root_ci_windows_sekka_rejects_dynamic_crt():
