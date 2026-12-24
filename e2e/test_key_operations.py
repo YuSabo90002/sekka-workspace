@@ -355,6 +355,8 @@ CHAR_KEYS = [
     pytest.param("?", id="記号疑問符"),
     pytest.param("'", id="記号アポストロフィ"),
     pytest.param("-", id="記号ハイフン"),
+    pytest.param("(", id="記号左丸括弧"),
+    pytest.param("*", id="記号アスタリスク"),
 ]
 
 
@@ -369,7 +371,7 @@ def test_確定表示状態の文字キーは転送されず新しい入力の1�
     _enter_committed_display(conn, addr, queue)
 
     # Act: 文字キー（英字・数字・記号）。
-    assert process_key(conn, addr, KEYSYM[ch]) is True
+    assert process_key(conn, addr, ord(ch)) is True
 
     # Assert: CommitStringのボディが「日本語」（1回だけ）、ForwardKeyは
     # 届かない、コミット直後のプリエディットが押したキーの1文字になる。

@@ -313,6 +313,8 @@ SPLIT_REWORDED = {
         "ほかのディストリでは、下の「ビルド」の節のとおりソースからビルドする。",
         # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
         "| `2023nen` | 数字始まり → `#` 置換辞書引き | 二千二十三年 |",
+        # 記号をローマ字と同じく変換するようにしたときに書き換えた行。
+        "| `.` | 記号 → 辞書の記号候補 | ． / ・ / 。 / … |",
     },
     ("libsekka", "en"): {
         "the installation section of the fcitx5-sekka README). This section covers libsekka on its own.",
@@ -320,6 +322,8 @@ SPLIT_REWORDED = {
         'On other distributions, build from source as described in "Building" below.',
         # 数字入りの変換の行を、実の辞書で出る候補に合わせて書き換えた。
         "| `2023nen` | digit-leading -> `#`-substituted lookup | 二千二十三年 |",
+        # 記号をローマ字と同じく変換するようにしたときに書き換えた行。
+        "| `.` | symbol -> the dictionary's symbol candidates | ． / ・ / 。 / … |",
     },
     # 「ライセンス」「辞書の探索」「ビルド」の節へのリンクを、節が移った文書に直した行。
     ("fcitx5-sekka", "ja"): {

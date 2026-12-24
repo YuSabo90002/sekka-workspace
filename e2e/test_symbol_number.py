@@ -1,5 +1,5 @@
-"""D-51の記号・数字の入力形分岐（分岐3/分岐4/分岐6）と、混在バッファが記号分岐へ
-落ちること（D-23/D-26）を固定するE2Eテスト。
+"""D-51の記号・数字の入力形分岐（分岐3/分岐4/分岐6）と、記号の混ざる入力の変換を固定する
+E2Eテスト。
 
 02-CONTEXT.md D-47のとおり、Ctrl-Jは第1候補をpreeditに置くだけでCommitStringは
 出さない（遅延コミット）。本ファイルでは第1候補と候補0件（D-48）をCtrl-J直後に
@@ -15,9 +15,10 @@ libsekka/src/context.rs:
 - `build_number_prefixed_candidates`（分岐4）: `#`置換後の読みで辞書引きし、
   `substitute_sharp_markers`で数字列を位取り漢数字へ戻したのち、全角/半角
   英字候補を末尾に足す
-- `build_symbol_candidates`（分岐6）: 完全一致辞書引きの結果を辞書格納順の
-  まま返し（並べ替えなし）、末尾に全角/半角英字候補を足す。ひらがな/カタカナ
-  候補もあいまい検索も行わない（D-23）
+- `build_symbols_only_candidates`: `.` のような記号の規則だけの入力。記号をかなとして
+  先頭に置き、その記号を読みとする辞書の候補、全角/半角英字候補を続ける
+- `build_symbol_candidates`（分岐6）: かなにできない文字が混ざる入力（`3.14` など）。
+  完全一致辞書引きの結果と全角/半角英字候補だけを返す
 """
 
 import pytest
@@ -31,15 +32,6 @@ from dbus_helpers import (
     process_key,
     send_text,
 )
-
-# ひらがなブロック（U+3041-U+309F）。混在バッファのテストで
-# 「ひらがな候補が1件も含まれていない」ことを機械的に判定するために使う。
-_HIRAGANA_RANGE = range(0x3041, 0x30A0)
-
-
-def _contains_hiragana(text: str) -> bool:
-    return any(ord(ch) in _HIRAGANA_RANGE for ch in text)
-
 
 def _convert_and_check_committed(conn, addr, queue, romaji, expected_first_preedit):
     """ローマ字を送りCtrl-Jで確定表示状態に入る。D-47/D-48の共通不変条件
@@ -69,39 +61,27 @@ def _enter_reselect(conn, addr, queue):
     return candidates, cursor
 
 
-# --- A. 分岐6（記号）: `.` / `,` ------------------------------------------
+# --- A. 記号の規則だけの入力: `.` / `,` / `[` -------------------------------
 
 
 @pytest.mark.e2e
-def test_記号ピリオドの候補が本家順で先頭4件並ぶ(sekka_session):
-    """`.` は分岐6（記号）。ミニ辞書の `.` エントリ（完全一致のみ、並べ替え
-    なし）の順がそのまま候補列の先頭に出る（D-51、01.3-UATテスト1と同じ並び）。
+@pytest.mark.parametrize(
+    ("romaji", "expected"),
+    [(".", ["。", "．", "."]), (",", ["、", "，", ","])],
+)
+def test_句読点はかなとして扱われ辞書の記号の候補は出ない(sekka_session, romaji, expected):
+    """ミニ辞書には読み `.` の `．/・/。/…` と読み `,` の `，/、` があるが、読みは
+    「。」「、」になるので引かない（・ と … は `z,` と `z.` で打つ）。
     """
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    _convert_and_check_committed(conn, addr, queue, ".", "．")
+    _convert_and_check_committed(conn, addr, queue, romaji, expected[0])
 
     candidates, cursor = _enter_reselect(conn, addr, queue)
     assert cursor == 0
-    assert candidates[:4] == ["．", "・", "。", "…"], (
-        f"先頭4件が期待の並びと不一致: {candidates[:4]}"
-    )
-
-
-@pytest.mark.e2e
-def test_記号カンマの候補が本家順で先頭2件並ぶ(sekka_session):
-    """`,` も分岐6（記号）。先頭2件が `，` `、` の順であることを確認する。"""
-    conn = sekka_session.conn
-    addr = sekka_session.addr
-    queue = sekka_session.queue
-
-    _convert_and_check_committed(conn, addr, queue, ",", "，")
-
-    candidates, cursor = _enter_reselect(conn, addr, queue)
-    assert cursor == 0
-    assert candidates[:2] == ["，", "、"], f"先頭2件が期待の並びと不一致: {candidates[:2]}"
+    assert candidates == expected, f"候補の並びが期待値と不一致: {candidates}"
 
 
 # --- B. 分岐3（数字のみ） ---------------------------------------------------
@@ -195,31 +175,30 @@ def test_数字の無い入力に数字の印の候補が出ない(sekka_session
     assert not any("#" in cand for cand in candidates), f"候補に#が残っている: {candidates}"
 
 
-# --- D. 混在バッファが記号分岐へ落ちる（D-23/D-26） -------------------------
+# --- D. 記号の混ざる入力 -----------------------------------------------------
 
 
 @pytest.mark.e2e
-def test_混在バッファがひらがな候補を出さず記号分岐へ落ちる(sekka_session):
-    """`nihongodesu.` は末尾に `.` を含むため `is_strictly_convertible` が
-    falseになり、分岐6（記号）へ落ちる。分岐6は完全一致辞書引きのみで
-    ひらがな/カタカナ候補もあいまい検索も行わない（D-23）ため、候補列に
-    ひらがな候補（`にほんごです。` のようなかな文字列）が1件も含まれない。
-    """
+def test_末尾に句点のあるかなの入力はかなに変換される(sekka_session):
+    """`nihongodesu.` の `.` はローマ字と同じ扱いなので、全体がかなになる。"""
     conn = sekka_session.conn
     addr = sekka_session.addr
     queue = sekka_session.queue
 
-    assert all(send_text(conn, addr, "nihongodesu.")), "全キーが handled=True であるべき"
-    assert process_key(conn, addr, KEYSYM["j"], state=CONTROL) is True
-    step = drain_all(conn, queue, settle=0.1)
-    assert "CommitString" not in step, "Ctrl-J直後にCommitStringが出てはいけない（D-47）"
-    candidates0, _cursor0 = candidates_from_client_side_ui(step["UpdateClientSideUI"][-1])
-    assert candidates0 == [], f"確定表示状態で候補ウィンドウが出ている: {candidates0}"
-    queue.clear()
+    _convert_and_check_committed(conn, addr, queue, "nihongodesu.", "にほんごです。")
 
-    candidates, cursor = _enter_reselect(conn, addr, queue)
-    assert cursor == 0
-    for cand in candidates:
-        assert not _contains_hiragana(cand), (
-            f"ひらがな候補が混入している（D-23/D-26への退行）: {cand!r} (候補列全体: {candidates})"
-        )
+    candidates, _cursor = _enter_reselect(conn, addr, queue)
+    assert candidates[1] == "ニホンゴデス。", f"カタカナの候補が2番目に無い: {candidates}"
+
+
+@pytest.mark.e2e
+def test_かなにできない文字が混ざる入力の記号は変わらない(sekka_session):
+    """`3.14` は数字を含みローマ字だけで変換できないので分岐6になり、かなの候補は出ない。"""
+    conn = sekka_session.conn
+    addr = sekka_session.addr
+    queue = sekka_session.queue
+
+    _convert_and_check_committed(conn, addr, queue, "3.14", "３．１４")
+
+    candidates, _cursor = _enter_reselect(conn, addr, queue)
+    assert candidates == ["３．１４", "3.14"], f"候補の並びが期待値と不一致: {candidates}"
