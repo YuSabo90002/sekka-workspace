@@ -225,6 +225,19 @@ def test_READMEが文書に全部リンクしている(subtree):
             assert f"docs/{doc.name}" in targets, f"{subtree}/{readme} が docs/{doc.name} にリンクしていない"
 
 
+@pytest.mark.parametrize("name", ["README.md", "README.en.md"])
+def test_どのREADMEにも4つのリポジトリの同じ一覧がある(name):
+    head = "## Sekka のリポジトリ" if name == "README.md" else "## Sekka repositories"
+    sections = set()
+    for subtree in SUBTREES:
+        text = (REPO_ROOT / subtree / name).read_text(encoding="utf-8")
+        assert text.count(head + "\n") == 1, f"{subtree}/{name}"
+        sections.add(text.split(head + "\n", 1)[1].split("\n## ", 1)[0])
+    assert len(sections) == 1, f"{name} の一覧がリポジトリごとに違う"
+    for subtree in SUBTREES:
+        assert f"| [{subtree}](https://github.com/YuSabo90002/{subtree}) |" in next(iter(sections)), subtree
+
+
 # ---- リンク ----
 
 
