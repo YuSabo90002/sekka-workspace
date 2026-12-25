@@ -238,6 +238,16 @@ def test_どのREADMEにも4つのリポジトリの同じ一覧がある(name):
         assert f"| [{subtree}](https://github.com/YuSabo90002/{subtree}) |" in next(iter(sections)), subtree
 
 
+def test_どのREADMEにも同じデモがある():
+    """デモの SVG は tools/readme_demo/build.py が4つに同じものを書く。片方だけの手直しを見つける。"""
+    demos = {(REPO_ROOT / subtree / "docs" / "demo.svg").read_bytes() for subtree in SUBTREES}
+    assert len(demos) == 1, "docs/demo.svg がリポジトリごとに違う"
+    for subtree in SUBTREES:
+        for name in ("README.md", "README.en.md"):
+            text = (REPO_ROOT / subtree / name).read_text(encoding="utf-8")
+            assert text.count('<img src="docs/demo.svg"') == 1, f"{subtree}/{name}"
+
+
 # ---- リンク ----
 
 
