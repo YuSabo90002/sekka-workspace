@@ -1,16 +1,62 @@
-<p align="center"><img src="data/icons/ibus-sekka.svg" width="128" alt="Sekka"></p>
+<div align="center">
+
+<img src="data/icons/ibus-sekka.svg" width="112" alt="Sekka">
 
 # ibus-sekka
 
-An engine for using the [Sekka](https://github.com/kiyoka/sekka) input style with
-[IBus](https://github.com/ibus/ibus). It works on desktops where IBus is the default (GNOME on
-Ubuntu and Fedora, and others).
-
-The conversion engine is [libsekka](https://github.com/YuSabo90002/libsekka). Conversions and
-keystrokes are the same as in [fcitx5-sekka](https://github.com/YuSabo90002/fcitx5-sekka), the
-fcitx5 version.
+### Japanese input without modes.
 
 [日本語版 / Japanese version](README.md)
+
+<img src="docs/demo.svg" width="760" alt="Typing 猫がPCの上で寝てる。 (the cat is sleeping on the PC) as Neko, ga, PC/no, Ue, de and neTeru., each converted with Ctrl-J">
+
+</div>
+
+An input method that brings the typing style of [Sekka](https://github.com/kiyoka/sekka) by
+Kiyoka Nishiyama to [IBus](https://github.com/ibus/ibus) on Linux. If you use fcitx5, choose
+[fcitx5-sekka](https://github.com/YuSabo90002/fcitx5-sekka). Typing and conversion results are the same.
+
+## How to type
+
+Type Japanese and English without switching anything, and press Ctrl-J where you want Japanese.
+
+- **No modes.** You never have to check whether Japanese input is on. English such as `PC` goes in as
+  you type it.
+- **Uppercase makes kanji.** Start a word with an uppercase letter to get kanji. For a word with
+  okurigana, make the letter where the okurigana starts uppercase.
+
+  | Keystrokes | Result |
+  |---|---|
+  | `kanji` Ctrl-J | かんじ |
+  | `Kanji` Ctrl-J | 漢字 |
+  | `kanJi` Ctrl-J | 感じ |
+
+- **You decide where words end.** Each word is converted on its own, so there are no clause boundaries
+  to fix after converting.
+- **Typos still find the word.** Typing `Nihogno` gives 日本語.
+
+There is more in [Using Sekka](https://github.com/YuSabo90002/libsekka/blob/master/docs/usage.en.md).
+
+## Installation
+
+The prebuilt packages are for Linux on x86_64 only and include the dictionary.
+
+- **Ubuntu 26.04, Fedora 44 and Fedora 45:** install the .deb or .rpm from the releases page. You need
+  only [ibus-sekka](https://github.com/YuSabo90002/ibus-sekka/releases).
+- **NixOS:** use the flake of this repository.
+
+After installing, log in again and add Sekka to the input sources. The steps are in
+[docs/install.en.md](docs/install.en.md).
+
+## Documentation
+
+- [Installation](docs/install.en.md): Ubuntu and Fedora, NixOS, the Cachix binary cache, adding the input source, uninstalling
+- [Usage](docs/usage.en.md): basic typing, how it looks in IBus, failure notices, known limitations
+- [Configuration](docs/settings.en.md): the settings and when they take effect, the dictionary location
+- [Changes](CHANGELOG.md): the changes of each version (in Japanese)
+
+What works the same way in every version of Sekka is described in
+[Using Sekka](https://github.com/YuSabo90002/libsekka/blob/master/docs/usage.en.md) of libsekka.
 
 ## Sekka repositories
 
@@ -21,31 +67,13 @@ fcitx5 version.
 | [windows-sekka](https://github.com/YuSabo90002/windows-sekka) | Windows |
 | [libsekka](https://github.com/YuSabo90002/libsekka) | the conversion library the three above use |
 
-## Installation
-
-On Ubuntu 26.04, Fedora 44 and Fedora 45, install the .deb or .rpm from the releases page
-<https://github.com/YuSabo90002/ibus-sekka/releases>. On NixOS, use the flake of this repository. Both
-include the master dictionary (Linux on x86_64 only). After installing, log in again and add Sekka to
-the input sources. The steps and how to uninstall are in [docs/install.en.md](docs/install.en.md).
-
-## Documentation
-
-- [Installation](docs/install.en.md): Ubuntu and Fedora (GitHub Releases), NixOS, the Cachix binary cache, adding the input source, uninstalling
-- [Usage](docs/usage.en.md): basic typing, how it looks in IBus, failure notices, known limitations
-- [Configuration](docs/settings.en.md): the items of the settings file and when they take effect, the dictionary location
-- [Changes](CHANGELOG.md): the changes of each version (in Japanese)
-
-What works the same way in every version of Sekka is described in
-[Using Sekka](https://github.com/YuSabo90002/libsekka/blob/master/docs/usage.en.md) of libsekka.
-
 ## License
 
 GPL-3.0-or-later; see [LICENSE](LICENSE).
 
-The master dictionary `master-dict.db` included in the packages (the .deb and .rpm files on GitHub
-Releases and the Nix flake) is generated from the dictionary data SKK-JISYO.L
-(<https://github.com/skk-dev/dict>, at the commit pinned in `packaging/build-packages.sh` and
-`flake.nix`). It is a derived work of SKK-JISYO.L and is distributed under the same license,
-GPL-2.0-or-later. The source, license and commit of the dictionary are in
-[DICTIONARY](DICTIONARY). The .deb and .rpm packages install `LICENSE` and `DICTIONARY` in
-`/usr/share/doc/ibus-sekka/`, and the Nix package in `share/doc/ibus-sekka/`.
+The master dictionary `master-dict.db` included in the packages (the .deb and .rpm files and the Nix
+flake) is generated from the dictionary data SKK-JISYO.L (<https://github.com/skk-dev/dict>, at the commit
+pinned in `packaging/build-packages.sh` and `flake.nix`). It is a derived work of SKK-JISYO.L and is
+distributed under the same license, GPL-2.0-or-later. The source and license of the dictionary are in
+[DICTIONARY](DICTIONARY), which is installed together with `LICENSE` in `/usr/share/doc/ibus-sekka/` by
+the .deb and .rpm packages and in `share/doc/ibus-sekka/` in the Nix package.
