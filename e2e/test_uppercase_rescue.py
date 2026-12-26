@@ -155,6 +155,28 @@ def test_語幹にかながある入力の送りあり変換は変わらない(
     )
 
 
+# --- 促音: 重ねた子音のどちらを大文字にするかで「っ」の入る側が決まる --------
+
+
+@pytest.mark.e2e
+def test_重ねた子音の大文字の位置で促音が語幹か送り仮名かに分かれる(
+    sekka_session_factory, uppercase_rescue_dict_db
+):
+    """打鍵列: `N e s S u r u` `Ctrl-J` `N e S s u r u` `Ctrl-J` `K a T t a` `Ctrl-J` `d`。
+
+    SKK と同じく、2つ目が大文字なら「っ」は語幹（`ねっs`）、1つ目なら送り仮名（`ねs`）。
+    """
+    session = sekka_session_factory(dict_path=uppercase_rescue_dict_db)
+
+    results = _続けて変換する(session, ["NesSuru", "NeSsuru", "KaTta"])
+
+    assert results == [
+        ("熱する", "熱する"),
+        ("寝っする", "寝っする"),
+        ("買った", "買った"),
+    ], f"促音の入る側が違う: 実測 {results}"
+
+
 # --- SC3: リアルタイムガイドと `/` 区切りでも同じに効く ---------------------
 
 
