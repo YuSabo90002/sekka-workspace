@@ -309,22 +309,22 @@ impl Context {
         unsafe { take_string(raw) }.unwrap_or_default()
     }
 
-    /// The always-on real-time guide now (`sekka_context_get_live_guide`);
+    /// The always-on real-time guide now (`sekka_context_get_live_guide_text`);
     /// empty when nothing is shown
     pub fn live_guide(&mut self) -> String {
         // SAFETY: `self.0` is a live context, used by this thread alone.
-        let raw = unsafe { capi::sekka_context_get_live_guide(self.0) };
+        let raw = unsafe { capi::sekka_context_get_live_guide_text(self.0) };
         // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
         unsafe { take_string(raw) }.unwrap_or_default()
     }
 
     /// What the real-time guide shows once the typing stops
-    /// (`sekka_context_get_settled_guide`); empty when nothing is shown then
+    /// (`sekka_context_get_settled_guide_text`); empty when nothing is shown then
     // Read by the guide timer, which the engine does not have yet.
     #[allow(dead_code)]
     pub fn settled_guide(&mut self) -> String {
         // SAFETY: `self.0` is a live context, used by this thread alone.
-        let raw = unsafe { capi::sekka_context_get_settled_guide(self.0) };
+        let raw = unsafe { capi::sekka_context_get_settled_guide_text(self.0) };
         // SAFETY: `raw` is NULL or a fresh string from libsekka, used only here.
         unsafe { take_string(raw) }.unwrap_or_default()
     }

@@ -191,6 +191,8 @@ class IBusSession:
         self.events: List[tuple] = []
         self.preedit_attrs: List[List[Tuple[int, int, int, int]]] = []
         self.ui_events: List[tuple] = []
+        #: 確定ごとの `(確定の文, その直前に見えていた aux, その直前のプリエディット)`。
+        self.commit_views: List[tuple] = []
         #: `SetCapabilities` で送った値（`start()` の後に入る）。
         self.capabilities: int = 0
         self._conn: DBusConnection = open_dbus_connection(bus=ibus_address)
@@ -345,11 +347,21 @@ class IBusSession:
 
     # --- フォーカスとリセット ------------------------------------------------
 
+    def leaked_guides(self) -> List[tuple]:
+        """aux に出ていたガイドの文がそのまま確定したもの（`commit_views` の要素）。
+
+        ガイドは確定の候補と同じ文なので、文だけでは見分けられない。ガイドが出ている間の
+        プリエディットは打ったローマ字なので、直前の aux と同じで、直前のプリエディットとは違う文の
+        確定を、ガイドが混ざったものとみなす。
+        """
+        return [v for v in self.commit_views if v[0] == v[1] and v[0] != v[2]]
+
     def clear_events(self) -> None:
         self._move_signals()
         self.events.clear()
         self.preedit_attrs.clear()
         self.ui_events.clear()
+        self.commit_views.clear()
 
     def focus_out(self) -> None:
         self._call(self._ic_addr(), "FocusOut")
@@ -411,7 +423,10 @@ class IBusSession:
                 continue
             member = fields.get(HeaderFields.member)
             if member == "CommitText":
-                self.events.append(("commit", _ibus_text(msg.body[0])))
+                text = _ibus_text(msg.body[0])
+                preedits = [e[1] for e in self.events if e[0] == "preedit"]
+                self.commit_views.append((text, self.aux_state(), preedits[-1] if preedits else None))
+                self.events.append(("commit", text))
             elif member in ("UpdatePreeditText", "UpdatePreeditTextWithMode"):
                 text, cursor_pos, visible = msg.body[0], msg.body[1], msg.body[2]
                 self.events.append(("preedit", _ibus_text(text), int(cursor_pos), bool(visible)))

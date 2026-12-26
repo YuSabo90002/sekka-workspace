@@ -114,7 +114,8 @@ def _ログに中身が無くプロンプトを確定しない(s: IBusSession) -
     assert leaked == [], f"ログに打鍵か候補かプロンプトの中身が出ている: {leaked}"
     commits = [e[1] for e in s.events if e[0] == "commit"]
     for text in commits:
-        assert "削除 " not in text and "[" not in text, f"プロンプトかガイドが確定した: {commits}"
+        assert "削除 " not in text, f"プロンプトが確定した: {commits}"
+    assert s.leaked_guides() == [], f"ガイドが確定した: {s.leaked_guides()}"
 
 
 @pytest.fixture()
@@ -128,7 +129,7 @@ def test_CtrlXで第1候補と候補表の語を消し同じセッションの�
     s = purge_session
     obs = _打つ(s, "Kanji")
     # 打っている間はガイドが aux に出る（プロンプトが無いとき）。
-    assert obs.aux == "[漢字]", f"前提: 打っている途中のガイド: {obs.aux!r}"
+    assert obs.aux == "漢字", f"前提: 打っている途中のガイド: {obs.aux!r}"
     obs = _ctrl(s, "j")
     assert obs.handled == [True]
     assert obs.preedit == "漢字", f"実測: {obs.preedit!r}"

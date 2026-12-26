@@ -23,7 +23,7 @@ Switch the input source to Sekka. Try typing the following.
 ## How it looks in IBus
 
 - **The word shown before you press**: while you type romaji, the word that Ctrl-J would give right
-  now is shown in the line above the candidates, like `[日本語]`.
+  now is shown in the line above the candidates, like `日本語`.
 - **Registering a word** (Ctrl-R): the reading is shown in the line above the candidates as "reading
   登録 " (for example `せっか 登録 `). The word you are typing is shown at the input position of the
   application, with an underline only on the segment you are typing now.

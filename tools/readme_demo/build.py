@@ -7,7 +7,7 @@
 GitHub の README は SVG のスクリプトを動かさず、外のフォントも読まないので、動きは CSS だけで付け、
 文字は図形にして埋め込む。4つのリポジトリには同じ中身を置く（tools/tests/test_docs_pairs.py が見る）。
 
-ガイドは、打とうとしている語の途中の形だけを出す（実物では `Ne` で [値] なども一瞬出るが、ちらつくので省く）。
+ガイドは、打とうとしている語の途中の形だけを出す（実物では `Ne` で「値」なども一瞬出るが、ちらつくので省く）。
 """
 
 import json
@@ -79,7 +79,7 @@ def timeline(trace: list[dict]) -> list[dict]:
         if not trigger:
             keys = [*keys, step["key"]]
         guide = step["settled"] if last else step["live"]
-        if not (guide[1:-1] and goal.startswith(guide[1:-1])):
+        if not (guide and goal.startswith(guide)):
             guide = ""
         if trigger:
             length = END if i == len(trace) - 1 else AFTER

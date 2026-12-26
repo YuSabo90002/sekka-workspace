@@ -563,7 +563,7 @@ def test_SC5_打っている途中は打ったとおりでガイドは絞り込�
     step = _打つ(s, ";aida")
     assert _preedit(step) == "Kandou;aida"
     assert _確定列(step) == []
-    assert _aux(step) == "[間道]", f"ガイドが [間道] でない: {_aux(step)!r}"
+    assert _aux(step) == "間道", f"ガイドが 間道 でない: {_aux(step)!r}"
 
 
 @pytest.mark.e2e
