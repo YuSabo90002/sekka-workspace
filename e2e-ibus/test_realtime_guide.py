@@ -1,7 +1,7 @@
 """リアルタイムガイド（M030、SC2・E5・E6）: 隔離した ibus-daemon を通った補助の文字（aux）を読む。
 
 期待は fcitx5 版の E2E（`e2e/test_realtime_guide.py`）から、SC2 に当たるものを同じ期待で写した。
-ガイドに窓は無く、ローマ字を打てば Ctrl-J を押す前から、Ctrl-J で出る第1候補を `[` `]` で包んだ文が
+ガイドに窓は無く、ローマ字を打てば Ctrl-J を押す前から、Ctrl-J で出る第1候補の文がそのまま
 aux に出る。子音を打ちかけている間は直前のガイドを保ち、打たずに約 0.4 秒たつと、いま Ctrl-J を
 押したら出るもの（英字のままなら何も出さない）に、エンジンの時計が打鍵なしで切り替える。
 単語登録（Ctrl-R）に入るテストは写さない（M031）。
@@ -59,7 +59,7 @@ E6_WAIT = 1.2
 _E6_OP_DEADLINE = 0.3
 
 #: 子音 `th` で止まったときに時計が出すガイド。
-_SETTLED_TH = "[θ]"
+_SETTLED_TH = "θ"
 
 # ログに出てはならない中身（打ったローマ字と、ガイド・確定の語）。
 _SECRETS = ["Nihongo", "nihongo", "Eigo", "日本語", "英語", "にほんご", "θ"]
@@ -164,11 +164,11 @@ def _engine_nodes(s: IBusSession) -> List[str]:
 def test_CtrlJを押す前からauxに日本語のガイドが出る(guide_session):
     """打鍵列: `N i h o n g o` `Ctrl-J` `E i g o`。
 
-    `Nihongo` で aux は `[日本語]`。Ctrl-J（第1候補の表示中）で aux は消える。続けて `Eigo` と打つと
-    「日本語」が1回確定して、aux は `[英語]`。
+    `Nihongo` で aux は `日本語`。Ctrl-J（第1候補の表示中）で aux は消える。続けて `Eigo` と打つと
+    「日本語」が1回確定して、aux は `英語`。
     """
     s = guide_session
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
 
     handled, aux = _押す(s, ord("j"), CONTROL_MASK)
     assert handled is True
@@ -177,22 +177,22 @@ def test_CtrlJを押す前からauxに日本語のガイドが出る(guide_sessi
     assert preedits[-1][1] == "日本語", preedits[-1]
 
     s.clear_events()
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     assert _commits(s) == ["日本語"]
     _ログに中身が無い(s)
 
 
 def test_全小文字ではひらがなのガイドが出る(guide_session):
-    """打鍵列: `n i h o n g o`。全小文字の入力はひらがなが第1候補なので `[にほんご]`。"""
+    """打鍵列: `n i h o n g o`。全小文字の入力はひらがなが第1候補なので `にほんご`。"""
     s = guide_session
-    assert _打つ(s, "nihongo") == "[にほんご]"
+    assert _打つ(s, "nihongo") == "にほんご"
     _ログに中身が無い(s)
 
 
 def test_第1候補の表示中と選び直し中はガイドが出ない(guide_session):
     """打鍵列: `N i h o n g o` `Ctrl-J` `Ctrl-J` `Enter` `E i g o`。"""
     s = guide_session
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
 
     handled, aux = _押す(s, ord("j"), CONTROL_MASK)
     assert handled is True
@@ -208,7 +208,7 @@ def test_第1候補の表示中と選び直し中はガイドが出ない(guide_
     _押す(s, KEYVAL_RETURN)
     assert _commits(s) == ["日本語"]
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     _ログに中身が無い(s)
 
 
@@ -218,11 +218,11 @@ def test_第1候補の表示中と選び直し中はガイドが出ない(guide_
 def test_子音を打ちかけている間は直前のガイドを保つ(guide_session):
     """打鍵列: `n i h o n g o` `BackSpace` `o`。
 
-    子音を打ちかけた打鍵（`h`・`g`）では直前のガイドが残る: `[ん]` `[に]` `[に]` `[にほ]` `[にほん]`
-    `[にほん]` `[にほんご]`。BackSpace で `nihong` に戻ると `[にほん]`、`o` で `[にほんご]` に戻る。
+    子音を打ちかけた打鍵（`h`・`g`）では直前のガイドが残る: `ん` `に` `に` `にほ` `にほん`
+    `にほん` `にほんご`。BackSpace で `nihong` に戻ると `にほん`、`o` で `にほんご` に戻る。
     """
     s = guide_session
-    expected = ["[ん]", "[に]", "[に]", "[にほ]", "[にほん]", "[にほん]", "[にほんご]"]
+    expected = ["ん", "に", "に", "にほ", "にほん", "にほん", "にほんご"]
     actual = []
     for ch in "nihongo":
         handled, aux = _押す(s, ord(ch))
@@ -232,11 +232,11 @@ def test_子音を打ちかけている間は直前のガイドを保つ(guide_s
 
     handled, aux = _押す(s, KEYVAL_BACKSPACE)
     assert handled is True
-    assert aux == "[にほん]", f"BackSpace の後の aux: {aux!r}"
+    assert aux == "にほん", f"BackSpace の後の aux: {aux!r}"
 
     handled, aux = _押す(s, ord("o"))
     assert handled is True
-    assert aux == "[にほんご]"
+    assert aux == "にほんご"
     _ログに中身が無い(s)
 
 
@@ -246,14 +246,14 @@ def test_子音を打ちかけている間は直前のガイドを保つ(guide_s
 def test_子音で止まると打鍵なしで英字のままのガイドが消える(guide_session):
     """打鍵列: `n i h o n g o h`（打鍵なしで待つ）。
 
-    `h` の直後は `[にほんご]` が残る。打たずに待つと、いま Ctrl-J を押したら出るもの（英字のまま）に
+    `h` の直後は `にほんご` が残る。打たずに待つと、いま Ctrl-J を押したら出るもの（英字のまま）に
     なるので、時計が aux を消す。経過は `0.35 ≤ 経過 ≤ 1.0` 秒（E5）。
     """
     s = guide_session
-    assert _打つ(s, "nihongo") == "[にほんご]"
+    assert _打つ(s, "nihongo") == "にほんご"
 
     t0, after_press, start = _子音を押して止まる(s, "h")
-    assert after_press == "[にほんご]", f"h の直後に直前のガイドが残っていない: {after_press!r}"
+    assert after_press == "にほんご", f"h の直後に直前のガイドが残っていない: {after_press!r}"
 
     elapsed, aux = _打鍵なしで変わるまで待つ(s, t0, start)
     if elapsed is not None:
@@ -304,7 +304,7 @@ def test_バッファがあるときのCtrlGは確定と素通しを変えずガ
     続けて打つとまた出る。
     """
     s = guide_session
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
 
     s.clear_events()
     handled, aux = _押す(s, ord("g"), CONTROL_MASK)
@@ -312,7 +312,7 @@ def test_バッファがあるときのCtrlGは確定と素通しを変えずガ
     assert _commits(s) == ["Nihongo"]
     assert aux is None, f"Ctrl-G の後も aux が残っている: {aux!r}"
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     _ログに中身が無い(s)
 
 
@@ -333,7 +333,7 @@ def test_選び直しをCtrlGで取り消した後も打てばガイドが出る
     assert handled is True
     assert _commits(s) == [], "取消なのに確定が出ている"
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     assert _commits(s) == ["日本語"]
     _ログに中身が無い(s)
 
@@ -344,14 +344,14 @@ def test_何も無いときのCtrlJとCtrlGは素通しのまま(guide_session):
     assert s.key(ord("j"), CONTROL_MASK) is False
     assert s.key(ord("g"), CONTROL_MASK) is False
     assert _commits(s) == []
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
     _ログに中身が無い(s)
 
 
 def test_フォーカス喪失でガイドが消え戻ってから打てば出る(guide_session):
     """打鍵列: `N i h o n g o` `FocusOut` `FocusIn` `E i g o`。FocusOut は何も確定しない。"""
     s = guide_session
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
 
     s.clear_events()
     s.focus_out()
@@ -359,19 +359,19 @@ def test_フォーカス喪失でガイドが消え戻ってから打てば出�
     assert s.aux_state() is None, f"FocusOut の後にガイドが残っている: {s.ui_events}"
     s.focus_in()
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     _ログに中身が無い(s)
 
 
 def test_明示のresetでガイドが消えその後も打てば出る(guide_session):
     """打鍵列: `N i h o n g o` `Reset` `E i g o`。"""
     s = guide_session
-    assert _打つ(s, "Nihongo") == "[日本語]"
+    assert _打つ(s, "Nihongo") == "日本語"
 
     s.reset()
     assert s.aux_state() is None, f"Reset の後にガイドが残っている: {s.ui_events}"
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     _ログに中身が無い(s)
 
 
@@ -448,7 +448,7 @@ def test_時計が鳴る前のフォーカスの喪失の後に古いガイド�
     _θが届かない(s, start, "フォーカスの喪失")
     assert _commits(s) == [], "FocusOut で確定が出ている"
 
-    assert _打つ(s, "Eigo") == "[英語]"
+    assert _打つ(s, "Eigo") == "英語"
     _ログに中身が無い(s)
 
 

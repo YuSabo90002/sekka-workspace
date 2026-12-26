@@ -22,7 +22,7 @@
 //! from before it and says how long until the guide settles
 //! (`sekka_context_live_guide_change_ms`). Each method that changes the state
 //! then arms a one-shot timer, on the process's executor, holding the guide
-//! libsekka says will be shown then (`sekka_context_get_settled_guide`). When
+//! libsekka says will be shown then (`sekka_context_get_settled_guide_text`). When
 //! it fires it only sends that guide with `UpdateAuxiliaryText`: it never
 //! touches the context, commits, eats a key or changes the preedit. Every such
 //! method first moves the engine to a new generation and drops the pending
@@ -1383,16 +1383,16 @@ mod tests {
     #[test]
     fn the_prompt_comes_before_the_guide() {
         assert_eq!(
-            AuxText::from_prompt_and_guide("削除 消す候補のキーを押す".into(), "[漢字]".into()),
+            AuxText::from_prompt_and_guide("削除 消す候補のキーを押す".into(), "漢字".into()),
             AuxText {
                 text: "削除 消す候補のキーを押す".into(),
                 visible: true
             }
         );
         assert_eq!(
-            AuxText::from_prompt_and_guide(String::new(), "[漢字]".into()),
+            AuxText::from_prompt_and_guide(String::new(), "漢字".into()),
             AuxText {
-                text: "[漢字]".into(),
+                text: "漢字".into(),
                 visible: true
             }
         );
@@ -1553,7 +1553,7 @@ mod tests {
         }
         // `h` keeps the guide of `nihongo` until libsekka's wait is over, then
         // shows what Ctrl-J would give then.
-        assert_eq!(ctx.live_guide(), "[にほんご]");
+        assert_eq!(ctx.live_guide(), "にほんご");
         match steps.last().unwrap() {
             GuideStep::Settle { after_ms, text } => {
                 assert!(*after_ms > 0 && *after_ms <= 1000, "wait {after_ms}");
@@ -1608,7 +1608,7 @@ mod tests {
         let ctx = &mut g.ctx;
         type_text(ctx, "nihongo");
         let now = current_aux(ctx, None, false, false);
-        assert_eq!(now.text, "[にほんご]");
+        assert_eq!(now.text, "にほんご");
         assert_eq!(guide_step(ctx, Some(&now), true, false), GuideStep::Keep);
         assert_eq!(guide_step(ctx, None, false, false), GuideStep::Keep);
         // A key held past the wait: its release sends no view but drops the
@@ -1636,13 +1636,10 @@ mod tests {
             .text
         };
         let notice = Some("Sekka: 設定に誤りがあります");
-        assert_eq!(
-            all("かんじ 登録 ", "削除", notice, "[漢字]"),
-            "かんじ 登録 "
-        );
-        assert_eq!(all("", "削除", notice, "[漢字]"), "削除");
-        assert_eq!(all("", "", notice, "[漢字]"), "Sekka: 設定に誤りがあります");
-        assert_eq!(all("", "", None, "[漢字]"), "[漢字]");
+        assert_eq!(all("かんじ 登録 ", "削除", notice, "漢字"), "かんじ 登録 ");
+        assert_eq!(all("", "削除", notice, "漢字"), "削除");
+        assert_eq!(all("", "", notice, "漢字"), "Sekka: 設定に誤りがあります");
+        assert_eq!(all("", "", None, "漢字"), "漢字");
         assert!(!AuxText::compose(String::new(), String::new(), None, String::new()).visible);
     }
 

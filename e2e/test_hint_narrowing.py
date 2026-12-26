@@ -407,7 +407,7 @@ def test_SC4_打っている途中は打ったとおりでガイドは絞り込�
     step = _打つ(s, "Kandou;aida")
     assert _確定列(step) == ["間道"]
     assert _preedit(step) == "Kandou;aida"
-    assert _aux(step) == "[間道]", f"ガイドが [間道] でない: {_aux(step)!r}"
+    assert _aux(step) == "間道", f"ガイドが 間道 でない: {_aux(step)!r}"
 
 
 @pytest.mark.e2e

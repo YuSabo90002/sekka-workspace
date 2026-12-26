@@ -275,7 +275,7 @@ def test_n1_全体で守りを切る手順の字面が無い(lang, doc):
 def test_打鍵表とWindowsでの見え方がある(lang):
     assert re.search(r"^\| `Nihongo` Ctrl-J \| 日本語 \|$", _section(lang, "usage"), re.M), lang
     look = _section(lang, "look")
-    for needle in ["Ctrl-R", "Ctrl-X", "`[日本語]`", "%APPDATA%\\Sekka\\user-dict.db"]:
+    for needle in ["Ctrl-R", "Ctrl-X", "`日本語`", "%APPDATA%\\Sekka\\user-dict.db"]:
         assert needle in look, (lang, needle)
 
 

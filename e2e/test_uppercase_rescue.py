@@ -164,8 +164,8 @@ def test_リアルタイムガイドでもKAnjiはKanjiと同じ第1候補を出
 ):
     """打鍵列: `Ctrl-J`（素通し） `K A n j i` `Ctrl-J` `K a n j i`（SC3）。
 
-    素通しの Ctrl-J で30秒の窓が開く。`KAnji` を打つと auxUp に `[漢字]`。Ctrl-J で
-    変換した後に `Kanji` を打つと、`漢字` が1回確定して auxUp は同じ `[漢字]` になる。
+    素通しの Ctrl-J で30秒の窓が開く。`KAnji` を打つと auxUp に `漢字`。Ctrl-J で
+    変換した後に `Kanji` を打つと、`漢字` が1回確定して auxUp は同じ `漢字` になる。
     """
     session = sekka_session_factory(dict_path=uppercase_rescue_dict_db)
 
@@ -181,7 +181,7 @@ def test_リアルタイムガイドでもKAnjiはKanjiと同じ第1候補を出
     step = _文字列を打つ(session, "Kanji")
     intended_aux = _aux(step)
 
-    assert intended_aux == "[漢字]", f"前提が崩れている: Kanji のガイドが [漢字] でない: {intended_aux!r}"
+    assert intended_aux == "漢字", f"前提が崩れている: Kanji のガイドが 漢字 でない: {intended_aux!r}"
     assert typed_aux == intended_aux, (
         f"KAnji のガイドが Kanji と違う: {typed_aux!r} != {intended_aux!r}"
     )

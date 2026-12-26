@@ -212,9 +212,7 @@ def _ログに中身が無くガイドを確定しない(s: IBusSession) -> None
     log = s.daemon_log.read_text(encoding="utf-8", errors="replace")
     leaked = [x for x in _SECRETS if x in log]
     assert leaked == [], f"ログに打鍵か候補の中身が出ている: {leaked}"
-    commits = [e[1] for e in s.events if e[0] == "commit"]
-    for text in commits:
-        assert not (text.startswith("[") and text.endswith("]")), f"ガイドが確定した: {commits}"
+    assert s.leaked_guides() == [], f"ガイドが確定した: {s.leaked_guides()}"
 
 
 @pytest.fixture()
@@ -353,7 +351,7 @@ def test_SC4_打っている途中は打ったとおりでガイドは絞り込�
     obs = _打つ(s, "Kandou;aida")
     assert obs.commits == ["間道"]
     assert obs.preedit == "Kandou;aida"
-    assert obs.aux == "[間道]", f"ガイドが [間道] でない: {obs.aux!r}"
+    assert obs.aux == "間道", f"ガイドが 間道 でない: {obs.aux!r}"
 
 
 def test_SC4_絞り込んだ候補を確定してもヒントの読みとつながった読みは学習しない(s):

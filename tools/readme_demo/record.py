@@ -30,8 +30,8 @@ def main() -> None:
     trigger = fn("sekka_context_trigger", C.c_int, P)
     getters = {
         "pre": fn("sekka_context_get_preedit", P, P),
-        "live": fn("sekka_context_get_live_guide", P, P),
-        "settled": fn("sekka_context_get_settled_guide", P, P),
+        "live": fn("sekka_context_get_live_guide_text", P, P),
+        "settled": fn("sekka_context_get_settled_guide_text", P, P),
     }
     poll = fn("sekka_context_poll_output", P, P)
 
