@@ -15,11 +15,9 @@
 
 ## なぜミラーなのか
 
-開発の流れ（GSD Path）は、パイプラインの状態と成果物を `.project/` に置き、コードと一緒に
-モノレポへコミットする（plan・build の区切りや ship は `.project/` だけのコミットを作る）。
-`.project/` を公開から外すには、モノレポを canonical に保ち、公開サブツリーだけをミラーする
-必要がある。`.project/` は公開ミラーに出ない。移行前の GSD Core の `.planning/` も、凍結した
-履歴としてモノレポにだけ残し、公開しない。公開履歴は日本語のコミットを持ち込まないよう、
+モノレポには、過去の開発の記録（GSD Path の `.project/`、GSD Core の `.planning/`、spec-kit の
+`specs/`）が凍結した履歴として残っている。これらを公開から外すには、モノレポを canonical に保ち、
+公開サブツリーだけをミラーする必要がある。どれも公開ミラーには出ない。公開履歴は日本語のコミットを持ち込まないよう、
 英語の initial commit（squash）から始めている。
 
 ## 初回公開（済み）
@@ -116,11 +114,8 @@ windows-sekka の版（例 `0.1.0`）と名前が重なる。windows-sekka の�
 refspec `pub/windows-sekka:refs/tags/v<版>` で直接押す。`git push windows-sekka-public v<版>` や
 `--tags` は使わない（モノレポの古い `v0.1.0` が公開リポジトリに出る）。
 
-**ガードと `mirror/*` タグ**: `tools/mirror.sh --push` と上の 6 は、モノレポの HEAD を
-`mirror/<name>` にする。HEAD が出荷していない milestone のコミット（`.project/STATE.md` が
-shipped でない）だと、GSD Path の pre-push のガードは origin への `mirror/<name>` の push を止める
-（タグは許可された ref に入らない）。公開リモートへの push は、公開のコミットが STATE を持たないので
-ガードに止められない。milestone の途中で bound branch から出したとき（M028 の windows-sekka の
+**ブランチから出したときの `mirror/*` タグ**: `tools/mirror.sh --push` と上の 6 は、モノレポの HEAD を
+`mirror/<name>` にする。`master` に取り込む前のブランチから出したとき（M028 の windows-sekka の
 初回公開）は、origin へタグを押さず、PR を `master` に取り込んだ後に `master` で
 `tools/mirror.sh windows-sekka --push` を打ち直してから
 `git push -f origin mirror/windows-sekka` する（再生するものが無ければ `nothing new to replay` と
@@ -138,7 +133,7 @@ ibus-sekka（IBus 版のエンジン）は windows-sekka と同じ形のミラ�
 （`ibus-sekka/Cargo.toml` の `tag = "v<版>"` と `ibus-sekka/flake.nix` の入力 `libsekka` のタグ、
 M032 では `v0.19.1`）でビルドするので、そのタグの公開 libsekka を先に出しておく。
 
-以下の 1〜8 は作者が手で行う（GSD Path の milestone の中の agent は行わない）。
+以下の 1〜8 は作者が手で行う。
 
 1. 作者が GitHub に空の public リポジトリ `YuSabo90002/ibus-sekka` を作る。README・LICENSE・
    .gitignore を足さない（足すと最初の push が既存の履歴とぶつかる）。
@@ -195,23 +190,23 @@ ibus-sekka の版（初版 `0.1.0`）と名前が重なる。ibus-sekka のタ�
 refspec `pub/ibus-sekka:refs/tags/v<版>` で直接押す。`git push ibus-sekka-public v<版>` や
 `--tags` は使わない（モノレポの古い `v0.1.0` が公開リポジトリに出る）。
 
-**ガードと `mirror/*` タグ**: windows-sekka の初回公開と同じく、bound branch（`gsd-path/M032`）から
-出したときは origin へ `mirror/ibus-sekka`（と、同じ milestone で出した `mirror/libsekka`）を押さない。
+**ブランチから出したときの `mirror/*` タグ**: windows-sekka の初回公開と同じく、`master` に取り込む前の
+ブランチから出したときは origin へ `mirror/ibus-sekka`（と、同じブランチで出した `mirror/libsekka`）を押さない。
 PR を `master` に取り込んだ後に `master` で `tools/mirror.sh ibus-sekka --push` を打ち直してから
 `git push -f origin mirror/ibus-sekka` する（再生するものが無ければ `nothing new to replay` と
 出て、`mirror/ibus-sekka` が `master` の HEAD に進む）。
 
 ## PR の取り込み（merge）
 
-公開は `master` に取り込んだ後に行う。GSD Path の ship は `gsd-path/M###` から `master` への
-PR を作り（またはすでにある PR を使い）、人が merge するまで待つ。merge は次の順で手で行う。
+公開は `master` に取り込んだ後に行う。変更は `master` から作ったブランチの PR にし、
+merge は次の順で手で行う。
 
 1. PR の checks の完了を待つ。`gh pr checks <PR> --watch` などで、すべての checks が終わり、
    すべて成功したことを確かめてから merge する。
 2. checks がまだ1つも出ていない（CI の実行がまだ作られていない）ときも待つ。checks が無いことを
    通過とみなさない。PR #18 は CI の実行が作られる約9分前、この状態で merge された。
    checks が出てから 1. に戻る。
-3. 取り込みは merge commit か rebase merge で行う（GSD Path の pull-request モードの条件）。
+3. 取り込みは merge commit か rebase merge で行う。
    squash merge はしない。
 
 例外は、PR に文書化されたメンテナの明示的な承認があるときだけである（憲章「開発ワークフロー」）。
@@ -340,7 +335,6 @@ python3 tools/bump_version.py ibus-sekka --libsekka 0.14.0
   `ibus-sekka/data/sekka.xml.in` の `<version>`・`ibus-sekka/Cargo.lock` の `ibus-sekka` の版を
   書き換える。`--libsekka` は `ibus-sekka/Cargo.toml` の `tag = "v<版>"` と `ibus-sekka/flake.nix` の
   入力 `libsekka` のタグを書き換え、`ibus-sekka/flake.lock` を消す。
-- 版上げは機能の milestone の最後の task で行う。版上げだけの milestone は作らない。
 
 ### 変更点（リリースのページに載せる）
 
@@ -357,7 +351,7 @@ python3 tools/bump_version.py ibus-sekka --libsekka 0.14.0
 
 `fcitx5-sekka` の公開 CI は公開 `libsekka` の `v<版>` タグでビルドするので、libsekka を先に出す。
 
-最初のリリースの前に、作者が手で次を済ませておく（GSD Path の milestone の中では行わない）。
+最初のリリースの前に、作者が手で次を済ませておく。
 公開側の `nix.yml` と `docs/install.md`（README から分けたインストールの文書）はこれを前提にしている。
 
 - Cachix に公開キャッシュ `sekka`（<https://sekka.cachix.org>）を作る。`docs/install.md` は公開鍵の値を

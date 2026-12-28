@@ -1,27 +1,16 @@
 <!--
   同期影響レポート
   ==================
-  バージョン変更: 6.5.0 → 6.6.0（MINOR: 原則 III の IBus（ibus-sekka）の節に、エラーの伝え方を
-  足した。M031 の INTENT の制約「憲章の改訂」と SYNTHESIS の Settled「憲章の改訂」。承認は
-  milestone の PR のマージで取る）
-  変更した箇所: なし（原則 III の IBus の節のほかは不変）
-  変更された原則:
-    - III. ユーザーエクスペリエンスの一貫性: IBus の節の保留の箇条（エラーの伝え方を M031 の
-      改訂で足すとしていたもの）を、次の箇条に置き換えた。知らせる範囲（マスター辞書が
-      無い・開けない、ユーザー辞書を開けない（fcitx5-sekka と同時に動かしたときを含む）、設定の
-      誤り）。手段（セッションバスの org.freedesktop.Notifications の Notify を IBus のバスとは
-      別の接続で、返事を待たず、打鍵・起動を止めずに送る。IBus の中の SendMessage は使わない）。
-      通知が届かないときの代わり（知らせの後の最初の打鍵で、候補の上の1行（UpdateAuxiliaryText）に
-      短い知らせ）。同じ知らせは状態が変わるまで1回。知らせの文に打鍵・プリエディット・辞書の
-      中身を入れない
-  変更した表: なし
+  バージョン変更: 6.6.1 → 6.7.0（MINOR: 開発の管理から GSD Path を外し、`master` から作る普通の
+  ブランチとプルリクエストの流れにした。承認はこの改訂の PR のマージで取る）
+  変更した箇所: 基本方針（開発の管理）、プロジェクト構成の図の `.project/` の行、開発ワークフロー
+    （ブランチの規定、コミットの件名の例外の扱い）
+  変更された原則: なし
   追加セクション: なし
   削除セクション: なし
-  不変: 基本方針、プロジェクト構成、責務分離の表、原則 I・II・IV、原則 III の fcitx5-sekka と
-    windows-sekka についての規定と IBus の節の表示の箇条、FFI 境界規約、開発ワークフロー、
-    品質ゲートの表、ガバナンス
+  不変: 原則 I〜IV、責務分離の表、FFI 境界規約、品質ゲートの表、ガバナンス
   テンプレート更新状況: .specify/templates/ は削除済み（対象なし）
-  保留TODO: なし（6.5.0 の保留TODO「IBus でのエラーの通知の具体の手段」はこの改訂で解消した）
+  保留TODO: なし
 -->
 
 # sekka-fcitx5 憲章
@@ -46,9 +35,9 @@ windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーで
   （libibusは使わない）、libsekkaをrlibでリンクしてC ABI（`sekka::capi`の`sekka_*`）だけを
   呼ぶ。M029で加えた。公開ミラー（`YuSabo90002/ibus-sekka`）はM032で立ち上げ、そこで公開している。
 
-開発の管理（意図、計画、タスク、レビュー等）はGSD Pathのパイプラインとして本メタ
-リポジトリの`.project/`に一元化し、各サブディレクトリにまたがる作業を統合的に
-追跡する。spec-kit時代の`specs/`とGSD Core時代の`.planning/`は凍結した履歴として残す。
+各サブディレクトリにまたがる作業は、本メタリポジトリのブランチとプルリクエストで
+統合的に扱う。GSD Path時代の`.project/`、GSD Core時代の`.planning/`、spec-kit時代の
+`specs/`は凍結した履歴として残す。
 
 本プロジェクトは日本語入力変換システムであり、利用者は日本語話者に限定される。
 したがって、すべてのドキュメント（仕様書、計画書、タスク一覧、チェックリスト等）、
@@ -64,8 +53,7 @@ windows-sekkaは公開ミラーで公開する。ibus-sekkaは公開ミラーで
 ```
 sekka-workspace/                   # 開発用メタリポジトリ
 ├── .specify/memory/               # 本憲章（constitution.md）
-├── .project/                      # GSD Path のパイプラインの状態と成果物
-├── .planning/ ・ specs/           # GSD Core・spec-kit 時代の凍結した履歴
+├── .project/ ・ .planning/ ・ specs/  # GSD Path・GSD Core・spec-kit 時代の凍結した履歴
 ├── e2e/                           # 隔離した fcitx5 に DBus で接続する pytest の E2E
 ├── e2e-ibus/                      # 隔離した ibus-daemon に DBus で接続する pytest の E2E（pytest-xdist で並列）
 ├── tools/                         # 公開ミラー用のスクリプト・版上げ（bump_version.py）・commitlint
@@ -360,14 +348,10 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
 
 すべての貢献者は以下のワークフローに従わなければならない（MUST）：
 
-- 開発はGSD Pathのmilestoneごとに、既定ブランチ`master`から作る
-  `gsd-path/M###`ブランチ（例: `gsd-path/M002`）で行わなければならない（MUST）。
-- すべての変更は`gsd-path/M###`からのプルリクエストで`master`に取り込まなければ
-  ならない（MUST）。`master`への直接プッシュは禁止する。
-- ただし、GSD Pathのパイプラインにmilestoneを始める手順が無い期間（programの完了後、
-  次のprogramまたはmilestoneを始めるまで）は、`master`から作る普通のブランチからの
-  プルリクエストで取り込んでよい（MAY）。そのPRにも、ほかの規定（レビュー・CI・
-  コミットメッセージ）はそのまま当てはまる。
+- 開発は、既定ブランチ`master`から作るブランチ（例: `feat/label-sparkle`）で
+  行わなければならない（MUST）。
+- すべての変更はプルリクエストで`master`に取り込まなければならない（MUST）。
+  `master`への直接プッシュは禁止する。
 - マージ前に少なくとも1名のメンテナによるコードレビューが
   必要である（REQUIRED）。
 - CIパイプラインはマージ前に通過しなければならない（MUST）。
@@ -375,9 +359,9 @@ libsekkaが公開するC ABIは以下の規約に従わなければならない�
   GitHubのブランチ保護（必須チェック）が使えない間は、マージする人がPRのCIが
   すべて緑であることを確かめてからマージする手順で、この規定を守る。
 - コミットメッセージはConventional Commitsフォーマット
-  （`type: description`）に従わなければならない（MUST）。例外として、GSD Pathが
-  付ける件名 `T###:`（`T`に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
-  `roadmap:`・`attest:` を認める。判定は`tools/commitlint.py`にあり、ルートCIのcommitlintジョブで強制する。
+  （`type: description`）に従わなければならない（MUST）。過去の履歴のために、GSD Pathが
+  付けた件名 `T###:`（`T`に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
+  `roadmap:`・`attest:` も判定では通すが、新しいコミットには使わない。判定は`tools/commitlint.py`にあり、ルートCIのcommitlintジョブで強制する。
 - ビルドシステムはlibsekkaとwindows-sekkaにCargo、fcitx5-sekkaにCMakeを使用する。
   fcitx5-sekkaのCMakeはfcitx5のCMakeモジュール
   （`Fcitx5CompilerSettings.cmake`等）を活用しなければならない（MUST）。
@@ -418,4 +402,4 @@ fcitx5-sekkaのclang-format・clang-tidyはCIのゲートではなく、原則I�
 - **違反の処理**: マージ後に発見された違反は、高優先度の課題として追跡し、
   現在の開発サイクル内で解決しなければならない（MUST）。
 
-**Version**: 6.6.1 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-22
+**Version**: 6.7.0 | **Ratified**: 2026-03-03 | **Last Amended**: 2026-12-28

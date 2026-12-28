@@ -2,8 +2,8 @@
 
 # sekka-workspace 開発ガイド
 
-Sekka（モードレスのローマ字かな漢字変換）の開発用モノレポ。開発の流れは GSD Path に従う
-（`.claude/CLAUDE.md` が `AGENTS.md`・`WORKFLOW.md` を読み込む）。
+Sekka（モードレスのローマ字かな漢字変換）の開発用モノレポ。開発は `master` から
+作る普通のブランチで行い、プルリクエストで取り込む（憲章「開発ワークフロー」）。
 
 ## 構成
 
@@ -16,8 +16,7 @@ Sekka（モードレスのローマ字かな漢字変換）の開発用モノレ
 | `e2e/` | 隔離した fcitx5 に DBus で接続する pytest の E2E。`pytest-xdist` で並列、時間・メモリの計測（`serial`）だけ1つずつ |
 | `e2e-ibus/` | 隔離した ibus-daemon に DBus で接続する pytest の E2E。テストごとに自前の dbus-daemon と ibus-daemon、`pytest-xdist` で並列 |
 | `tools/` | 公開ミラー用のスクリプト（`tools/mirror.sh`、手順は `PUBLISHING.md`）・版上げ（`bump_version.py`）・コミット件名の判定（`commitlint.py`） |
-| `.project/` | GSD Path のパイプラインの状態と成果物 |
-| `.planning/`・`specs/` | GSD Core・spec-kit 時代の凍結した履歴（書き換えない） |
+| `.project/`・`.planning/`・`specs/` | GSD Path・GSD Core・spec-kit 時代の凍結した履歴（書き換えない） |
 
 ## コマンド
 
@@ -62,9 +61,8 @@ ctest --test-dir fcitx5-sekka/build --output-on-failure
 IBus の E2E のハーネスは `ibus-sekka/target/release/ibus-engine-sekka` と
 `libsekka/target/release/sekka-dict-tool` を使い、無ければ skip でなく失敗にする。
 
-全体の検証は、現在の milestone の `.project/plan/PLAN.md` の Project verify が正（上の順を
-一続きにしたもの）。計画の無い期間（出荷後から次の計画まで）は、直近に出荷した milestone の
-`.project/archive/<NNN>-<slug>/plan/PLAN.md` の Project verify を参照する。
+全体の検証は、上のコマンドを順にすべてと、`tools/` のテスト
+（`python3 -m pytest -p no:cacheprovider tools/tests`）。合否は PR のルート CI が正。
 
 版上げ（`tools/` にあり公開しない。書き換えたファイルを出すだけで、コミット・push・タグはしない）:
 
@@ -74,8 +72,7 @@ python3 tools/bump_version.py fcitx5-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>] [--dat
 python3 tools/bump_version.py windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 ```
 
-版上げは機能の milestone の最後の task で行い、版上げだけの milestone は作らない。版の運用・
-公開の途中で `flake.lock` を PR で入れ直す手順は `PUBLISHING.md` に書いてある。
+版の運用・公開の途中で `flake.lock` を PR で入れ直す手順は `PUBLISHING.md` に書いてある。
 
 ## E2E の安全
 
@@ -91,8 +88,8 @@ python3 tools/bump_version.py windows-sekka [<X.Y.Z>] [--libsekka <X.Y.Z>]
 
 - 公開サブツリー（`libsekka/`・`fcitx5-sekka/`・`windows-sekka/`・`ibus-sekka/`）内のコードコメントは英語。
 - それ以外の文書・`e2e/`・モノレポのコミットメッセージは日本語。
-- コミットは Conventional Commits（GSD Path が付ける `build:` などの接頭辞は英語のまま）。
-  例外として、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
-  `roadmap:`・`attest:` も通る。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
+- コミットは Conventional Commits（`build:` などの接頭辞は英語のまま）。
+  過去の履歴のために、GSD Path の件名 `T###:`（`T` に数字ちょうど3桁）・`plan:`・`ship:`・`integrate:`・
+  `roadmap:`・`attest:` も通るが、新しいコミットには使わない。判定は `tools/commitlint.py` の1か所にあり、ルート CI の commitlint ジョブが呼ぶ。
 - 公開ミラーに出るメッセージは、2026-12-14 からモノレポの日本語のメッセージをそのまま使う。
   差し替えたいコミットだけ `tools/mirror.sh --messages <dir>` で渡す（`PUBLISHING.md`）。
