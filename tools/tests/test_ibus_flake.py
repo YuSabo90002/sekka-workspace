@@ -85,12 +85,27 @@ def _nix_ibus_job_runs() -> str:
 
 
 def test_flake_input_tag_matches_cargo_toml():
-    """入力 libsekka は公開 libsekka の Cargo.toml と同じタグで、nixpkgs は libsekka の nixpkgs に follows する。"""
+    """入力 libsekka は公開 libsekka の Cargo.toml と同じタグで、nixpkgs と fenix は libsekka のものに follows する。"""
     text = _flake_text()
     assert f'    libsekka.url = "github:YuSabo90002/libsekka/{_cargo_tag()}";' in text
     assert 'nixpkgs.follows = "libsekka/nixpkgs";' in text
     assert "nixpkgs.url" not in text
-    assert re.search(r"outputs = \{ self, nixpkgs, libsekka \}:", text), "入力は libsekka と nixpkgs だけ"
+    assert 'fenix.follows = "libsekka/fenix";' in text
+    assert "fenix.url" not in text
+    assert re.search(r"outputs = \{ self, nixpkgs, libsekka, fenix \}:", text), "入力は libsekka・nixpkgs・fenix だけ"
+
+
+def test_flake_builds_with_the_pinned_toolchain():
+    """Rust は nixpkgs のものでなく fenix の固定した版で、channel は rust-toolchain.toml から読み、sha256 は libsekka の flake と同じ。"""
+    text = _flake_text()
+    assert "channel = (lib.importTOML ./rust-toolchain.toml).toolchain.channel;" in text
+    assert "pkgs.rustPlatform" not in text
+    assert "ibus-sekka = rustPlatform.buildRustPackage {" in text
+    # channel だけ上げて sha256 を残すと、古い版が store から使われうるので、両方の flake で揃える。
+    pin = r'sha256 = "(sha256-[^"]+)";'
+    libsekka = (REPO_ROOT / "libsekka" / "flake.nix").read_text(encoding="utf-8")
+    assert re.findall(pin, text) == re.findall(pin, libsekka)
+    assert len(re.findall(pin, text)) == 1
 
 
 def test_flake_lock_pins_the_same_tag():

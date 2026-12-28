@@ -8,15 +8,30 @@
     # Build against the same nixpkgs as libsekka, so sekka-dict-tool comes from
     # the same store path the libsekka flake builds.
     nixpkgs.follows = "libsekka/nixpkgs";
+    # The same fenix as libsekka, so both flakes share one Rust toolchain.
+    fenix.follows = "libsekka/fenix";
   };
 
-  outputs = { self, nixpkgs, libsekka }:
+  outputs = { self, nixpkgs, libsekka, fenix }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
       lib = pkgs.lib;
 
       libsekkaPkg = libsekka.packages.${system}.default;
+
+      # Pin the exact Rust release used by the development environment and CI
+      # (rust-toolchain.toml). nixpkgs may ship a different release, so fenix
+      # provides this one. Update sha256 together with the channel.
+      rustToolchain = (fenix.packages.${system}.toolchainOf {
+        channel = (lib.importTOML ./rust-toolchain.toml).toolchain.channel;
+        sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
+      }).minimalToolchain;
+
+      rustPlatform = pkgs.makeRustPlatform {
+        cargo = rustToolchain;
+        rustc = rustToolchain;
+      };
 
       # Read the version from Cargo.toml instead of writing it a second time here.
       cargoToml = lib.importTOML ./Cargo.toml;
@@ -31,7 +46,7 @@
         sha256 = "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40";
       };
 
-      ibus-sekka = pkgs.rustPlatform.buildRustPackage {
+      ibus-sekka = rustPlatform.buildRustPackage {
         pname = "ibus-sekka";
         version = cargoToml.package.version;
 

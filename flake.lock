@@ -46,6 +46,11 @@
     },
     "ibus-sekka": {
       "inputs": {
+        "fenix": [
+          "ibus-sekka",
+          "libsekka",
+          "fenix"
+        ],
         "libsekka": "libsekka",
         "nixpkgs": [
           "ibus-sekka",
