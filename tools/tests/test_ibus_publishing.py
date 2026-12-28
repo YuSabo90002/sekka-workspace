@@ -4,7 +4,7 @@
 - `## ibus-sekka の初回公開` が `## windows-sekka の初回公開` の後にあり、空の public リポジトリの作成・
   `CACHIX_AUTH_TOKEN`（標準入力、値を書かない）・`ibus-sekka-public` と `--no-tags`・`git commit-tree HEAD:ibus-sekka`
   と木の確かめ・`pub/ibus-sekka`・`mirror/ibus-sekka`・CI が緑の後に refspec `pub/ibus-sekka:refs/tags/v<版>`・
-  ローカルタグとの重なりの注・`git subtree split --onto` を使わない注・ガードと `mirror/*` タグの注を持ち、
+  ローカルタグとの重なりの注・`git subtree split --onto` を使わない注・ブランチから出したときの `mirror/*` タグの注を持ち、
   手順はこの順。
 - 「2回目以降」に `ibus-sekka`（remote `ibus-sekka-public`）、「版の運用」に ibus-sekka の依存（Cargo.toml と
   flake.nix のタグ、rlib、Cargo.lock、flake.lock の作り直し）、版上げの例に `bump_version.py ibus-sekka`、
@@ -96,12 +96,12 @@ def test_initial_publication_steps():
 
 
 def test_initial_publication_notes():
-    """ローカルタグとの重なり・`git subtree split --onto` を使わない・ガードと mirror タグ・作者が手で行う。"""
+    """ローカルタグとの重なり・`git subtree split --onto` を使わない・ブランチから出したときの mirror タグ・作者が手で行う。"""
     flat = _flat(_section("## ibus-sekka の初回公開"))
     assert "**ローカルタグとの名前の重なり**" in flat
     assert "`git push ibus-sekka-public v<版>` や`--tags` は使わない" in flat
     assert "`git subtree split --onto` は使わない" in flat
-    assert "**ガードと `mirror/*` タグ**" in flat
+    assert "**ブランチから出したときの `mirror/*` タグ**" in flat
     assert "tools/mirror.sh ibus-sekka --push" in flat
     assert "git push -f origin mirror/ibus-sekka" in flat
     assert "作者が手で行う" in flat
