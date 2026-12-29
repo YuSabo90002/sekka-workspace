@@ -433,7 +433,7 @@ def test_nix_cachix_and_order():
     job = _nix_job()
     i_tag = _run_index(job, "sh bin/check_libsekka_tag.sh")
     i_nix, _ = _find_step(job, "cachix/install-nix-action@v32")
-    i_cachix, cachix = _find_step(job, "cachix/cachix-action@v17")
+    i_cachix, cachix = _find_step(job, "cachix/cachix-action@v18")
     i_build = _run_index(job, "nix build .#default")
     assert i_tag < i_nix < i_cachix < i_build
     w = cachix["with"]

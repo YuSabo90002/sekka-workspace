@@ -15,7 +15,7 @@ jobs:
     name: Check the tag against Cargo.toml and the component
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # A re-run uses the same commit, so a mismatch can only be fixed by a new tag: stop here,
       # before anything is built or published. The tag must be v<version>, where <version> is
       # the [package] version of Cargo.toml, and the component (data/sekka.xml.in) must carry
@@ -59,13 +59,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The script resolves Cargo.lock again (cargo update --workspace) against the public
       # libsekka tag of Cargo.toml and builds with --locked; the libsekka Release attachments
       # are not used.
       - name: Build the package
         run: bash packaging/build-packages.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ strategy.job-index }}
           path: dist/*
@@ -91,8 +91,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: dist
@@ -122,8 +122,8 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: dist

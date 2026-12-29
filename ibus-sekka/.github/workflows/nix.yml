@@ -17,7 +17,7 @@ jobs:
     name: nix build (push to Cachix)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The libsekka tag of Cargo.toml, the libsekka input of flake.nix and flake.lock must
       # agree. Fail before building.
@@ -31,7 +31,7 @@ jobs:
       # The token is used here and nowhere else. Pull requests (forks included) never push:
       # skipPush is true for them, and a fork gets an empty secret anyway. Pushing a store
       # path that is already in the cache is a no-op, so a re-run does not fail.
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: sekka
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}

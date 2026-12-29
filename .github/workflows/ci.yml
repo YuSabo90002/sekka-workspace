@@ -14,7 +14,7 @@ jobs:
       run:
         working-directory: libsekka
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -40,7 +40,7 @@ jobs:
         run: |
           pacman -Syu --needed --noconfirm \
             base-devel cmake extra-cmake-modules fcitx5 gtest gettext git rust cargo-c pkgconf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and install libsekka
         working-directory: libsekka
         run: |
@@ -74,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Validate commit messages
@@ -88,10 +88,10 @@ jobs:
     # af0ddd7..4dd6b58, so the checkout needs the full history (fetch-depth: 0).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install pytest
@@ -108,11 +108,11 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: SKK-JISYO.L cache key
         id: skkjisyo
         run: echo "sha256=$(bash .github/ci/e2e.sh --skkjisyo-sha256)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .e2e-ci/SKK-JISYO.L
           key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
@@ -126,7 +126,7 @@ jobs:
     # user is a regular user, which the nixpkg e2e tests require.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
@@ -153,7 +153,7 @@ jobs:
     # Apart from the nix job so that the two run at the same time. Nothing is pushed to Cachix.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
@@ -202,7 +202,7 @@ jobs:
     # which holds master-dict.db at its root.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -213,7 +213,7 @@ jobs:
         run: >-
           echo "sha256=$(sed -nE 's/^SKKJISYO_SHA256="([0-9a-f]{64})"$/\1/p'
           windows-sekka/installer/master-dict.sh)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .master-dict-ci/SKK-JISYO.L
           key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
@@ -222,7 +222,7 @@ jobs:
           SEKKA_SKKJISYO: .master-dict-ci/SKK-JISYO.L
         run: bash windows-sekka/installer/master-dict.sh libsekka/target/release/sekka-dict-tool "$RUNNER_TEMP/master-dict"
       - name: Upload the master dictionary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sekka-master-dict
           path: ${{ runner.temp }}/master-dict/master-dict.db
@@ -237,7 +237,7 @@ jobs:
       run:
         working-directory: libsekka
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -271,7 +271,7 @@ jobs:
       run:
         working-directory: windows-sekka
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -299,7 +299,7 @@ jobs:
       - name: Build (debug)
         run: cargo build --workspace --locked
       - name: Download the master dictionary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sekka-master-dict
           path: windows-sekka/target/master-dict
@@ -334,7 +334,7 @@ jobs:
       run:
         working-directory: windows-sekka
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -408,12 +408,12 @@ jobs:
             if ($count -ne 1) { throw "$file must carry exactly one icon (found $count)" }
           }
       - name: Download the master dictionary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sekka-master-dict
           path: windows-sekka/target/master-dict
       - name: Upload the Windows binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-sekka-x64
           path: |
@@ -421,7 +421,7 @@ jobs:
             windows-sekka/target/release/*.dll
           if-no-files-found: error
       - name: Upload the x86 TIP and IMM32 probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-sekka-x86
           path: |
@@ -472,7 +472,7 @@ jobs:
           if (-not (Test-Path $setup)) { throw "$setup is missing" }
           Get-Item $setup | Format-List Name, Length
       - name: Upload setup.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-sekka-setup
           path: windows-sekka/target/installer/sekka-*-setup.exe
@@ -496,14 +496,14 @@ jobs:
         working-directory: windows-sekka
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
       - name: Build (release)
         run: cargo build --workspace --release --locked
       - name: Download the master dictionary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sekka-master-dict
           path: windows-sekka/target/master-dict
@@ -544,7 +544,7 @@ jobs:
       run:
         working-directory: ibus-sekka
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -578,11 +578,11 @@ jobs:
     # SKK-JISYO.L (the full dictionary) is cached under its own path and key, not shared
     # with the e2e job; the pin is read from FetchSkkJisyo.cmake by the script.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: SKK-JISYO.L cache key
         id: skkjisyo
         run: echo "sha256=$(bash .github/ci/e2e-ibus.sh --skkjisyo-sha256)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .e2e-ibus-ci/SKK-JISYO.L
           key: e2e-ibus-skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}

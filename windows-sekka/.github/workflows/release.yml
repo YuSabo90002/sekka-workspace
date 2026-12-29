@@ -15,7 +15,7 @@ jobs:
     name: Check the tag against Cargo.toml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # A re-run uses the same commit, so a mismatch can only be fixed by a new tag: stop here,
       # before anything is built or published.
       - name: Compare the tag with the [workspace.package] version
@@ -41,7 +41,7 @@ jobs:
     needs: check-version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -66,7 +66,7 @@ jobs:
         run: >-
           echo "sha256=$(sed -nE 's/^SKKJISYO_SHA256="([0-9a-f]{64})"$/\1/p'
           installer/master-dict.sh)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .master-dict-ci/SKK-JISYO.L
           key: skkjisyo-l-${{ steps.skkjisyo.outputs.sha256 }}
@@ -75,7 +75,7 @@ jobs:
           SEKKA_SKKJISYO: .master-dict-ci/SKK-JISYO.L
         run: bash installer/master-dict.sh "$RUNNER_TEMP/dict-tool/bin/sekka-dict-tool" "$RUNNER_TEMP/master-dict"
       - name: Upload the master dictionary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sekka-master-dict
           path: ${{ runner.temp }}/master-dict/master-dict.db
@@ -91,7 +91,7 @@ jobs:
     env:
       INNO_SETUP_VERSION: 6.5.4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -150,7 +150,7 @@ jobs:
             target/release/sekka-settings.exe \
             target/i686-pc-windows-msvc/release/sekka_tip.dll
       - name: Download the master dictionary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sekka-master-dict
           path: target/master-dict
@@ -200,7 +200,7 @@ jobs:
           if (-not (Test-Path $setup)) { throw "$setup is missing" }
           Get-Item $setup | Format-List Name, Length
       - name: Upload setup.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-sekka-setup
           path: target/installer/sekka-*-setup.exe
@@ -218,8 +218,8 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: windows-sekka-setup
           path: dist

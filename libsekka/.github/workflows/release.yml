@@ -14,7 +14,7 @@ jobs:
     name: Check the tag against Cargo.toml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # A re-run uses the same commit, so a mismatch can only be fixed by a new tag: stop here,
       # before anything is built or published.
       - name: Compare the tag with the [package] version
@@ -45,10 +45,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the package
         run: bash packaging/build-packages.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ strategy.job-index }}
           path: dist/*
@@ -66,8 +66,8 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: dist

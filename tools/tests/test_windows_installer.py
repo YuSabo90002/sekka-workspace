@@ -356,7 +356,7 @@ def test_ci_uploads_the_setup_artifact():
     }
     assert {"windows-sekka-x64", "windows-sekka-x86", "windows-sekka-setup"} <= set(uploads)
     setup = uploads["windows-sekka-setup"]
-    assert setup["uses"] == "actions/upload-artifact@v4"
+    assert setup["uses"] == "actions/upload-artifact@v7"
     assert setup["with"]["if-no-files-found"] == "error"
     assert setup["with"]["path"] == "windows-sekka/target/installer/sekka-*-setup.exe"
 
