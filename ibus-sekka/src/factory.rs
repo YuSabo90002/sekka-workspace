@@ -10,11 +10,10 @@ use crate::config::SharedConfig;
 use crate::engine::{configure, EngineService, GuideClock, SekkaEngine};
 use crate::notify::Notices;
 use crate::sekka_ffi::{Context, Dictionaries};
-use async_executor::Executor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
-use zbus::zvariant::OwnedObjectPath;
-use zbus::{fdo, interface, ObjectServer};
+use zbus::{fdo, interface, ObjectServer, OwnedObjectPath};
+use zruntime::SharedRuntime;
 
 /// The object path the factory is served at
 pub const FACTORY_PATH: &str = "/org/freedesktop/IBus/Factory";
@@ -30,7 +29,7 @@ pub fn engine_path(n: u32) -> String {
 /// The `org.freedesktop.IBus.Factory` interface
 pub struct SekkaFactory {
     dictionaries: Arc<Mutex<Dictionaries>>,
-    executor: Arc<Executor<'static>>,
+    runtime: SharedRuntime,
     config: SharedConfig,
     notices: Notices,
     next_id: u32,
@@ -39,16 +38,16 @@ pub struct SekkaFactory {
 impl SekkaFactory {
     /// A factory whose engines share `dictionaries`, the settings `config`
     /// and the failure notices `notices`, and run their real-time guide
-    /// timers on `executor`
+    /// timers on `runtime`
     pub fn new(
         dictionaries: Arc<Mutex<Dictionaries>>,
-        executor: Arc<Executor<'static>>,
+        runtime: SharedRuntime,
         config: SharedConfig,
         notices: Notices,
     ) -> SekkaFactory {
         SekkaFactory {
             dictionaries,
-            executor,
+            runtime,
             config,
             notices,
             next_id: 1,
@@ -97,7 +96,7 @@ impl SekkaFactory {
                 &path,
                 SekkaEngine::new(
                     ctx,
-                    GuideClock::new(Arc::clone(&self.executor), path.clone()),
+                    GuideClock::new(self.runtime.clone(), path.clone()),
                     self.config.clone(),
                     generation,
                     layout,

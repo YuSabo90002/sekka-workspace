@@ -66,8 +66,12 @@ def _第1候補(session: IBusSession, romaji: str) -> str:
     return _語(session)
 
 
-def test_語を登録した直後にSIGTERMで再起動しても登録した語が第1候補になる(ibus_env_factory, dict_from_skk):
-    """打鍵列: `S e k k a C-j C-r S e k i C-j K a C-j Enter`、すぐに SIGTERM で再起動、`S e k k a C-j`。"""
+@pytest.mark.parametrize("repeat_sigterm", [False, True], ids=["1回", "終わるまで送り続ける"])
+def test_語を登録した直後にSIGTERMで再起動しても登録した語が第1候補になる(ibus_env_factory, dict_from_skk, repeat_sigterm):
+    """打鍵列: `S e k k a C-j C-r S e k i C-j K a C-j Enter`、すぐに SIGTERM で再起動、`S e k k a C-j`。
+
+    保存している間に次の SIGTERM が来ても、保存は途中で切れない。
+    """
     iso = ibus_env_factory(dict_from_skk("sigterm", _SIGTERM_DICT_SKK))
     s = iso.session
 
@@ -84,7 +88,7 @@ def test_語を登録した直後にSIGTERMで再起動しても登録した語�
 
     # 登録の直後、ほかの打鍵なしに SIGTERM で止めて起動し直す（終わらなければ restart_engine が失敗にする）。
     before = iso.engine_pids()
-    iso.restart_engine()
+    iso.restart_engine(repeat_sigterm=repeat_sigterm)
     after = iso.engine_pids()
     assert len(after) == 1 and set(after).isdisjoint(before), f"エンジンが入れ替わっていない: 前 {before}、後 {after}"
 
@@ -92,7 +96,8 @@ def test_語を登録した直後にSIGTERMで再起動しても登録した語�
     assert _第1候補(iso.session, "Sekka") == "石火"
 
     log = iso.session.daemon_log.read_text(encoding="utf-8", errors="replace")
-    assert "received SIGTERM" in log, "エンジンが SIGTERM を受けて終わったことがログに無い"
+    # この行は保存が終わった後に出る。
+    assert "received SIGTERM; exiting" in log, "エンジンが SIGTERM を受けて保存を終えたことがログに無い"
     assert "failed to save the user dictionary" not in log
     leaked = [x for x in _SECRETS if x in log]
     assert leaked == [], f"ログに入力の中身が出ている: {leaked}"

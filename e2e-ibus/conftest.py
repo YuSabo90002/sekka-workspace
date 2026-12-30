@@ -317,11 +317,12 @@ class IsolatedIBus:
                 pids.append(pid)
         return pids
 
-    def restart_engine(self, timeout: float = 10.0) -> None:
+    def restart_engine(self, timeout: float = 10.0, repeat_sigterm: bool = False) -> None:
         """エンジンのプロセスを SIGTERM で止めて終わるのを待ち、新しいエンジンで Sekka を選び直す。
 
         同じ `env`・同じ XDG のディレクトリのまま。戻った時点で `session.events`・
         `ui_events`・`preedit_attrs` は空。`ibus-daemon --replace` は使わない。
+        `repeat_sigterm` のときは、終わるまで SIGTERM を間を置かずに送り続ける。
         """
         old = self.engine_pids()
         assert old, "止めるエンジンのプロセスが無い"
@@ -332,7 +333,12 @@ class IsolatedIBus:
         while any(_is_alive(pid) for pid in old):
             if time.monotonic() >= deadline:
                 pytest.fail(f"エンジンが SIGTERM の後 {timeout} 秒で終わらなかった: {old}", pytrace=False)
-            time.sleep(0.02)
+            if repeat_sigterm:
+                for pid in old:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(pid, signal.SIGTERM)
+            else:
+                time.sleep(0.02)
         # ibus-daemon がエンジンの終わりに気づいて InputContext からエンジンを外すまで待つ
         # （外れる前に同じ名前を選ぶと、ibus-daemon は今のエンジンを有効にするだけで起こし直さない）。
         self.session.wait_for(0.3)

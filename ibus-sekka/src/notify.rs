@@ -23,7 +23,7 @@
 //! process inherited (`DBUS_SESSION_BUS_ADDRESS`), made the first time one is
 //! needed and given up after [`CONNECT_TIMEOUT`]. `Notify` is sent with
 //! `NO_REPLY_EXPECTED` and its reply is never awaited. Everything runs in a
-//! task spawned on the process's executor, so no D-Bus method of the engine
+//! task spawned on the process's runtime, so no D-Bus method of the engine
 //! and nothing before the IBus connection waits for a notification server.
 //!
 //! The auxiliary line shows the notices not shown yet from the next key press
@@ -35,15 +35,14 @@
 use crate::config::ConfigProblem;
 use crate::engine::CatchPanic;
 use crate::sekka_ffi::DictOpen;
-use async_executor::Executor;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use zbus::message::{Flags, Message};
-use zbus::zvariant::Value;
-use zbus::Connection;
+use zbus::{Connection, Variant};
+use zruntime::SharedRuntime;
 
 /// The bus name of the desktop notification server
 pub const NOTIFICATIONS_NAME: &str = "org.freedesktop.Notifications";
@@ -218,7 +217,8 @@ fn shown_path(path: Option<&Path>) -> String {
 /// The `Notify` call of `notice`: `(susssasa{sv}i)` to the notification
 /// server, with no reply expected
 pub fn notify_message(notice: &Notice) -> zbus::Result<Message> {
-    let hints: HashMap<&str, Value<'_>> = HashMap::from([("urgency", Value::U8(URGENCY_NORMAL))]);
+    let hints: HashMap<&str, Variant<'_>> =
+        HashMap::from([("urgency", Variant::U8(URGENCY_NORMAL))]);
     let body = (
         APP_NAME,
         0u32,
@@ -229,10 +229,10 @@ pub fn notify_message(notice: &Notice) -> zbus::Result<Message> {
         hints,
         EXPIRE_DEFAULT,
     );
-    Message::method_call(NOTIFICATIONS_PATH, "Notify")?
-        .destination(NOTIFICATIONS_NAME)?
-        .interface(NOTIFICATIONS_INTERFACE)?
-        .with_flags(Flags::NoReplyExpected)?
+    Message::method_call(NOTIFICATIONS_PATH, "Notify")
+        .destination(NOTIFICATIONS_NAME)
+        .interface(NOTIFICATIONS_INTERFACE)
+        .with_flags(Flags::NO_REPLY_EXPECTED)
         .build(&body)
 }
 
@@ -335,18 +335,18 @@ struct NoticeState {
 #[derive(Clone)]
 pub struct Notices {
     state: Arc<Mutex<NoticeState>>,
-    executor: Arc<Executor<'static>>,
+    runtime: SharedRuntime,
 }
 
 impl Notices {
-    /// No notices; notifications are sent from tasks on `executor`
-    pub fn new(executor: Arc<Executor<'static>>) -> Notices {
+    /// No notices; notifications are sent from tasks on `runtime`
+    pub fn new(runtime: SharedRuntime) -> Notices {
         Notices {
             state: Arc::new(Mutex::new(NoticeState {
                 board: NoticeBoard::default(),
                 bus: SessionBus::Unopened,
             })),
-            executor,
+            runtime,
         }
     }
 
@@ -408,7 +408,7 @@ impl Notices {
 
     /// Connects to the session bus, then sends the notices that waited for it
     async fn open_bus(self) {
-        let connected = connect_session().await;
+        let connected = connect_session(&self.runtime).await;
         let (waiting, connection) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             let waiting = match std::mem::replace(&mut state.bus, SessionBus::Unavailable) {
@@ -433,26 +433,22 @@ impl Notices {
         }
     }
 
-    /// Runs `future` on the executor, a panic ending it
+    /// Runs `future` on the runtime, a panic ending it
     fn spawn(&self, future: impl Future<Output = ()> + Send + 'static) {
-        self.executor.spawn(CatchPanic(Box::pin(future))).detach();
+        self.runtime
+            .spawn("notification", CatchPanic(Box::pin(future)))
+            .detach();
     }
 }
 
 /// Connects to the session bus, giving up after [`CONNECT_TIMEOUT`]; the kind
 /// of error when it fails
-async fn connect_session() -> Result<Connection, &'static str> {
-    let connect = async {
-        match zbus::connection::Builder::session() {
-            Ok(builder) => builder.build().await.map_err(|e| error_kind(&e)),
-            Err(e) => Err(error_kind(&e)),
-        }
-    };
-    let timeout = async {
-        async_io::Timer::after(CONNECT_TIMEOUT).await;
-        Err("timeout")
-    };
-    futures_lite::future::or(connect, timeout).await
+async fn connect_session(runtime: &SharedRuntime) -> Result<Connection, &'static str> {
+    let connect = zbus::connection::Builder::session().build();
+    match runtime.timeout(CONNECT_TIMEOUT, connect).await {
+        Ok(connected) => connected.map_err(|e| error_kind(&e)),
+        Err(_) => Err("timeout"),
+    }
 }
 
 /// Sends the notification of `notice` on `connection`, without waiting for a
@@ -646,8 +642,8 @@ mod tests {
         let notice = master_missing();
         let message = notify_message(&notice).unwrap();
         let header = message.header();
-        assert!(header.primary().flags().contains(Flags::NoReplyExpected));
-        assert!(!header.primary().flags().contains(Flags::NoAutoStart));
+        assert!(header.primary().flags().contains(Flags::NO_REPLY_EXPECTED));
+        assert!(!header.primary().flags().contains(Flags::NO_AUTO_START));
         assert_eq!(
             header.destination().unwrap().as_str(),
             "org.freedesktop.Notifications"
@@ -672,7 +668,7 @@ mod tests {
             String,
             String,
             Vec<String>,
-            HashMap<String, Value<'_>>,
+            HashMap<String, Variant<'_>>,
             i32,
         ) = body.deserialize().unwrap();
         assert_eq!(app, "Sekka");
@@ -682,7 +678,7 @@ mod tests {
         assert_eq!(text, notice.body);
         assert!(actions.is_empty());
         assert_eq!(hints.len(), 1);
-        assert_eq!(hints["urgency"], Value::U8(1));
+        assert_eq!(hints["urgency"], Variant::U8(1));
         assert_eq!(expire, -1);
     }
 }

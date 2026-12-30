@@ -22,7 +22,7 @@
 //! only, or none. Committed text and an empty preedit carry no attributes.
 
 use std::collections::HashMap;
-use zbus::zvariant::{Structure, Value};
+use zbus::{Structure, Variant};
 
 /// The type name an `IBusText` carries
 pub const IBUS_TEXT_TYPE: &str = "IBusText";
@@ -49,10 +49,10 @@ pub const IBUS_ATTR_TYPE_UNDERLINE: u32 = 1;
 pub const IBUS_ATTR_UNDERLINE_SINGLE: u32 = 1;
 
 /// An `IBusAttrList` holding `attributes`: `("IBusAttrList", {}, [<attr>, ...])`
-fn attr_list(attributes: Vec<Value<'static>>) -> Structure<'static> {
+fn attr_list(attributes: Vec<Variant<'static>>) -> Structure<'static> {
     Structure::from((
         IBUS_ATTR_LIST_TYPE,
-        HashMap::<String, Value<'static>>::new(),
+        HashMap::<String, Variant<'static>>::new(),
         attributes,
     ))
 }
@@ -67,7 +67,7 @@ pub fn empty_attr_list() -> Structure<'static> {
 pub fn underline_attribute(start: u32, end: u32) -> Structure<'static> {
     Structure::from((
         IBUS_ATTRIBUTE_TYPE,
-        HashMap::<String, Value<'static>>::new(),
+        HashMap::<String, Variant<'static>>::new(),
         IBUS_ATTR_TYPE_UNDERLINE,
         IBUS_ATTR_UNDERLINE_SINGLE,
         start,
@@ -77,19 +77,19 @@ pub fn underline_attribute(start: u32, end: u32) -> Structure<'static> {
 
 /// `text` with the attribute list `attrs` as the variant an `IBusText`
 /// argument takes: `("IBusText", {}, text, <attrs>)`
-fn text_with_attrs(text: &str, attrs: Structure<'static>) -> Value<'static> {
-    Value::new(Structure::from((
+fn text_with_attrs(text: &str, attrs: Structure<'static>) -> Variant<'static> {
+    Variant::new(Structure::from((
         IBUS_TEXT_TYPE,
-        HashMap::<String, Value<'static>>::new(),
+        HashMap::<String, Variant<'static>>::new(),
         text.to_owned(),
-        Value::new(attrs),
+        Variant::new(attrs),
     )))
 }
 
 /// `text` as an `IBusText` with no attributes, in the variant the `text`
 /// argument of `CommitText` takes:
 /// `("IBusText", {}, text, <("IBusAttrList", {}, [])>)`
-pub fn ibus_text(text: &str) -> Value<'static> {
+pub fn ibus_text(text: &str) -> Variant<'static> {
     text_with_attrs(text, empty_attr_list())
 }
 
@@ -111,10 +111,10 @@ pub fn whole_underline(text: &str) -> Option<(u32, u32)> {
 pub fn preedit_ibus_text_with_underline(
     text: &str,
     underline: Option<(u32, u32)>,
-) -> Value<'static> {
+) -> Variant<'static> {
     match underline {
         Some((start, end)) if start < end => {
-            let underline = Value::new(underline_attribute(start, end));
+            let underline = Variant::new(underline_attribute(start, end));
             text_with_attrs(text, attr_list(vec![underline]))
         }
         _ => ibus_text(text),
@@ -144,11 +144,11 @@ pub struct LookupTable {
 /// `("IBusLookupTable", {}, page_size, cursor_pos, cursor_visible, round,
 /// orientation, [<IBusText>, ...], [<IBusText>, ...])`, each candidate and
 /// label an `IBusText` with no attributes
-pub fn ibus_lookup_table(table: &LookupTable) -> Value<'static> {
+pub fn ibus_lookup_table(table: &LookupTable) -> Variant<'static> {
     let texts = |items: &[String]| items.iter().map(|s| ibus_text(s)).collect::<Vec<_>>();
-    Value::new(Structure::from((
+    Variant::new(Structure::from((
         IBUS_LOOKUP_TABLE_TYPE,
-        HashMap::<String, Value<'static>>::new(),
+        HashMap::<String, Variant<'static>>::new(),
         table.page_size,
         table.cursor_pos,
         table.cursor_visible,
@@ -172,9 +172,9 @@ mod tests {
     /// The D-Bus signature of a serialized `IBusAttrList`
     const IBUS_ATTR_LIST_SIGNATURE: &str = "(sa{sv}av)";
 
-    fn fields(value: &Value<'_>) -> Vec<Value<'static>> {
+    fn fields(value: &Variant<'_>) -> Vec<Variant<'static>> {
         match value {
-            Value::Structure(s) => s
+            Variant::Structure(s) => s
                 .fields()
                 .iter()
                 .map(|f| f.try_to_owned().unwrap().into())
@@ -195,16 +195,16 @@ mod tests {
         let value = ibus_text("漢字");
         let f = fields(&value);
         assert_eq!(f.len(), 4);
-        assert_eq!(f[0], Value::from(IBUS_TEXT_TYPE));
-        assert_eq!(f[0], Value::from("IBusText"));
+        assert_eq!(f[0], Variant::from(IBUS_TEXT_TYPE));
+        assert_eq!(f[0], Variant::from("IBusText"));
         assert_eq!(f[1].value_signature().to_string(), "a{sv}");
         match &f[1] {
-            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            Variant::Dict(d) => assert_eq!(d.iter().count(), 0),
             other => panic!("not a dict: {other:?}"),
         }
-        assert_eq!(f[2], Value::from("漢字"));
+        assert_eq!(f[2], Variant::from("漢字"));
         let inner = match &f[3] {
-            Value::Value(inner) => inner,
+            Variant::Variant(inner) => inner,
             other => panic!("the attribute list is not a variant: {other:?}"),
         };
         assert_eq!(
@@ -215,18 +215,18 @@ mod tests {
 
     #[test]
     fn attr_list_is_empty_with_the_ibus_signature() {
-        let value = Value::new(empty_attr_list());
+        let value = Variant::new(empty_attr_list());
         assert_eq!(value.value_signature().to_string(), "(sa{sv}av)");
         let f = fields(&value);
         assert_eq!(f.len(), 3);
-        assert_eq!(f[0], Value::from("IBusAttrList"));
-        assert_eq!(f[0], Value::from(IBUS_ATTR_LIST_TYPE));
+        assert_eq!(f[0], Variant::from("IBusAttrList"));
+        assert_eq!(f[0], Variant::from(IBUS_ATTR_LIST_TYPE));
         match &f[1] {
-            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            Variant::Dict(d) => assert_eq!(d.iter().count(), 0),
             other => panic!("not a dict: {other:?}"),
         }
         match &f[2] {
-            Value::Array(a) => {
+            Variant::Array(a) => {
                 assert_eq!(a.signature().to_string(), "av");
                 assert!(a.is_empty());
             }
@@ -238,21 +238,21 @@ mod tests {
     fn empty_text_keeps_the_same_shape() {
         let value = ibus_text("");
         assert_eq!(value.value_signature().to_string(), "(sa{sv}sv)");
-        assert_eq!(fields(&value)[2], Value::from(""));
+        assert_eq!(fields(&value)[2], Variant::from(""));
     }
 
     /// The attribute variants of the `IBusAttrList` inside an `IBusText`
-    fn attributes(text: &Value<'_>) -> Vec<Value<'static>> {
+    fn attributes(text: &Variant<'_>) -> Vec<Variant<'static>> {
         let f = fields(text);
         assert_eq!(f.len(), 4);
         let list = match &f[3] {
-            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
+            Variant::Variant(inner) => inner.try_to_owned().unwrap().into(),
             other => panic!("the attribute list is not a variant: {other:?}"),
         };
         let list_fields = fields(&list);
-        assert_eq!(list_fields[0], Value::from(IBUS_ATTR_LIST_TYPE));
+        assert_eq!(list_fields[0], Variant::from(IBUS_ATTR_LIST_TYPE));
         match &list_fields[2] {
-            Value::Array(a) => {
+            Variant::Array(a) => {
                 assert_eq!(a.signature().to_string(), "av");
                 a.iter().map(|v| v.try_to_owned().unwrap().into()).collect()
             }
@@ -261,38 +261,38 @@ mod tests {
     }
 
     /// The structure inside one attribute variant
-    fn attribute_structure(attr: &Value<'_>) -> Value<'static> {
+    fn attribute_structure(attr: &Variant<'_>) -> Variant<'static> {
         match attr {
-            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
-            Value::Structure(_) => attr.try_to_owned().unwrap().into(),
+            Variant::Variant(inner) => inner.try_to_owned().unwrap().into(),
+            Variant::Structure(_) => attr.try_to_owned().unwrap().into(),
             other => panic!("not an attribute: {other:?}"),
         }
     }
 
     /// The preedit `text` underlined as a whole
-    fn preedit_ibus_text(text: &str) -> Value<'static> {
+    fn preedit_ibus_text(text: &str) -> Variant<'static> {
         preedit_ibus_text_with_underline(text, whole_underline(text))
     }
 
     fn assert_single_underline(text: &str, end: u32) {
         let value = preedit_ibus_text(text);
         assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
-        assert_eq!(fields(&value)[2], Value::from(text));
+        assert_eq!(fields(&value)[2], Variant::from(text));
         let attrs = attributes(&value);
         assert_eq!(attrs.len(), 1, "exactly one attribute: {attrs:?}");
         let attr = attribute_structure(&attrs[0]);
         assert_eq!(attr.value_signature().to_string(), "(sa{sv}uuuu)");
         let f = fields(&attr);
         assert_eq!(f.len(), 6);
-        assert_eq!(f[0], Value::from("IBusAttribute"));
+        assert_eq!(f[0], Variant::from("IBusAttribute"));
         match &f[1] {
-            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            Variant::Dict(d) => assert_eq!(d.iter().count(), 0),
             other => panic!("not a dict: {other:?}"),
         }
-        assert_eq!(f[2], Value::from(1u32), "type: underline");
-        assert_eq!(f[3], Value::from(1u32), "value: single");
-        assert_eq!(f[4], Value::from(0u32), "start index");
-        assert_eq!(f[5], Value::from(end), "end index");
+        assert_eq!(f[2], Variant::from(1u32), "type: underline");
+        assert_eq!(f[3], Variant::from(1u32), "value: single");
+        assert_eq!(f[4], Variant::from(0u32), "start index");
+        assert_eq!(f[5], Variant::from(end), "end index");
     }
 
     #[test]
@@ -306,13 +306,13 @@ mod tests {
     }
 
     /// The `(type, value, start, end)` of each attribute of `text`
-    fn spans(text: &Value<'_>) -> Vec<(u32, u32, u32, u32)> {
+    fn spans(text: &Variant<'_>) -> Vec<(u32, u32, u32, u32)> {
         attributes(text)
             .iter()
             .map(|attr| {
                 let f = fields(&attribute_structure(attr));
-                let n = |v: &Value<'_>| match v {
-                    Value::U32(n) => *n,
+                let n = |v: &Variant<'_>| match v {
+                    Variant::U32(n) => *n,
                     other => panic!("not a u32: {other:?}"),
                 };
                 (n(&f[2]), n(&f[3]), n(&f[4]), n(&f[5]))
@@ -325,7 +325,7 @@ mod tests {
         // The registered word 石Bi: only "Bi" (characters 1 to 3) is underlined.
         let value = preedit_ibus_text_with_underline("石Bi", Some((1, 3)));
         assert_eq!(value.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
-        assert_eq!(fields(&value)[2], Value::from("石Bi"));
+        assert_eq!(fields(&value)[2], Variant::from("石Bi"));
         assert_eq!(spans(&value), vec![(1, 1, 1, 3)]);
         let value = preedit_ibus_text_with_underline("Ka石火", Some((0, 2)));
         assert_eq!(spans(&value), vec![(1, 1, 0, 2)]);
@@ -362,20 +362,20 @@ mod tests {
     }
 
     /// The text of each `IBusText` variant in the array `value`
-    fn texts_of(value: &Value<'_>) -> Vec<String> {
+    fn texts_of(value: &Variant<'_>) -> Vec<String> {
         match value {
-            Value::Array(a) => {
+            Variant::Array(a) => {
                 assert_eq!(a.signature().to_string(), "av");
                 a.iter()
                     .map(|v| {
-                        let text: Value<'static> = match v {
-                            Value::Value(inner) => inner.try_to_owned().unwrap().into(),
+                        let text: Variant<'static> = match v {
+                            Variant::Variant(inner) => inner.try_to_owned().unwrap().into(),
                             other => panic!("not a variant: {other:?}"),
                         };
                         assert_eq!(text.value_signature().to_string(), IBUS_TEXT_SIGNATURE);
                         assert!(attributes(&text).is_empty());
                         match &fields(&text)[2] {
-                            Value::Str(s) => s.to_string(),
+                            Variant::Str(s) => s.to_string(),
                             other => panic!("not a string: {other:?}"),
                         }
                     })
@@ -401,16 +401,16 @@ mod tests {
         assert_eq!(IBUS_LOOKUP_TABLE_SIGNATURE, "(sa{sv}uubbiavav)");
         let f = fields(&value);
         assert_eq!(f.len(), 9);
-        assert_eq!(f[0], Value::from("IBusLookupTable"));
+        assert_eq!(f[0], Variant::from("IBusLookupTable"));
         match &f[1] {
-            Value::Dict(d) => assert_eq!(d.iter().count(), 0),
+            Variant::Dict(d) => assert_eq!(d.iter().count(), 0),
             other => panic!("not a dict: {other:?}"),
         }
-        assert_eq!(f[2], Value::from(7u32), "page size");
-        assert_eq!(f[3], Value::from(1u32), "cursor position");
-        assert_eq!(f[4], Value::from(true), "cursor visible");
-        assert_eq!(f[5], Value::from(false), "round");
-        assert_eq!(f[6], Value::from(1i32), "orientation: vertical");
+        assert_eq!(f[2], Variant::from(7u32), "page size");
+        assert_eq!(f[3], Variant::from(1u32), "cursor position");
+        assert_eq!(f[4], Variant::from(true), "cursor visible");
+        assert_eq!(f[5], Variant::from(false), "round");
+        assert_eq!(f[6], Variant::from(1i32), "orientation: vertical");
         assert_eq!(texts_of(&f[7]), vec!["漢字", "感じ"]);
         assert_eq!(texts_of(&f[8]), vec!["a. ", "s. "]);
     }

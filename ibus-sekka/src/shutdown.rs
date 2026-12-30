@@ -5,12 +5,12 @@
 //! How the engine stops: the first of the bus connection closing, SIGTERM or
 //! SIGINT ends the wait, and the dictionaries are saved and closed exactly once
 //!
-//! The signals are received with `async-signal`, whose API is safe; this
+//! The signals are received with `zruntime::signal`, whose API is safe; this
 //! module holds no FFI.
 
-use async_signal::{Signal, Signals};
-use futures_lite::StreamExt;
 use std::process::ExitCode;
+use zruntime::signal::{Signal, Signals};
+use zruntime::{Shared, SharedRuntime};
 
 /// What ended the engine's wait
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,8 +28,8 @@ impl Stop {
     /// does not listen to
     pub fn from_signal(signal: Signal) -> Option<Self> {
         match signal {
-            Signal::Term => Some(Stop::Terminated),
-            Signal::Int => Some(Stop::Interrupted),
+            Signal::Terminate => Some(Stop::Terminated),
+            Signal::Interrupt => Some(Stop::Interrupted),
             _ => None,
         }
     }
@@ -44,18 +44,35 @@ impl Stop {
     }
 }
 
-/// Listens for SIGTERM and SIGINT; an error when they cannot be listened to
-pub fn listen() -> std::io::Result<Signals> {
-    Signals::new([Signal::Term, Signal::Int])
+/// Listens for SIGTERM and SIGINT on `runtime`; an error when they cannot be
+/// listened to
+///
+/// Dropping the result gives the signals back to the OS, whose default is to
+/// end the process at once. Keep it until the dictionaries are saved, so that
+/// a second signal does not cut the save short.
+pub fn listen(runtime: &SharedRuntime) -> std::io::Result<Signals<Shared>> {
+    Signals::new(runtime, [Signal::Terminate, Signal::Interrupt])
 }
 
 /// Waits for the next SIGTERM or SIGINT from `signals`; never returns when
-/// `signals` is `None` or the stream ends
-pub async fn next_signal(signals: Option<&mut Signals>) -> Stop {
-    if let Some(signals) = signals {
-        while let Some(received) = signals.next().await {
-            if let Some(stop) = received.ok().and_then(Stop::from_signal) {
-                return stop;
+/// `signals` is `None` or can no longer be waited on
+///
+/// When waiting fails, `signals` becomes `None`, which gives the signals back
+/// to the OS: they then end the process, rather than being taken and ignored.
+pub async fn next_signal(signals: &mut Option<Signals<Shared>>) -> Stop {
+    while let Some(listening) = signals {
+        match listening.recv().await {
+            Ok(signal) => {
+                if let Some(stop) = Stop::from_signal(signal) {
+                    return stop;
+                }
+            }
+            Err(e) => {
+                eprintln!(
+                    "ibus-engine-sekka: warning: cannot wait for SIGTERM and SIGINT ({})",
+                    e.kind()
+                );
+                *signals = None;
             }
         }
     }
@@ -171,14 +188,18 @@ mod tests {
 
     #[test]
     fn only_term_and_int_are_stops() {
-        assert_eq!(Stop::from_signal(Signal::Term), Some(Stop::Terminated));
-        assert_eq!(Stop::from_signal(Signal::Int), Some(Stop::Interrupted));
-        assert_eq!(Stop::from_signal(Signal::Hup), None);
+        assert_eq!(Stop::from_signal(Signal::Terminate), Some(Stop::Terminated));
+        assert_eq!(
+            Stop::from_signal(Signal::Interrupt),
+            Some(Stop::Interrupted)
+        );
+        assert_eq!(Stop::from_signal(Signal::Hangup), None);
     }
 
     #[test]
     fn a_signal_ends_the_wait() {
-        let mut signals = listen().expect("listen for SIGTERM and SIGINT");
+        let runtime = SharedRuntime::current().expect("a runtime");
+        let mut signals = Some(listen(&runtime).expect("listen for SIGTERM and SIGINT"));
         // The signal is raised through the standard library's safe process
         // API: the test sends SIGINT to its own process with `kill`.
         let status = std::process::Command::new("kill")
@@ -186,7 +207,7 @@ mod tests {
             .status()
             .expect("run kill");
         assert!(status.success());
-        let stop = async_io::block_on(next_signal(Some(&mut signals)));
+        let stop = runtime.block_on(next_signal(&mut signals));
         assert_eq!(stop, Stop::Interrupted);
     }
 }

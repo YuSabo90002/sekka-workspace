@@ -21,7 +21,7 @@
 //! While a consonant waits for its vowel, libsekka keeps showing the guide
 //! from before it and says how long until the guide settles
 //! (`sekka_context_live_guide_change_ms`). Each method that changes the state
-//! then arms a one-shot timer, on the process's executor, holding the guide
+//! then arms a one-shot timer, on the process's runtime, holding the guide
 //! libsekka says will be shown then (`sekka_context_get_settled_guide_text`). When
 //! it fires it only sends that guide with `UpdateAuxiliaryText`: it never
 //! touches the context, commits, eats a key or changes the preedit. Every such
@@ -45,16 +45,15 @@ use crate::ibus_text::{
 };
 use crate::notify::Notices;
 use crate::sekka_ffi::{key_from_ibus, key_from_string, Context};
-use async_executor::{Executor, Task};
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context as TaskContext, Poll};
 use std::time::Duration;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedObjectPath, Value};
-use zbus::{interface, Connection, ObjectServer};
+use zbus::{interface, Connection, ObjectServer, OwnedObjectPath, Variant};
+use zruntime::{Shared, SharedRuntime, Task};
 
 /// `IBUS_ENGINE_PREEDIT_CLEAR`: the daemon drops the preedit, without
 /// committing it, when the focus moves
@@ -604,7 +603,7 @@ async fn emit_aux(emitter: &SignalEmitter<'_>, aux: &AuxText) {
 }
 
 /// A future that turns a panic while it is polled into its end, so a task (a
-/// guide timer, a notification) never takes the executor (and the engine)
+/// guide timer, a notification) never takes the runtime (and the engine)
 /// down
 pub(crate) struct CatchPanic(pub(crate) Pin<Box<dyn Future<Output = ()> + Send>>);
 
@@ -626,18 +625,18 @@ impl Future for CatchPanic {
 /// The real-time guide timer of one engine object: where timers run, the
 /// object's path, the generation and the pending timer
 pub struct GuideClock {
-    executor: Arc<Executor<'static>>,
+    runtime: SharedRuntime,
     path: OwnedObjectPath,
     generation: u64,
-    timer: Option<Task<()>>,
+    timer: Option<Task<(), Shared>>,
 }
 
 impl GuideClock {
     /// The clock of the engine object at `path`, whose timers run on
-    /// `executor`
-    pub fn new(executor: Arc<Executor<'static>>, path: OwnedObjectPath) -> GuideClock {
+    /// `runtime`
+    pub fn new(runtime: SharedRuntime, path: OwnedObjectPath) -> GuideClock {
         GuideClock {
-            executor,
+            runtime,
             path,
             generation: 0,
             timer: None,
@@ -656,11 +655,17 @@ impl GuideClock {
     fn arm(&mut self, connection: Connection, after_ms: u32, text: String) {
         let generation = self.generation;
         let path = self.path.clone();
+        let delay = self
+            .runtime
+            .sleep(Duration::from_millis(u64::from(after_ms)));
         let timer = async move {
-            async_io::Timer::after(Duration::from_millis(u64::from(after_ms))).await;
+            delay.await;
             fire(connection, path, generation, text).await;
         };
-        self.timer = Some(self.executor.spawn(CatchPanic(Box::pin(timer))));
+        self.timer = Some(
+            self.runtime
+                .spawn("guide timer", CatchPanic(Box::pin(timer))),
+        );
     }
 }
 
@@ -900,7 +905,7 @@ impl SekkaEngine {
     fn set_cursor_location(&mut self, _x: i32, _y: i32, _w: i32, _h: i32) {}
 
     /// The text around the cursor
-    fn set_surrounding_text(&mut self, _text: Value<'_>, _cursor_pos: u32, _anchor_pos: u32) {}
+    fn set_surrounding_text(&mut self, _text: Variant<'_>, _cursor_pos: u32, _anchor_pos: u32) {}
 
     /// The purpose and hints of the input field, as a method
     #[zbus(name = "SetContentType")]
@@ -937,10 +942,10 @@ impl SekkaEngine {
     fn cancel_hand_writing(&mut self, _n_strokes: u32) {}
 
     /// An event from a panel extension
-    fn panel_extension_received(&mut self, _event: Value<'_>) {}
+    fn panel_extension_received(&mut self, _event: Variant<'_>) {}
 
     /// Keys a panel extension registers
-    fn panel_extension_register_keys(&mut self, _data: Value<'_>) {}
+    fn panel_extension_register_keys(&mut self, _data: Variant<'_>) {}
 
     /// The purpose and hints of the input field (set with
     /// `org.freedesktop.DBus.Properties.Set`); stored and not used
@@ -957,14 +962,14 @@ impl SekkaEngine {
 
     /// Text to commit
     #[zbus(signal)]
-    async fn commit_text(emitter: &SignalEmitter<'_>, text: Value<'_>) -> zbus::Result<()>;
+    async fn commit_text(emitter: &SignalEmitter<'_>, text: Variant<'_>) -> zbus::Result<()>;
 
     /// The preedit, its cursor in characters, whether it is shown, and the
     /// mode for a focus change
     #[zbus(signal)]
     async fn update_preedit_text(
         emitter: &SignalEmitter<'_>,
-        text: Value<'_>,
+        text: Variant<'_>,
         cursor_pos: u32,
         visible: bool,
         mode: u32,
@@ -974,7 +979,7 @@ impl SekkaEngine {
     #[zbus(signal)]
     async fn update_lookup_table(
         emitter: &SignalEmitter<'_>,
-        table: Value<'_>,
+        table: Variant<'_>,
         visible: bool,
     ) -> zbus::Result<()>;
 
@@ -982,7 +987,7 @@ impl SekkaEngine {
     #[zbus(signal)]
     async fn update_auxiliary_text(
         emitter: &SignalEmitter<'_>,
-        text: Value<'_>,
+        text: Variant<'_>,
         visible: bool,
     ) -> zbus::Result<()>;
 
@@ -1661,7 +1666,7 @@ mod tests {
 
     #[test]
     fn notices_never_change_whether_a_key_is_handled() {
-        let notices = Notices::new(Arc::new(Executor::new()));
+        let notices = Notices::new(SharedRuntime::current().unwrap());
         notices.update(
             crate::notify::NoticeKind::MasterDictionary,
             crate::notify::Notice::master_dictionary(crate::sekka_ffi::DictOpen::NoPath, None),
@@ -1777,11 +1782,11 @@ mod tests {
 
     #[test]
     fn a_new_generation_drops_the_pending_timer() {
-        let executor = Arc::new(Executor::new());
+        let runtime = SharedRuntime::current().unwrap();
         let path = OwnedObjectPath::try_from("/org/freedesktop/IBus/Engine/1").unwrap();
-        let mut clock = GuideClock::new(Arc::clone(&executor), path);
+        let mut clock = GuideClock::new(runtime.clone(), path);
         assert!(!clock.advance());
-        clock.timer = Some(executor.spawn(async {}));
+        clock.timer = Some(runtime.spawn("timer", async {}));
         let before = clock.generation;
         assert!(clock.advance());
         assert_eq!(clock.generation, before + 1);
@@ -1791,8 +1796,10 @@ mod tests {
 
     #[test]
     fn a_panicking_timer_ends_instead_of_unwinding() {
-        let executor = Executor::new();
-        let task = executor.spawn(CatchPanic(Box::pin(async { panic!("timer") })));
-        async_io::block_on(executor.run(task));
+        let runtime = SharedRuntime::current().unwrap();
+        let timer = CatchPanic(Box::pin(async { panic!("timer") }));
+        let task = runtime.spawn("timer", timer);
+        // An error would mean the panic reached the runtime.
+        assert!(runtime.block_on(task).is_ok());
     }
 }
