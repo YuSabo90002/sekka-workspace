@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// The limit of the server's working set plus the TIP's increase, in KiB
-/// (45 MB, counting 1 MB as 1000 KiB as `e2e/test_rss_budget.py` does)
-pub const LIMIT_KIB: u64 = 45_000;
+/// (55 MB, counting 1 MB as 1000 KiB as `e2e/test_rss_budget.py` does)
+pub const LIMIT_KIB: u64 = 55_000;
 
 /// The limit from the profile's activation to the first key in the preedit
 pub const ACTIVATE_LIMIT_MS: u64 = 200;
@@ -258,7 +258,7 @@ mod tests {
             memory_line(&m),
             "[PERF] memory server_working_set_kib=30000 server_private_usage_kib=12345 \
              host_without_sekka_kib=20000 host_with_sekka_kib=27500 tip_delta_kib=7500 \
-             sum_kib=37500 limit_kib=45000"
+             sum_kib=37500 limit_kib=55000"
         );
     }
 

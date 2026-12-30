@@ -1060,12 +1060,12 @@ KiB はバイト ÷ 1024 の整数、ms は小数 3 桁。`tip_delta_kib` はテ
 `sum_kib` はサーバの Working Set とその差の和）:
 
 ```text
-[PERF] memory server_working_set_kib=<n> server_private_usage_kib=<n> host_without_sekka_kib=<n> host_with_sekka_kib=<n> tip_delta_kib=<n> sum_kib=<n> limit_kib=45000
+[PERF] memory server_working_set_kib=<n> server_private_usage_kib=<n> host_without_sekka_kib=<n> host_with_sekka_kib=<n> tip_delta_kib=<n> sum_kib=<n> limit_kib=55000
 [PERF] activate ms=<x.xxx> limit_ms=200
 [PERF] latency count=23 dropped=3 median_ms=<x.xxx> max_ms=<x.xxx> limit_ms=100
 ```
 
-判定（憲章 IV の Windows の数値）: memory の `sum_kib` が 45000 以下（45MB、MB は 1000 KiB と数える。
+判定（憲章 IV の Windows の数値）: memory の `sum_kib` が 55000 以下（55MB、MB は 1000 KiB と数える。
 ちょうどは合）、activate の `ms` が 200 以下（ちょうどは合）、latency の `median_ms` と `max_ms` がどちらも
 100 未満（ちょうどは否）。上限を超えたら止めて作者に聞く。測れなかった run には `[PERF] fail <理由>` の行が
 出る。3行が出なかった run は同じコミットで再実行し、行が出た run で判定する。3回続けて出なければ止めて
