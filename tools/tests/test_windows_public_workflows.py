@@ -110,12 +110,12 @@ def _ci_job() -> dict:
 
 
 def test_ci_runs_on_windows_with_x86_target():
-    """1つのジョブが windows-latest で、toolchain 1.100.1 と i686 のターゲットを入れる。サブツリーの根から走る。"""
+    """1つのジョブが windows-latest で、toolchain 1.101.0 と i686 のターゲットを入れる。サブツリーの根から走る。"""
     job = _ci_job()
     assert job["runs-on"] == "windows-latest"
     assert "defaults" not in job
     _, tc = _find_step(job, "dtolnay/rust-toolchain@")
-    assert tc["with"]["toolchain"] == "1.100.1"
+    assert tc["with"]["toolchain"] == "1.101.0"
     assert "i686-pc-windows-msvc" in tc["with"]["targets"]
     for comp in ("clippy", "rustfmt"):
         assert comp in tc["with"]["components"]

@@ -119,12 +119,12 @@ def _ci_job() -> dict:
 
 
 def test_ci_runs_on_ubuntu_with_pinned_toolchain():
-    """1つのジョブが ubuntu-latest で toolchain 1.100.1（clippy・rustfmt）を入れ、サブツリーの根から走る。"""
+    """1つのジョブが ubuntu-latest で toolchain 1.101.0（clippy・rustfmt）を入れ、サブツリーの根から走る。"""
     job = _ci_job()
     assert job["runs-on"] == "ubuntu-latest"
     assert "defaults" not in job
     _, tc = _find_step(job, "dtolnay/rust-toolchain@")
-    assert tc["with"]["toolchain"] == "1.100.1"
+    assert tc["with"]["toolchain"] == "1.101.0"
     for comp in ("clippy", "rustfmt"):
         assert comp in tc["with"]["components"]
 

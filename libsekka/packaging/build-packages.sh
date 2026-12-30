@@ -5,7 +5,7 @@
 #
 # Run from the libsekka root, as root, inside a disposable container of the target
 # distribution (ubuntu:26.04, fedora:44 or fedora:45). It installs the build dependencies
-# with the distribution's package manager, Rust 1.100.1 through rustup, and pinned,
+# with the distribution's package manager, Rust 1.101.0 through rustup, and pinned,
 # SHA256-verified cargo-c and nFPM releases. It then installs libsekka into a staging root
 # with `cargo cinstall` (into the distribution's libdir, so that ld.so finds the library
 # without extra configuration) and packages it with packaging/nfpm.yaml. It writes exactly
@@ -30,7 +30,7 @@ usage() {
 out_dir=$1
 
 # Pinned tools. Bumping one of them means updating its SHA256 too.
-rust_version=1.100.1
+rust_version=1.101.0
 rustup_version=1.29.3
 rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 cargo_c_version=0.10.28

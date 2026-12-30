@@ -106,7 +106,7 @@ def test_E7_lockを解き直してからlockedで作る():
     assert len(locked) == 2, "エンジンの build と sekka-dict-tool の install"
     assert update < min(locked)
     assert 'export RUSTUP_TOOLCHAIN="$rust_version"' in text
-    assert "rust_version=1.100.1" in text
+    assert "rust_version=1.101.0" in text
     assert '--git https://github.com/YuSabo90002/libsekka --tag "$libsekka_tag"' in text
 
 

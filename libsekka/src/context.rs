@@ -2098,7 +2098,7 @@ impl SekkaContext {
         }
         let mut emptied = false;
         if let Some(last) = self.last_commit.as_mut() {
-            let staged_went = last.candidates.get(last.index).is_some_and(&is_purged);
+            let staged_went = last.candidates.get(last.index).is_some_and(is_purged);
             let removed_before = last.candidates[..last.index.min(last.candidates.len())]
                 .iter()
                 .filter(|c| is_purged(c))
