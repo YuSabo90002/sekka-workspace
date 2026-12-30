@@ -67,7 +67,7 @@
 
             # C++
             cmake
-            extra-cmake-modules
+            kdePackages.extra-cmake-modules
             gcc
 
             # テスト
