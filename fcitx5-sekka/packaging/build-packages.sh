@@ -8,7 +8,7 @@
 # fcitx5 it was built against (libFcitx5Core.so.7), so the package is built with that
 # release's own fcitx5 development packages.
 #
-# It installs the build dependencies with the distribution's package manager, Rust 1.100.1
+# It installs the build dependencies with the distribution's package manager, Rust 1.101.0
 # through rustup and a pinned, SHA256-verified cargo-c and nFPM. It builds the libsekka
 # found in <libsekka-src-dir> and installs it into /usr of the container (for the build
 # only: the package depends on the libsekka package instead of bundling the library). It
@@ -40,7 +40,7 @@ libsekka_src=$1
 out_dir=$2
 
 # Pinned tools. Bumping one of them means updating its SHA256 too.
-rust_version=1.100.1
+rust_version=1.101.0
 rustup_version=1.29.3
 rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 cargo_c_version=0.10.28

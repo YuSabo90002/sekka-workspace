@@ -6,7 +6,7 @@
 # Run from the ibus-sekka root, as root, inside a disposable container of the target
 # distribution (ubuntu:26.04, fedora:44 or fedora:45).
 #
-# It installs a C toolchain with the distribution's package manager, Rust 1.100.1 through
+# It installs a C toolchain with the distribution's package manager, Rust 1.101.0 through
 # rustup and a pinned, SHA256-verified nFPM. It copies the source tree into a scratch
 # directory, resolves Cargo.lock again with `cargo update --workspace` (the lock of the
 # development monorepo points libsekka at a local path) and builds the engine with
@@ -36,7 +36,7 @@ usage() {
 out_dir=$1
 
 # Pinned tools. Bumping one of them means updating its SHA256 too.
-rust_version=1.100.1
+rust_version=1.101.0
 rustup_version=1.29.3
 rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 nfpm_version=2.49.0

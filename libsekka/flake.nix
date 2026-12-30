@@ -18,8 +18,8 @@
       # Pin the exact Rust release used by the development environment and CI.
       # nixpkgs ships a different patch release, so fenix provides this one.
       rustToolchain = (fenix.packages.${system}.toolchainOf {
-        channel = "1.100.1";
-        sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
+        channel = "1.101.0";
+        sha256 = "sha256-t1CsQqHaN+T3yycrJ5JtzP14MqXFAuxXBqS7nG4fRB8=";
       }).minimalToolchain;
 
       rustPlatform = pkgs.makeRustPlatform {

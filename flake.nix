@@ -22,7 +22,7 @@
       # The Rust version and components live in ./rust-toolchain.toml, shared with CI.
       rustToolchain = fenixPkgs.fromToolchainFile {
         file = ./rust-toolchain.toml;
-        sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
+        sha256 = "sha256-t1CsQqHaN+T3yycrJ5JtzP14MqXFAuxXBqS7nG4fRB8=";
       };
 
       # 公開 flake の ibus-sekka のパッケージ（NixOS の利用者が i18n.inputMethod.ibus.engines に足すもの）。
@@ -67,7 +67,7 @@
 
             # C++
             cmake
-            extra-cmake-modules
+            kdePackages.extra-cmake-modules
             gcc
 
             # テスト
