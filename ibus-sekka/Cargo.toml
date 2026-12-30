@@ -14,10 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 sekka = { git = "https://github.com/YuSabo90002/libsekka", tag = "v0.21.1" }
-# Not 6.11.0: with it the engine never gets ibus-daemon's calls (CreateEngine),
-# probably because it drops method calls without a destination. See
-# https://github.com/YuSabo90002/sekka-workspace/issues/98
-zbus = { version = "~6.10", default-features = false, features = ["default-rt", "service"] }
+# 6.11.0 drops the calls of ibus-daemon, which have no destination.
+zbus = { version = "6.11.1", default-features = false, features = ["default-rt", "service"] }
 # The runtime zbus runs on. Keep it at the version zbus depends on: with another
 # one, zbus would run on a runtime of its own, on a second thread.
 zruntime = { version = "0.3.1", default-features = false, features = ["helper", "signal"] }
