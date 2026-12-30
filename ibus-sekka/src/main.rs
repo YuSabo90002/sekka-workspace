@@ -33,7 +33,6 @@ mod notify;
 mod sekka_ffi;
 mod shutdown;
 
-use async_executor::Executor;
 use bus::BusEnv;
 use config::{ConfigEnv, ConfigProblem, Settings, SharedConfig};
 use dict_path::DictEnv;
@@ -44,6 +43,8 @@ use shutdown::{Shutdown, Stop};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
+use zruntime::signal::Signals;
+use zruntime::{Shared, SharedRuntime};
 
 /// The bus name of the component
 pub const COMPONENT_NAME: &str = "org.freedesktop.IBus.Sekka";
@@ -133,25 +134,25 @@ fn report_config(problem: &ConfigProblem) {
 /// component name, and waits until the connection closes or `signals` gives
 /// SIGTERM or SIGINT, whichever comes first; what ended the wait; the engines share
 /// the settings `config` and the failure notices `notices`, and run their
-/// real-time guide timers on `executor`
+/// real-time guide timers on `runtime`
 ///
 /// Once the name is taken, the notifications of `startup` (the notices found
 /// before connecting) are sent from spawned tasks; nothing waits for them.
 async fn serve(
     address: &str,
     dictionaries: Arc<Mutex<Dictionaries>>,
-    executor: Arc<Executor<'static>>,
+    runtime: SharedRuntime,
     config: SharedConfig,
     notices: Notices,
     startup: Vec<Notice>,
-    mut signals: Option<async_signal::Signals>,
+    signals: &mut Option<Signals<Shared>>,
 ) -> zbus::Result<Stop> {
-    let connection = zbus::connection::Builder::address(address)?
+    let connection = zbus::connection::Builder::address(address)
         .serve_at(
             FACTORY_PATH,
-            SekkaFactory::new(dictionaries, executor, config, notices.clone()),
-        )?
-        .name(COMPONENT_NAME)?
+            SekkaFactory::new(dictionaries, runtime, config, notices.clone()),
+        )
+        .name(COMPONENT_NAME)
         .build()
         .await?;
     eprintln!("{LOG}: connected to the IBus bus");
@@ -163,7 +164,7 @@ async fn serve(
             connection.closed().await;
             Stop::BusClosed
         },
-        shutdown::next_signal(signals.as_mut()),
+        shutdown::next_signal(signals),
     )
     .await;
     Ok(stop)
@@ -189,13 +190,21 @@ fn main() -> ExitCode {
             }
         };
 
+    // The one runtime of the process: this thread runs it while it drives
+    // `serve`. The IBus connection and its method calls, the real-time guide
+    // timers, the notifications and the signals are all on it. It has to come
+    // from `SharedRuntime::current`, which is where zbus looks for its runtime.
+    let runtime = match SharedRuntime::current() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            eprintln!("{LOG}: cannot start the async runtime ({})", e.kind());
+            return ExitCode::FAILURE;
+        }
+    };
     // The settings are read once here; the dictionary paths come from this
     // read alone (the dictionaries are never opened again), while the key
     // settings are read again on `CreateEngine` and `FocusIn`.
-    // The executor runs the real-time guide timers of the engines and the
-    // notifications while it drives `serve`; it stops with it.
-    let executor = Arc::new(Executor::new());
-    let notices = Notices::new(Arc::clone(&executor));
+    let notices = Notices::new(runtime.clone());
     let config = SharedConfig::load(config::config_path(&ConfigEnv::from_process()));
     let startup = config.snapshot();
     report_config(&startup.problem);
@@ -205,7 +214,7 @@ fn main() -> ExitCode {
     to_send.extend(notices.update(NoticeKind::Config, Notice::config(&startup.problem)));
     // SIGTERM and SIGINT are listened to before connecting, so that one sent
     // at any point from here on saves the user dictionary.
-    let signals = match shutdown::listen() {
+    let mut signals = match shutdown::listen(&runtime) {
         Ok(signals) => Some(signals),
         Err(e) => {
             eprintln!(
@@ -215,15 +224,18 @@ fn main() -> ExitCode {
             None
         }
     };
-    let result = async_io::block_on(executor.run(serve(
+    let result = runtime.block_on(serve(
         &address,
         Arc::clone(&dictionaries),
-        Arc::clone(&executor),
+        runtime.clone(),
         config,
         notices,
         to_send,
-        signals,
-    )));
+        &mut signals,
+    ));
+    // Never dropped: dropping it would let another SIGTERM or SIGINT end the
+    // process while the user dictionary is being saved.
+    std::mem::forget(signals);
 
     // The bus is gone (or was never reached) or a signal asked to stop: save
     // and close the dictionaries once before exiting, as fcitx5-sekka does on
