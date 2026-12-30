@@ -20,14 +20,14 @@ jobs:
           pacman -Syu --needed --noconfirm \
             base-devel cmake extra-cmake-modules fcitx5 gtest gettext git rust cargo-c pkgconf
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the required libsekka version
         id: sekka
         run: echo "version=$(bin/sekka_version.sh)" >> "${GITHUB_OUTPUT}"
 
       - name: Check out libsekka
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: YuSabo90002/libsekka
           ref: v${{ steps.sekka.outputs.version }}

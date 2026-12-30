@@ -95,7 +95,7 @@ def test_nix_cachix_push(subtree):
     (job,) = wf["jobs"].values()
     assert job["runs-on"] == "ubuntu-latest"
     i_install, _ = _find_step(job, "cachix/install-nix-action@v32")
-    i_cachix, cachix = _find_step(job, "cachix/cachix-action@v17")
+    i_cachix, cachix = _find_step(job, "cachix/cachix-action@v18")
     i_build = _run_index(job, "nix build .#default")
     assert i_install < i_cachix < i_build
     w = cachix["with"]
@@ -419,7 +419,7 @@ def test_root_ci_e2e_runs_in_parallel_and_measures_serially():
 
 
 def test_root_ci_e2e_ibus_caches_skkjisyo_from_the_pin():
-    """e2e-ibus ジョブは archlinux:latest で、e2e-ibus.sh の出す pin の SHA256 を key に actions/cache@v4 で
+    """e2e-ibus ジョブは archlinux:latest で、e2e-ibus.sh の出す pin の SHA256 を key に actions/cache@v6 で
     SKK-JISYO.L を持つ。スクリプトは pin を FetchSkkJisyo.cmake から読み、取得を sha256sum -c で確かめ、
     SEKKA_SKKJISYO_SOURCE を付けて -n auto で走らせる。key と path は e2e ジョブと共有しない。"""
     jobs = _root_ci()["jobs"]
@@ -428,7 +428,7 @@ def test_root_ci_e2e_ibus_caches_skkjisyo_from_the_pin():
     steps = _steps(job)
     i_key = _run_index(job, "bash .github/ci/e2e-ibus.sh --skkjisyo-sha256")
     key_step = steps[i_key]
-    i_cache, cache = _find_step(job, "actions/cache@v4")
+    i_cache, cache = _find_step(job, "actions/cache@v6")
     i_run = next(i for i, s in enumerate(steps) if s.get("run", "").strip() == "bash .github/ci/e2e-ibus.sh")
     assert i_key < i_cache < i_run
     assert '>> "$GITHUB_OUTPUT"' in key_step["run"]
@@ -453,6 +453,6 @@ def test_root_ci_e2e_ibus_caches_skkjisyo_from_the_pin():
     assert printed == expected
 
     # e2e ジョブとは cache の path と key を共有しない。
-    _, e2e_cache = _find_step(jobs["e2e"], "actions/cache@v4")
+    _, e2e_cache = _find_step(jobs["e2e"], "actions/cache@v6")
     assert cache["with"]["path"] != e2e_cache["with"]["path"]
     assert cache["with"]["key"] != e2e_cache["with"]["key"]

@@ -159,7 +159,7 @@ def test_ci_master_dict_job_builds_and_uploads_on_ubuntu():
     script = [i for i, r in enumerate(runs) if "windows-sekka/installer/master-dict.sh" in r
               and "sekka-dict-tool" in r]
     assert script, runs
-    uploads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@v4")]
+    uploads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@v7")]
     assert len(uploads) == 1
     upload = steps[uploads[0]]
     assert upload["with"]["name"] == "sekka-master-dict"
@@ -175,7 +175,7 @@ def test_ci_windows_sekka_job_tests_the_linux_dictionary():
     steps = job["steps"]
     downloads = [
         i for i, s in enumerate(steps)
-        if s.get("uses", "").startswith("actions/download-artifact@v4")
+        if s.get("uses", "").startswith("actions/download-artifact@v8")
         and s.get("with", {}).get("name") == "sekka-master-dict"
     ]
     assert len(downloads) == 1
